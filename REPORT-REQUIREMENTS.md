@@ -164,27 +164,55 @@ Quiet back-to-top button (appears after §1, aria-label). Mobile ≤800px: group
 with JS disabled.
 
 ## 11. Production-provenance note (REQUIRED in every regeneration).
-index.html §Methodology's closing small-print paragraph must end with a sentence of this
-SHAPE, and README.md must carry the equivalent blockquote immediately before the
-report-description paragraph:
+index.html §Methodology's closing small-print paragraphs must end with the provenance note,
+and README.md must carry the equivalent blockquote immediately before the
+report-description paragraph. The note has TWO separately labeled statements. Never merge
+them, and never let one stand in for the other:
+
+1. **Original analysis** — who generated the original analysis, and which reviews examined
+   that original analysis. Its sentence has this SHAPE:
 
 "How this report was produced: generated with {{GENERATION_TOOL}}; the data, methodology, and
 conclusions were then independently reviewed with {{REVIEW_TOOL_1}} and adversarially reviewed
 with {{REVIEW_TOOL_2}}; the analysis was subsequently re-worked in {{GENERATION_TOOL}} to
 incorporate the findings of both reviews."
 
-THE SHAPE IS THE RULE. THE NAMES ARE DATA. The three tokens resolve from
-`private/household.yaml`'s `provenance` block (public-ok). In THIS repo they currently answer
-"Claude Cowork (Fable 5)" / "Claude Code (Fable 5)" / "Codex (GPT-5.6 Sol)", which is why
-index.html reads as it does — that is this household's answer, not part of the requirement.
-Anyone reproducing this analysis states their own tools. Publishing these three names for a run
-that did not use them is a false provenance claim, and §0 forbids it as squarely as it forbids
-an unsupported figure (issue #135). Never drop the sentence, and never reword it into
-something that says less about how the document was produced.
+2. **This revision** — REQUIRED whenever the published page differs from the page the
+   original-analysis statement describes (a later tool revised the report, charts, data or
+   supporting documents). It names who made the revision and, separately, who reviewed the
+   revision. A tool that revised the page is credited here, not as the original generator.
+   A review of the revision is credited here, not in the original-analysis sentence. If the
+   page was never revised after the original analysis, omit this statement.
 
-NOTE WHAT THE FULL SENTENCE ASSERTS: two reviews happened AND the analysis was re-worked to
-incorporate their findings. Fill both review fields only when all three are true. If any part
-is not, the sentence is the wrong one — see below.
+EVERY REVIEW CLAIM NAMES WHAT IT COVERED, in either statement:
+- the object reviewed: a commit hash, or the report Version build stamp of the page as
+  reviewed (`analysis/stamp_report_version.py`). The stamp is a digest of the page, so the
+  page that carries the claim has a later stamp than the page the review examined; state the
+  reviewed one;
+- the scope: which of data, methodology, implementation (scripts), and report prose the
+  review examined.
+A review of an earlier commit is not a review of the current page. If no review covered the
+page as published, the note says so in plain words ("no review of this revision has been
+performed"). A review claim without its coverage is incomplete and must not be published.
+
+THE SHAPE IS THE RULE. THE NAMES ARE DATA. The three tokens resolve from
+`private/household.yaml`'s `provenance` block (public-ok). This file states no tool names:
+the names on the page are this household's answer, not part of the requirement, and they
+must equal what the `provenance` block and the commit history record. Anyone reproducing
+this analysis states their own tools. Publishing a name for a run, a revision or a review
+that did not use it is a false provenance claim, and §0 forbids it as squarely as it forbids
+an unsupported figure (issue #135). Never drop the note, and never reword it into something
+that says less about how the document was produced.
+
+The three tokens cover only the original-analysis sentence. The revision statement and the
+coverage of each review have no token; until they do, they are written by hand from the
+commit history, and the same rule applies: state only what a commit or a recorded review
+supports, and write "not determined" for what neither supports.
+
+NOTE WHAT THE ORIGINAL-ANALYSIS SENTENCE ASSERTS: two reviews of the original analysis
+happened AND the analysis was re-worked to incorporate their findings. Fill both review
+fields only when all three are true. If any part is not, the sentence is the wrong one — see
+below.
 
 If NO independent or adversarial review happened — the normal case for a reproduction — leave
 the review fields null. `analysis/generate_report.py` then replaces the whole sentence with "no
