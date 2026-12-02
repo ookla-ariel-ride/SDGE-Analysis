@@ -63,6 +63,15 @@ jobs:
         run: python analysis/test_rates.py
       - name: report/artifact consistency
         run: python analysis/test_report_consistency.py
+      # Issue #321: a bill-corpus refresh that stops after parse_bills.py leaves the
+      # bill artifacts on N+2 statements and everything downstream on N. This suite
+      # reads the corpus manifest (data/bill_corpus_boundary.json) and fails at
+      # every downstream artifact and every README/TECHNICAL/index sentence that
+      # still describes the old corpus. Public inputs only.
+      - name: bill-corpus consistency (partial refresh guard)
+        run: python analysis/test_corpus_consistency.py
+      - name: plan-ranking script guard tests
+        run: python analysis/test_analyze_plans.py
       - name: TOU-spread escalation guards and artifact regeneration
         run: python analysis/test_tou_spread.py
       - name: NEM 2.0 grandfathering value + battery-marginal reconciliation guard tests

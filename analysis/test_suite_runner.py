@@ -52,11 +52,12 @@ SUITES = [
     # test_extra_results) call run(), are wired into CI and the coverage gate,
     # and were invisible to a discovery that matched on the name. All three
     # were exposed.
-    "test_all_electric_endgame", "test_battery_backup_sims",
+    "test_all_electric_endgame", "test_analyze_plans", "test_battery_backup_sims",
     "test_battery_dispatch_policies", "test_battery_plan_matrix",
     "test_battery_sizing_curve", "test_bill_decomposition", "test_carbon_dispatch_tradeoff",
     "test_carbon_fullyear", "test_cca_bundled_counterfactual", "test_cca_rate_extraction",
-    "test_charge_discharge_distinct_naming", "test_deep_analyses", "test_dry_run",
+    "test_charge_discharge_distinct_naming", "test_corpus_consistency",
+    "test_deep_analyses", "test_dry_run",
     "test_dsgs_vpp_backtest", "test_egress_preflight", "test_extended_findings",
     "test_extra_results", "test_generate_report", "test_gross_import_decomposition",
     "test_heat_pump_conversion", "test_household", "test_irreducible_bill",
