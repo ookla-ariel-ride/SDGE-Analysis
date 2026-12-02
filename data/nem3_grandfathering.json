@@ -24,6 +24,15 @@
   "annual_bill_usd_modeled": 4901.38,
   "label": "modeled (rates.bill_nem, the canonical NEM 2.0 engine; see actual_billed_anchor for the separate 2025-06-27 through 2026-06-26 bill-audit window; this model uses 2025-07-24 through 2026-07-23. Use the modeled DELTA below, not an identity with that audit)"
  },
+ "quantity_label": "pre-settlement scenario value: the difference between two modeled annual totals, each the year's gross import charges and fixed charges less the year's export credits. Annual settlement is not applied, so this is not a payable-bill difference.",
+ "settlement_modeled": false,
+ "settlement_not_modeled": [
+  "credit bank carried between months or years",
+  "forfeiture of unused credits at true-up",
+  "minimum-bill or fixed-charge floor on a credit balance",
+  "net surplus compensation at annual settlement"
+ ],
+ "settled_value": "not_determined",
  "nbt_counterfactual": {
   "NBT00": {
    "annual_bill_usd": 7007.7,
@@ -47,6 +56,12 @@
   ],
   "band_has_zero_width": false,
   "primary_point_estimate_usd_per_yr": 2106.33,
+  "quantity_label": "pre-settlement scenario value: the difference between two modeled annual totals, each the year's gross import charges and fixed charges less the year's export credits. Annual settlement is not applied, so this is not a payable-bill difference.",
+  "settlement_modeled": false,
+  "range_source": "one assumption: whether the export credit includes SDG&E's bundled Generation component (low end: included; high end: excluded). The two rate vintages priced add no width in this tariff year, and no other input is varied.",
+  "range_sources_count": 1,
+  "range_width_usd_per_yr": 352.06,
+  "generation_component_export_credit_usd_per_yr": 352.06,
   "note": "The band's width comes ENTIRELY from the generation-component assumption (see generation_component_sensitivity below), not from vintage: NBT26 and NBT00 price this household's measured export shape identically this tariff year (see vintage_band below). The primary point estimate above (using CEA's own direct statement) is this band's LOW end; the Delivery-only alternative is the HIGH end."
  },
  "vintage_band_usd_per_yr": {

@@ -367,6 +367,62 @@ def case_generation_component_sensitivity_is_disclosed_and_higher_than_primary()
            f"vs delivery-only ${sens['alternative_bills']['NBT00']['grandfathering_value_usd']:,.2f}/yr")
 
 
+@case
+def case_dropping_the_generation_component_moves_the_bill_by_exactly_that_credit():
+    """Issue #321 finding 3: the range's width has ONE source. bill_nbt()'s
+    import side never reads the credit lookup, so two lookups that differ only
+    by a Generation component must give bills that differ by exactly the
+    exports priced at that component. Hand fixture: exports 2.0 and 3.0 kWh;
+    delivery 0.02 and 0.06 $/kWh; generation 0.03 and 0.04 $/kWh.
+    Generation credit = 2.0*0.03 + 3.0*0.04 = 0.06 + 0.12 = 0.18.
+    Delivery-only credit = 2.0*0.02 + 3.0*0.06 = 0.04 + 0.18 = 0.22.
+    With generation = 0.22 + 0.18 = 0.40."""
+    rows = pd.DataFrame({
+        "dt": pd.to_datetime(["2026-01-05 08:00", "2026-08-15 18:00"]),
+        "wkend": [False, True], "seas": ["W", "S"],
+        "imp": [10.0, 5.0], "exp": [2.0, 3.0]})
+    rows["p"] = [R.period_at(ts) for ts in rows["dt"]]
+    rows["ym"] = rows["dt"].dt.to_period("M")
+    with_gen = {("Jan", "Weekday", 8): 0.02 + 0.03, ("Aug", "Weekend", 18): 0.06 + 0.04}
+    delivery_only = {("Jan", "Weekday", 8): 0.02, ("Aug", "Weekend", 18): 0.06}
+    bill_a, credit_a, _ = NG.bill_nbt(rows, with_gen)
+    bill_b, credit_b, _ = NG.bill_nbt(rows, delivery_only)
+    assert abs(credit_a - 0.40) < EPS and abs(credit_b - 0.22) < EPS, (credit_a, credit_b)
+    assert abs((bill_b - bill_a) - 0.18) < EPS, (bill_a, bill_b)
+    assert abs((bill_b - bill_a) - (credit_a - credit_b)) < EPS
+    return ("removing a Generation component raises the NBT bill by exactly the "
+            "exports priced at it ($0.18 on the hand fixture); nothing else moves")
+
+
+@case
+def case_range_carries_its_single_source_and_a_pre_settlement_label():
+    """Issue #321 finding 3, on the committed artifact (no archive needed).
+    By hand from the two published ends: 2458.39 - 2106.33 = 352.06. The
+    artifact must state that width, attribute it to the one Generation-
+    component assumption, publish that component's export credit as the same
+    amount, and say that settlement is not modeled."""
+    result = json.loads(NG.RESULTS_JSON.read_text())
+    band = result["grandfathering_value_range_usd_per_yr"]
+    assert (band["low"], band["high"]) == (2106.33, 2458.39), band
+    assert band["range_width_usd_per_yr"] == 352.06, band
+    assert abs(band["generation_component_export_credit_usd_per_yr"] - 352.06) <= 0.01, band
+    assert band["range_sources_count"] == 1, band
+    assert "Generation component" in band["range_source"], band
+    assert band["settlement_modeled"] is False, band
+    assert result["settlement_modeled"] is False
+    assert result["settled_value"] == "not_determined"
+    for text in (band["quantity_label"], result["quantity_label"]):
+        assert text.startswith("pre-settlement scenario value"), text
+        assert "not a payable-bill difference" in text, text
+    assert len(result["settlement_not_modeled"]) == 4, result["settlement_not_modeled"]
+    for word in ("bank", "forfeiture", "floor", "surplus"):
+        assert any(word in item for item in result["settlement_not_modeled"]), word
+    # the vintage band adds nothing: both ends equal the range's low end
+    vb = result["vintage_band_usd_per_yr"]
+    assert vb["low"] == vb["high"] == band["low"], vb
+    return ("the $2,106.33-$2,458.39 range states its $352.06 width, its single "
+            "source (the Generation-component assumption) and a pre-settlement label")
+
 # ---------------------------------------------------------------------------
 # (e) battery-marginal reconciliation vs extended_findings.py's nbt_2039
 #     (issue #9 Phase 3, AC6) -- fail-closed reference loading + arithmetic

@@ -1,5 +1,10 @@
 {
  "method": "holds today's $/kWh rates fixed and varies the TOU WINDOW SHAPES instead (on-peak start/end, weekday midday super-off-peak window, summer-season months), re-running the same EV-shift (behavior_rebuild.shift_ev, 100% compliance) and price-aware battery dispatch (battery_dispatch_policies.run_batt, the published policy) pipelines against each scenario's own p/seas assignment -- both already read p/hour/seas off the frame they are given, so no changes to either module were needed.",
+ "quantity_label": "Every *_usd figure is a signed annual credit balance before annual settlement (the sum of twelve signed monthly balances from rates.bill_nem), or a change in one. It is not a payable bill and not a payable-bill reduction: no annual true-up, credit forfeiture or minimum charge is applied.",
+ "settlement_modeled": false,
+ "payable_bill_after_settlement": "not_determined",
+ "annual_fixed_charge_usd": 289.6,
+ "annual_fixed_charge_basis": "rates.BSC ($/day) x the billing days in the modeled year; the floor a signed balance is compared with",
  "current_structure": {
   "on_start": 16,
   "on_end": 21,
@@ -26,6 +31,12 @@
   "baseline_bill": 4901.38,
   "behavior_save": 1222.26,
   "battery_marginal_save": 2378.36
+ },
+ "current_balance_diagnostics": {
+  "post_package_signed_balance_usd": 1300.76,
+  "annual_fixed_charge_usd": 289.6,
+  "post_package_balance_minus_fixed_charge_usd": 1011.15,
+  "post_package_balance_below_fixed_charge": false
  },
  "scenarios": {
   "onpeak_widened": {
@@ -60,7 +71,11 @@
    "baseline_delta_usd": -500.48,
    "behavior_save_delta_usd": 21.84,
    "battery_marginal_delta_usd": 0.61,
-   "total_package_impact_usd": -522.93
+   "total_package_impact_usd": -522.93,
+   "post_package_signed_balance_usd": 777.83,
+   "annual_fixed_charge_usd": 289.6,
+   "post_package_balance_minus_fixed_charge_usd": 488.23,
+   "post_package_balance_below_fixed_charge": false
   },
   "onpeak_shifted_later": {
    "label": "On-peak shifted later (16-21 -> 17-22)",
@@ -94,7 +109,11 @@
    "baseline_delta_usd": 208.55,
    "behavior_save_delta_usd": -6.97,
    "battery_marginal_delta_usd": 79.27,
-   "total_package_impact_usd": 136.25
+   "total_package_impact_usd": 136.25,
+   "post_package_signed_balance_usd": 1437.01,
+   "annual_fixed_charge_usd": 289.6,
+   "post_package_balance_minus_fixed_charge_usd": 1147.4,
+   "post_package_balance_below_fixed_charge": false
   },
   "midday_sop_narrowed": {
    "label": "Midday super-off-peak narrowed (weekday 10-14 reverts to off-peak)",
@@ -124,7 +143,11 @@
    "baseline_delta_usd": -1603.23,
    "behavior_save_delta_usd": 17.62,
    "battery_marginal_delta_usd": -223.08,
-   "total_package_impact_usd": -1397.77
+   "total_package_impact_usd": -1397.77,
+   "post_package_signed_balance_usd": -97.01,
+   "annual_fixed_charge_usd": 289.6,
+   "post_package_balance_minus_fixed_charge_usd": -386.62,
+   "post_package_balance_below_fixed_charge": true
   },
   "summer_extended": {
    "label": "Summer season extended one month (Jun-Oct -> Jun-Nov)",
@@ -159,9 +182,16 @@
    "baseline_delta_usd": 75.99,
    "behavior_save_delta_usd": 16.49,
    "battery_marginal_delta_usd": 60.31,
-   "total_package_impact_usd": -0.81
+   "total_package_impact_usd": -0.81,
+   "post_package_signed_balance_usd": 1299.94,
+   "annual_fixed_charge_usd": 289.6,
+   "post_package_balance_minus_fixed_charge_usd": 1010.34,
+   "post_package_balance_below_fixed_charge": false
   }
  },
+ "scenarios_with_balance_below_fixed_charge": [
+  "midday_sop_narrowed"
+ ],
  "worst_scenario": {
   "key": "onpeak_shifted_later",
   "label": "On-peak shifted later (16-21 -> 17-22)",

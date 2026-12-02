@@ -429,6 +429,24 @@ def load_rate_table():
 
 
 # ------------------------------------------------------------ billing engines
+QUANTITY_LABEL = (
+    "pre-settlement scenario value: the difference between two modeled annual "
+    "totals, each the year's gross import charges and fixed charges less the "
+    "year's export credits. Annual settlement is not applied, so this is not "
+    "a payable-bill difference.")
+SETTLEMENT_NOT_MODELED = (
+    "credit bank carried between months or years",
+    "forfeiture of unused credits at true-up",
+    "minimum-bill or fixed-charge floor on a credit balance",
+    "net surplus compensation at annual settlement",
+)
+RANGE_SOURCE = (
+    "one assumption: whether the export credit includes SDG&E's bundled "
+    "Generation component (low end: included; high end: excluded). The two "
+    "rate vintages priced add no width in this tariff year, and no other "
+    "input is varied.")
+
+
 def bill_nbt(d, credit_lookup):
     """NEM 3.0 / NBT counterfactual annual bill for one export-rate vintage.
 
@@ -616,8 +634,10 @@ def main():
     credit_lookups, delivery_only_lookups = load_rate_table()
 
     nbt_bills = {}
+    primary_credit = {}
     for rate_name in sorted(RAW_FILES):
         bill, credit_total, by_bucket = bill_nbt(d, credit_lookups[rate_name])
+        primary_credit[rate_name] = credit_total
         weighted_avg = credit_total / d["exp"].sum() if d["exp"].sum() else None
         nbt_bills[rate_name] = {
             "annual_bill_usd": round(bill, 2),
@@ -638,12 +658,34 @@ def main():
     # customers should NOT receive that component -- so the genuine,
     # unresolved ambiguity is visible as a range, not hidden behind one number.
     delivery_only_bills = {}
+    delivery_only_credit = {}
     for rate_name in sorted(RAW_FILES):
-        bill, _, _ = bill_nbt(d, delivery_only_lookups[rate_name])
+        bill, alt_credit, _ = bill_nbt(d, delivery_only_lookups[rate_name])
+        delivery_only_credit[rate_name] = alt_credit
         delivery_only_bills[rate_name] = {
             "annual_bill_usd": round(bill, 2),
             "grandfathering_value_usd": round(bill - nem2_model_bill, 2),
         }
+
+    # WHAT PRODUCES THE RANGE'S WIDTH (issue #321 finding 3). bill_nbt()'s
+    # import side does not depend on the credit lookup, so the two assumptions
+    # differ ONLY by the export credit they grant: the bundled Generation
+    # component, included or not. That is computed here as a difference of the
+    # two export-credit totals, independently of the two bills, and the run
+    # refuses if the range's width is anything else -- so `range_source` below
+    # is a checked statement, not a description.
+    all_gf = gf_values + [v["grandfathering_value_usd"]
+                          for v in delivery_only_bills.values()]
+    range_width = max(all_gf) - min(all_gf)
+    generation_credit = {rn: primary_credit[rn] - delivery_only_credit[rn]
+                         for rn in sorted(RAW_FILES)}
+    for rn, g in generation_credit.items():
+        if abs(g - range_width) > 0.02:
+            raise SystemExit(
+                f"nem3_grandfathering: the range's width (${range_width:,.2f}) "
+                f"is not the {rn} Generation-component export credit "
+                f"(${g:,.2f}) -- the range now has a second source of width, "
+                "so range_source would be false. Restate it before publishing.")
 
     # simple (hour-equal-weighted) stats for the docstring's mechanism narrative,
     # computed from the committed table, not restated from memory
@@ -688,6 +730,10 @@ def main():
                      "bill-audit window; this model uses 2025-07-24 through 2026-07-23. "
                      "Use the modeled DELTA below, not an identity with that audit)",
         },
+        "quantity_label": QUANTITY_LABEL,
+        "settlement_modeled": False,
+        "settlement_not_modeled": list(SETTLEMENT_NOT_MODELED),
+        "settled_value": "not_determined",
         "nbt_counterfactual": nbt_bills,
         "grandfathering_value_range_usd_per_yr": {
             # The AUTHORITATIVE band (issue #9 AC3: "a single figure with an
@@ -704,6 +750,13 @@ def main():
             "vintages_priced": sorted(RAW_FILES),
             "band_has_zero_width": False,
             "primary_point_estimate_usd_per_yr": round(min(gf_values), 2),
+            "quantity_label": QUANTITY_LABEL,
+            "settlement_modeled": False,
+            "range_source": RANGE_SOURCE,
+            "range_sources_count": 1,
+            "range_width_usd_per_yr": round(range_width, 2),
+            "generation_component_export_credit_usd_per_yr": round(
+                min(generation_credit.values()), 2),
             "note": ("The band's width comes ENTIRELY from the generation-"
                      "component assumption (see generation_component_"
                      "sensitivity below), not from vintage: NBT26 and NBT00 "

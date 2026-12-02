@@ -21,6 +21,22 @@
    "battery_alone_payback_yr": 5.9,
    "battery_alone_payback_post_fix_yr": 6.1,
    "battery_alone_payback_evening_only_yr": 8.4,
+   "payback_load_basis": {
+    "battery_alone_payback_yr": "baseline_load_before_free_fix",
+    "battery_alone_payback_post_fix_yr": "load_after_free_fix",
+    "battery_alone_payback_evening_only_yr": "baseline_load_before_free_fix"
+   },
+   "dispatch_policy_comparison": {
+    "load_basis": "baseline_load_before_free_fix",
+    "published_policy": "value",
+    "published_policy_save_yr": 2464,
+    "evening_only_save_yr": 1718,
+    "published_policy_payback_yr": 5.9,
+    "evening_only_payback_yr": 8.4,
+    "evening_only_payback_after_free_fix_yr": null,
+    "evening_only_payback_after_free_fix_status": "not_determined",
+    "evening_only_payback_after_free_fix_reason": "battery_dispatch_policies.json publishes the evening-only policy on the baseline load only (pw3.evening); its post_behavior block carries the published policy alone. battery_dispatch_policies.py would have to run the evening-only policy on the load after the free fix to settle it"
+   },
    "projected_bill_current_rates_yr": 1302,
    "note": "single integrated run: EV shift then price-aware PW3 dispatch, re-billed end-to-end"
   },
@@ -31,6 +47,39 @@
    "projected_bill_current_rates_yr": 1083,
    "note": "post-behavior (EV shift) expansion marginal $218/yr (~27-yr marginal payback on $5,900) \u2014 outage endurance is the reason to buy it"
   }
+ },
+ "site_constraints": {
+  "source": "data/service_headroom.json:battery_inverter",
+  "unit": "Tesla Powerwall 3",
+  "backfeed_breaker_a": 60.0,
+  "interconnection_verdict": "FAILS as the panel stands",
+  "panel_tests": {
+   "busbar_120_percent_ampacity_leg": "fail",
+   "busbar_120_percent_position_leg": "not_determined",
+   "sum_of_breakers_rule": "fail"
+  },
+  "panel_tests_failed": [
+   "busbar_120_percent_ampacity_leg",
+   "sum_of_breakers_rule"
+  ],
+  "panel_tests_not_determined": [
+   "busbar_120_percent_position_leg"
+  ],
+  "busbar_backfeed_shortfall_a": 45.0,
+  "alternative_connections": [
+   "supply-side (line-side) tap ahead of the main disconnect, NEC 705.11",
+   "the NEC 705.12(B)(3)(3) sum-of-breakers rule, if the branch total can be brought under the busbar rating",
+   "a listed power control system limiting combined source output, NEC 705.13",
+   "a main-breaker downgrade, which trades backfeed allowance against the demand headroom computed above"
+  ],
+  "alternative_connections_note": "Routes a licensed electrician would price and evaluate. None of them is computed here, and listing one is not a recommendation for or against it.",
+  "alternative_connections_priced": false,
+  "connection_cost_usd": null,
+  "connection_cost_status": "not_determined",
+  "payback_cost_basis": "installed-price estimate from research (research/battery-research-notes.md), not a quote for a connection this panel supports",
+  "installed_payback_determined": false,
+  "installed_payback_status": "not_determined",
+  "installed_payback_reason": "the load-side breaker connection is not shown to fit this panel (interconnection verdict: FAILS as the panel stands; failed: busbar_120_percent_ampacity_leg, sum_of_breakers_rule; not determined: busbar_120_percent_position_leg), and the alternative connections listed in data/service_headroom.json are not priced in any artifact. The cost used for the paybacks is an installed-price estimate from research, not a quote for a connection this panel supports, so the installed payback is not determined until such a quote exists"
  },
  "superseded": "additive cross-model splicing (behavior + battery from different engines) replaced by the integrated pipeline; package payback framings that credit free behavior to hardware remain invalid"
 }

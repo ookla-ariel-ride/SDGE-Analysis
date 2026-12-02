@@ -61,6 +61,30 @@ to "does this household have an EV", which let a committed EV artifact hand a
 household with no EV a $1,221/yr EV charge-reschedule package, in the packages
 block that feeds the report's own §0/§7/§15 verdicts.
 
+LOAD BASIS OF EACH PAYBACK (issue #321 finding 1). The MID block carries three
+battery-alone paybacks, and they are not on one load:
+  battery_alone_payback_yr              published policy, baseline load BEFORE the free fix
+  battery_alone_payback_post_fix_yr     published policy, load AFTER the free fix
+  battery_alone_payback_evening_only_yr evening-only policy, baseline load BEFORE the free fix
+battery_dispatch_policies.json publishes the evening-only policy only in its pw3
+block (baseline load); its post_behavior block carries the published policy
+alone. So the evening-only figure may be compared with the first payback (same
+load), never with the second. packages.MID.payback_load_basis labels each
+figure and packages.MID.dispatch_policy_comparison holds the one same-basis
+pair; the after-free-fix evening-only payback is published as not_determined,
+because no committed artifact carries that saving and this script computes
+nothing new.
+
+SITE CONSTRAINTS (issue #321 finding 1). PW3_COST is a research installed-price
+estimate, not a quote for a connection this panel supports. site_constraints is READ from
+data/service_headroom.json (battery_inverter block, written by
+service_headroom.py) and carries its interconnection verdict beside the
+paybacks: which panel tests fail, the backfeed shortfall, and the alternative
+connections that artifact lists and does not price. This script invents no
+connection cost: when the load-side breaker connection does not pass both legs
+of the busbar rule, installed_payback_determined is false. Fails closed if the
+artifact, or any field read from it, is missing.
+
 Run AFTER behavior_rebuild.py and battery_dispatch_policies.py.
 """
 import json, pathlib
@@ -88,6 +112,7 @@ PW3_COST = 14500          # installed, research/battery-research-notes.md
 EXPANSION_COST = 5900     # PW3 expansion increment
 HIGH_COST = PW3_COST + EXPANSION_COST
 
+HEADROOM_JSON = "service_headroom.json"            # committed data/ artifact of service_headroom.py
 BEHAVIOR_JSON = "behavior_rebuild.json"            # written to the CWD by behavior_rebuild.py
 DISPATCH_JSON = "battery_dispatch_policies.json"   # written to the CWD by battery_dispatch_policies.py
 
@@ -367,6 +392,99 @@ def _dispatch_artifact_has_ev(doc, path):
         "EV charge reschedule")
 
 
+# Load-basis labels for the battery-alone paybacks (see the module docstring).
+BASIS_BASELINE = "baseline_load_before_free_fix"
+BASIS_POST_FIX = "load_after_free_fix"
+
+
+def _site_constraints():
+    """The battery's interconnection verdict, READ from data/service_headroom.json.
+
+    Nothing here is computed about the panel: every value is copied from the
+    battery_inverter block service_headroom.py wrote, plus two facts about this
+    repository's own artifacts (no artifact prices an alternative connection,
+    so none is priced here). Fail closed: a missing artifact or a missing field
+    stops the run, so a package never publishes a payback with the constraint
+    silently dropped."""
+    path = DATA / HEADROOM_JSON
+    if not path.exists():
+        raise SystemExit(
+            f"no {HEADROOM_JSON} artifact at {path}: package_results.py reads "
+            "the battery's interconnection verdict from it so that the "
+            "payback is published beside the panel constraint. Run "
+            "service_headroom.py first; this script will not publish the "
+            "battery paybacks without the site constraint.")
+    doc = _read_json(path)
+    bi = doc.get("battery_inverter") if isinstance(doc, dict) else None
+    need = ("unit", "backfeed_breaker_a", "verdict", "ampacity_leg",
+            "position_leg", "shortfall_a", "sum_rule",
+            "alternatives_not_evaluated_here", "alternatives_note")
+    if not isinstance(bi, dict) or any(k not in bi for k in need) \
+            or not isinstance(bi["sum_rule"], dict) \
+            or "verdict" not in bi["sum_rule"]:
+        missing = ("battery_inverter" if not isinstance(bi, dict) else
+                   ", ".join(k for k in need if k not in bi) or "sum_rule.verdict")
+        raise SystemExit(
+            f"{path}: battery_inverter block is missing {missing}. Regenerate "
+            "it with service_headroom.py; this script will not guess a site "
+            "constraint.")
+    tests = {
+        "busbar_120_percent_ampacity_leg": bi["ampacity_leg"],
+        "busbar_120_percent_position_leg": bi["position_leg"],
+        "sum_of_breakers_rule": bi["sum_rule"]["verdict"],
+    }
+    allowed = {"pass", "fail", "not_determined"}
+    bad = {k: v for k, v in tests.items() if v not in allowed}
+    if bad:
+        raise SystemExit(
+            f"{path}: battery_inverter carries an unrecognised verdict {bad}; "
+            f"expected one of {sorted(allowed)}.")
+    # The load-side breaker connection is the one the busbar rule tests. It is
+    # supported only when BOTH conjunctive legs pass (service_headroom.py's
+    # battery_verdict). Otherwise the battery needs one of the alternative
+    # connections, and no committed artifact prices any of them.
+    load_side_supported = (tests["busbar_120_percent_ampacity_leg"] == "pass"
+                           and tests["busbar_120_percent_position_leg"] == "pass")
+    failed = sorted(k for k, v in tests.items() if v == "fail")
+    undecided = sorted(k for k, v in tests.items() if v == "not_determined")
+    if load_side_supported:
+        reason = ("the load-side breaker connection passes both legs of the "
+                  "busbar rule in data/service_headroom.json")
+    else:
+        reason = (
+            "the load-side breaker connection is not shown to fit this panel "
+            f"(interconnection verdict: {bi['verdict']}; failed: "
+            f"{', '.join(failed) or 'none'}; not determined: "
+            f"{', '.join(undecided) or 'none'}), and the alternative "
+            "connections listed in data/service_headroom.json are not priced "
+            "in any artifact. The cost used for the paybacks is an installed-"
+            "price estimate from research, not a quote for a connection this panel "
+            "supports, so the installed payback is not determined until such "
+            "a quote exists")
+    return {
+        "source": f"data/{HEADROOM_JSON}:battery_inverter",
+        "unit": bi["unit"],
+        "backfeed_breaker_a": bi["backfeed_breaker_a"],
+        "interconnection_verdict": bi["verdict"],
+        "panel_tests": tests,
+        "panel_tests_failed": failed,
+        "panel_tests_not_determined": undecided,
+        "busbar_backfeed_shortfall_a": bi["shortfall_a"],
+        "alternative_connections": list(bi["alternatives_not_evaluated_here"]),
+        "alternative_connections_note": bi["alternatives_note"],
+        "alternative_connections_priced": False,
+        "connection_cost_usd": None,
+        "connection_cost_status": "not_determined",
+        "payback_cost_basis": ("installed-price estimate from research "
+                               "(research/battery-research-notes.md), not a "
+                               "quote for a connection this panel supports"),
+        "installed_payback_determined": load_side_supported,
+        "installed_payback_status": ("determined" if load_side_supported
+                                     else "not_determined"),
+        "installed_payback_reason": reason,
+    }
+
+
 _check_cohort([(BEHAVIOR_JSON, "behavior_rebuild.py"), (DISPATCH_JSON, "battery_dispatch_policies.py")])
 br = _resolve_artifact(BEHAVIOR_JSON, "behavior_rebuild.py",
                        check=_behavior_artifact_has_ev)
@@ -454,6 +572,7 @@ FREE_FIX_PHRASE = {EV_FREE_FIX: "EV shift",
 batt_alone = bp["pw3"][bp["published_policy"]]["save"]   # baseline battery marginal
 batt_post = pb["mid"]["battery_marginal"]            # battery marginal after the free fix
 evening = bp["pw3"]["evening"]["save"]               # evening-only variant
+site_constraints = _site_constraints()               # read, never computed
 
 out = {
     "basis": (f"integrated pipeline: behavior_rebuild.py {FREE_FIX_PHRASE} -> "
@@ -486,6 +605,33 @@ out = {
             "battery_alone_payback_yr": round(PW3_COST / batt_alone, 1),
             "battery_alone_payback_post_fix_yr": round(PW3_COST / batt_post, 1),
             "battery_alone_payback_evening_only_yr": round(PW3_COST / evening, 1),
+            # Which LOAD each payback above was computed on. The evening-only
+            # figure is on the baseline load, so it shares a basis with
+            # battery_alone_payback_yr and NOT with ..._post_fix_yr.
+            "payback_load_basis": {
+                "battery_alone_payback_yr": BASIS_BASELINE,
+                "battery_alone_payback_post_fix_yr": BASIS_POST_FIX,
+                "battery_alone_payback_evening_only_yr": BASIS_BASELINE,
+            },
+            # The one dispatch-policy comparison the committed artifacts
+            # support on a single load. Arithmetic on pw3 saves only.
+            "dispatch_policy_comparison": {
+                "load_basis": BASIS_BASELINE,
+                "published_policy": bp["published_policy"],
+                "published_policy_save_yr": batt_alone,
+                "evening_only_save_yr": evening,
+                "published_policy_payback_yr": round(PW3_COST / batt_alone, 1),
+                "evening_only_payback_yr": round(PW3_COST / evening, 1),
+                "evening_only_payback_after_free_fix_yr": None,
+                "evening_only_payback_after_free_fix_status": "not_determined",
+                "evening_only_payback_after_free_fix_reason": (
+                    f"{DISPATCH_JSON} publishes the evening-only policy on the "
+                    "baseline load only (pw3.evening); its post_behavior block "
+                    "carries the published policy alone. "
+                    "battery_dispatch_policies.py would have to run the "
+                    "evening-only policy on the load after the free fix to "
+                    "settle it"),
+            },
             "projected_bill_current_rates_yr": pb["mid"]["bill"],
             "note": (f"single integrated run: {FREE_FIX_PHRASE} then price-aware "
                      "PW3 dispatch, re-billed end-to-end"),
@@ -505,6 +651,7 @@ out = {
                      "endurance is the reason to buy it"),
         },
     },
+    "site_constraints": site_constraints,
     "superseded": ("additive cross-model splicing (behavior + battery from different "
                    "engines) replaced by the integrated pipeline; package payback "
                    "framings that credit free behavior to hardware remain invalid"),

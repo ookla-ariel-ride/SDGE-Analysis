@@ -11,7 +11,15 @@
   "month_max": 705.42,
   "imports_kwh": 23376.5,
   "exports_kwh": 9963.5,
-  "onpeak_import_kwh": 4022.4
+  "onpeak_import_kwh": 4022.4,
+  "actual_billed_window": {
+   "start": "2025-06-27",
+   "end": "2026-06-26",
+   "days": 365,
+   "bill_periods": 13,
+   "source": "data/electric_bill_summary.csv (sum of current_charges)",
+   "same_window_as_model": false
+  }
  },
  "detection": {
   "rule": "power >= rolling-24h-20th-pct baseline + 2.5 kW, >=30 min contiguous, session peak excess >= 8 kW; EV kWh = clip(excess,0,11.5kW)*0.25h, <= interval import",
@@ -66,5 +74,165 @@
   "marginal_after_scenario_a": 1751.91,
   "double_count_avoided": 134.8
  },
- "note": "Model absolute bills run high vs audited $3,282/yr; report DELTAS. Old crude 2.5 kW-cap method claimed ~$1,330/yr; see scenarios for honest session-based range."
+ "note": "Model absolute bills run high vs audited $3,282/yr; report DELTAS. Old crude 2.5 kW-cap method claimed ~$1,330/yr; see scenarios for honest session-based range.",
+ "scenario_assumptions": {
+  "a": {
+   "kind": "compliance scenario",
+   "trip_deadline_enforced": false,
+   "vehicle_availability_modeled": false,
+   "constraints_enforced": [
+    "destination power cap per 15-minute interval",
+    "energy conservation"
+   ],
+   "destination_rule": "super-off-peak intervals with room, from the midnight after the session starts, forward without a time limit; backward from the end of the data window when the forward search runs out",
+   "selection": "all detected sessions",
+   "sessions_detected": 563,
+   "shift_delay": {
+    "pool": "EV session",
+    "pairing": "first in, first out within each pool, in the order the placement rule poured the energy",
+    "delay_is": "destination interval start minus source interval start, wall-clock hours",
+    "pools_moved": 152,
+    "kwh_moved": 2618.4,
+    "kwh_unplaced": 0.0,
+    "delay_hours_per_kwh": {
+     "min": -19.0,
+     "median": 16.5,
+     "p90": 20.5,
+     "max": 27.5
+    },
+    "kwh_delayed_over_12h": 1433.6,
+    "kwh_delayed_over_24h": 33.6,
+    "kwh_placed_earlier_than_source": 50.9,
+    "kwh_placed_by_backward_search": 50.9,
+    "completion_delay_hours_per_pool": {
+     "median": 18.0,
+     "p90": 20.75,
+     "max": 27.25
+    },
+    "pools_completing_over_12h_later": 103,
+    "pools_completing_over_24h_later": 4
+   }
+  },
+  "b": {
+   "kind": "compliance scenario",
+   "trip_deadline_enforced": false,
+   "vehicle_availability_modeled": false,
+   "constraints_enforced": [
+    "destination power cap per 15-minute interval",
+    "energy conservation"
+   ],
+   "destination_rule": "super-off-peak intervals with room, from the midnight after the session starts, forward without a time limit; backward from the end of the data window when the forward search runs out",
+   "selection": "single seeded draw",
+   "selection_seed": 42,
+   "selection_probability": 0.8,
+   "selection_draws_run": 1,
+   "sessions_detected": 563,
+   "sessions_selected": 456,
+   "shift_delay": {
+    "pool": "EV session",
+    "pairing": "first in, first out within each pool, in the order the placement rule poured the energy",
+    "delay_is": "destination interval start minus source interval start, wall-clock hours",
+    "pools_moved": 123,
+    "kwh_moved": 2116.0,
+    "kwh_unplaced": 0.0,
+    "delay_hours_per_kwh": {
+     "min": 0.75,
+     "median": 16.5,
+     "p90": 20.5,
+     "max": 27.5
+    },
+    "kwh_delayed_over_12h": 1151.0,
+    "kwh_delayed_over_24h": 33.6,
+    "kwh_placed_earlier_than_source": 0.0,
+    "kwh_placed_by_backward_search": 0.0,
+    "completion_delay_hours_per_pool": {
+     "median": 17.75,
+     "p90": 20.75,
+     "max": 27.25
+    },
+    "pools_completing_over_12h_later": 79,
+    "pools_completing_over_24h_later": 4
+   }
+  },
+  "c": {
+   "kind": "compliance scenario",
+   "includes_scenario": "a",
+   "movable_share": 0.25,
+   "movable_share_basis": "assumed",
+   "appliances_identified": false,
+   "house_load_source": "the stated share of every on-peak interval's remaining non-EV import",
+   "deadline_enforced": false,
+   "constraints_enforced": [
+    "destination power cap per 15-minute interval",
+    "energy conservation"
+   ],
+   "house_shift_delay": {
+    "pool": "one day of on-peak house load",
+    "pairing": "first in, first out within each pool, in the order the placement rule poured the energy",
+    "delay_is": "destination interval start minus source interval start, wall-clock hours",
+    "pools_moved": 365,
+    "kwh_moved": 777.9,
+    "kwh_unplaced": 0.0,
+    "delay_hours_per_kwh": {
+     "min": -6.75,
+     "median": 7.25,
+     "p90": 9.5,
+     "max": 17.25
+    },
+    "kwh_delayed_over_12h": 3.2,
+    "kwh_delayed_over_24h": 0.0,
+    "kwh_placed_earlier_than_source": 0.1,
+    "kwh_placed_by_backward_search": 0.1,
+    "completion_delay_hours_per_pool": {
+     "median": 5.75,
+     "p90": 7.0,
+     "max": 13.25
+    },
+    "pools_completing_over_12h_later": 1,
+    "pools_completing_over_24h_later": 0
+   },
+   "trip_deadline_enforced": false,
+   "vehicle_availability_modeled": false
+  },
+  "d": {
+   "kind": "compliance scenario",
+   "includes_scenario": "a",
+   "movable_share": 0.5,
+   "movable_share_basis": "assumed",
+   "appliances_identified": false,
+   "house_load_source": "the stated share of every on-peak interval's remaining non-EV import",
+   "deadline_enforced": false,
+   "constraints_enforced": [
+    "destination power cap per 15-minute interval",
+    "energy conservation"
+   ],
+   "house_shift_delay": {
+    "pool": "one day of on-peak house load",
+    "pairing": "first in, first out within each pool, in the order the placement rule poured the energy",
+    "delay_is": "destination interval start minus source interval start, wall-clock hours",
+    "pools_moved": 365,
+    "kwh_moved": 1555.7,
+    "kwh_unplaced": 0.0,
+    "delay_hours_per_kwh": {
+     "min": -6.75,
+     "median": 7.25,
+     "p90": 9.5,
+     "max": 17.25
+    },
+    "kwh_delayed_over_12h": 10.7,
+    "kwh_delayed_over_24h": 0.0,
+    "kwh_placed_earlier_than_source": 0.2,
+    "kwh_placed_by_backward_search": 0.2,
+    "completion_delay_hours_per_pool": {
+     "median": 6.0,
+     "p90": 7.25,
+     "max": 13.5
+    },
+    "pools_completing_over_12h_later": 3,
+    "pools_completing_over_24h_later": 0
+   },
+   "trip_deadline_enforced": false,
+   "vehicle_availability_modeled": false
+  }
+ }
 }

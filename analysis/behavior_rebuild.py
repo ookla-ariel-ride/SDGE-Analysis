@@ -50,8 +50,28 @@ domain and keeps the rest:
   - the battery block reports its marginal on the baseline, which with no EV
     shift to sit on top of is the only figure there is.
 
-Absolute model dollars run high vs the audited bills ($3,282/yr actual over these 365 days);
-use the DELTAS, which are driven by correctly-priced on-peak arbitrage.
+WHAT THE SHIFT SCENARIOS DO NOT CHECK (issue #321 finding 5). The shift is a
+COMPLIANCE scenario, not a schedule the vehicle is shown to tolerate:
+  - no trip deadline, departure time or vehicle availability is modeled. A
+    session's mistimed kWh go to the next super-off-peak intervals with room,
+    however much later that is, and at the end of the data window the fill
+    runs BACKWARD into earlier intervals. Only the per-interval power cap and
+    energy conservation are enforced;
+  - scenario (b) is ONE seeded draw (seed 42, each session kept with
+    probability 0.80), not a distribution over draws;
+  - scenarios (c)/(d) move an ASSUMED share (25% / 50%) of every on-peak
+    interval's remaining non-EV import. No appliance is identified.
+The artifact states these in `scenario_assumptions`, with diagnostics computed
+from the placements the scenario actually made (shift_delay_diagnostics): how
+many hours later each moved kWh lands, how many kWh land more than 12 h and
+24 h later, and how many land EARLIER than their source interval. The
+diagnostics only observe the placement; they never change it.
+
+Absolute model dollars run high vs the audited bills. The $3,282 actual is the
+sum of the 13 bill periods from 2025-06-27 through 2026-06-26
+(data/electric_bill_summary.csv), a DIFFERENT 365-day window from this model's
+(the 365 days before WINDOW_END); baseline.actual_billed_window records it.
+Use the DELTAS, which are driven by correctly-priced on-peak arbitrage.
 """
 import json
 import sys
@@ -69,6 +89,19 @@ WINDOW_END = dt.datetime(2026, 7, 24)   # analysis year = the 365 days before th
 import rates as R                                          # canonical module
 from rates import UDC, CEA, NBC, PCIA, BSC, energy, credit  # canonical bill-derived rates
 retail = energy  # netted energy rate (NBC applied on positive physical interval net in bill_monthly)
+
+# The audited actual quoted beside the model baseline, and the window it covers.
+# Both are read off data/electric_bill_summary.csv (13 bill periods, sum of
+# current_charges $3,282.22); the window is NOT this model's own.
+ACTUAL_BILLED = 3282
+ACTUAL_BILLED_WINDOW = {
+    "start": "2025-06-27", "end": "2026-06-26", "days": 365,
+    "bill_periods": 13,
+    "source": "data/electric_bill_summary.csv (sum of current_charges)",
+    "same_window_as_model": False,
+}
+SEED_80 = 42           # scenario (b): the one seeded draw
+P_80 = 0.80            # scenario (b): probability a session is kept
 
 # ---- detection / shifting parameters ----
 BASE_WIN = 96          # rolling-baseline window (24 h of 15-min intervals)
@@ -283,13 +316,18 @@ def build_sop_index(d):
     return idx, d.dt.values[idx]
 
 
-def place_energy(add, amount, start_ts, sop_idx, sop_ts, headroom_base, cap):
+def place_energy(add, amount, start_ts, sop_idx, sop_ts, headroom_base, cap,
+                 log=None):
     """Pour `amount` kWh into SOP intervals at/after start_ts, respecting a
     destination cap of `cap` kWh per 15-min interval net of EV charging already
     present. `cap` is the charger's power for shifted EV energy (CAP_KWH); for
     house load in a household with no charger it is derived in main(). Mutates
     `add`. Returns unplaced remainder (0 unless we run off the end of the data;
-    then we retry from the latest available overnight window)."""
+    then we retry from the latest available overnight window).
+
+    `log`, when a list, receives one (destination index, kWh, backward) tuple
+    per pour, in the order poured. It only observes; placement is identical
+    with or without it."""
     k = np.searchsorted(sop_ts, np.datetime64(start_ts))
     for q in range(k, len(sop_idx)):
         if amount <= 1e-9:
@@ -300,6 +338,8 @@ def place_energy(add, amount, start_ts, sop_idx, sop_ts, headroom_base, cap):
             put = min(room, amount)
             add[i] += put
             amount -= put
+            if log is not None:
+                log.append((int(i), float(put), False))
     if amount > 1e-9:  # sessions near the end of the data window: fill backward
         for q in range(len(sop_idx) - 1, -1, -1):
             if amount <= 1e-9:
@@ -310,7 +350,102 @@ def place_energy(add, amount, start_ts, sop_idx, sop_ts, headroom_base, cap):
                 put = min(room, amount)
                 add[i] += put
                 amount -= put
+                if log is not None:
+                    log.append((int(i), float(put), True))
     return amount
+
+
+def _pair_fifo(src_idx, src_kwh, placed):
+    """Pair one pool's source kWh with its destination pours, first in first
+    out: the earliest source kWh takes the first kWh poured. Returns
+    [(source index, destination index, kWh, backward)]. place_energy pours a
+    pool as one lump, so SOME pairing rule is needed to give each kWh a delay;
+    FIFO is the one named in the artifact."""
+    pairs = []
+    j = 0
+    rem = placed[0][1] if placed else 0.0
+    for i, e in zip(src_idx, src_kwh):
+        while e > 1e-12 and j < len(placed):
+            take = min(e, rem)
+            if take > 0:
+                pairs.append((int(i), placed[j][0], float(take), placed[j][2]))
+            e -= take
+            rem -= take
+            if rem <= 1e-12:
+                j += 1
+                rem = placed[j][1] if j < len(placed) else 0.0
+    return pairs
+
+
+def _weighted_quantile(values, weights, q):
+    """Smallest value v such that the weight at or below v is >= q of the
+    total weight (kWh-weighted, no interpolation)."""
+    order = np.argsort(values, kind="stable")
+    v = np.asarray(values, dtype=float)[order]
+    cum = np.cumsum(np.asarray(weights, dtype=float)[order])
+    return float(v[np.searchsorted(cum, q * cum[-1] - 1e-9)])
+
+
+def shift_delay_diagnostics(ts, trace, pool_name):
+    """How much LATER each moved kWh lands, from the placements a shift made.
+
+    ts: the frame's interval start times. trace: one dict per pool the shift
+    moved (an EV session, or one day's house load) with src_idx, src_kwh,
+    placed (place_energy's log) and unplaced. Delay = destination interval
+    start minus source interval start, in wall-clock hours, per kWh under the
+    FIFO pairing. Completion delay = a pool's latest destination start minus
+    its latest source start. Read-only: it never touches the placement.
+    """
+    ts = np.asarray(ts, dtype="datetime64[ns]")
+    hour = np.timedelta64(1, "h")
+    delays, kwh, backward, completion = [], [], [], []
+    unplaced = 0.0
+    for pool in trace:
+        unplaced += pool["unplaced"]
+        pairs = _pair_fifo(pool["src_idx"], pool["src_kwh"], pool["placed"])
+        if not pairs:
+            continue
+        for si, di, e, back in pairs:
+            delays.append(float((ts[di] - ts[si]) / hour))
+            kwh.append(e)
+            backward.append(back)
+        last_src = max(si for si, _di, _e, _b in pairs)
+        last_dst = max(di for _si, di, _e, _b in pairs)
+        completion.append(float((ts[last_dst] - ts[last_src]) / hour))
+    out = {
+        "pool": pool_name,
+        "pairing": ("first in, first out within each pool, in the order the "
+                    "placement rule poured the energy"),
+        "delay_is": ("destination interval start minus source interval start, "
+                     "wall-clock hours"),
+        "pools_moved": len(completion),
+        "kwh_moved": round(float(sum(kwh)), 1),
+        "kwh_unplaced": round(float(unplaced), 1),
+    }
+    if not kwh:
+        return out
+    dl = np.asarray(delays)
+    kw = np.asarray(kwh)
+    bk = np.asarray(backward, dtype=bool)
+    comp = np.asarray(completion)
+    out.update({
+        "delay_hours_per_kwh": {
+            "min": round(float(dl.min()), 2),
+            "median": round(_weighted_quantile(dl, kw, 0.5), 2),
+            "p90": round(_weighted_quantile(dl, kw, 0.9), 2),
+            "max": round(float(dl.max()), 2)},
+        "kwh_delayed_over_12h": round(float(kw[dl > 12].sum()), 1),
+        "kwh_delayed_over_24h": round(float(kw[dl > 24].sum()), 1),
+        "kwh_placed_earlier_than_source": round(float(kw[dl < 0].sum()), 1),
+        "kwh_placed_by_backward_search": round(float(kw[bk].sum()), 1),
+        "completion_delay_hours_per_pool": {
+            "median": round(_weighted_quantile(comp, np.ones(len(comp)), 0.5), 2),
+            "p90": round(_weighted_quantile(comp, np.ones(len(comp)), 0.9), 2),
+            "max": round(float(comp.max()), 2)},
+        "pools_completing_over_12h_later": int((comp > 12).sum()),
+        "pools_completing_over_24h_later": int((comp > 24).sum()),
+    })
+    return out
 
 
 def _conserve(imp_in, out, what):
@@ -330,9 +465,13 @@ def _conserve(imp_in, out, what):
     return out
 
 
-def shift_ev(d, ev, sessions, session_mask, sop_idx, sop_ts):
+def shift_ev(d, ev, sessions, session_mask, sop_idx, sop_ts, trace=None):
     """Move on-peak + off-peak EV energy of selected sessions to SOP starting
-    at the next midnight. Returns (new_imp, kwh_moved)."""
+    at the next midnight. Returns (new_imp, kwh_moved).
+
+    No trip deadline or vehicle availability is checked (see the module
+    docstring). `trace`, when a list, receives one record per moved session
+    for shift_delay_diagnostics; it does not change the shift."""
     imp = d.Consumption.values.astype(float).copy()
     add = np.zeros(len(d))
     p = d.p.values
@@ -347,15 +486,23 @@ def shift_ev(d, ev, sessions, session_mask, sop_idx, sop_ts):
             continue
         imp[sl] -= movable
         start = (pd.Timestamp(d.dt.values[a]).normalize() + pd.Timedelta(days=1))
-        left = place_energy(add, amt, start, sop_idx, sop_ts, ev, CAP_KWH)
+        log = None if trace is None else []
+        left = place_energy(add, amt, start, sop_idx, sop_ts, ev, CAP_KWH, log)
+        if trace is not None:
+            nz = np.nonzero(movable)[0]
+            trace.append({"src_idx": a + nz, "src_kwh": movable[nz],
+                          "placed": log, "unplaced": float(left)})
         moved += amt - left
     return _conserve(d.Consumption.values, imp + add, "the EV shift"), moved
 
 
-def shift_house(d, imp_in, ev, frac, sop_idx, sop_ts, cap):
+def shift_house(d, imp_in, ev, frac, sop_idx, sop_ts, cap, trace=None):
     """Move `frac` of remaining (non-EV) on-peak import, per day, to the next
     overnight SOP window (spread by the same fill rule, capped at `cap` kWh per
-    destination interval)."""
+    destination interval).
+
+    `frac` is an ASSUMED movable share of every on-peak interval; no appliance
+    is identified. `trace` is as in shift_ev, one record per day."""
     imp = imp_in.copy()
     add = np.zeros(len(d))
     p = d.p.values
@@ -372,8 +519,13 @@ def shift_house(d, imp_in, ev, frac, sop_idx, sop_ts, cap):
         if amt <= 1e-9:
             continue
         imp[ii] -= take[ii]
+        log = None if trace is None else []
         left = place_energy(add, amt, day + pd.Timedelta(days=1), sop_idx, sop_ts,
-                            ev, cap)
+                            ev, cap, log)
+        if trace is not None:
+            nz = ii[np.nonzero(take[ii])[0]]
+            trace.append({"src_idx": nz, "src_kwh": take[nz],
+                          "placed": log, "unplaced": float(left)})
         moved += amt - left
     return _conserve(imp_in, imp + add, "the house-load shift"), moved
 
@@ -468,7 +620,7 @@ def main():
     results = {"window": {"start": str(d.dt.min()), "end": str(d.dt.max()),
                           "days": int(d.dt.dt.date.nunique())},
                "baseline": {"model_bill": round(base_bill, 2),
-                            "actual_billed": 3282,
+                            "actual_billed": ACTUAL_BILLED,
                             "month_min": round(min(base_monthly.values()), 2),
                             "month_max": round(max(base_monthly.values()), 2),
                             "imports_kwh": round(float(d.imp.sum()), 1),
@@ -488,19 +640,46 @@ def main():
                              if EV_ANALYSIS else
                              _not_applicable("EV charging detection")),
                "scenarios": {}}
+    # Added AFTER the existing keys so every earlier key keeps its position.
+    results["baseline"]["actual_billed_window"] = dict(ACTUAL_BILLED_WINDOW)
+    assumptions = {}
+    ts = d.dt.values
+    EV_LIMITS = {
+        "kind": "compliance scenario",
+        "trip_deadline_enforced": False,
+        "vehicle_availability_modeled": False,
+        "constraints_enforced": ["destination power cap per 15-minute interval",
+                                 "energy conservation"],
+        "destination_rule": ("super-off-peak intervals with room, from the "
+                             "midnight after the session starts, forward "
+                             "without a time limit; backward from the end of "
+                             "the data window when the forward search runs out"),
+    }
 
     if EV_ANALYSIS:
         all_mask = [True] * len(sessions)
-        rng = np.random.default_rng(42)
-        mask80 = [bool(rng.random() < 0.80) for _ in sessions]
+        rng = np.random.default_rng(SEED_80)
+        mask80 = [bool(rng.random() < P_80) for _ in sessions]
 
         # (a) EV-only, 100 %
-        impA, movedA = shift_ev(d, ev, sessions, all_mask, sop_idx, sop_ts)
+        traceA = []
+        impA, movedA = shift_ev(d, ev, sessions, all_mask, sop_idx, sop_ts, traceA)
+        assumptions["a"] = dict(
+            EV_LIMITS, selection="all detected sessions",
+            sessions_detected=len(sessions),
+            shift_delay=shift_delay_diagnostics(ts, traceA, "EV session"))
         a = run(impA, "a: EV-only, 100% compliance"); a["kwh_moved"] = round(movedA, 1)
         results["scenarios"]["a"] = a
 
         # (b) EV-only, 80 %
-        impB, movedB = shift_ev(d, ev, sessions, mask80, sop_idx, sop_ts)
+        traceB = []
+        impB, movedB = shift_ev(d, ev, sessions, mask80, sop_idx, sop_ts, traceB)
+        assumptions["b"] = dict(
+            EV_LIMITS, selection="single seeded draw", selection_seed=SEED_80,
+            selection_probability=P_80, selection_draws_run=1,
+            sessions_detected=len(sessions),
+            sessions_selected=int(sum(mask80)),
+            shift_delay=shift_delay_diagnostics(ts, traceB, "EV session"))
         b = run(impB, "b: EV-only, 80% compliance (seeded)")
         b["kwh_moved"] = round(movedB, 1)
         b["sessions_moved"] = int(sum(mask80))
@@ -517,6 +696,8 @@ def main():
         # Publish them as stubs rather than as a $0 that reads like a finding.
         results["scenarios"]["a"] = _not_applicable("the EV-only shift scenario")
         results["scenarios"]["b"] = _not_applicable("the EV-only shift scenario")
+        assumptions["a"] = _not_applicable("the EV-only shift scenario")
+        assumptions["b"] = _not_applicable("the EV-only shift scenario")
         impA = d.imp.values.astype(float).copy()   # nothing shifted yet
         ev_left = ev                               # zeros
         base_moved = 0.0
@@ -531,14 +712,39 @@ def main():
 
     # (c) 25 % of remaining on-peak non-EV load, on top of scenario (a) where
     #     there is one (no EV -> impA is the untouched baseline)
-    impC, movedC_house = shift_house(d, impA, ev_left, 0.25, sop_idx, sop_ts, house_cap)
+    def house_assumptions(frac, trace):
+        out = {
+            "kind": "compliance scenario",
+            "includes_scenario": "a" if EV_ANALYSIS else None,
+            "movable_share": frac,
+            "movable_share_basis": "assumed",
+            "appliances_identified": False,
+            "house_load_source": ("the stated share of every on-peak "
+                                  "interval's remaining non-EV import"),
+            "deadline_enforced": False,
+            "constraints_enforced": EV_LIMITS["constraints_enforced"],
+            "house_shift_delay": shift_delay_diagnostics(
+                ts, trace, "one day of on-peak house load"),
+        }
+        if EV_ANALYSIS:
+            out["trip_deadline_enforced"] = False
+            out["vehicle_availability_modeled"] = False
+        return out
+
+    traceC = []
+    impC, movedC_house = shift_house(d, impA, ev_left, 0.25, sop_idx, sop_ts,
+                                     house_cap, traceC)
+    assumptions["c"] = house_assumptions(0.25, traceC)
     c = run(impC, c_label)
     c["kwh_moved"] = round(base_moved + movedC_house, 1)
     c["house_kwh_moved"] = round(movedC_house, 1)
     results["scenarios"]["c"] = c
 
     # (d) stretch: the same at 50 %
-    impD, movedD_house = shift_house(d, impA, ev_left, 0.50, sop_idx, sop_ts, house_cap)
+    traceD = []
+    impD, movedD_house = shift_house(d, impA, ev_left, 0.50, sop_idx, sop_ts,
+                                     house_cap, traceD)
+    assumptions["d"] = house_assumptions(0.50, traceD)
     sd = run(impD, d_label)
     sd["kwh_moved"] = round(base_moved + movedD_house, 1)
     sd["house_kwh_moved"] = round(movedD_house, 1)
@@ -589,6 +795,8 @@ def main():
                            "scenarios a/b) are not applicable and scenarios c/d "
                            "are pure house-load shifts. Report DELTAS between "
                            "scenarios, not the absolute model bill.")
+
+    results["scenario_assumptions"] = assumptions
 
     with open("behavior_rebuild.json", "w") as fh:
         json.dump(results, fh, indent=1)

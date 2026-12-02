@@ -97,6 +97,20 @@ would pay per year under that scenario, holding physical usage fixed -- the
 single number that answers "which structural change hurts most, and by how
 much."
 
+WHAT THE DOLLAR FIGURES MEASURE (issue #321 finding 2). rates.bill_nem sums
+twelve SIGNED monthly balances: a month in which export credits exceed charges
+contributes a negative amount, and no annual true-up, credit forfeiture or
+minimum-charge settlement is applied. Every *_usd figure here is therefore a
+signed annual credit balance BEFORE annual settlement, or a change in one. It
+is not a payable bill. A scenario's own implied post-package balance
+(baseline_bill_usd - behavior_save_usd - battery_marginal_save_usd) can fall
+below the year's fixed charges (rates.BSC x billing days), and can go negative:
+that is a balance no customer is billed. The artifact states this in
+`quantity_label`, publishes each scenario's `post_package_signed_balance_usd`
+beside `annual_fixed_charge_usd`, and flags
+`post_package_balance_below_fixed_charge`. The settled payable amount is NOT
+computed (the settlement mechanics are not modeled): it reads not_determined.
+
 Output: tou_structure_stress.json. This script fully regenerates the
 committed artifact.
 """
@@ -350,6 +364,32 @@ _FIX_SENTENCE_PHRASE = {
 }
 
 
+QUANTITY_LABEL = (
+    "Every *_usd figure is a signed annual credit balance before annual "
+    "settlement (the sum of twelve signed monthly balances from "
+    "rates.bill_nem), or a change in one. It is not a payable bill and not a "
+    "payable-bill reduction: no annual true-up, credit forfeiture or minimum "
+    "charge is applied.")
+
+
+def _balance_diagnostics(baseline_bill, behavior_save, battery_marginal,
+                         fixed_charge):
+    """The signed balance a structure's own three figures imply once the free
+    fix and the battery are both applied, set beside the year's fixed charges.
+
+    Pure arithmetic on figures this script already computes; no settlement is
+    modeled. A balance under the fixed charges means the signed energy and NBC
+    terms net to a credit over the year -- an amount annual settlement would
+    change, which is why the flag exists."""
+    balance = baseline_bill - behavior_save - battery_marginal
+    return {
+        "post_package_signed_balance_usd": round(balance, 2),
+        "annual_fixed_charge_usd": round(fixed_charge, 2),
+        "post_package_balance_minus_fixed_charge_usd": round(balance - fixed_charge, 2),
+        "post_package_balance_below_fixed_charge": bool(balance < fixed_charge),
+    }
+
+
 def _jsonify_structure(params):
     """Plain-JSON rendering of a scenario's window-structure params."""
     return {
@@ -368,6 +408,9 @@ def _build_output(d):
     text (issue #245 fix round 1) against a synthetic no-EV frame without
     ever touching the real committed data/tou_structure_stress.json."""
     cur_baseline, cur_behavior_save, cur_battery_marginal, cur_scenario = _pipeline(d)
+    # The year's fixed charges exactly as rates.bill_nem_monthly bills them:
+    # BSC per billing day. Structure-invariant (no scenario changes the days).
+    fixed_charge = int(d.dt.dt.date.nunique()) * R.BSC
 
     out = {
         "method": (
@@ -380,12 +423,21 @@ def _build_output(d):
             "p/seas assignment -- both already read p/hour/seas off the "
             "frame they are given, so no changes to either module were "
             "needed."),
+        "quantity_label": QUANTITY_LABEL,
+        "settlement_modeled": False,
+        "payable_bill_after_settlement": "not_determined",
+        "annual_fixed_charge_usd": round(fixed_charge, 2),
+        "annual_fixed_charge_basis": (
+            "rates.BSC ($/day) x the billing days in the modeled year; the "
+            "floor a signed balance is compared with"),
         "current_structure": _jsonify_structure(CURRENT),
         "current_figures_usd": {
             "baseline_bill": round(cur_baseline, 2),
             "behavior_save": round(cur_behavior_save, 2),
             "battery_marginal_save": round(cur_battery_marginal, 2),
         },
+        "current_balance_diagnostics": _balance_diagnostics(
+            cur_baseline, cur_behavior_save, cur_battery_marginal, fixed_charge),
         "scenarios": {},
     }
 
@@ -409,6 +461,12 @@ def _build_output(d):
             "battery_marginal_delta_usd": round(battery_delta, 2),
             "total_package_impact_usd": round(total_impact, 2),
         }
+        out["scenarios"][key].update(
+            _balance_diagnostics(base, beh, batt, fixed_charge))
+
+    out["scenarios_with_balance_below_fixed_charge"] = [
+        k for k, v in out["scenarios"].items()
+        if v["post_package_balance_below_fixed_charge"]]
 
     worst_key = max(out["scenarios"], key=lambda k: out["scenarios"][k]["total_package_impact_usd"])
     worst = out["scenarios"][worst_key]

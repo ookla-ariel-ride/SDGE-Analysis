@@ -162,6 +162,33 @@ BASE_DISPATCH = dict(published_save=2328, evening_save=1720, mid_marginal=2238,
                      high_bill=1229)
 
 
+_HEADROOM_OMIT = object()
+
+
+def _headroom_json(ampacity_leg="fail", position_leg="not_determined",
+                   sum_rule="fail", shortfall_a=30.0, drop=_HEADROOM_OMIT):
+    """data/service_headroom.json as package_results.py reads it: only the
+    battery_inverter fields. The values are INVENTED for the fixture (a 30 A
+    shortfall, two alternatives) and deliberately differ from the committed
+    artifact's, so a case that passes cannot be reading the real file. `drop`
+    names one battery_inverter key to leave out."""
+    bi = {
+        "unit": "Fixture Battery",
+        "backfeed_breaker_a": 50.0,
+        "verdict": "FIXTURE VERDICT",
+        "ampacity_leg": ampacity_leg,
+        "position_leg": position_leg,
+        "shortfall_a": shortfall_a,
+        "sum_rule": {"verdict": sum_rule},
+        "alternatives_not_evaluated_here": ["fixture route one",
+                                            "fixture route two"],
+        "alternatives_note": "fixture note: none priced",
+    }
+    if drop is not _HEADROOM_OMIT:
+        del bi[drop]
+    return json.dumps({"battery_inverter": bi})
+
+
 def _household_yaml(has_ev):
     """test_scripts_runnable.SYNTH_HOUSEHOLD as an EV or a genuinely EV-FREE
     intake.
@@ -199,6 +226,10 @@ def _build_root(tmp, has_ev=True):
     (tmp / "data").mkdir()
     (tmp / "private").mkdir()
     (tmp / "private" / "household.yaml").write_text(_household_yaml(has_ev))
+    # package_results.py reads the battery's interconnection verdict from the
+    # committed data/service_headroom.json and fails closed without it (issue
+    # #321 finding 1), so every root carries one.
+    (tmp / "data" / "service_headroom.json").write_text(_headroom_json())
     return tmp
 
 
@@ -848,6 +879,134 @@ def case_ev_mid_package_still_includes_the_scenario_a_free_fix():
             "household, and post_behavior still names scenario a")
 
 
+def _ev_root(td, headroom_text=None):
+    tmp = _committed_only_root(td, _behavior_json(**BASE_BEHAVIOR))
+    if headroom_text is None:
+        (tmp / "data" / "service_headroom.json").unlink()
+    else:
+        (tmp / "data" / "service_headroom.json").write_text(headroom_text)
+    return tmp
+
+
+def case_site_constraints_are_read_from_the_headroom_artifact():
+    """Issue #321 finding 1: the payback is published beside the panel
+    constraint, and every constraint value is the headroom artifact's own.
+    Fixture: ampacity leg fail, position leg not_determined, sum rule fail,
+    30 A shortfall, two unpriced alternatives. Expected values are written out
+    by hand from that fixture."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        sc = json.loads((tmp / "data" / "package_results.json").read_text()
+                        )["site_constraints"]
+    assert sc["source"] == "data/service_headroom.json:battery_inverter", sc
+    assert sc["unit"] == "Fixture Battery" and sc["backfeed_breaker_a"] == 50.0, sc
+    assert sc["interconnection_verdict"] == "FIXTURE VERDICT", sc
+    assert sc["busbar_backfeed_shortfall_a"] == 30.0, sc
+    assert sc["panel_tests"] == {
+        "busbar_120_percent_ampacity_leg": "fail",
+        "busbar_120_percent_position_leg": "not_determined",
+        "sum_of_breakers_rule": "fail"}, sc
+    assert sc["panel_tests_failed"] == ["busbar_120_percent_ampacity_leg",
+                                        "sum_of_breakers_rule"], sc
+    assert sc["panel_tests_not_determined"] == [
+        "busbar_120_percent_position_leg"], sc
+    assert sc["alternative_connections"] == ["fixture route one",
+                                             "fixture route two"], sc
+    assert sc["alternative_connections_note"] == "fixture note: none priced", sc
+    assert sc["alternative_connections_priced"] is False, sc
+    assert sc["connection_cost_usd"] is None, sc
+    assert sc["connection_cost_status"] == "not_determined", sc
+    assert sc["installed_payback_determined"] is False, sc
+    assert sc["installed_payback_status"] == "not_determined", sc
+    assert "FIXTURE VERDICT" in sc["installed_payback_reason"], sc
+    assert "not priced" in sc["installed_payback_reason"], sc
+    return ("site_constraints carries the headroom artifact's failed tests, "
+            "30 A shortfall and unpriced alternatives, and the installed "
+            "payback reads not_determined")
+
+
+def case_installed_payback_is_determined_only_when_both_busbar_legs_pass():
+    """The flag is derived from the two conjunctive legs, never a constant:
+    pass+pass -> determined; any other pairing -> not determined. A failing
+    sum rule alone does not block it (that rule is an ALTERNATIVE path)."""
+    want = {("pass", "pass"): True, ("pass", "not_determined"): False,
+            ("not_determined", "pass"): False, ("fail", "pass"): False,
+            ("pass", "fail"): False}
+    for (amp, pos), expected in want.items():
+        with tempfile.TemporaryDirectory() as td:
+            tmp = _ev_root(td, _headroom_json(ampacity_leg=amp, position_leg=pos))
+            r = _run(tmp)
+            assert r.returncode == 0, r.stderr[-2000:]
+            sc = json.loads((tmp / "data" / "package_results.json").read_text()
+                            )["site_constraints"]
+        assert sc["installed_payback_determined"] is expected, (amp, pos, sc)
+        assert sc["installed_payback_status"] == (
+            "determined" if expected else "not_determined"), (amp, pos, sc)
+        # No connection cost is ever invented, whichever way the flag falls.
+        assert sc["connection_cost_usd"] is None, sc
+    return ("installed_payback_determined is true only when both busbar legs "
+            "pass (5 leg pairings checked); no connection cost is invented")
+
+
+def case_missing_or_malformed_headroom_artifact_fails_closed():
+    """No service_headroom.json, one with a field missing, and one with an
+    unknown verdict word each stop the run and leave NO package artifact."""
+    shapes = {
+        "missing file": (None, "no service_headroom.json artifact"),
+        "missing shortfall_a": (_headroom_json(drop="shortfall_a"), "shortfall_a"),
+        "missing sum_rule": (_headroom_json(drop="sum_rule"), "sum_rule"),
+        "no battery_inverter block": (json.dumps({}), "battery_inverter"),
+        "unknown verdict word": (_headroom_json(ampacity_leg="maybe"),
+                                 "unrecognised verdict"),
+    }
+    for label, (text, needle) in shapes.items():
+        with tempfile.TemporaryDirectory() as td:
+            tmp = _ev_root(td, text)
+            r = _run(tmp)
+            assert r.returncode != 0, f"{label}: exited 0"
+            assert needle in r.stderr, f"{label}: {r.stderr[-800:]}"
+            assert not (tmp / "data" / "package_results.json").exists(), label
+    return (f"{len(shapes)} missing/malformed headroom shapes each fail closed "
+            "and publish no package artifact")
+
+
+def case_each_payback_names_its_load_basis_and_the_comparison_is_same_basis():
+    """Issue #321 finding 1(c). Fixture saves: published 2328 and evening-only
+    1720 on the baseline load, published 2238 after the free fix; cost 14,500.
+    By hand: 14500/2328 = 6.23 -> 6.2; 14500/1720 = 8.43 -> 8.4;
+    14500/2238 = 6.48 -> 6.5. The evening-only figure shares a load with the
+    6.2, not with the 6.5, and no after-free-fix evening figure exists."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        mid = json.loads((tmp / "data" / "package_results.json").read_text()
+                         )["packages"]["MID"]
+    assert (mid["battery_alone_payback_yr"], mid["battery_alone_payback_post_fix_yr"],
+            mid["battery_alone_payback_evening_only_yr"]) == (6.2, 6.5, 8.4), mid
+    assert mid["payback_load_basis"] == {
+        "battery_alone_payback_yr": "baseline_load_before_free_fix",
+        "battery_alone_payback_post_fix_yr": "load_after_free_fix",
+        "battery_alone_payback_evening_only_yr": "baseline_load_before_free_fix",
+    }, mid
+    cmp_ = mid["dispatch_policy_comparison"]
+    assert cmp_["load_basis"] == "baseline_load_before_free_fix", cmp_
+    assert cmp_["published_policy"] == _published_policy(), cmp_
+    assert (cmp_["published_policy_save_yr"], cmp_["evening_only_save_yr"]) == (
+        2328, 1720), cmp_
+    assert (cmp_["published_policy_payback_yr"], cmp_["evening_only_payback_yr"]
+            ) == (6.2, 8.4), cmp_
+    assert cmp_["evening_only_payback_after_free_fix_yr"] is None, cmp_
+    assert cmp_["evening_only_payback_after_free_fix_status"] == "not_determined", cmp_
+    assert "battery_dispatch_policies.py" in cmp_[
+        "evening_only_payback_after_free_fix_reason"], cmp_
+    return ("each MID payback names its load basis; the policy comparison "
+            "pairs 6.2 yr with 8.4 yr on the baseline load, and the "
+            "after-free-fix evening-only payback is not_determined")
+
+
 def _is_stub(node):
     return isinstance(node, dict) and node.get("not_applicable") is True
 
@@ -866,6 +1025,10 @@ CASES = [
     case_upstream_artifact_from_the_other_household_is_refused,
     case_no_ev_mid_package_includes_the_scenario_c_free_fix,
     case_ev_mid_package_still_includes_the_scenario_a_free_fix,
+    case_site_constraints_are_read_from_the_headroom_artifact,
+    case_installed_payback_is_determined_only_when_both_busbar_legs_pass,
+    case_missing_or_malformed_headroom_artifact_fails_closed,
+    case_each_payback_names_its_load_basis_and_the_comparison_is_same_basis,
 ]
 
 

@@ -529,6 +529,265 @@ def case_worst_scenario_is_the_true_argmax_on_the_real_year():
     return f"the committed worst_scenario ({worst_key}) is the true argmax on the real measured year"
 
 
+# ---------------------------------------------------------------------------
+# (e) issue #321 finding 2 -- what the dollar figures measure
+# ---------------------------------------------------------------------------
+@case
+def case_balance_diagnostics_match_hand_arithmetic():
+    """Three hand cases. (1) the published midday figures: 3298.14 - 1239.88
+    - 2155.28 = -97.02, which is 386.62 under a 289.60 fixed charge -> flagged.
+    (2) 1000 - 100 - 200 = 700, 410.40 over 289.60 -> not flagged.
+    (3) a balance EQUAL to the fixed charge (400 - 50 - 50 = 300 vs 300) is
+    not below it -> not flagged."""
+    got = tss._balance_diagnostics(3298.14, 1239.88, 2155.28, 289.60)
+    assert got == {"post_package_signed_balance_usd": -97.02,
+                   "annual_fixed_charge_usd": 289.6,
+                   "post_package_balance_minus_fixed_charge_usd": -386.62,
+                   "post_package_balance_below_fixed_charge": True}, got
+    got = tss._balance_diagnostics(1000.0, 100.0, 200.0, 289.60)
+    assert got == {"post_package_signed_balance_usd": 700.0,
+                   "annual_fixed_charge_usd": 289.6,
+                   "post_package_balance_minus_fixed_charge_usd": 410.4,
+                   "post_package_balance_below_fixed_charge": False}, got
+    got = tss._balance_diagnostics(400.0, 50.0, 50.0, 300.0)
+    assert got["post_package_balance_below_fixed_charge"] is False, got
+    return ("balance diagnostics: -97.02 against 289.60 is flagged (386.62 "
+            "under); 700.00 and an exactly-equal balance are not")
+
+
+@case
+def case_output_labels_the_quantity_and_does_not_model_settlement():
+    """_build_output on an 8-day synthetic frame. The fixed charge is written
+    out by hand: 8 billing days x $0.79343/day (the bill-derived daily charge)
+    = 6.34744 -> 6.35. Every scenario's diagnostics must agree with its own
+    published three figures to within rounding, and the flagged list must be
+    exactly the scenarios whose flag is set."""
+    d = _synthetic_frame(n_days=8, kwh_per_interval=6.0, gen_kwh_per_interval=3.0)
+    out = tss._build_output(d)
+    assert out["settlement_modeled"] is False, out["settlement_modeled"]
+    assert out["payable_bill_after_settlement"] == "not_determined"
+    label = out["quantity_label"]
+    assert "before annual settlement" in label and "not a payable bill" in label, label
+    assert out["annual_fixed_charge_usd"] == 6.35, out["annual_fixed_charge_usd"]
+    flagged = []
+    blocks = dict(out["scenarios"])
+    for key, s in blocks.items():
+        implied = (s["baseline_bill_usd"] - s["behavior_save_usd"]
+                   - s["battery_marginal_save_usd"])
+        assert abs(s["post_package_signed_balance_usd"] - implied) <= 0.021, (key, s)
+        assert s["annual_fixed_charge_usd"] == 6.35, (key, s)
+        near_floor = abs(s["post_package_signed_balance_usd"] - 6.35) < 0.01
+        assert near_floor or s["post_package_balance_below_fixed_charge"] is bool(
+            s["post_package_signed_balance_usd"] < 6.35), (key, s)
+        if s["post_package_balance_below_fixed_charge"]:
+            flagged.append(key)
+    assert out["scenarios_with_balance_below_fixed_charge"] == flagged, out
+    cur = out["current_balance_diagnostics"]
+    c = out["current_figures_usd"]
+    assert abs(cur["post_package_signed_balance_usd"] - (
+        c["baseline_bill"] - c["behavior_save"] - c["battery_marginal_save"])) <= 0.021, cur
+    return ("the artifact labels its figures as pre-settlement signed balances, "
+            "publishes the fixed charge (8 days -> $6.35) and per-scenario "
+            "balances consistent with the three published figures")
+
+
+@case
+def case_committed_artifact_flags_the_midday_scenario_balance():
+    """On the committed artifact (no archive needed). By hand from its own
+    figures: 3298.14 - 1239.88 - 2155.28 = -97.02 (the generator rounds the
+    unrounded sum, so +/- one cent), under the 365 x 0.79343 = 289.60 fixed
+    charge. That scenario, and only that one, is flagged."""
+    art = json.loads(ARTIFACT.read_text())
+    s = art["scenarios"]["midday_sop_narrowed"]
+    assert (s["baseline_bill_usd"], s["behavior_save_usd"],
+            s["battery_marginal_save_usd"]) == (3298.14, 1239.88, 2155.28), s
+    assert abs(s["post_package_signed_balance_usd"] - (-97.02)) <= 0.011, s
+    assert art["annual_fixed_charge_usd"] == 289.6, art["annual_fixed_charge_usd"]
+    assert s["post_package_balance_below_fixed_charge"] is True, s
+    assert art["scenarios_with_balance_below_fixed_charge"] == ["midday_sop_narrowed"], (
+        art["scenarios_with_balance_below_fixed_charge"])
+    assert art["settlement_modeled"] is False
+    return ("the committed artifact flags midday_sop_narrowed alone: balance "
+            f"{s['post_package_signed_balance_usd']} against a 289.60 fixed charge")
+
+
+# ---------------------------------------------------------------------------
+# (f) issue #321 finding 5 -- behavior_rebuild's shift-delay diagnostics.
+#     They live here because this suite already imports behavior_rebuild on a
+#     synthetic household; behavior_rebuild has no suite of its own.
+# ---------------------------------------------------------------------------
+@case
+def case_shift_delay_diagnostics_match_a_paper_trace():
+    """Hourly clock, four pools, every number derived on paper.
+      pool 1: 2 kWh at h18 + 1 kWh at h19 -> 1.5 at h24, 1.5 at h25.
+              FIFO: 1.5 kWh 6 h, 0.5 kWh 7 h, 1.0 kWh 6 h. completes 25-19 = 6 h.
+      pool 2: 4 kWh at h40 -> 1.0 at h47 (7 h), 3.0 at h10 by the BACKWARD
+              search (-30 h). completes 47-40 = 7 h.
+      pool 3: 2 kWh at h2 -> h30 (28 h); 0.5 kWh reported unplaced.
+      pool 4: 1 kWh at h5 -> h18 (13 h).
+    kWh by delay, sorted: -30 h 3.0 | 6 h 2.5 | 7 h 1.5 | 13 h 1.0 | 28 h 2.0;
+    total 10.0, running 3.0, 5.5, 7.0, 8.0, 10.0.
+    median = first delay with running kWh >= 5.0 -> 6 h; p90 (>= 9.0) -> 28 h.
+    over 12 h: 1.0 + 2.0 = 3.0; over 24 h: 2.0; earlier than source: 3.0.
+    completions 6, 7, 28, 13 -> sorted 6, 7, 13, 28: median 7, p90 28."""
+    ts = pd.date_range("2026-01-05", periods=48, freq="h").values
+    trace = [
+        {"src_idx": np.array([18, 19]), "src_kwh": np.array([2.0, 1.0]),
+         "placed": [(24, 1.5, False), (25, 1.5, False)], "unplaced": 0.0},
+        {"src_idx": np.array([40]), "src_kwh": np.array([4.0]),
+         "placed": [(47, 1.0, False), (10, 3.0, True)], "unplaced": 0.0},
+        {"src_idx": np.array([2]), "src_kwh": np.array([2.0]),
+         "placed": [(30, 2.0, False)], "unplaced": 0.5},
+        {"src_idx": np.array([5]), "src_kwh": np.array([1.0]),
+         "placed": [(18, 1.0, False)], "unplaced": 0.0},
+    ]
+    got = br.shift_delay_diagnostics(ts, trace, "fixture")
+    want = {
+        "pools_moved": 4, "kwh_moved": 10.0, "kwh_unplaced": 0.5,
+        "delay_hours_per_kwh": {"min": -30.0, "median": 6.0, "p90": 28.0, "max": 28.0},
+        "kwh_delayed_over_12h": 3.0, "kwh_delayed_over_24h": 2.0,
+        "kwh_placed_earlier_than_source": 3.0,
+        "kwh_placed_by_backward_search": 3.0,
+        "completion_delay_hours_per_pool": {"median": 7.0, "p90": 28.0, "max": 28.0},
+        "pools_completing_over_12h_later": 2,
+        "pools_completing_over_24h_later": 1,
+    }
+    for k, v in want.items():
+        assert got[k] == v, (k, got[k], v)
+    empty = br.shift_delay_diagnostics(ts, [], "fixture")
+    assert empty["pools_moved"] == 0 and empty["kwh_moved"] == 0.0, empty
+    assert "delay_hours_per_kwh" not in empty, empty
+    return ("shift-delay diagnostics reproduce a 4-pool paper trace: median 6 h, "
+            "p90 28 h, 3.0 kWh over 12 h, 2.0 over 24 h, 3.0 placed earlier")
+
+
+@case
+def case_ev_shift_trace_reports_real_delays_and_does_not_change_the_shift():
+    """shift_ev on four January weekdays (Mon 2026-01-05 .. Thu), 11.5 kW
+    charger -> 2.875 kWh per 15-minute destination interval.
+      session 1: Mon 18:00 and 18:15 (on-peak), 2.0 kWh each. Destination
+        starts Tue 00:00: 2.875 at 00:00, 1.125 at 00:15. FIFO: the 18:00
+        2.0 kWh waits 6 h; of the 18:15 2.0 kWh, 0.875 waits 5.75 h and
+        1.125 waits 6 h. Completes 00:15 - 18:15 = 6 h later.
+      session 2: Thu 18:00, 1.0 kWh, the last day. No super-off-peak interval
+        follows, so the backward search takes the last one, Thu 13:45:
+        4.25 h EARLIER than its source.
+    kWh by delay: -4.25 h 1.0 | 5.75 h 0.875 | 6 h 3.125; total 5.0.
+    median (>= 2.5) -> 6 h; p90 (>= 4.5) -> 6 h. Completions -4.25, 6:
+    median -4.25, p90 6. No trip deadline exists to stop either move."""
+    d = _synthetic_frame(n_days=4, kwh_per_interval=0.4)
+    ev = np.zeros(len(d))
+    for i, e in ((72, 2.0), (73, 2.0), (3 * 96 + 72, 1.0)):
+        ev[i] = e
+        d.loc[i, "Consumption"] = e
+    assert list(d.p.values[[72, 73, 360]]) == ["on", "on", "on"]
+    assert abs(br.CAP_KWH - 2.875) < 1e-12, br.CAP_KWH
+    sessions = [(72, 73, 4.0), (360, 360, 1.0)]
+    sop_idx, sop_ts = br.build_sop_index(d)
+    plain, moved_plain = br.shift_ev(d, ev, sessions, [True, True], sop_idx, sop_ts)
+    trace = []
+    traced, moved = br.shift_ev(d, ev, sessions, [True, True], sop_idx, sop_ts, trace)
+    assert np.array_equal(plain, traced) and moved == moved_plain == 5.0, (
+        "collecting the trace changed the shift")
+    assert abs(traced[96] - (0.1 + 2.875)) < 1e-9 and abs(traced[97] - (0.1 + 1.125)) < 1e-9
+    assert abs(traced[343] - (0.1 + 1.0)) < 1e-9, traced[343]
+    got = br.shift_delay_diagnostics(d.dt.values, trace, "EV session")
+    want = {
+        "pools_moved": 2, "kwh_moved": 5.0, "kwh_unplaced": 0.0,
+        "delay_hours_per_kwh": {"min": -4.25, "median": 6.0, "p90": 6.0, "max": 6.0},
+        "kwh_delayed_over_12h": 0.0, "kwh_delayed_over_24h": 0.0,
+        "kwh_placed_earlier_than_source": 1.0,
+        "kwh_placed_by_backward_search": 1.0,
+        "completion_delay_hours_per_pool": {"median": -4.25, "p90": 6.0, "max": 6.0},
+        "pools_completing_over_12h_later": 0,
+        "pools_completing_over_24h_later": 0,
+    }
+    for k, v in want.items():
+        assert got[k] == v, (k, got[k], v)
+    return ("shift_ev's trace gives the paper delays (6 h, 5.75 h, and 4.25 h "
+            "EARLIER for the year-end session) and leaves the shift unchanged")
+
+
+@case
+def case_house_shift_trace_does_not_change_the_shift():
+    """shift_house with and without a trace must return the same array, and
+    the traced kWh must equal the kWh it reports moved. Fixture: 3.0 kWh per
+    on-peak interval, 25% share -> 0.75 kWh per interval x 20 on-peak
+    intervals a day (16:00-21:00) = 15.0 kWh a day, 4 days = 60.0 kWh."""
+    d = _synthetic_frame(n_days=4, kwh_per_interval=0.4)
+    d.loc[d.p.values == "on", "Consumption"] = 3.0
+    imp = d.Consumption.values.astype(float)
+    zero = np.zeros(len(d))
+    sop_idx, sop_ts = br.build_sop_index(d)
+    plain, moved_plain = br.shift_house(d, imp, zero, 0.25, sop_idx, sop_ts, 2.875)
+    trace = []
+    traced, moved = br.shift_house(d, imp, zero, 0.25, sop_idx, sop_ts, 2.875, trace)
+    assert np.array_equal(plain, traced) and moved == moved_plain, "trace changed the shift"
+    assert abs(moved - 60.0) < 1e-9, moved
+    got = br.shift_delay_diagnostics(d.dt.values, trace, "day")
+    assert got["pools_moved"] == 4 and got["kwh_moved"] == 60.0, got
+    assert got["kwh_unplaced"] == 0.0, got
+    # the last day has no later super-off-peak interval: its 15.0 kWh go backward
+    assert got["kwh_placed_by_backward_search"] == 15.0, got
+    return ("shift_house's trace accounts for all 60.0 kWh moved (15.0 by the "
+            "backward search on the last day) and leaves the shift unchanged")
+
+
+@case
+def case_actual_billed_literal_and_window_match_the_bill_summary():
+    """behavior_rebuild quotes a $3,282 actual beside its model baseline. Pin
+    the literal and its stated window to the committed bill summary: 13
+    periods, first starting 6/27/25, last ending 6/26/26, 365 days inclusive,
+    current_charges summing to 3282.22 -> 3282."""
+    import datetime as _dt
+    tab = pd.read_csv(ROOT / "data" / "electric_bill_summary.csv")
+    total = float(tab["current_charges"].sum())
+    assert abs(total - 3282.22) < 0.005, total
+    assert round(total) == br.ACTUAL_BILLED == 3282, (total, br.ACTUAL_BILLED)
+    first = tab["period"].iloc[0].split(" - ")[0]
+    last = tab["period"].iloc[-1].split(" - ")[1]
+    assert (first, last) == ("6/27/25", "6/26/26"), (first, last)
+    w = br.ACTUAL_BILLED_WINDOW
+    assert (w["start"], w["end"]) == ("2025-06-27", "2026-06-26"), w
+    days = (_dt.date(2026, 6, 26) - _dt.date(2025, 6, 27)).days + 1
+    assert days == 365 == w["days"], (days, w)
+    assert w["bill_periods"] == len(tab) == 13, (w, len(tab))
+    assert w["same_window_as_model"] is False, w
+    art = json.loads((ROOT / "data" / "behavior_rebuild.json").read_text())
+    assert art["baseline"]["actual_billed"] == 3282, art["baseline"]
+    assert art["baseline"]["actual_billed_window"] == w, art["baseline"]
+    assert art["window"]["start"][:10] != w["start"], "the two windows are the same"
+    return ("the $3,282 actual and its 2025-06-27..2026-06-26 window match "
+            "data/electric_bill_summary.csv (13 periods, $3,282.22, 365 days)")
+
+
+@case
+def case_committed_scenario_assumptions_carry_the_no_deadline_labels():
+    """The committed behavior_rebuild.json must label every scenario. Internal
+    consistency checked against the artifact's OWN older fields: each
+    scenario's diagnosed kWh equals the kwh_moved it already published, and
+    nothing is unplaced."""
+    art = json.loads((ROOT / "data" / "behavior_rebuild.json").read_text())
+    sa, sc = art["scenario_assumptions"], art["scenarios"]
+    for k in ("a", "b"):
+        assert sa[k]["trip_deadline_enforced"] is False, sa[k]
+        assert sa[k]["vehicle_availability_modeled"] is False, sa[k]
+        assert sa[k]["shift_delay"]["kwh_moved"] == sc[k]["kwh_moved"], k
+        assert sa[k]["shift_delay"]["kwh_unplaced"] == 0.0, k
+        assert sa[k]["sessions_detected"] == art["detection"]["sessions"], k
+    assert sa["b"]["selection"] == "single seeded draw", sa["b"]
+    assert sa["b"]["selection_seed"] == 42 and sa["b"]["selection_draws_run"] == 1, sa["b"]
+    assert sa["b"]["sessions_selected"] == sc["b"]["sessions_moved"], sa["b"]
+    for k, share in (("c", 0.25), ("d", 0.5)):
+        assert sa[k]["movable_share"] == share, sa[k]
+        assert sa[k]["movable_share_basis"] == "assumed", sa[k]
+        assert sa[k]["appliances_identified"] is False, sa[k]
+        assert sa[k]["house_shift_delay"]["kwh_moved"] == sc[k]["house_kwh_moved"], k
+    return ("scenario_assumptions labels a/b as no-trip-deadline compliance "
+            "scenarios (b one seeded draw) and c/d as assumed shares, with "
+            "diagnosed kWh equal to the published kWh moved")
+
+
 @case
 def case_artifact_regenerates_byte_identically():
     _require_archive()
