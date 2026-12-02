@@ -126,6 +126,69 @@
   "solar_absorbed_kwh": 447,
   "water_heater_added_kwh": 608
  },
+ "matched_june2026_basis": {
+  "complete_transition_payback": {
+   "combined_annual_net_savings_usd": 153.4,
+   "combined_install_usd": 18729,
+   "naive_summed_annual_net_savings_usd": 182.72,
+   "net_savings_change_vs_published_basis_usd": -40.41,
+   "net_savings_sign_changes_vs_published_basis": false,
+   "npv": {
+    "4pct": -17023,
+    "5pct": -17137
+   },
+   "payback_years": 122.1,
+   "published_basis_combined_annual_net_savings_usd": 193.81,
+   "published_basis_payback_years": 96.6
+  },
+  "electric_interaction_overstatement_usd": 0.08,
+  "furnace_central_cop_3_5": {
+   "annual_electric_cost_increase_usd": 329.59,
+   "annual_gas_savings_usd": 389.11,
+   "annual_net_savings_usd": 59.52,
+   "marginal_over_ac_replacement": {
+    "npv": {
+     "4pct": -3436,
+     "5pct": -3480
+    },
+    "payback_years": 68.9
+   },
+   "net_savings_change_vs_published_basis_usd": -27.14,
+   "net_savings_sign_changes_vs_published_basis": false,
+   "published_basis_annual_net_savings_usd": 86.66,
+   "source": "data/heat_pump_conversion.json payback_matched_june2026_basis (reused directly)",
+   "standalone": {
+    "npv": {
+     "4pct": -13867,
+     "5pct": -13911
+    },
+    "payback_years": 244.1
+   }
+  },
+  "last_step": "furnace",
+  "order": [
+   "water_heater",
+   "furnace"
+  ],
+  "order_changes_vs_published_basis": false,
+  "scope": "headline scenario only: water heater at the headline UEF, central install cost and 100% water-heater share; furnace at central COP 3.5, standalone install cost. The share sensitivity, share robustness and reconciliation sections are published-basis only.",
+  "tier_interaction_overstatement_usd": 29.24,
+  "water_heater": {
+   "annual_electric_cost_increase_usd": 224.41,
+   "annual_gas_savings_usd": 347.61,
+   "annual_net_savings_usd": 123.2,
+   "central_install": {
+    "npv": {
+     "4pct": -2830,
+     "5pct": -2921
+    },
+    "payback_years": 34.1
+   },
+   "net_savings_change_vs_published_basis_usd": -12.77,
+   "net_savings_sign_changes_vs_published_basis": false,
+   "published_basis_annual_net_savings_usd": 135.97
+  }
+ },
  "meter_removal_research": {
   "future_reconnection_cost": {
    "confidence": "not determined -- flagged explicitly per CLAUDE.md section 0 rather than guessed",
@@ -153,6 +216,63 @@
    "sources": [
     "https://www.sdge.com/sites/default/files/elec_elec-rules_erule11.pdf (fetched 2026-08, ELECTRIC rules)"
    ]
+  }
+ },
+ "price_basis": {
+  "matched_june2026_basis": {
+   "electricity": "rates.bill_nem() at the frozen June 2026 tariff constants in analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective 2026-06-01), applied to every interval of the measured year",
+   "gas": "the rates in force on the last day of the 2026-06-30 gas statement's billing period (the last chronological segment of each charge type in data/bill_gas_detail.csv), applied to the same water-heater floor and heating therms, periods and tier positions as the published result",
+   "gas_rate_source": "data/bill_gas_detail.csv",
+   "gas_rate_source_rows": [
+    {
+     "charge_type": "gas_service",
+     "columns": [
+      "baseline_rate",
+      "nonbaseline_rate"
+     ],
+     "segment": 0,
+     "statement_date": "2026-06-30"
+    },
+    {
+     "charge_type": "gas_energy",
+     "columns": [
+      "energy_rate"
+     ],
+     "segment": 1,
+     "statement_date": "2026-06-30"
+    },
+    {
+     "charge_type": "other_fees",
+     "columns": [
+      "other_fees_rate"
+     ],
+     "segment": 0,
+     "statement_date": "2026-06-30"
+    }
+   ],
+   "gas_rates_usd_per_therm": {
+    "baseline_rate": 2.00489,
+    "energy_rate": 0.26781,
+    "nonbaseline_rate": 2.37832,
+    "other_fees_rate": 0.15104
+   },
+   "keys": [
+    "matched_june2026_basis"
+   ],
+   "limitation": "not a forecast of future winter gas prices: the Gas Energy Charge reprices within most billing cycles in this corpus, and this basis applies one observed June 2026 value to therms burned mostly in winter. Which basis better predicts a future year is not determined; a dated winter gas tariff on the same vintage as the electric rates would settle it.",
+   "single_rate_vintage": true
+  },
+  "published_result": {
+   "electricity": "rates.bill_nem() at the frozen June 2026 tariff constants in analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective 2026-06-01), applied to every interval of the measured year",
+   "gas": "each historical gas statement's own printed rates, segment by segment (data/bill_gas_detail.csv): the water heater over the 12 statements in water_heater_conversion.floor_savings_by_period, the furnace as stated in data/heat_pump_conversion.json price_basis.published_result",
+   "keys": [
+    "water_heater_conversion",
+    "furnace_conversion",
+    "sequencing_and_paybacks",
+    "reconciliation"
+   ],
+   "note": "the two fuels are priced at different vintages, so these net savings and paybacks are not a one-vintage projection (CLAUDE.md section 9)",
+   "single_rate_vintage": false
   }
  },
  "reconciliation": {

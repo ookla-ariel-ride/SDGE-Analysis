@@ -1449,6 +1449,164 @@ def case_not_applicable_when_has_gas_is_false():
 
 
 # ---------------------------------------------------------------------------
+# Issue #321 finding 10 -- the matched June 2026 gas basis
+# ---------------------------------------------------------------------------
+_MATCHED_RATES = {"baseline_rate": 2.0, "nonbaseline_rate": 2.4,
+                  "energy_rate": 0.27, "other_fees_rate": 0.15}
+
+
+def _january_tier_fixture():
+    """The 125.00 fixture of case_gas_savings_price_heating_slice_at_true_
+    marginal_tier: 60 therms billed, 40-therm allowance, 50 heating therms,
+    so the heating slice holds 30 baseline-tier and 20 nonbaseline-tier
+    therms, printed at 1.8 / 2.3 / 0.5 / 0.0."""
+    period = "Jan 1, 2026 - Jan 31, 2026"
+    periods = pd.DataFrame({
+        "statement_date": ["2026-01-31"], "period": [period], "therms": [60.0],
+        "total_gas_service": [999.0], "baseline_rate": [1.8], "nonbaseline_rate": [2.3],
+        "baseline_allowance_therms": [40.0], "gas_energy_charge_rate": [0.5],
+        "other_fees_rate": [0.0],
+    })
+    detail = _single_segment_detail("2026-01-31", period, 31, 60.0, 1.8, 2.3, 0.5, 0.0)
+    hdd_by_day = pd.Series({dt.date(2026, 1, d): 10.0 for d in range(1, 32)})
+    iso = {"hdd_by_day": hdd_by_day, "total_hdd": float(hdd_by_day.sum()),
+           "annual_heating_therms": 50.0, "floor_therms_per_day": 0.0}
+    return periods, detail, iso
+
+
+@case
+def case_matched_gas_rate_basis_reads_the_last_segment_of_the_reference_statement():
+    """The reference statement's Gas Energy Charge splits 3 days at 0.15 then
+    26 days at 0.27. The rate in force on the period's last day is the SECOND
+    segment's, and an earlier statement's rates must not leak in."""
+    periods, detail, _ = _january_tier_fixture()
+    detail = detail + _gas_detail_rows(
+        "2026-06-30", "May 29, 2026 - Jun 26, 2026",
+        gas_service=[(29, 2.0, 2.4)],
+        gas_energy=[(3, 0.15), (26, 0.27)],
+        other_fees=[(12, 0.15)])
+    with _GasFixture(periods, detail):
+        got = hpc.matched_gas_rate_basis()
+    assert got["rates_usd_per_therm"] == _MATCHED_RATES, got
+    segments = {r["charge_type"]: r["segment"] for r in got["source_rows"]}
+    assert segments == {"gas_service": 0, "gas_energy": 1, "other_fees": 0}, got
+    assert {r["statement_date"] for r in got["source_rows"]} == {"2026-06-30"}, got
+    return "the matched basis takes each charge type's last segment from the 2026-06-30 statement"
+
+
+@case
+def case_matched_gas_rate_basis_fails_closed_without_the_reference_statement():
+    periods, detail, _ = _january_tier_fixture()
+    with _GasFixture(periods, detail):
+        try:
+            hpc.matched_gas_rate_basis()
+        except SystemExit as exc:
+            assert "2026-06-30" in str(exc), exc
+        else:
+            raise AssertionError("a corpus without the reference statement was priced anyway")
+    return "no reference statement means no matched basis, not another statement's rates"
+
+
+@case
+def case_matched_gas_rate_basis_fails_closed_on_a_blank_nonbaseline_rate():
+    """A reference statement that never crossed its allowance prints no
+    nonbaseline rate. Pricing nonbaseline therms at zero would be invented."""
+    periods, detail, _ = _january_tier_fixture()
+    detail = detail + _gas_detail_rows(
+        "2026-06-30", "May 29, 2026 - Jun 26, 2026",
+        gas_service=[(29, 2.0, np.nan)], gas_energy=[(29, 0.27)], other_fees=[(12, 0.15)])
+    with _GasFixture(periods, detail):
+        try:
+            hpc.matched_gas_rate_basis()
+        except SystemExit as exc:
+            assert "nonbaseline_rate" in str(exc), exc
+        else:
+            raise AssertionError("a blank nonbaseline rate was accepted")
+    return "a reference statement with a blank nonbaseline rate aborts"
+
+
+@case
+def case_rate_override_reprices_the_same_therms_at_one_vintage():
+    """Hand calculation. Printed rates give 30 x (1.8 + 0.5 + 0.0) +
+    20 x (2.3 + 0.5 + 0.0) = 69.00 + 56.00 = 125.00. The override keeps the
+    30 / 20 tier split and changes only the prices:
+        30 x (2.0 + 0.27 + 0.15) + 20 x (2.4 + 0.27 + 0.15)
+        = 30 x 2.42 + 20 x 2.82 = 72.60 + 56.40 = 129.00"""
+    periods, detail, iso = _january_tier_fixture()
+    with _GasFixture(periods, detail):
+        pub_rows, pub_total, _, pub_days = hpc.gas_savings_by_period(iso)
+        rows, total, _, days = hpc.gas_savings_by_period(iso, rate_override=_MATCHED_RATES)
+    assert pub_total == 125.0, pub_total
+    assert total == 129.0, total
+    assert rows[0]["heating_therms_attributed"] == pub_rows[0]["heating_therms_attributed"] == 50.0
+    assert days == pub_days, "a rate override changed the attributed therms"
+    assert rows[0]["realized_rate_usd_per_therm"] == 2.58, rows[0]  # 129.00 / 50
+    return "the override re-prices the 30/20 tier split to $129.00 and leaves the therms alone"
+
+
+@case
+def case_matched_basis_paybacks_show_a_sign_change_by_hand():
+    """Gas saving 100.00 on the matched basis.
+    'thin': electric 120.00, published net +5.00 -> matched net -20.00:
+            no payback, change -25.00, sign changes.
+    'wide': electric 60.00, published net +65.00 -> matched net +40.00:
+            1000 / 40 = 25.0 yr standalone, 400 / 40 = 10.0 yr marginal,
+            change -25.00, sign does not change."""
+    published = {
+        "thin": {"annual_electric_cost_increase_usd": 120.0, "annual_net_savings_usd": 5.0},
+        "wide": {"annual_electric_cost_increase_usd": 60.0, "annual_net_savings_usd": 65.0},
+    }
+    got = hpc.matched_basis_paybacks(published, 100.0, 1000, 400, (0.05,), 10)
+    thin, wide = got["thin"], got["wide"]
+    assert thin["annual_net_savings_usd"] == -20.0, thin
+    assert thin["standalone"]["payback_years"] is None, thin
+    assert thin["marginal_over_ac_replacement"]["payback_years"] is None, thin
+    assert thin["net_savings_sign_changes_vs_published_basis"] is True, thin
+    assert thin["net_savings_change_vs_published_basis_usd"] == -25.0, thin
+    assert wide["annual_net_savings_usd"] == 40.0, wide
+    assert wide["standalone"]["payback_years"] == 25.0, wide
+    assert wide["marginal_over_ac_replacement"]["payback_years"] == 10.0, wide
+    assert wide["net_savings_sign_changes_vs_published_basis"] is False, wide
+    assert wide["published_basis_annual_net_savings_usd"] == 65.0, wide
+    return "matched-basis paybacks, deltas and the sign flag match the hand calculation"
+
+
+@case
+def case_real_archive_matched_basis_sits_beside_the_published_result():
+    """The matched rates must equal the 2026-06-30 rows of the committed CSV,
+    read here with the csv module, and every label must name both fuels."""
+    _require_archive()
+    import csv
+    last = {}
+    with open(hpc.GAS_DETAIL_CSV, newline="") as fh:
+        for row in csv.DictReader(fh):
+            if row["statement_date"] == "2026-06-30":
+                prev = last.get(row["charge_type"])
+                if prev is None or int(row["segment"]) > int(prev["segment"]):
+                    last[row["charge_type"]] = row
+    expected = {"baseline_rate": float(last["gas_service"]["baseline_rate"]),
+                "nonbaseline_rate": float(last["gas_service"]["nonbaseline_rate"]),
+                "energy_rate": float(last["gas_energy"]["energy_rate"]),
+                "other_fees_rate": float(last["other_fees"]["other_fees_rate"])}
+    out = hpc.build()
+    basis = out["price_basis"]
+    assert basis["matched_june2026_basis"]["gas_rates_usd_per_therm"] == expected, basis
+    assert basis["published_result"]["single_rate_vintage"] is False
+    assert basis["matched_june2026_basis"]["single_rate_vintage"] is True
+    for label in basis.values():
+        assert label["electricity"] and label["gas"], label
+    gas = out["gas_savings_annual_usd_matched_june2026_basis"]
+    for cop_key, pub in out["payback"].items():
+        m = out["payback_matched_june2026_basis"][cop_key]
+        assert m["annual_electric_cost_increase_usd"] == pub["annual_electric_cost_increase_usd"]
+        assert abs(m["annual_net_savings_usd"]
+                   - (gas - pub["annual_electric_cost_increase_usd"])) < 0.006, (cop_key, m)
+        assert m["published_basis_annual_net_savings_usd"] == pub["annual_net_savings_usd"]
+    return (f"matched gas ${gas}/yr beside published ${out['gas_savings_annual_usd']}/yr; "
+            "rates equal the committed 2026-06-30 rows")
+
+
+# ---------------------------------------------------------------------------
 # Archive-gated: the real measured year
 # ---------------------------------------------------------------------------
 @case

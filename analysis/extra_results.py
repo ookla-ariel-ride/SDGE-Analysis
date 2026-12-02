@@ -58,6 +58,22 @@ and adds a `basis` field directly in the JSON (not just in TECHNICAL.md) so a
 reader of the raw file alone sees why it disagrees with
 battery_dispatch_policies.json instead of assuming a bug.
 
+PROVENANCE BLOCK (issue #321, finding 11). Copying six keys through means a
+regeneration proves nothing about them: the byte-identical gate passes because
+the script reads its own previous output. The file now says so itself. The
+`provenance` key classifies EVERY top-level key as `archived_record` (copied
+through, never recomputed here) or `calculated` (rebuilt each run), and carries
+two calculated comparisons that show what the archived values are measured
+against today:
+  * `ev_fleet_detector_comparison` -- the detector session count and wall kWh
+    the archived fleet cross-check was recorded against, beside the current
+    data/behavior_rebuild.json detection figures, with the difference.
+  * `trueup_arithmetic_check` -- whether the three archived ledger amounts
+    satisfy charges - credits = net. That is arithmetic on three stored
+    numbers; no committed bill artifact carries the ledger lines, so it is not
+    a reconciliation against a bill.
+The archived values themselves stay byte-for-byte as committed.
+
 Run from the repo root:  ./.venv/bin/python analysis/extra_results.py
 Writes data/extra_results.json atomically: a partial or failed run changes
 nothing.
@@ -152,6 +168,146 @@ def _published_post_behavior_marginal():
             "battery_dispatch_policies.py before this script.")
 
 
+PROVENANCE_KEY = "provenance"
+ARCHIVED_STATEMENT = (
+    "archived source record: analysis/extra_results.py copies this value "
+    "through unchanged from the committed data/extra_results.json and does not "
+    "recompute it. No committed script reproduces it, so a byte-identical "
+    "regeneration is not evidence that it is still current.")
+
+
+def _current_detector():
+    """data/behavior_rebuild.json's own detection figures. Read from the
+    artifact (this script stays runnable on committed data alone) and fail
+    closed by name, like _published_post_behavior_marginal()."""
+    path = DATA / "behavior_rebuild.json"
+    if not path.exists():
+        raise SystemExit(
+            f"extra_results.py: {path} is missing, so the archived fleet "
+            "cross-check cannot be compared with the current session detector. "
+            "Run behavior_rebuild.py first.")
+    try:
+        det = json.loads(path.read_text())["detection"]
+        return {"sessions": int(det["sessions"]), "wall_kwh": float(det["ev_kwh_total"])}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise SystemExit(
+            f"extra_results.py: {path} has no usable detection.sessions / "
+            f"detection.ev_kwh_total ({exc!r}); regenerate it with "
+            "behavior_rebuild.py before this script.")
+
+
+def _stored_detector(ev_fleet):
+    """The detector figures the ARCHIVED cross-check was recorded against,
+    read out of the archived record itself -- never typed here."""
+    try:
+        cross = ev_fleet["crosscheck"]
+        return {"sessions": int(cross["sessions_app_vs_detector"][1]),
+                "wall_kwh": float(cross["detector_wall_kwh"])}
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise SystemExit(
+            "extra_results.py: the archived ev_fleet.crosscheck no longer holds "
+            "sessions_app_vs_detector[1] / detector_wall_kwh "
+            f"({exc!r}), so the detector comparison cannot be stated.")
+
+
+def wall_to_battery_gap(crosscheck, stored, current):
+    """The archived `implied_charging_loss`, restated against both detector
+    figures: (wall kWh - app battery-side home kWh) / wall kWh. The formula is
+    inferred, not recorded, so the result says whether it reproduces the
+    archived value from the stored figures; the current-detector value means
+    something only when it does."""
+    try:
+        battery = float(crosscheck["tesla_home_battery_kwh"])
+        archived = float(crosscheck["implied_charging_loss"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise SystemExit(
+            "extra_results.py: the archived ev_fleet.crosscheck no longer holds "
+            f"tesla_home_battery_kwh / implied_charging_loss ({exc!r}).")
+    from_stored = round((stored["wall_kwh"] - battery) / stored["wall_kwh"], 3)
+    from_current = round((current["wall_kwh"] - battery) / current["wall_kwh"], 3)
+    return {
+        "formula": "(detector wall kWh - tesla_home_battery_kwh) / detector wall kWh",
+        "archived_implied_charging_loss": archived,
+        "from_stored_detector": from_stored,
+        "from_current_detector": from_current,
+        "formula_reproduces_archived_value": from_stored == archived,
+    }
+
+
+def detector_comparison(stored, current, crosscheck):
+    """stored vs current detector figures and their difference (current minus
+    stored). A CALCULATED field: it changes when behavior_rebuild.json does,
+    while the archived record it describes does not."""
+    d_sessions = current["sessions"] - stored["sessions"]
+    d_kwh = round(current["wall_kwh"] - stored["wall_kwh"], 1)
+    return {
+        "kind": "calculated",
+        "stored": stored,
+        "stored_source": ("data/extra_results.json ev_fleet.crosscheck."
+                          "sessions_app_vs_detector[1] and detector_wall_kwh"),
+        "current": current,
+        "current_source": ("data/behavior_rebuild.json detection.sessions and "
+                           "detection.ev_kwh_total"),
+        "difference_current_minus_stored": {"sessions": d_sessions, "wall_kwh": d_kwh},
+        "archived_record_matches_current_detector": d_sessions == 0 and d_kwh == 0,
+        "wall_to_battery_gap": wall_to_battery_gap(crosscheck, stored, current),
+        "note": ("every ratio in ev_fleet.crosscheck (the charging loss, the "
+                 "peak shares, the verdict) was derived from the stored "
+                 "figures and stays as archived; wall_to_battery_gap restates "
+                 "one of them, the charging loss, against the current figures"),
+    }
+
+
+def trueup_arithmetic_check(trueup):
+    """Whether the three archived ledger amounts satisfy charges - credits =
+    net, to the cent. Nothing more: the amounts are not re-read from a bill."""
+    try:
+        cents = [round(float(trueup[k]) * 100) for k in ("charges", "credits", "net")]
+    except (KeyError, TypeError, ValueError) as exc:
+        raise SystemExit(
+            "extra_results.py: the archived trueup record no longer holds "
+            f"numeric charges / credits / net ({exc!r}).")
+    return {
+        "kind": "calculated",
+        "charges_minus_credits_usd": (cents[0] - cents[1]) / 100,
+        "equals_archived_net": cents[0] - cents[1] == cents[2],
+        "scope": ("arithmetic on the three archived amounts only. No committed "
+                  "bill artifact carries these ledger lines, so this does not "
+                  "reconcile them against a statement; trueup.ok is itself "
+                  "part of the archived record."),
+    }
+
+
+def build_provenance(existing, escalation_key="escalation"):
+    """The `provenance` block: one classification per top-level key (this
+    block included), plus the two calculated comparisons."""
+    stored = _stored_detector(existing["ev_fleet"])
+    keys = {}
+    for key in existing:
+        if key in FROZEN_KEYS:
+            keys[key] = {"kind": "archived_record", "statement": ARCHIVED_STATEMENT}
+    keys["ev_fleet"]["recorded_against_detector"] = stored
+    keys[escalation_key] = {
+        "kind": "calculated",
+        "statement": ("recomputed each run by analysis/extra_results.py "
+                      "_escalation_ladder(); its basis sentence reads the "
+                      "current marginal from data/battery_dispatch_policies.json"),
+        "archived_inputs": [
+            f"RETIRED_EVENING_BASE_SAVE_USD = {RETIRED_EVENING_BASE_SAVE_USD}, a dated "
+            "constant in the script that the live pipeline no longer reproduces"],
+    }
+    keys[PROVENANCE_KEY] = {
+        "kind": "calculated",
+        "statement": "rebuilt each run by analysis/extra_results.py build_provenance()",
+    }
+    return {
+        "keys": keys,
+        "ev_fleet_detector_comparison": detector_comparison(
+            stored, _current_detector(), existing["ev_fleet"]["crosscheck"]),
+        "trueup_arithmetic_check": trueup_arithmetic_check(existing["trueup"]),
+    }
+
+
 def build():
     if not OUT.exists():
         raise SystemExit(f"extra_results.py: {OUT} does not exist -- this "
@@ -159,6 +315,10 @@ def build():
                          "does not create one from scratch (see the module "
                          "docstring: most of the file has no other source)")
     existing = json.loads(OUT.read_text())
+    # `provenance` is this script's own calculated block: rebuilt below, never
+    # carried over from the previous output, and absent from a file written
+    # before issue #321.
+    existing.pop(PROVENANCE_KEY, None)
     expected = set(FROZEN_KEYS) | {"escalation"}
     actual = set(existing)
     if actual != expected:
@@ -195,6 +355,12 @@ def build():
     out = {}
     for key in existing:
         out[key] = escalation if key == "escalation" else existing[key]
+    out[PROVENANCE_KEY] = build_provenance(existing)
+    unclassified = set(out) - set(out[PROVENANCE_KEY]["keys"])
+    if unclassified:
+        raise SystemExit(
+            "extra_results.py: top-level keys without a provenance "
+            f"classification: {sorted(unclassified)}")
     return out
 
 

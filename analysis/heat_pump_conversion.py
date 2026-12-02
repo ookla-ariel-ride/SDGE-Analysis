@@ -664,7 +664,86 @@ def load_gas_detail():
     return out
 
 
-def gas_savings_by_period(iso):
+# ---------------------------------------------------------------------------
+# Issue #321 finding 10 -- ONE rate vintage per projection (CLAUDE.md section 9).
+#
+# The published result subtracts electricity priced by rates.bill_nem() at the
+# FROZEN June 2026 tariff (rates.py: "effective 6/1/2026 ... June 2026 billed
+# line items") from gas priced at each HISTORICAL statement's own printed
+# rates. That is two vintages in one difference. The matched-basis result
+# below re-prices the SAME physical therms (same periods, same day-level
+# capacity cap, same position in each segment's own tier ladder) at ONE set of
+# gas rates: the rates in force on the last day of the gas statement that
+# covers June 2026, read from data/bill_gas_detail.csv -- never typed here.
+#
+# The reference statement is the 2026-06-30 statement (May 29 - Jun 26, 2026):
+# its period ends on the same day (2026-06-26) as the last electric billing
+# period rates.py's own frozen windows were audited against. For each charge
+# type the LAST chronological segment is the rate in force on that day.
+#
+# What this basis is NOT: a forecast of next winter's gas price. The Gas
+# Energy Charge is a commodity rate that this corpus shows repricing within
+# most billing cycles; the June 2026 value is one observed month, applied to
+# therms burned mostly in winter. Neither basis is established as the correct
+# projection -- the matched basis only removes the vintage mismatch.
+# ---------------------------------------------------------------------------
+MATCHED_BASIS_NAME = "matched_june2026_basis"
+MATCHED_BASIS_GAS_STATEMENT = "2026-06-30"
+ELECTRICITY_PRICE_BASIS = (
+    "rates.bill_nem() at the frozen June 2026 tariff constants in "
+    "analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective "
+    "2026-06-01), applied to every interval of the measured year")
+
+
+def matched_gas_rate_basis(statement_date=MATCHED_BASIS_GAS_STATEMENT):
+    """The four gas $/therm rates in force on the LAST day of `statement_date`'s
+    own billing period, read from data/bill_gas_detail.csv: the last
+    chronological segment of each charge type (parse_bills.py writes segments
+    in calendar order, segment 0 first). Fails closed if the statement, a
+    charge type, or a needed rate is absent -- a missing rate must never be
+    priced as zero or silently replaced by another statement's."""
+    detail = load_gas_detail().get(statement_date)
+    if not detail:
+        raise SystemExit(
+            f"heat_pump_conversion.py: bill_gas_detail.csv has no rows for "
+            f"statement {statement_date}, the matched-basis reference "
+            "statement (issue #321) -- the matched June 2026 gas basis "
+            "cannot be derived; run parse_bills.py or restore the statement")
+    rates, rows = {}, []
+    for charge_type, columns in (("gas_service", ("baseline_rate", "nonbaseline_rate")),
+                                 ("gas_energy", ("energy_rate",)),
+                                 ("other_fees", ("other_fees_rate",))):
+        segs = detail.get(charge_type)
+        if not segs:
+            raise SystemExit(
+                f"heat_pump_conversion.py: statement {statement_date} has no "
+                f"{charge_type} segment in bill_gas_detail.csv -- the matched "
+                "June 2026 gas basis cannot be derived (issue #321)")
+        last = segs[-1]
+        for col in columns:
+            value = last[col]
+            if value is None or pd.isna(value):
+                raise SystemExit(
+                    f"heat_pump_conversion.py: statement {statement_date} "
+                    f"{charge_type} segment {last['segment']} prints no {col} "
+                    "-- the matched June 2026 gas basis needs all four rates "
+                    "from one statement (issue #321)")
+            rates[col] = float(value)
+        rows.append({"statement_date": statement_date, "charge_type": charge_type,
+                     "segment": int(last["segment"]), "columns": list(columns)})
+    return {"rates_usd_per_therm": rates, "source_rows": rows}
+
+
+def _apply_rate_override(segs, rate_override, columns):
+    """Copies of `segs` with `columns` replaced by `rate_override`'s values --
+    quantities, day counts and segment order untouched, so only the PRICE
+    vintage changes. `rate_override=None` returns `segs` itself."""
+    if rate_override is None:
+        return segs
+    return [{**seg, **{col: rate_override[col] for col in columns}} for seg in segs]
+
+
+def gas_savings_by_period(iso, rate_override=None):
     """Real per-statement gas savings: each billed period's own share of
     annual heating therms (from that period's OWN days' HDD, never a flat
     annual average) priced at each of the period's own charge-type SEGMENTS'
@@ -826,6 +905,13 @@ def gas_savings_by_period(iso):
     charge type's own days in the first place, before round 4 replaced it
     with real per-day data wherever available.
 
+    `rate_override` (issue #321, finding 10): None prices every segment at
+    its own printed rates (the published, historical-statement basis). A dict
+    with baseline_rate / nonbaseline_rate / energy_rate / other_fees_rate
+    re-prices the SAME therms -- same periods, same capped days, same tier
+    position within each segment -- at that one set of rates instead; see
+    matched_gas_rate_basis().
+
     Returns (rows, total_savings, total_allocated_heat, day_heat_therms).
     `day_heat_therms` (issue #119) is {date: capacity-capped heating therms}
     for every real calendar day of every real billing period this function
@@ -904,8 +990,14 @@ def gas_savings_by_period(iso):
                 f"of gas_service/gas_energy/other_fees in bill_gas_detail.csv "
                 f"-- every real period must have all three (parse_bills.py "
                 f"prints one segment even when a charge type never splits).")
-        gs_segs, ge_segs, of_segs = (detail["gas_service"], detail["gas_energy"],
-                                     detail["other_fees"])
+        # rate_override (issue #321): the matched-basis run prices the SAME
+        # segments' own therms at one stated set of rates. Only the four rate
+        # columns are replaced; None leaves every segment exactly as printed.
+        gs_segs = _apply_rate_override(detail["gas_service"], rate_override,
+                                       ("baseline_rate", "nonbaseline_rate"))
+        ge_segs = _apply_rate_override(detail["gas_energy"], rate_override, ("energy_rate",))
+        of_segs = _apply_rate_override(detail["other_fees"], rate_override,
+                                       ("other_fees_rate",))
 
         gs_ranges = _segment_day_ranges(
             start, end, [s["segment_days"] for s in gs_segs], f"{context} gas_service")
@@ -1166,6 +1258,33 @@ def payback_and_npv(annual_net_savings, install_cost, discount_rates, years):
     return {"payback_years": round(payback, 1), "npv": npv}
 
 
+def matched_basis_paybacks(published_paybacks, matched_gas_savings_annual,
+                           install_standalone, install_marginal, discount_rates, years):
+    """Per-COP paybacks with gas at the matched basis and the electric cost
+    increase taken unchanged from `published_paybacks` (it is already on the
+    June 2026 basis). Each entry also carries the published net saving and
+    whether its SIGN differs, so a reader sees directly whether a near-zero
+    published result survives the change of gas vintage (issue #321)."""
+    out = {}
+    for cop_key, pub in published_paybacks.items():
+        electric_increase = pub["annual_electric_cost_increase_usd"]
+        net = matched_gas_savings_annual - electric_increase
+        pub_net = pub["annual_net_savings_usd"]
+        out[cop_key] = {
+            "annual_gas_savings_usd": matched_gas_savings_annual,
+            "annual_electric_cost_increase_usd": electric_increase,
+            "annual_net_savings_usd": round(net, 2),
+            "standalone": payback_and_npv(net, install_standalone, discount_rates, years),
+            "marginal_over_ac_replacement": payback_and_npv(
+                net, install_marginal, discount_rates, years),
+            "published_basis_annual_net_savings_usd": pub_net,
+            "net_savings_change_vs_published_basis_usd": round(round(net, 2) - pub_net, 2),
+            "net_savings_sign_changes_vs_published_basis": bool(
+                (round(net, 2) > 0) != (pub_net > 0)),
+        }
+    return out
+
+
 def sensitivity_table(iso, electric, gas_realized_rate_avg, gas_rows):
     """COP x install-cost x gas-price grid, each row a real payback/NPV, all
     on the PRIMARY (uniform) electric-distribution basis -- the on/off-peak
@@ -1303,8 +1422,72 @@ def build():
                 net_savings, INSTALL_COST_MARGINAL_USD, DISCOUNT_RATES, NPV_HORIZON_YEARS),
         }
 
+    # Issue #321 finding 10: the SAME therms and the SAME electric re-bill,
+    # with gas re-priced at one June 2026 set of rates so both fuels share a
+    # vintage. Added ALONGSIDE the published figures above, which are unchanged.
+    matched = matched_gas_rate_basis()
+    matched_rows, matched_gas_savings_annual, _, matched_day_heat = gas_savings_by_period(
+        iso, rate_override=matched["rates_usd_per_therm"])
+    if matched_day_heat != day_heat_therms:
+        raise SystemExit(
+            "heat_pump_conversion.py: the matched-basis run attributed different "
+            "heating therms than the published run -- a rate override must "
+            "change prices only, never quantities (issue #321)")
+    matched_paybacks = matched_basis_paybacks(
+        paybacks, matched_gas_savings_annual, INSTALL_COST_STANDALONE_USD,
+        INSTALL_COST_MARGINAL_USD, DISCOUNT_RATES, NPV_HORIZON_YEARS)
+    price_basis = {
+        "published_result": {
+            "keys": ["gas_savings_annual_usd", "gas_savings_by_period",
+                     "gas_realized_rate_avg_usd_per_therm", "payback",
+                     "sensitivity_table"],
+            "electricity": ELECTRICITY_PRICE_BASIS,
+            "gas": ("each historical gas statement's own printed rates, segment "
+                    "by segment (data/bill_gas_detail.csv); the statements "
+                    "that carry heating therms are listed in "
+                    "gas_statements_with_heating_therms"),
+            "gas_statements_with_heating_therms": [
+                r["statement_date"] for r in gas_rows if r["heating_therms_attributed"] > 0],
+            "single_rate_vintage": False,
+            "note": ("the two fuels are priced at different vintages, so the "
+                     "net saving is not a one-vintage projection (CLAUDE.md "
+                     "section 9)"),
+        },
+        MATCHED_BASIS_NAME: {
+            "keys": [f"gas_savings_annual_usd_{MATCHED_BASIS_NAME}",
+                     f"gas_realized_rate_avg_usd_per_therm_{MATCHED_BASIS_NAME}",
+                     f"payback_{MATCHED_BASIS_NAME}"],
+            "electricity": ELECTRICITY_PRICE_BASIS,
+            "gas": (f"the rates in force on the last day of the "
+                    f"{MATCHED_BASIS_GAS_STATEMENT} gas statement's billing "
+                    "period (the last chronological segment of each charge "
+                    "type in data/bill_gas_detail.csv), applied to the same "
+                    "heating therms, periods and tier positions as the "
+                    "published result"),
+            "gas_rates_usd_per_therm": matched["rates_usd_per_therm"],
+            "gas_rate_source": "data/bill_gas_detail.csv",
+            "gas_rate_source_rows": matched["source_rows"],
+            "single_rate_vintage": True,
+            "limitation": ("not a forecast of future winter gas prices: the "
+                           "Gas Energy Charge reprices within most billing "
+                           "cycles in this corpus, and this basis applies one "
+                           "observed June 2026 value to therms burned mostly "
+                           "in winter. Which basis better predicts a future "
+                           "year is not determined; a dated winter gas tariff "
+                           "on the same vintage as the electric rates would "
+                           "settle it."),
+        },
+    }
+
     out = {
         "applicable": True,
+        "price_basis": price_basis,
+        f"gas_savings_annual_usd_{MATCHED_BASIS_NAME}": matched_gas_savings_annual,
+        f"gas_realized_rate_avg_usd_per_therm_{MATCHED_BASIS_NAME}": round(
+            sum(r["gas_savings_usd"] for r in matched_rows)
+            / sum(r["heating_therms_attributed"] for r in matched_rows
+                  if r["heating_therms_attributed"] > 0), 4),
+        f"payback_{MATCHED_BASIS_NAME}": matched_paybacks,
         "basis": ("furnace therms isolated two ways and cross-checked; heat "
                   "pump kWh added into real 15-minute intervals and the "
                   "whole measured year re-billed with rates.bill_nem() "

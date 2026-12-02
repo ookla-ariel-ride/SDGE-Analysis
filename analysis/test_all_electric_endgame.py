@@ -2054,6 +2054,163 @@ def case_benchmark_incompatibility_check_not_triggered_when_benchmarks_fit():
 
 
 # ---------------------------------------------------------------------------
+# Issue #321 finding 10 -- both fuels on one June 2026 vintage
+# ---------------------------------------------------------------------------
+_MATCHED_RATES = {"baseline_rate": 2.1, "nonbaseline_rate": 2.6,
+                  "energy_rate": 0.3, "other_fees_rate": 0.2}
+
+
+def _matched_basis_fixture():
+    """_annual_window_fixture()'s twelve 20-therm months (printed 2.00 / 2.40 /
+    0.50 / 0.12) plus detail rows for the 2026-06-30 reference statement,
+    whose Gas Energy Charge splits 3 days at 0.90 then 26 days at 0.30 -- so
+    the matched rates are 2.10 / 2.60 / 0.30 / 0.20."""
+    old, detail, _, _, dates, iso = _annual_window_fixture()
+    detail = detail + _gas_detail_rows(
+        "2026-06-30", "May 29, 2026 - Jun 26, 2026",
+        gas_service=[(29, 2.1, 2.6)], gas_energy=[(3, 0.9), (26, 0.3)],
+        other_fees=[(12, 0.2)])
+    return old, detail, dates, iso
+
+
+def _matched_hpc_data(rates=None):
+    name = hpc.MATCHED_BASIS_NAME
+    return {
+        "price_basis": {name: {
+            "gas_rates_usd_per_therm": dict(rates or _MATCHED_RATES),
+            "gas": "one set of rates, applied to the same heating therms",
+            "limitation": "not a forecast"}},
+        f"payback_{name}": {"central_3.5": {
+            "annual_net_savings_usd": 50.0,
+            "standalone": {"payback_years": 290.6}}},
+    }
+
+
+_PUBLISHED_SEQUENCING = {
+    "order": ["water_heater", "furnace"],
+    "complete_transition_payback": {"combined_annual_net_savings_usd": 200.0,
+                                    "payback_years": 93.6}}
+
+
+@case
+def case_floor_and_tier_interaction_reprice_at_the_matched_rates_by_hand():
+    """Floor = 0.4 x 365 = 146 therms. Each month the top 9 therms (20 billed
+    - 11 allowance) are nonbaseline, so 108 nonbaseline and 38 baseline.
+        printed:  108 x 2.40 + 38 x 2.00 + 146 x 0.62 = 425.72
+        matched:  108 x 2.60 + 38 x 2.10 + 146 x 0.50
+                  = 280.80 + 79.80 + 73.00 = 433.60
+    Tier interaction: both removals claim the tier premium on the 73 heating
+    therms: printed 73 x 0.40 = 29.20, matched 73 x 0.50 = 36.50."""
+    old, detail, dates, iso = _matched_basis_fixture()
+    with _GasDetailFixture(old, detail, statement_dates=dates):
+        published = A.floor_savings_by_period(iso)
+        matched = A.floor_savings_by_period(iso, rate_override=_MATCHED_RATES)
+        tier_published = A.tier_interaction_overstatement(iso)
+        tier_matched = A.tier_interaction_overstatement(iso, rate_override=_MATCHED_RATES)
+    assert published[1:] == (425.72, 146.0), published[1:]
+    assert matched[1:] == (433.6, 146.0), matched[1:]
+    assert tier_published["overstatement_usd"] == 29.2, tier_published
+    assert tier_matched["overstatement_usd"] == 36.5, tier_matched
+    return "floor $433.60 and tier interaction $36.50 at the matched rates; therms unchanged"
+
+
+@case
+def case_matched_june2026_basis_combines_both_steps_by_hand():
+    """Water heater: 433.60 gas - 300.00 electric = 133.60 net;
+    4200 / 133.60 = 31.4 yr. Furnace net 50.00 (cited). Combined:
+    133.60 + 50.00 - 36.50 tier - 1.00 electric = 146.10;
+    (4200 + 14529) / 146.10 = 128.2 yr. Published combined 200.00, so the
+    change is -53.90 and the sign holds."""
+    old, detail, dates, iso = _matched_basis_fixture()
+    with _GasDetailFixture(old, detail, statement_dates=dates):
+        got = A.matched_june2026_basis(
+            iso, _matched_hpc_data(),
+            {"annual_electric_cost_increase_usd": 300.0, "annual_net_savings_usd": 125.72},
+            14529, {"overstatement_usd": 1.0}, 146.0, _PUBLISHED_SEQUENCING)
+    r = got["result"]
+    assert r["water_heater"]["annual_gas_savings_usd"] == 433.6, r["water_heater"]
+    assert r["water_heater"]["annual_net_savings_usd"] == 133.6, r["water_heater"]
+    assert r["water_heater"]["central_install"]["payback_years"] == 31.4, r["water_heater"]
+    assert r["water_heater"]["net_savings_change_vs_published_basis_usd"] == 7.88
+    assert r["tier_interaction_overstatement_usd"] == 36.5, r
+    c = r["complete_transition_payback"]
+    assert c["combined_install_usd"] == 18729, c
+    assert c["naive_summed_annual_net_savings_usd"] == 183.6, c
+    assert c["combined_annual_net_savings_usd"] == 146.1, c
+    assert c["payback_years"] == 128.2, c
+    assert c["net_savings_change_vs_published_basis_usd"] == -53.9, c
+    assert c["net_savings_sign_changes_vs_published_basis"] is False, c
+    assert r["order"] == ["water_heater", "furnace"] and r["order_changes_vs_published_basis"] is False
+    basis = got["price_basis"]
+    assert basis["gas_rates_usd_per_therm"] == _MATCHED_RATES, basis
+    assert basis["single_rate_vintage"] is True and basis["electricity"], basis
+    return "matched combined saving $146.10/yr and 128.2 yr payback match the hand calculation"
+
+
+@case
+def case_matched_june2026_basis_reports_a_sign_change_and_a_reorder():
+    """Electric 500.00 turns the water heater negative: 433.60 - 500.00 =
+    -66.40. Combined -66.40 + 50.00 - 36.50 - 1.00 = -53.90: no payback, the
+    sign differs from the published +200.00, and the furnace now sorts first."""
+    old, detail, dates, iso = _matched_basis_fixture()
+    with _GasDetailFixture(old, detail, statement_dates=dates):
+        got = A.matched_june2026_basis(
+            iso, _matched_hpc_data(),
+            {"annual_electric_cost_increase_usd": 500.0, "annual_net_savings_usd": -74.28},
+            14529, {"overstatement_usd": 1.0}, 146.0, _PUBLISHED_SEQUENCING)["result"]
+    assert got["water_heater"]["annual_net_savings_usd"] == -66.4, got["water_heater"]
+    assert got["water_heater"]["central_install"]["payback_years"] is None
+    assert got["water_heater"]["net_savings_sign_changes_vs_published_basis"] is False
+    c = got["complete_transition_payback"]
+    assert c["combined_annual_net_savings_usd"] == -53.9, c
+    assert c["payback_years"] is None and "note" in c and "npv" not in c, c
+    assert c["net_savings_sign_changes_vs_published_basis"] is True, c
+    assert got["order"] == ["furnace", "water_heater"], got["order"]
+    assert got["order_changes_vs_published_basis"] is True
+    return "a negative matched result reports no payback, a sign change and the new order"
+
+
+@case
+def case_matched_june2026_basis_fails_closed_on_a_stale_furnace_artifact():
+    """heat_pump_conversion.json priced at other gas rates than the CSV gives
+    now must not be combined with a freshly priced water heater."""
+    old, detail, dates, iso = _matched_basis_fixture()
+    stale = _matched_hpc_data({**_MATCHED_RATES, "energy_rate": 0.9})
+    for hpc_data in (stale, {}):
+        with _GasDetailFixture(old, detail, statement_dates=dates):
+            try:
+                A.matched_june2026_basis(
+                    iso, hpc_data,
+                    {"annual_electric_cost_increase_usd": 300.0, "annual_net_savings_usd": 125.72},
+                    14529, {"overstatement_usd": 1.0}, 146.0, _PUBLISHED_SEQUENCING)
+            except SystemExit as exc:
+                assert "stale" in str(exc), exc
+            else:
+                raise AssertionError("a stale or unlabelled furnace artifact was combined")
+    return "a furnace artifact at different gas rates, or without the label, aborts"
+
+
+@case
+def case_real_archive_matched_basis_is_added_beside_the_published_keys():
+    _require_archive()
+    out = A.build()
+    m = out["matched_june2026_basis"]
+    c = m["complete_transition_payback"]
+    pub = out["sequencing_and_paybacks"]["complete_transition_payback"]
+    assert c["published_basis_combined_annual_net_savings_usd"] == pub["combined_annual_net_savings_usd"]
+    assert c["published_basis_payback_years"] == pub["payback_years"]
+    expected = round(m["water_heater"]["annual_net_savings_usd"]
+                     + m["furnace_central_cop_3_5"]["annual_net_savings_usd"]
+                     - m["tier_interaction_overstatement_usd"]
+                     - m["electric_interaction_overstatement_usd"], 2)
+    assert c["combined_annual_net_savings_usd"] == expected, (c, expected)
+    assert out["price_basis"]["published_result"]["single_rate_vintage"] is False
+    assert out["price_basis"]["matched_june2026_basis"]["single_rate_vintage"] is True
+    return (f"matched combined ${c['combined_annual_net_savings_usd']}/yr beside "
+            f"published ${pub['combined_annual_net_savings_usd']}/yr")
+
+
+# ---------------------------------------------------------------------------
 # Archive-dependent: build() end to end, byte-identical regeneration.
 # ---------------------------------------------------------------------------
 @case

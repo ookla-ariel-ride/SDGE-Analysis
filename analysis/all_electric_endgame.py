@@ -679,7 +679,7 @@ def _priced_at_top_of_ladder(total_therms, marginal_therms, baseline_allowance,
         nonbaseline_rate=nonbaseline_rate, context=context)
 
 
-def floor_savings_by_period(iso, n_trailing=12, water_heater_share=1.0):
+def floor_savings_by_period(iso, n_trailing=12, water_heater_share=1.0, rate_override=None):
     """Sibling of heat_pump_conversion.gas_savings_by_period(), reusing that
     module's own segment-day-range and flat-rate-segment helpers, priced for
     the non-heating FLOOR instead of the heating slice.
@@ -710,7 +710,12 @@ def floor_savings_by_period(iso, n_trailing=12, water_heater_share=1.0):
     linear dollar-scaling of the 100%-floor figure (tiered rates are not
     exactly linear in therms, so a dollar-scaling would itself be a small
     additional approximation on top of an already-uncertain share
-    assumption -- avoided here since the real re-price costs little)."""
+    assumption -- avoided here since the real re-price costs little).
+
+    `rate_override` (issue #321, finding 10): None prices each segment at its
+    own printed rates (the published basis). A dict of the four gas rates
+    re-prices the SAME floor therms at that one set of rates -- see
+    heat_pump_conversion.matched_gas_rate_basis()."""
     trailing = annual_gas_periods(n_trailing)
     trailing["statement_date"] = pd.to_datetime(trailing["statement_date"]).dt.date
     trailing[["period_start", "period_end"]] = trailing["period"].str.split(
@@ -731,8 +736,12 @@ def floor_savings_by_period(iso, n_trailing=12, water_heater_share=1.0):
             raise SystemExit(
                 f"all_electric_endgame.py: {context} is missing one or more "
                 f"of gas_service/gas_energy/other_fees in bill_gas_detail.csv")
-        gs_segs, ge_segs, of_segs = (detail["gas_service"], detail["gas_energy"],
-                                     detail["other_fees"])
+        gs_segs = HPC._apply_rate_override(detail["gas_service"], rate_override,
+                                           ("baseline_rate", "nonbaseline_rate"))
+        ge_segs = HPC._apply_rate_override(detail["gas_energy"], rate_override,
+                                           ("energy_rate",))
+        of_segs = HPC._apply_rate_override(detail["other_fees"], rate_override,
+                                           ("other_fees_rate",))
         gs_ranges = HPC._segment_day_ranges(
             start, end, [s["segment_days"] for s in gs_segs], f"{context} gas_service")
         ge_ranges = HPC._segment_day_ranges(
@@ -1755,7 +1764,7 @@ METER_REMOVAL_RESEARCH = {
 }
 
 
-def tier_interaction_overstatement(iso, n_trailing=12):
+def tier_interaction_overstatement(iso, n_trailing=12, rate_override=None):
     """How much `complete_transition_payback` overstates the TRUE combined
     gas savings by summing two INDEPENDENTLY-computed marginal-removal
     figures, rather than computing one JOINT removal (CLAUDE.md section 9:
@@ -1832,7 +1841,10 @@ def tier_interaction_overstatement(iso, n_trailing=12):
                 f"all_electric_endgame.py: tier_interaction_overstatement "
                 f"needs gas_service segment detail for {context} in "
                 "bill_gas_detail.csv -- run parse_bills.py first")
-        gs_segs = detail["gas_service"]
+        # rate_override (issue #321): same segments and therms, one stated
+        # set of Gas Service rates; None keeps each segment's printed rates.
+        gs_segs = HPC._apply_rate_override(detail["gas_service"], rate_override,
+                                           ("baseline_rate", "nonbaseline_rate"))
         gs_ranges = HPC._segment_day_ranges(
             start, end, [s["segment_days"] for s in gs_segs], f"{context} gas_service")
 
@@ -2086,6 +2098,122 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
                                 "(not a proven bound -- see that section's "
                                 "own basis)"),
     }
+
+
+# ---------------------------------------------------------------------------
+# Issue #321 finding 10 -- the same transition with BOTH fuels on one vintage.
+# ---------------------------------------------------------------------------
+def _sign_change(matched_net, published_net):
+    """True when a net saving is positive on one basis and not on the other."""
+    return bool((matched_net > 0) != (published_net > 0))
+
+
+def matched_june2026_basis(iso, hpc_data, wh_headline, furnace_install_usd,
+                           electric_interaction, published_floor_therms, published_sequencing):
+    """Re-prices the gas side of BOTH steps at the one June 2026 set of gas
+    rates heat_pump_conversion.matched_gas_rate_basis() reads from
+    data/bill_gas_detail.csv, leaving every electric figure as published (the
+    electric re-bills already use the frozen June 2026 tariff). Therms, periods
+    and tier positions are the published ones; only the gas price vintage
+    changes. The furnace half is cited from data/heat_pump_conversion.json's
+    own payback_matched_june2026_basis, exactly as the published furnace half
+    is cited from its `payback`, after checking that artifact used the same
+    rates this script reads now.
+
+    Returns {"price_basis": label object, "result": figures}. The published
+    keys elsewhere in the artifact are not touched."""
+    name = HPC.MATCHED_BASIS_NAME
+    matched = HPC.matched_gas_rate_basis()
+    rates = matched["rates_usd_per_therm"]
+    hpc_basis = hpc_data.get("price_basis", {}).get(name)
+    if (not hpc_basis or hpc_basis.get("gas_rates_usd_per_therm") != rates
+            or f"payback_{name}" not in hpc_data):
+        raise SystemExit(
+            "all_electric_endgame.py: data/heat_pump_conversion.json carries no "
+            f"{name} result at the gas rates bill_gas_detail.csv gives now -- "
+            "the artifact is stale; run heat_pump_conversion.py first (issue #321)")
+    furnace = hpc_data[f"payback_{name}"]["central_3.5"]
+
+    _, floor_savings_matched, floor_therms_matched = floor_savings_by_period(
+        iso, rate_override=rates)
+    if floor_therms_matched != published_floor_therms:
+        raise SystemExit(
+            "all_electric_endgame.py: the matched-basis run attributed different "
+            "floor therms than the published run -- a rate override must change "
+            "prices only, never quantities (issue #321)")
+    wh_electric = wh_headline["annual_electric_cost_increase_usd"]
+    wh_net = round(floor_savings_matched - wh_electric, 2)
+    wh_payback = HPC.payback_and_npv(
+        wh_net, WH_INSTALL_COST_CENTRAL_USD, HPC.DISCOUNT_RATES, HPC.NPV_HORIZON_YEARS)
+
+    tier = tier_interaction_overstatement(iso, rate_override=rates)
+    seq = sequencing_and_paybacks(
+        fixed_charge_verdict_is_zero=True,
+        wh_install_usd=WH_INSTALL_COST_CENTRAL_USD,
+        wh_annual_net_savings_usd=wh_net,
+        wh_payback_years=wh_payback["payback_years"],
+        furnace_install_usd=furnace_install_usd,
+        furnace_annual_net_savings_usd=furnace["annual_net_savings_usd"],
+        furnace_payback_years=furnace["standalone"]["payback_years"],
+        tier_interaction=tier,
+        electric_interaction=electric_interaction)
+    complete = seq["complete_transition_payback"]
+    pub_complete = published_sequencing["complete_transition_payback"]
+    pub_wh_net = wh_headline["annual_net_savings_usd"]
+
+    price_basis = {
+        "keys": [name],
+        "electricity": HPC.ELECTRICITY_PRICE_BASIS,
+        "gas": hpc_basis["gas"].replace(
+            "heating therms", "water-heater floor and heating therms"),
+        "gas_rates_usd_per_therm": rates,
+        "gas_rate_source": "data/bill_gas_detail.csv",
+        "gas_rate_source_rows": matched["source_rows"],
+        "single_rate_vintage": True,
+        "limitation": hpc_basis["limitation"],
+    }
+    result = {
+        "scope": ("headline scenario only: water heater at the headline UEF, "
+                  "central install cost and 100% water-heater share; furnace at "
+                  "central COP 3.5, standalone install cost. The share "
+                  "sensitivity, share robustness and reconciliation sections "
+                  "are published-basis only."),
+        "water_heater": {
+            "annual_gas_savings_usd": floor_savings_matched,
+            "annual_electric_cost_increase_usd": wh_electric,
+            "annual_net_savings_usd": wh_net,
+            "central_install": wh_payback,
+            "published_basis_annual_net_savings_usd": pub_wh_net,
+            "net_savings_change_vs_published_basis_usd": round(wh_net - pub_wh_net, 2),
+            "net_savings_sign_changes_vs_published_basis": _sign_change(wh_net, pub_wh_net),
+        },
+        "furnace_central_cop_3_5": {
+            "source": f"data/heat_pump_conversion.json payback_{name} (reused directly)",
+            **furnace,
+        },
+        "tier_interaction_overstatement_usd": tier["overstatement_usd"],
+        "electric_interaction_overstatement_usd": electric_interaction["overstatement_usd"],
+        "order": seq["order"],
+        "last_step": seq["last_step"],
+        "order_changes_vs_published_basis": seq["order"] != published_sequencing["order"],
+        "complete_transition_payback": {
+            "combined_install_usd": complete["combined_install_usd"],
+            "naive_summed_annual_net_savings_usd": complete["naive_summed_annual_net_savings_usd"],
+            "combined_annual_net_savings_usd": complete["combined_annual_net_savings_usd"],
+            "payback_years": complete["payback_years"],
+            **({"npv": complete["npv"]} if "npv" in complete else {"note": complete["note"]}),
+            "published_basis_combined_annual_net_savings_usd":
+                pub_complete["combined_annual_net_savings_usd"],
+            "published_basis_payback_years": pub_complete["payback_years"],
+            "net_savings_change_vs_published_basis_usd": round(
+                complete["combined_annual_net_savings_usd"]
+                - pub_complete["combined_annual_net_savings_usd"], 2),
+            "net_savings_sign_changes_vs_published_basis": _sign_change(
+                complete["combined_annual_net_savings_usd"],
+                pub_complete["combined_annual_net_savings_usd"]),
+        },
+    }
+    return {"price_basis": price_basis, "result": result}
 
 
 # ---------------------------------------------------------------------------
@@ -2382,8 +2510,31 @@ def build():
         },
     }
 
+    matched_basis = matched_june2026_basis(
+        iso, hpc_data, wh_headline, furnace_install_usd, electric_interaction,
+        floor_therms_annual, sequencing)
+
     out = {
         "applicable": True,
+        "price_basis": {
+            "published_result": {
+                "keys": ["water_heater_conversion", "furnace_conversion",
+                         "sequencing_and_paybacks", "reconciliation"],
+                "electricity": HPC.ELECTRICITY_PRICE_BASIS,
+                "gas": ("each historical gas statement's own printed rates, "
+                        "segment by segment (data/bill_gas_detail.csv): the "
+                        "water heater over the 12 statements in "
+                        "water_heater_conversion.floor_savings_by_period, the "
+                        "furnace as stated in data/heat_pump_conversion.json "
+                        "price_basis.published_result"),
+                "single_rate_vintage": False,
+                "note": ("the two fuels are priced at different vintages, so "
+                         "these net savings and paybacks are not a one-vintage "
+                         "projection (CLAUDE.md section 9)"),
+            },
+            HPC.MATCHED_BASIS_NAME: matched_basis["price_basis"],
+        },
+        HPC.MATCHED_BASIS_NAME: matched_basis["result"],
         "basis": ("furnace figures cited directly from heat_pump_"
                   "conversion.json (issues #1/#109), not recomputed; water-"
                   "heater figures built by reusing heat_pump_conversion.py's "

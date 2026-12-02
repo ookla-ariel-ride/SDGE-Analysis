@@ -212,5 +212,80 @@
    "tail_note": "Jul 21-23 rows show batched/shifted upload (charger 188.7 vs detector 142.9); full aligned Jul 1-23 agreement 94.6%",
    "verdict": "wall-vs-wall daily validation of the session detector; no charging-loss conversion involved"
   }
+ },
+ "provenance": {
+  "keys": {
+   "phantom": {
+    "kind": "archived_record",
+    "statement": "archived source record: analysis/extra_results.py copies this value through unchanged from the committed data/extra_results.json and does not recompute it. No committed script reproduces it, so a byte-identical regeneration is not evidence that it is still current."
+   },
+   "price_map": {
+    "kind": "archived_record",
+    "statement": "archived source record: analysis/extra_results.py copies this value through unchanged from the committed data/extra_results.json and does not recompute it. No committed script reproduces it, so a byte-identical regeneration is not evidence that it is still current."
+   },
+   "nbt": {
+    "kind": "archived_record",
+    "statement": "archived source record: analysis/extra_results.py copies this value through unchanged from the committed data/extra_results.json and does not recompute it. No committed script reproduces it, so a byte-identical regeneration is not evidence that it is still current."
+   },
+   "cleaning": {
+    "kind": "archived_record",
+    "statement": "archived source record: analysis/extra_results.py copies this value through unchanged from the committed data/extra_results.json and does not recompute it. No committed script reproduces it, so a byte-identical regeneration is not evidence that it is still current."
+   },
+   "trueup": {
+    "kind": "archived_record",
+    "statement": "archived source record: analysis/extra_results.py copies this value through unchanged from the committed data/extra_results.json and does not recompute it. No committed script reproduces it, so a byte-identical regeneration is not evidence that it is still current."
+   },
+   "ev_fleet": {
+    "kind": "archived_record",
+    "statement": "archived source record: analysis/extra_results.py copies this value through unchanged from the committed data/extra_results.json and does not recompute it. No committed script reproduces it, so a byte-identical regeneration is not evidence that it is still current.",
+    "recorded_against_detector": {
+     "sessions": 560,
+     "wall_kwh": 13723.0
+    }
+   },
+   "escalation": {
+    "kind": "calculated",
+    "statement": "recomputed each run by analysis/extra_results.py _escalation_ladder(); its basis sentence reads the current marginal from data/battery_dispatch_policies.json",
+    "archived_inputs": [
+     "RETIRED_EVENING_BASE_SAVE_USD = 1743, a dated constant in the script that the live pipeline no longer reproduces"
+    ]
+   },
+   "provenance": {
+    "kind": "calculated",
+    "statement": "rebuilt each run by analysis/extra_results.py build_provenance()"
+   }
+  },
+  "ev_fleet_detector_comparison": {
+   "kind": "calculated",
+   "stored": {
+    "sessions": 560,
+    "wall_kwh": 13723.0
+   },
+   "stored_source": "data/extra_results.json ev_fleet.crosscheck.sessions_app_vs_detector[1] and detector_wall_kwh",
+   "current": {
+    "sessions": 563,
+    "wall_kwh": 13806.4
+   },
+   "current_source": "data/behavior_rebuild.json detection.sessions and detection.ev_kwh_total",
+   "difference_current_minus_stored": {
+    "sessions": 3,
+    "wall_kwh": 83.4
+   },
+   "archived_record_matches_current_detector": false,
+   "wall_to_battery_gap": {
+    "formula": "(detector wall kWh - tesla_home_battery_kwh) / detector wall kWh",
+    "archived_implied_charging_loss": 0.065,
+    "from_stored_detector": 0.065,
+    "from_current_detector": 0.071,
+    "formula_reproduces_archived_value": true
+   },
+   "note": "every ratio in ev_fleet.crosscheck (the charging loss, the peak shares, the verdict) was derived from the stored figures and stays as archived; wall_to_battery_gap restates one of them, the charging loss, against the current figures"
+  },
+  "trueup_arithmetic_check": {
+   "kind": "calculated",
+   "charges_minus_credits_usd": 512.4,
+   "equals_archived_net": true,
+   "scope": "arithmetic on the three archived amounts only. No committed bill artifact carries these ledger lines, so this does not reconcile them against a statement; trueup.ok is itself part of the archived record."
+  }
  }
 }

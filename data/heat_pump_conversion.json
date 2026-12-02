@@ -76,7 +76,9 @@
   }
  },
  "gas_realized_rate_avg_usd_per_therm": 2.8669,
+ "gas_realized_rate_avg_usd_per_therm_matched_june2026_basis": 2.6801,
  "gas_savings_annual_usd": 416.25,
+ "gas_savings_annual_usd_matched_june2026_basis": 389.11,
  "gas_savings_by_period": [
   {
    "gas_savings_usd": 0.0,
@@ -333,7 +335,7 @@
    "heating_disagreement_pct": 4.3,
    "note": "the two independent methods' non-heating floors (146 vs 137 therms/yr, 6.4% apart) and heating estimates (197 vs 205 therms/yr, 4.3% apart) are compared as cross-checks, not averaged; the HDD regression drives every downstream figure below since it alone can attribute a SPECIFIC day's therms to that day's own heating demand, which the electric re-billing needs"
   },
-  "floor_therms_per_day": 0.37596640615294263,
+  "floor_therms_per_day": 0.3759664061529428,
   "hdd_regression": {
    "floor_therms_yr": 137,
    "heating_therms_yr": 205,
@@ -405,6 +407,139 @@
     },
     "payback_years": 3451.1
    }
+  }
+ },
+ "payback_matched_june2026_basis": {
+  "central_3.5": {
+   "annual_electric_cost_increase_usd": 329.59,
+   "annual_gas_savings_usd": 389.11,
+   "annual_net_savings_usd": 59.52,
+   "marginal_over_ac_replacement": {
+    "npv": {
+     "4pct": -3436,
+     "5pct": -3480
+    },
+    "payback_years": 68.9
+   },
+   "net_savings_change_vs_published_basis_usd": -27.14,
+   "net_savings_sign_changes_vs_published_basis": false,
+   "published_basis_annual_net_savings_usd": 86.66,
+   "standalone": {
+    "npv": {
+     "4pct": -13867,
+     "5pct": -13911
+    },
+    "payback_years": 244.1
+   }
+  },
+  "high_4.2": {
+   "annual_electric_cost_increase_usd": 274.63,
+   "annual_gas_savings_usd": 389.11,
+   "annual_net_savings_usd": 114.48,
+   "marginal_over_ac_replacement": {
+    "npv": {
+     "4pct": -2825,
+     "5pct": -2910
+    },
+    "payback_years": 35.8
+   },
+   "net_savings_change_vs_published_basis_usd": -27.14,
+   "net_savings_sign_changes_vs_published_basis": false,
+   "published_basis_annual_net_savings_usd": 141.62,
+   "standalone": {
+    "npv": {
+     "4pct": -13256,
+     "5pct": -13341
+    },
+    "payback_years": 126.9
+   }
+  },
+  "low_2.8": {
+   "annual_electric_cost_increase_usd": 412.04,
+   "annual_gas_savings_usd": 389.11,
+   "annual_net_savings_usd": -22.93,
+   "marginal_over_ac_replacement": {
+    "note": "no positive annual savings on this basis -- no payback",
+    "payback_years": null
+   },
+   "net_savings_change_vs_published_basis_usd": -27.14,
+   "net_savings_sign_changes_vs_published_basis": true,
+   "published_basis_annual_net_savings_usd": 4.21,
+   "standalone": {
+    "note": "no positive annual savings on this basis -- no payback",
+    "payback_years": null
+   }
+  }
+ },
+ "price_basis": {
+  "matched_june2026_basis": {
+   "electricity": "rates.bill_nem() at the frozen June 2026 tariff constants in analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective 2026-06-01), applied to every interval of the measured year",
+   "gas": "the rates in force on the last day of the 2026-06-30 gas statement's billing period (the last chronological segment of each charge type in data/bill_gas_detail.csv), applied to the same heating therms, periods and tier positions as the published result",
+   "gas_rate_source": "data/bill_gas_detail.csv",
+   "gas_rate_source_rows": [
+    {
+     "charge_type": "gas_service",
+     "columns": [
+      "baseline_rate",
+      "nonbaseline_rate"
+     ],
+     "segment": 0,
+     "statement_date": "2026-06-30"
+    },
+    {
+     "charge_type": "gas_energy",
+     "columns": [
+      "energy_rate"
+     ],
+     "segment": 1,
+     "statement_date": "2026-06-30"
+    },
+    {
+     "charge_type": "other_fees",
+     "columns": [
+      "other_fees_rate"
+     ],
+     "segment": 0,
+     "statement_date": "2026-06-30"
+    }
+   ],
+   "gas_rates_usd_per_therm": {
+    "baseline_rate": 2.00489,
+    "energy_rate": 0.26781,
+    "nonbaseline_rate": 2.37832,
+    "other_fees_rate": 0.15104
+   },
+   "keys": [
+    "gas_savings_annual_usd_matched_june2026_basis",
+    "gas_realized_rate_avg_usd_per_therm_matched_june2026_basis",
+    "payback_matched_june2026_basis"
+   ],
+   "limitation": "not a forecast of future winter gas prices: the Gas Energy Charge reprices within most billing cycles in this corpus, and this basis applies one observed June 2026 value to therms burned mostly in winter. Which basis better predicts a future year is not determined; a dated winter gas tariff on the same vintage as the electric rates would settle it.",
+   "single_rate_vintage": true
+  },
+  "published_result": {
+   "electricity": "rates.bill_nem() at the frozen June 2026 tariff constants in analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective 2026-06-01), applied to every interval of the measured year",
+   "gas": "each historical gas statement's own printed rates, segment by segment (data/bill_gas_detail.csv); the statements that carry heating therms are listed in gas_statements_with_heating_therms",
+   "gas_statements_with_heating_therms": [
+    "2025-10-29",
+    "2025-11-28",
+    "2025-12-30",
+    "2026-01-29",
+    "2026-03-02",
+    "2026-03-31",
+    "2026-04-30",
+    "2026-06-01",
+    "2026-06-30"
+   ],
+   "keys": [
+    "gas_savings_annual_usd",
+    "gas_savings_by_period",
+    "gas_realized_rate_avg_usd_per_therm",
+    "payback",
+    "sensitivity_table"
+   ],
+   "note": "the two fuels are priced at different vintages, so the net saving is not a one-vintage projection (CLAUDE.md section 9)",
+   "single_rate_vintage": false
   }
  },
  "reconciled_heating_therms_yr": 145.19,
