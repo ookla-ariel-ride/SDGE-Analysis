@@ -2,6 +2,8 @@
 """SDGE rate plan analysis — no-CEA-relief-credit scenario (conservative).
 Account: CEA generation (Clean Impact assumed), NEM 2.0, currently EV-TOU-5.
 Rates: SDGE UDC effective 6/1/2026; CEA generation effective 6/1/2026; PCIA 2023 vintage.
+Climate zone: Coastal (read off the detailed bill). Method: each 15-minute import and
+export is priced separately at published table rates; see bill() for the exact netting.
 """
 import pandas as pd, numpy as np, json, datetime as dt
 
@@ -119,7 +121,10 @@ CEA = {
 }
 CEA_RELIEF = -0.03871   # per kWh, Clean Impact
 BASELINE_CREDIT = -0.10663  # $/kWh up to 130% baseline (TOU-DR1, TOU-DR2, TOU-DR-P)
-BASELINE = {"S":10.4,"W":9.6}  # Inland basic allowance kWh/day
+# Schedule DR basic baseline allowance, kWh/day, COASTAL zone (summer 9.0, winter 9.2):
+# research/rates-reference.md "Baseline (Schedule DR, kWh/day)". The detailed bill
+# states the climate zone is Coastal (CLAUDE.md section 0). Inland is 10.4/9.6.
+BASELINE = {"S":9.0,"W":9.2}
 
 PLANS = ["EV-TOU-5","EV-TOU-2","TOU-DR1","TOU-DR2","TOU-ELEC","TOU-DR-P"]
 HAS_BASELINE = {"TOU-DR1","TOU-DR2","TOU-DR-P"}
@@ -127,7 +132,30 @@ HAS_BASELINE = {"TOU-DR1","TOU-DR2","TOU-DR-P"}
 d["seas"]=np.where(d.summer,"S","W")
 
 def bill(plan, provider="CEA", relief=True):
-    """Annual bill. provider CEA: UDC+PCIA+WFNBC+CEA gen; SDGE: UDC+WFNBC+EECC."""
+    """Annual bill. provider CEA: UDC+PCIA+WFNBC+CEA gen; SDGE: UDC+WFNBC+EECC.
+
+    NETTING METHOD (what this code does; it is NOT analysis/rates.py):
+    * Every 15-minute row is priced on its two meter channels separately. The
+      Consumption (import) kWh pay the full rate. The Generation (export) kWh
+      earn the full rate minus NBC. Nothing is netted before pricing, and no
+      month or TOU period is floored at zero.
+    * The rate is constant inside one (calendar month, TOU period) cell. The
+      energy sum therefore equals: net kWh of each cell times the cell rate,
+      with a net-export cell credited at the full rate, plus NBC on every
+      import-channel kWh. Cells are CALENDAR months, not billing periods.
+    * NBC basis: the gross import channel. This is not the positive interval
+      net max(Consumption - Generation, 0) that analysis/rates.py uses. The
+      two differ by NBC times the sum of min(Consumption, Generation).
+    * PCIA is inside the rate, so exports offset it.
+    * Baseline credit (TOU-DR1, TOU-DR2, TOU-DR-P only): BASELINE_CREDIT times
+      the positive calendar-month net kWh, capped at 130% of the Coastal basic
+      allowance times the days of that month inside the window. A month takes
+      the summer allowance when most of its intervals are June to October.
+    * Fixed: BSC times 365 days.
+    Rates are published tables, one vintage for the whole year (legacy
+    cross-plan ranking, CLAUDE.md section 9). Use the totals to rank plans,
+    not as bill levels.
+    """
     pcol = "p2" if plan=="TOU-DR2" else "p3"
     per = d[pcol]; seas=d.seas
     udc = np.array([UDC[plan][s][p] for s,p in zip(seas,per)])
