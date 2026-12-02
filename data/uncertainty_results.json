@@ -55,14 +55,16 @@
    "dist": "Normal",
    "mean": 1.0,
    "sd": 0.020450359988631688,
-   "evidential_basis": "empirical -- data/threeway_production_validation.csv's annual relative gap between two independent monitoring sources",
+   "evidential_basis": "ASSUMED sensitivity -- sd set to data/threeway_production_validation.csv's one annual relative difference between the PVOutput and Enphase production totals; not an estimated standard deviation, and the independence of the two series is not determined",
    "stats": {
     "days": 365,
     "daily_rel_diff_mean": 0.025615711812910905,
     "daily_rel_diff_std": 0.02803436794063411,
     "annual_rel_diff": 0.020450359988631688,
     "prod_sigma_used": 0.020450359988631688,
-    "prod_sigma_rationale": "annual (systematic) relative gap between the two full-year totals, not the larger daily std, because the annual gap tracks the mean daily gap rather than shrinking by 1/sqrt(n) -- evidence of a persistent meter-to-meter disagreement rather than independent daily noise"
+    "prod_sigma_status": "assumed sensitivity; not a measured error distribution",
+    "source_independence": "not determined",
+    "prod_sigma_rationale": "ASSUMED standard deviation: the absolute relative difference between the two full-year totals (pvoutput, enphase_meter), chosen over the larger daily std. It is one observed difference, not an estimated standard deviation. It bounds the true production error only if the two series are independently sensed, and that is not determined: nothing here establishes how the PVOutput series is acquired relative to the Enphase record, and a shared instrument would hide a shared error. The CSV's third column (meter_derived = SAM load minus utility net import) is an arithmetic check, not an independent sensor, and is not used here"
    }
   }
  },
@@ -106,7 +108,7 @@
   "committed_mid": 2378.0,
   "generation_proxy_limitation_resolved": "Issue #60 (previously a stated limitation here, filed from Codex review pass 1 finding 1 on issue #15): the soiling and production-measurement-spread calibrations previously scaled the Green Button 'Generation' column (net grid EXPORT, not gross PV production) directly, understating the true impact -- FIXED. See production_reconstruction below for the resolved method, an energy-conservation check, and the old-vs-new comparison confirming the 'likely understates' hypothesis with a quantified mechanism (soil_slope_mid [loss-side] rose from 0.05605402062021063 to 0.1392).",
   "production_reconstruction": {
-   "method": "issue #60: gross production (P) reconstructed per hour from the SAM 8760 hourly series via P_hour = max(sam_load_hour - import_hour + export_hour, 0), the same identity threeway_production_validation.py's own derive_daily() uses (SAM's own hourly files are whole-home GROSS LOAD, not production directly) -- allocated within each hour so every net-exporting interval gets at least its own net export (keeping the diagnostic implied-household-load figure non-negative everywhere, not a flat per-quarter split); the two DST transition dates take a conservative fallback instead of a misaligned SAM join (SAM's export is a flat 24-hour clock, Green Button is true wall clock). A gen_scale (soiling/production-measurement) scenario reduces the MEASURED export (gen0) directly by the production shortfall (loss = P*(1-gen_scale)), floored at 0, spilling any remainder into import only once export is fully exhausted -- export is tied to production and absorbs a shortfall first; import is load-driven and only ever grows, never shrinks, from a production loss -- instead of scaling the Green Button Generation/export column proportionally, which could never spill into import at all.",
+   "method": "issue #60: gross production (P) reconstructed per hour from the SAM 8760 hourly series via P_hour = max(sam_load_hour - import_hour + export_hour, 0), the same identity threeway_production_validation.py's own derive_daily() uses (SAM's own hourly files are used as whole-home GROSS LOAD, not production directly; their sensing point and their independence from the Enphase production feed are not determined, so P is an arithmetic reconstruction, not an independently sensed series) -- allocated within each hour so every net-exporting interval gets at least its own net export (keeping the diagnostic implied-household-load figure non-negative everywhere, not a flat per-quarter split); the two DST transition dates take a conservative fallback instead of a misaligned SAM join (SAM's export is a flat 24-hour clock, Green Button is true wall clock). A gen_scale (soiling/production-measurement) scenario reduces the MEASURED export (gen0) directly by the production shortfall (loss = P*(1-gen_scale)), floored at 0, spilling any remainder into import only once export is fully exhausted -- export is tied to production and absorbs a shortfall first; import is load-driven and only ever grows, never shrinks, from a production loss -- instead of scaling the Green Button Generation/export column proportionally, which could never spill into import at all.",
    "gross_production_kwh": 16521.4,
    "energy_conservation_check": {
     "at_lossB": 0.05279410891383099,
@@ -367,14 +369,14 @@
    "payback_p10": 5.0,
    "payback_p90": 6.6,
    "prob_payback_within_warranty10yr": 1.0,
-   "npv10_at_4pct_median": 7497
+   "npv10_at_4pct_median": 7548
   },
   "committed_deep_results_monte_carlo": {
    "payback_median": 5.7,
    "payback_p10": 5.0,
    "payback_p90": 6.6,
    "prob_payback_within_warranty10yr": 1.0,
-   "npv10_at_4pct_median": 7497
+   "npv10_at_4pct_median": 7548
   },
   "diffs": {
    "payback_median": 0.0,

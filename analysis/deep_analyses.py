@@ -240,6 +240,38 @@ def _base_save():
     print(bar)
     return v
 
+def _monte_carlo_stats(base_save,esc,fade,price):
+    """Summary of the battery-ROI Monte Carlo over the draws (esc, fade, price).
+
+    Every statistic is a statistic of a PER-DRAW quantity. Draw i has its own
+    simple payback year and its own ten-year net present value
+        net10[i] = sum over yr 1..10 of s_yr/1.04**yr  -  price[i],
+    and npv10_at_4pct_median is the median of net10. It is NOT the median
+    discounted saving minus the median price: a median is not additive, so
+    that difference is the net value of no draw and is not the median of the
+    net values (issue #321 finding 9; on the published draws the two differ
+    by $51). test_deep_analyses.py holds a hand-calculated asymmetric fixture
+    on which the two differ by $2,000.
+
+    A draw whose cumulative saving never reaches its price within 25 years
+    has payback NaN: the payback percentiles skip it, and it counts as NOT
+    repaid within the 10-year warranty."""
+    N=len(price)
+    payback=np.full(N,np.nan); net10=np.zeros(N)
+    for i in range(N):
+        cum=0
+        for yr in range(1,26):
+            s_yr=base_save*((1+esc[i])**(yr-1))*((1-fade[i])**(yr-1))
+            cum+=s_yr
+            if np.isnan(payback[i]) and cum>=price[i]: payback[i]=yr-1+(price[i]-(cum-s_yr))/s_yr
+            if yr<=10: net10[i]+=s_yr/(1.04**yr)
+        net10[i]-=price[i]
+    return {"payback_median":round(float(np.nanmedian(payback)),1),
+      "payback_p10":round(float(np.nanpercentile(payback,10)),1),
+      "payback_p90":round(float(np.nanpercentile(payback,90)),1),
+      "prob_payback_within_warranty10yr":round(float(np.mean(payback<=10)),3),
+      "npv10_at_4pct_median":round(float(np.median(net10)))}
+
 df=pd.read_csv("usage.csv",skiprows=13); df.columns=[c.strip() for c in df.columns]
 df["dt"]=pd.to_datetime(df["Date"]+" "+df["Start Time"],format="%m/%d/%Y %I:%M %p")
 for c in["Consumption","Generation"]: df[c]=pd.to_numeric(df[c])
@@ -500,18 +532,6 @@ price=rng.uniform(12500,17000,N)      # installed cost
 # Marginal battery savings after behavior, year 1: from THIS run's dispatch
 # artifact (see _base_save and the ordering contract in the module docstring).
 base_save=_base_save()
-payback=np.full(N,np.nan); npv10=np.zeros(N)
-for i in range(N):
-    cum=0; s=base_save
-    for yr in range(1,26):
-        s_yr=base_save*((1+esc[i])**(yr-1))*((1-fade[i])**(yr-1))
-        cum+=s_yr
-        if np.isnan(payback[i]) and cum>=price[i]: payback[i]=yr-1+(price[i]-(cum-s_yr))/s_yr
-        if yr<=10: npv10[i]+=s_yr/(1.04**yr)
-out["monte_carlo"]={"payback_median":round(float(np.nanmedian(payback)),1),
-  "payback_p10":round(float(np.nanpercentile(payback,10)),1),
-  "payback_p90":round(float(np.nanpercentile(payback,90)),1),
-  "prob_payback_within_warranty10yr":round(float(np.mean(payback<=10)),3),
-  "npv10_at_4pct_median":round(float(np.median(npv10)-np.median(price)))}
+out["monte_carlo"]=_monte_carlo_stats(base_save,esc,fade,price)
 json.dump(out,open("deep_results.json","w"),indent=1,default=str)
 print(json.dumps(out,indent=1,default=str))

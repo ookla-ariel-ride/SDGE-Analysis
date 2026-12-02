@@ -405,7 +405,7 @@ def case_validation_stats_excludes_the_dst_dates_even_with_a_planted_outlier():
     derived = {d: 10.0 for d in dates}
     reference = {d: 10.0 for d in dates}
     derived[dst_day] = None          # what the real generator would write
-    reference[dst_day] = 999.0       # an independent instrument, unaffected by the SAM/DST issue
+    reference[dst_day] = 999.0       # a reference series: it does not pass through the SAM join, so the SAM/DST issue cannot reach it
 
     stats = TPV.validation_stats(dates, {dst_day}, derived, reference)
     assert stats["n_days"] == 9, stats
@@ -499,11 +499,11 @@ def case_the_two_real_dst_dates_are_null_in_meter_derived_only():
             f"{iso} must be null in meter_derived (DST grid/wall-clock "
             f"mismatch), got {r['meter_derived']!r}")
         assert r["pvoutput"] not in ("", None), (
-            f"{iso}: pvoutput is an independent instrument and must still "
-            "carry a real value")
+            f"{iso}: pvoutput is a reference series that does not pass "
+            "through the SAM join and must still carry a real value")
         assert r["enphase_meter"] not in ("", None), (
-            f"{iso}: enphase_meter is an independent instrument and must "
-            "still carry a real value")
+            f"{iso}: enphase_meter is a reference series that does not pass "
+            "through the SAM join and must still carry a real value")
     return "both real DST dates are null in meter_derived only; pvoutput/enphase_meter are populated"
 
 

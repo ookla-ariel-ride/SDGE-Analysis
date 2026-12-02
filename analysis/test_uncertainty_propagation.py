@@ -253,8 +253,20 @@ def case_production_spread_stats_from_committed_csv():
     assert 0.0 < stats["prod_sigma_used"] < 0.10, (
         f"production sigma {stats['prod_sigma_used']} outside a sane 0-10% band")
     assert stats["prod_sigma_used"] == abs(stats["annual_rel_diff"]), (
-        "prod_sigma_used must be the ANNUAL (systematic) relative gap, per "
-        "the documented rationale, not the larger daily std")
+        "prod_sigma_used must be the ANNUAL relative gap, per the documented "
+        "rationale, not the larger daily std")
+    # issue #321 finding 12: one annual difference between two series whose
+    # independence is not established is an ASSUMED sensitivity. The artifact
+    # must say so and must not call the two series independent sensors.
+    assert stats["prod_sigma_status"].startswith("assumed sensitivity"), stats
+    assert stats["source_independence"] == "not determined", stats
+    rationale = stats["prod_sigma_rationale"].lower()
+    assert "assumed" in rationale and "not determined" in rationale, rationale
+    assert "arithmetic check, not an independent sensor" in rationale, rationale
+    for claim in ("two independent", "meter-to-meter", "evidence of"):
+        assert claim not in rationale, (
+            f"prod_sigma_rationale asserts {claim!r}; the production study "
+            "does not establish it")
     return f"production spread stats from the real CSV: sigma={stats['prod_sigma_used']:.4f}"
 
 
@@ -362,6 +374,41 @@ def case_legacy_reproduction_matches_committed_deep_results_exactly():
     return ("legacy_reproduction(), fed the committed post_behavior.mid."
             "battery_marginal, reproduces every field of data/deep_results."
             "json's monte_carlo block exactly")
+
+
+@case
+def case_legacy_reproduction_npv_is_the_median_of_per_draw_net_value():
+    """issue #321 finding 9: legacy_reproduction()'s npv10_at_4pct_median is
+    the median of each draw's OWN ten-year net value, not median(discounted
+    saving) - median(price) -- the form it shared with deep_analyses.py, so
+    the exact-match case above agreed with a wrong figure for as long as both
+    carried it.
+
+    The expectation is rebuilt per draw from npv_of(), whose arithmetic
+    case_npv_of_matches_hand_computation pins by hand, over the same three
+    seeded arrays. 25 draws rather than 5,000: on a small sample the two
+    forms sit far apart, and the case asserts they DO differ here, so it
+    cannot pass on a sample where the distinction is invisible. The
+    statistic's own hand-calculated fixture is in test_deep_analyses.py
+    (the generator this function must reproduce)."""
+    base, seed, n = 2000.0, 7, 25
+    rng = np.random.default_rng(seed)
+    esc = rng.uniform(0.00, 0.10, n)
+    fade = rng.uniform(0.005, 0.025, n)
+    price = rng.uniform(12500, 17000, n)
+    net = np.array([up.npv_of(base, esc[i], fade[i], price[i], disc=0.04, horizon=10)
+                    for i in range(n)])
+    per_draw = round(float(np.median(net)))
+    retired = round(float(np.median(net + price) - np.median(price)))
+    assert abs(per_draw - retired) >= 50, (
+        f"fixture cannot tell the two forms apart ({per_draw} vs {retired})")
+    got = up.legacy_reproduction(base, seed=seed, N=n)["npv10_at_4pct_median"]
+    assert got == per_draw, (
+        f"legacy_reproduction() NPV {got} is not the median of per-draw net "
+        f"value {per_draw} (median saving minus median price is {retired})")
+    return (f"legacy_reproduction()'s NPV is the median of per-draw net value "
+            f"(${per_draw:,} on 25 seeded draws; median saving minus median "
+            f"price gives ${retired:,})")
 
 
 @case
@@ -1447,6 +1494,13 @@ def case_build_end_to_end_is_deterministic_and_self_consistent():
         f"artifact inputs {set(inputs)} != the seven AC1 inputs {expected_inputs}")
     for name, spec in inputs.items():
         assert spec.get("evidential_basis"), f"{name}: no evidential_basis recorded"
+    # issue #321 finding 12: the published input label, not just the helper
+    prod_basis = inputs["production_measurement_spread"]["evidential_basis"].lower()
+    assert prod_basis.startswith("assumed sensitivity"), prod_basis
+    assert "not determined" in prod_basis, prod_basis
+    assert "two independent" not in prod_basis and "empirical" not in prod_basis, prod_basis
+    recon = out1["calibration"]["production_reconstruction"]["method"].lower()
+    assert "arithmetic reconstruction, not an independently sensed" in recon, recon
     corr = out1["correlation_assumption"]
     assert "independ" in corr.lower() and "understate" in corr.lower(), (
         "correlation_assumption must state the independence assumption AND its bias direction")

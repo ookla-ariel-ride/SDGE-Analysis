@@ -11,8 +11,9 @@ but it is not the uncertainty this project has actually measured: issue #4's
 tou_spread.py found the escalation TREND itself "not determined" (a structural
 break, not a trend — see data/tou_spread.json's per_period verdicts), the
 three-way production validation (data/threeway_production_validation.csv)
-shows two independent monitoring sources disagreeing on the same physical
-production by several percent, the soiling analysis (data/soiling_results.json)
+shows two production series (PVOutput and the Enphase record) whose annual
+totals differ by about 2% -- whether those two series are independently
+sensed is NOT DETERMINED (issue #321 finding 12) -- the soiling analysis (data/soiling_results.json)
 has two genuinely different rate estimates depending on which evidence window
 you trust, round-trip efficiency is a nameplate spec never independently
 measured here, and the battery-marginal base case itself is conditional on an
@@ -106,8 +107,8 @@ INPUT DISTRIBUTIONS AND THEIR EVIDENTIAL BASIS
    explicitly not measured from this household's data, converted into a
    saving derate via `rte_factor()` (see CALIBRATION below).
 7. production measurement spread   Normal(mean=1.0, sd=PROD_SIGMA), a factor
-   on TRUE generation (uncertainty about which of the two meters is closer to
-   the real output). Routed through the SAME calibrated soiling slopes as
+   on TRUE generation. This is an ASSUMED SENSITIVITY, not a measured error
+   distribution (see the PROD_SIGMA paragraph below). Routed through the SAME calibrated soiling slopes as
    soiling itself -- soil_slope_loss for a measured-generation shortfall,
    soil_slope_surplus for a measured-generation surplus (issue #89; see
    CALIBRATION below and save1_of()'s own docstring) -- not applied as a
@@ -119,14 +120,24 @@ INPUT DISTRIBUTIONS AND THEIR EVIDENTIAL BASIS
    pass 2, finding 2 — an earlier draft assumed a full 1:1 response,
    overstating this lever's impact by roughly 1/soil_slope).
    PROD_SIGMA is computed AT RUNTIME from
-   data/threeway_production_validation.csv (365 days, two independent
-   monitoring sources for the same array — PVOutput and the Enphase meter):
-   the ANNUAL relative difference between the two full-year totals, not the
-   larger day-to-day relative difference, because the annual gap tracks the
-   MEAN daily gap rather than shrinking by 1/sqrt(365) — evidence the two
-   meters disagree SYSTEMATICALLY (a persistent calibration/loss-accounting
-   gap) rather than each day being an independent noisy draw that would
-   average out. Both statistics are recorded in the output for inspection.
+   data/threeway_production_validation.csv (365 days, two production series
+   for the same array — PVOutput and the Enphase record): the absolute
+   ANNUAL relative difference between the two full-year totals. Both that
+   figure and the larger day-to-day relative difference are recorded in the
+   output for inspection.
+   WHAT THAT NUMBER IS AND IS NOT (issue #321 finding 12). It is ONE observed
+   difference between two annual totals, used as the ASSUMED standard
+   deviation of a Normal factor. It is not an estimated standard deviation:
+   one difference cannot estimate one, and it bounds the true production
+   error only if the two series are independently sensed. That independence
+   is NOT DETERMINED -- nothing in this repository establishes how the
+   PVOutput series is acquired relative to the Enphase record, so the two
+   can share an instrument and a shared error would not show in their
+   difference. The third column of that CSV (`meter_derived`) settles
+   nothing here either: it is SAM load minus utility net import, an
+   arithmetic check whose own independence from the Enphase production
+   feed is also not determined (threeway_production_validation.py's module
+   docstring). This script does not read that column.
 
 ISSUE #59: TWO SCOPE QUESTIONS FROM #15'S REVIEW, RESOLVED
 -----------------------------------------------------------------------------
@@ -334,7 +345,12 @@ REPRODUCTION OF THE LEGACY 3-INPUT MONTE CARLO AS A VERIFIED SPECIAL CASE
 `legacy_reproduction()` is a byte-for-byte reimplementation of
 deep_analyses.py's monte_carlo block: same three draws in the same order from
 a `numpy.random.default_rng(42)` instance (esc, then fade, then price), same
-per-draw year-by-year payback/NPV loop, same rounding. It takes NO other
+per-draw year-by-year payback/NPV loop, same rounding. Like that block
+(deep_analyses.py's _monte_carlo_stats), every statistic is a statistic of a
+per-draw quantity: npv10_at_4pct_median is the median of each draw's own
+ten-year net value, the same definition as npv_of() below (issue #321
+finding 9 retired the median(saving) - median(price) form in both places).
+It takes NO other
 input — the other four levers are not drawn at all (not merely fixed; the RNG
 stream is not touched by them), so the (esc, fade, price) arrays are bit-
 identical to deep_analyses.py's, and the resulting summary statistics
@@ -528,8 +544,16 @@ def reconstruct_gross_production(d, imp0, gen0):
     #60, first pass -- an earlier draft of this function got this wrong):
     _load_sam_hourly()'s own docstring says "whole-home GROSS-LOAD kWh",
     identical to threeway_production_validation.py's load_sam_hourly() --
-    this is Enphase's CT-metered whole-home CONSUMPTION series, NOT PV
-    production. The earlier draft assigned SAM's raw hourly value directly
+    the saved export is used as an hourly whole-home LOAD series, NOT PV
+    production. Its physical sensing point, its quantity definition and its
+    independence from the Enphase production feed are NOT DETERMINED: the
+    files carry one kWh column and 8,760 rows and nothing else (issue #321
+    finding 12; threeway_production_validation.py's module docstring). If
+    the export was itself built from Enphase production plus net grid flow,
+    the identity below returns that production by construction. P is
+    therefore an ARITHMETIC RECONSTRUCTION, not an independently sensed
+    production series, and its agreement with the Enphase record is an
+    arithmetic consistency check. The earlier draft assigned SAM's raw hourly value directly
     to P (production), which would have claimed ~29,866 kWh/yr of PV
     production against this repo's own validated meter_derived total of
     16,459.2 kWh/yr (TECHNICAL.md section on threeway_production_
@@ -1022,8 +1046,11 @@ def dispatch_calibration():
             "the SAM 8760 hourly series via P_hour = max(sam_load_hour - "
             "import_hour + export_hour, 0), the same identity threeway_"
             "production_validation.py's own derive_daily() uses (SAM's own "
-            "hourly files are whole-home GROSS LOAD, not production "
-            "directly) -- allocated within each hour so every net-"
+            "hourly files are used as whole-home GROSS LOAD, not production "
+            "directly; their sensing point and their independence from the "
+            "Enphase production feed are not determined, so P is an "
+            "arithmetic reconstruction, not an independently sensed "
+            "series) -- allocated within each hour so every net-"
             "exporting interval gets at least its own net export (keeping "
             "the diagnostic implied-household-load figure non-negative "
             "everywhere, not a flat per-quarter split); the two DST "
@@ -1272,9 +1299,15 @@ def dispatch_calibration():
 
 
 def production_spread_stats(csv_path=None):
-    """Empirical production-measurement spread from the committed three-way
-    validation CSV — no private data required, and no change to that file
-    (issue #37's job, not this one's)."""
+    """Production-series spread from the committed three-way validation CSV
+    — no private data required, and no change to that file (issue #37's
+    job, not this one's).
+
+    prod_sigma_used is an ASSUMED sensitivity (issue #321 finding 12): the
+    absolute difference between two annual totals, used as a standard
+    deviation. It is one observation, not an estimated standard deviation,
+    and whether the two series are independently sensed is not determined
+    (see INPUT DISTRIBUTIONS item 7 in the module docstring)."""
     import pandas as pd
     path = csv_path or (DATA / "threeway_production_validation.csv")
     df = pd.read_csv(path)
@@ -1286,12 +1319,21 @@ def production_spread_stats(csv_path=None):
         "daily_rel_diff_std": float(rel_daily.std()),
         "annual_rel_diff": float(ann_rel),
         "prod_sigma_used": float(abs(ann_rel)),
+        "prod_sigma_status": "assumed sensitivity; not a measured error distribution",
+        "source_independence": "not determined",
         "prod_sigma_rationale": (
-            "annual (systematic) relative gap between the two full-year "
-            "totals, not the larger daily std, because the annual gap "
-            "tracks the mean daily gap rather than shrinking by "
-            "1/sqrt(n) -- evidence of a persistent meter-to-meter "
-            "disagreement rather than independent daily noise"),
+            "ASSUMED standard deviation: the absolute relative difference "
+            "between the two full-year totals (pvoutput, enphase_meter), "
+            "chosen over the larger daily std. It is one observed "
+            "difference, not an estimated standard deviation. It bounds "
+            "the true production error only if the two series are "
+            "independently sensed, and that is not determined: nothing "
+            "here establishes how the PVOutput series is acquired "
+            "relative to the Enphase record, and a shared instrument "
+            "would hide a shared error. The CSV's third column "
+            "(meter_derived = SAM load minus utility net import) is an "
+            "arithmetic check, not an independent sensor, and is not "
+            "used here"),
     }
 
 
@@ -1313,10 +1355,9 @@ def payback_of(save1, esc, fade, price, horizon=HORIZON_YR):
 
 def npv_of(save1, esc, fade, price, disc, horizon):
     """Standard NPV: -price + PV of the savings stream over `horizon` years.
-    (This is the ordinary per-draw definition; the legacy artifact's own
-    npv10_at_4pct_median uses a different, non-standard median(npv)-
-    median(price) convention, reproduced separately and only inside
-    legacy_reproduction() for exact-match purposes.)"""
+    (This is the ordinary per-draw definition. deep_analyses.py's
+    npv10_at_4pct_median and legacy_reproduction() below use the same one:
+    the median of this per-draw quantity.)"""
     pv = 0.0
     for yr in range(1, horizon + 1):
         s_yr = save1 * ((1 + esc) ** (yr - 1)) * ((1 - fade) ** (yr - 1))
@@ -1344,12 +1385,16 @@ def legacy_reproduction(base_save, seed=42, N=5000):
                 payback[i] = yr - 1 + (price[i] - (cum - s_yr)) / s_yr
             if yr <= 10:
                 npv10[i] += s_yr / (1.04 ** yr)
+        npv10[i] -= price[i]    # per-draw NET value: this draw's own price
     return {
         "payback_median": round(float(np.nanmedian(payback)), 1),
         "payback_p10": round(float(np.nanpercentile(payback, 10)), 1),
         "payback_p90": round(float(np.nanpercentile(payback, 90)), 1),
         "prob_payback_within_warranty10yr": round(float(np.mean(payback <= 10)), 3),
-        "npv10_at_4pct_median": round(float(np.median(npv10) - np.median(price))),
+        # median of the per-draw net value -- NOT median(saving) -
+        # median(price), which is the net value of no draw (issue #321
+        # finding 9; same statistic as deep_analyses.py's _monte_carlo_stats)
+        "npv10_at_4pct_median": round(float(np.median(npv10))),
     }
 
 
@@ -1918,9 +1963,13 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
                                       "not independently measured from this household's data"},
             "production_measurement_spread": {"dist": "Normal", "mean": 1.0,
                                               "sd": prod_sigma, "evidential_basis":
-                                              "empirical -- data/threeway_production_"
-                                              "validation.csv's annual relative gap "
-                                              "between two independent monitoring sources",
+                                              "ASSUMED sensitivity -- sd set to data/"
+                                              "threeway_production_validation.csv's one "
+                                              "annual relative difference between the "
+                                              "PVOutput and Enphase production totals; "
+                                              "not an estimated standard deviation, and "
+                                              "the independence of the two series is not "
+                                              "determined",
                                               "stats": prod_stats},
         },
         "correlation_assumption": (
