@@ -48,7 +48,11 @@ git diff --exit-code ../../data/battery_plan_matrix.json
 # (must be byte-identical; a diff means a stale artifact or an unreproducible script.
 #  extended_findings.py fails closed: it computes all battery figures from the dispatch
 #  engine, asserts them against battery_dispatch_policies.json, validates every required
-#  section, and writes the artifact atomically — a partial/failed run changes nothing.)
+#  section, and writes the artifact atomically — a partial/failed run changes nothing.
+#  package_results.py also reads the committed data/service_headroom.json (the battery's
+#  interconnection verdict) and fails closed without it: run service_headroom.py first
+#  when that artifact is absent or its inputs changed. extra_results.py reads the committed
+#  data/behavior_rebuild.json and data/battery_dispatch_policies.json: run it after both.)
 cd ../..                                            # return to the repository root
 
 # Dry run — ask "what would this generator change?" without changing it. It copies the
@@ -98,6 +102,15 @@ cd ../..                                            # return to the repository r
 # layout drift, mid-write failure, and every shape of export/corpus mismatch). Run them
 # after touching the parser:
 ./.venv/bin/python analysis/test_parse_bills.py     # from the repo root
+# A bill refresh is complete only when everything downstream agrees with the new corpus.
+# This suite checks every bill-corpus artifact and every corpus-size sentence (README.md,
+# TECHNICAL.md, index.html) against data/bill_corpus_boundary.json. It reads committed
+# files only, so it also runs in CI:
+./.venv/bin/python analysis/test_corpus_consistency.py
+# The legacy plan-ranking scripts (analyze_norelief.py, analyze.py) have a guard suite on
+# a synthetic year (paper arithmetic on the published rate tables). Run it after touching
+# either script:
+./.venv/bin/python analysis/test_analyze_plans.py
 
 # Carbon artifacts (rerun when needed): carbon_fullyear.py uses the raw CAISO day-cache
 # private/1-raw-data/caiso_raw/ when present, otherwise rebuilds exactly from the

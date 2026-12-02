@@ -50,6 +50,10 @@ Plain-English definitions of every term of art used in this home-energy analysis
 
 **Rate vintage** — The edition of the rate tables used to compute a dollar figure. This report's model uses June 2026 rates. Historical delivery rates and fixed charges explain part of the difference from actual bills. Missing historical rates and other unresolved terms prevent a complete explanation. Use actual bills for absolute spending; model differences remain conditional savings estimates. See [the bill audit](index.html#s10) and `data/reprice_by_vintage.json`.
 
+**Signed credit balance before settlement** — The sum of a year's signed monthly balances from the billing model: charges count as positive and export credits count as negative. It is not a payable bill. The model applies no annual true-up, no forfeiture of unused credits, no minimum charge and no payment for net surplus. When the balance falls below the year's fixed charges, the amount the household pays is not determined. The tariff stress test and the grandfathering range report this quantity (`data/tou_structure_stress.json`, `data/nem3_grandfathering.json`).
+
+**Matched price basis** — A comparison in which both fuels are priced at rates from the same date. The electrification results are published two ways: with electricity at June 2026 rates and gas at each historical statement's own rates (two vintages), and on a matched basis with gas repriced at the rates of the June 2026 gas statement. The matched basis applies one summer gas price to therms burned mostly in winter, so it is not a forecast (`data/heat_pump_conversion.json`, `price_basis`).
+
 **Reduce Your Use / demand-response events** — Occasional utility-called days (on plans like TOU-DR-P) when customers pay a steep surcharge (~$1.16/kWh) for use during the event window, in exchange for lower rates the rest of the year. [SDG&E pricing plans](https://www.sdge.com/residential/pricing-plans)
 
 **Therm** — The billing unit for natural gas, roughly the energy in 100 cubic feet of gas (about 29 kWh of heat). This home uses ~343 therms/yr, mostly for winter space heating. [EIA: energy units & calculators](https://www.eia.gov/energyexplained/units-and-calculators/)
@@ -207,6 +211,10 @@ Plain-English definitions of every term of art used in this home-energy analysis
 **Interval data** — Meter readings recorded in short fixed steps (15 minutes here) rather than monthly totals, making it possible to price every slice of the day under any rate plan.
 
 **Measured / modeled / estimated** — This report's three evidence labels. **Measured** means a value comes from meters, bills, or checked source records. **Modeled** means a calculation uses stated physical, billing, or dispatch assumptions. The label does not establish complete bill reconciliation, product support, or tariff accuracy. **Estimated** means approximate inputs or limited observations support the result; read its stated limits. The bill audit describes the unresolved model-versus-actual difference.
+
+**Compliance scenario** — A modeled case that answers "what is the bill if this share of the load moves", not "can the household move it". The EV-shift scenarios move charging energy into super-off-peak intervals under two constraints only: the charger's power limit and energy conservation. They enforce no trip deadline and do not model whether a vehicle is at home. The house-load scenarios use an assumed share and identify no appliance (`data/behavior_rebuild.json`, `scenario_assumptions`).
+
+**Archived record** — A stored value that its script copies through unchanged and does not recompute. A byte-identical regeneration of an archived record shows only that the copy is exact; it is not evidence that the value is still current (`data/extra_results.json`, `provenance`).
 
 **Monte Carlo** — Running a calculation thousands of times with the uncertain inputs randomly varied, to see the range of plausible outcomes rather than one number; used here for a conservative battery-payback range. [Wikipedia: Monte Carlo method](https://en.wikipedia.org/wiki/Monte_Carlo_method)
 

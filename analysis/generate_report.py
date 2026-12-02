@@ -8,7 +8,7 @@ PIPELINE
      classification map covers it exactly (report_blocks.validate_classification).
   2. Resolve every token in report_tokens.TOKENS, separating real values from
      KNOWN_GAPS "gap" tokens report_tokens.py cannot source at all.
-  3. Override three tokens that live in CLAUDE.md section 11's provenance
+  3. Override three tokens that live in REPORT-REQUIREMENTS.md section 11's provenance
      sentence -- see PROVENANCE OVERRIDES below. This is the one deliberate
      departure from a literal reading of report_tokens.py's own values, and
      it is load-bearing for this module's privacy/honesty guarantees.
@@ -59,7 +59,7 @@ PIPELINE
      single-writer promotion battery_plan_matrix.py and friends use for
      data/*.json. index.html is never touched.
 
-PROVENANCE OVERRIDES (CLAUDE.md section 11 / issue #39's own explicit design)
+PROVENANCE OVERRIDES (REPORT-REQUIREMENTS.md section 11 / issue #39's own explicit design)
   report_tokens.py's GENERATION_TOOL/REVIEW_TOOL_1/REVIEW_TOOL_2 resolve from
   private/household.yaml's `provenance` block (issue #135 moved them out of
   hardcoded cited_constant values, which had made every reproduction publish
@@ -988,7 +988,7 @@ PROVENANCE_SENTENCE_REPLACEMENT = (
 
 
 def rewrite_provenance_sentence(html):
-    """Replace report-template.html's fixed CLAUDE.md section 11 provenance
+    """Replace report-template.html's fixed REPORT-REQUIREMENTS.md section 11 provenance
     sentence with an honest one for a generated report -- see the module
     comment above PROVENANCE_SENTENCE_LITERAL. Fails closed (SystemExit,
     naming the problem) if the literal sentence is not found verbatim,
@@ -996,7 +996,7 @@ def rewrite_provenance_sentence(html):
     guessing at a replacement in the wrong spot."""
     if PROVENANCE_SENTENCE_LITERAL not in html:
         raise SystemExit(
-            "generate_report: the CLAUDE.md section 11 provenance sentence was not found "
+            "generate_report: the REPORT-REQUIREMENTS.md section 11 provenance sentence was not found "
             "verbatim in the template (report-template.html's wording changed?) -- refusing "
             "to guess at a replacement that might leave a false review claim in the output")
     return html.replace(PROVENANCE_SENTENCE_LITERAL, PROVENANCE_SENTENCE_REPLACEMENT, 1)

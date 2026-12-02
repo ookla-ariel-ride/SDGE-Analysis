@@ -175,9 +175,14 @@ personal identifiers. Where prior summaries exist, regenerating them byte-identi
 gate that validates the parser. This validates modeled rates to the penny, resolves what the
 model can't (whether a CCA credit actually applies, exact product, real climate zone), and
 reconciles MODEL vs ACTUAL. If they disagree, find the driver before explaining it —
-test candidates separately: netting methodology, **rate vintage** (a model priced entirely at
-current rates reads high against a year billed on older, cheaper tariffs — in our run this
-was nearly the whole gap; the netting methods agreed to well under 1%), and coverage gaps.
+price each candidate separately with a committed script: netting methodology, window
+alignment (the model year and the billed year must cover the same dates), TOU-window shape,
+**rate vintage** (a model priced entirely at current rates can read high against a year
+billed on older tariffs), and coverage gaps. State what stays unexplained, and do not name
+a cause the decomposition does not price. In our run the gap was $1,619.16. The priced terms
+were window dates $53.96, TOU-window shape on generation $273.12, sourced delivery and
+fixed-charge vintage $72.89, and two generation-side adders the model lacks, $17.03 the
+other way. $1,236.21 (76.3%) stayed unexplained, so the driver is not determined.
 Anchor absolute dollars to the bills; trust the model for RANKINGS and DELTAS. Cross-check
 the bills' NEM year-to-date ledger arithmetic, and compare against the utility's own
 plan-comparison tool.
@@ -348,7 +353,7 @@ sections lazy-init on first open. Quiet back-to-top button (after §1, aria-labe
 ≤800px: grouped TOC collapses to ≤ ~2 rows with horizontal scroll. Keyboard `:focus-visible`
 on pills and summaries. The page must degrade cleanly with JS disabled.
 
-**Design system ("Solar ledger"; required on every regeneration; full spec in CLAUDE.md §10):**
+**Design system ("Solar ledger"; required on every regeneration; full spec in REPORT-REQUIREMENTS.md §10):**
 light-first theme on warm-white paper with a dark variant via `[data-theme="dark"]` tokens
 and a ◐ toggle (localStorage-persisted; honors prefers-color-scheme on first visit). A
 SEMANTIC TOU palette — on-peak #BF3B2B, off-peak #C98A3D, super-off-peak #2E7D6B, solar

@@ -21,13 +21,19 @@ reflect the actual CCA costs").
 
 ## Comparison with this analysis (SDG&E-bundled scenario)
 
+"Our model" is the `SDGE` (bundled) row of `data/plan_results.csv`, written by
+`analysis/analyze_norelief.py`. Δ is the model minus the tool, as a share of the tool.
+
 | Plan | SDG&E tool | Our model | Δ |
 |---|---|---|---|
-| EV-TOU-5 | $4,519.65 | $4,545 | +0.6% |
-| EV-TOU-2 | $5,464.92 | $5,504 | +0.7% |
-| TOU-DR1 | $6,373.78 | $6,392 | +0.3% |
-| TOU-DR2 | $6,621.44 | $6,646 | +0.4% |
+| EV-TOU-5 | $4,519.65 | $4,575.58 | +1.24% |
+| EV-TOU-2 | $5,464.92 | $5,536.82 | +1.32% |
+| TOU-DR1 | $6,373.78 | $6,465.87 | +1.44% |
+| TOU-DR2 | $6,621.44 | $6,720.42 | +1.49% |
 
-Same ranking, same recommendation, <1% numeric agreement on every overlapping plan.
+Same ranking and same recommendation. The model is above the tool on every overlapping
+plan, by 1.24% to 1.49%. The tool prices the last 12 months of billed usage; the model
+prices the 365-day interval window (2025-07-24 to 2026-07-23) at 6/1/2026 table rates. The
+cause of the difference is not determined.
 Their tool omitted TOU-ELEC and TOU-DR-P; it cannot model CEA generation rates, the CEA
 relief credit, behavior changes, or batteries.
