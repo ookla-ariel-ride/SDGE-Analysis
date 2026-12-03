@@ -51,8 +51,11 @@ git diff --exit-code ../../data/battery_plan_matrix.json
 #  section, and writes the artifact atomically — a partial/failed run changes nothing.
 #  package_results.py also reads the committed data/service_headroom.json (the battery's
 #  interconnection verdict) and fails closed without it: run service_headroom.py first
-#  when that artifact is absent or its inputs changed. extra_results.py reads the committed
-#  data/behavior_rebuild.json and data/battery_dispatch_policies.json: run it after both.)
+#  when that artifact is absent or its inputs changed. extra_results.py reads
+#  behavior_rebuild.json and battery_dispatch_policies.json: this run's working-directory
+#  copy when one exists, otherwise the committed data/ copy. It records the sha256 of each
+#  in provenance.upstream_artifacts, so run it after both, and regenerate
+#  data/extra_results.json whenever either one changes.)
 cd ../..                                            # return to the repository root
 
 # Dry run — ask "what would this generator change?" without changing it. It copies the

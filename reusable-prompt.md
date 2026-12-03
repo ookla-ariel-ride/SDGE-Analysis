@@ -243,15 +243,15 @@ monitoring calendar years, so the report can say how typical the analysis year w
 **18. Post-grandfathering (NBT-era) battery value + sequencing.** Re-bill the battery year
 under flat export credits (a 3/5/8¢ bracket — a flat-rate sensitivity, NOT a full Avoided
 Cost Calculator run) to test whether the battery's marginal value falls when NEM
-grandfathering expires. Ours ROSE ($2,325 → $2,504–2,539/yr) because stored surplus then
+grandfathering expires. Ours ROSE ($2,464 → $2,500–2,534/yr) because stored surplus then
 displaces 51–87¢ imports instead of earning 3–8¢ credits. State the expiry date (PTO +
 20 yr), the hardware-warranty overlap (a battery bought today is out of warranty before
 expiry), and that NEM 2.0 transfers with the property on sale.
 
 **19. Tornado sensitivity on the battery payback.** Recompute the battery-alone payback
-swinging one lever at a time — dispatch policy, install quote, rate escalation, program
+swinging one lever at a time — dispatch policy, install cost, rate escalation, program
 revenue, behavior interaction — rank the levers by swing, and present the ranking with the
-hardware verdict (ours: dispatch policy 2.5 yr > install quote 2.0 > escalation 0.9 >
+hardware verdict (ours: dispatch policy 2.5 yr > install cost 2.0 > escalation 0.9 >
 EV-fix interaction 0.2, around a 5.9-yr base; program revenue stays outside the ranking
 as an additive dollar amount, because the backtest covers part of one season).
 
@@ -267,8 +267,10 @@ spliced across models).
    artifacts (`data/*.json`, `*.csv`). When prose is re-based, REGENERATE the artifacts — a
    stale results JSON will keep publishing a retired number long after the prose is fixed.
 2. **Code implements its docs.** Verify each model's docstring against its code. In
-   particular: under NEM, non-bypassable charges are levied on **GROSS imported kWh**, not
-   netted — verify against an actual bill line (e.g. a wildfire-fund charge on more kWh than
+   particular: under NEM, non-bypassable charges are **not netted against exports over the
+   month**. Our engine charges them on the positive physical net of each 15-minute interval
+   and compares that basis with the printed NBC quantities; state the basis your model
+   uses. Verify against an actual bill line (e.g. a wildfire-fund charge on more kWh than
    the period's net) before trusting the netting model.
 3. **One rate vintage per projection.** Never subtract current-rate model deltas from
    prior-year actual bills. Project on one basis, label it "at constant current rates," and
@@ -399,7 +401,7 @@ After each commit, verify it actually landed on the remote before moving on.
 
 
 **README.md structure (required on every regeneration):** (a) a "Companion documents" block immediately after the provenance blockquote, linking TECHNICAL.md, GLOSSARY.md, DATA-SOURCES-CHEATSHEET.md, and reusable-prompt.md with one-line descriptions; (b) a "Reproduce this for your own home - start here" section (blank-slate clone commands, cheatsheet data-gathering, personal private/pii-rules.toml setup, AI route vs manual route, the CLAUDE.md pre-publication gates, then publish); (c) a privacy note describing the MECHANICAL enforcement (pre-commit hook via core.hooksPath .githooks, CI gitleaks workflow, local-only private/pii-rules.toml) - never manual grepping alone; (d) a "Refreshing this analysis" flow reflecting the current pipeline (rates.py as single source of truth -> pipeline scripts -> regeneration diff-check -> report-template.html). Likewise preserve CLAUDE.md's "Commands" section, its mechanical-enforcement privacy text, and the committed requirements.txt in any regeneration of those files.
-**EV telemetry cross-validation (whenever the EVs expose their own charging data):** pull each car's charging summary (e.g. Tesla app Charge Stats: trailing-12-month energy by location and TOU bucket, battery-side kWh) and any wall-charger daily export (wall-side kWh), plus odometer + in-service date per car (cheatsheet E2). Cross-validate the session detector on energy (battery/wall ratio should imply an 8-12% charging loss), session counts, and TOU shares; reconcile odometer-implied wall energy against measured charging and attribute residuals to measured real-world consumption before suspecting the detector. Frame the result as what it is: the detector is meter-derived and *cross-checked* by vehicle and charger telemetry — the battery/wall gap is an implied loss (windows rarely align exactly), wall-charger agreement is at the totals level over its clean window, and odometers are a scale sanity-check, not a third energy measurement. In our run: 99.6% aggregate agreement over a 20-day clean window.
+**EV telemetry cross-validation (whenever the EVs expose their own charging data):** pull each car's charging summary (e.g. Tesla app Charge Stats: trailing-12-month energy by location and TOU bucket, battery-side kWh) and any wall-charger daily export (wall-side kWh), plus odometer + in-service date per car (cheatsheet E2). Cross-validate the session detector on energy (battery/wall ratio should imply an 8-12% charging loss), session counts, and TOU shares; reconcile odometer-implied wall energy against measured charging and attribute residuals to measured real-world consumption before suspecting the detector. Frame the result as what it is: the detector is meter-derived and *cross-checked* by vehicle and charger telemetry — the battery/wall gap is an implied loss (windows rarely align exactly), wall-charger agreement is at the totals level over its clean window, and odometers are a scale sanity-check, not a third energy measurement. In our run: 99.6% aggregate agreement over a 20-day clean window, recorded against an earlier run of the detector; recompute the comparison whenever the detector changes, or say that agreement with the current detector is not determined.
 
 **Also deliver TECHNICAL.md and GLOSSARY.md** (the README links to both): TECHNICAL.md is the methods-section documentation — every script, data schema, algorithm, chart pipeline, and validation chain, written so the analysis can be audited or rebuilt; GLOSSARY.md defines every term of art in plain homeowner English with links to authoritative sources.
 

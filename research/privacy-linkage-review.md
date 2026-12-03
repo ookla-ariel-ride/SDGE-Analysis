@@ -76,7 +76,7 @@ file. `tests` means the generator's own `analysis/test_<name>.py` suite.
 | File | Granularity | Exact dates | Reveals | Exact dates read by |
 |---|---|---|---|---|
 | `quiet_night_floor.json` | Nightly, 365 nights (`night_floor.daily_series`) | Yes, one row per night | `excluded_high_demand` flags each night whose 1–5 am load crossed 2 kW (322 of 365). The 43 unflagged nights are the nights with no high overnight load, which bounds nights without overnight charging. Also nightly median kW and within-night variation | `quiet_night_floor.py`, `report_tokens.py`, tests |
-| `wall_charger_daily.csv` | Daily, 24 days | Yes | Charger energy per calendar day: which days a vehicle charged at home and how much | No script. Prose only (`index.html:1133`, `TECHNICAL.md:979`) |
+| `wall_charger_daily.csv` | Daily, 24 days | Yes | Charger energy per calendar day: which days a vehicle charged at home and how much | No script. Prose only (the Wall Connector paragraph of `index.html`, `TECHNICAL.md` §3.12c) |
 | `service_headroom.json` | 15-minute points | Yes, with clock time: 14 monthly peak timestamps, the annual peak timestamp, five intervals around it | Time of day of the largest household load in each month; load before and after the annual peak. Also panel rating, busbar, PV backfeed breaker, meter socket rating, space counts, charger kW | `service_headroom.py`, tests |
 | `pvoutput_5min_sample.csv` | 5-minute, one day | Yes, one date, 288 clock times | Production power and temperature through one day | `service_headroom.py` (reads the file); `index.html` cites it |
 | `pvoutput_daily.csv` | Daily, 365 days | Yes | Daily production to 0.001 kWh | `soiling_analysis.py`, `threeway_production_validation.py`, `gross_import_decomposition.py`, `report_tokens.py` |
@@ -112,25 +112,26 @@ file. `tests` means the generator's own `analysis/test_<name>.py` suite.
 | `irreducible_bill.json` | Per bill period | Statement dates | Fixed and non-bypassable charges per period; true-up statement dates | `irreducible_bill.py` |
 | `reprice_by_vintage.json` | Per bill period, 13 rows | Period start and end | Billed and modeled dollars and kWh per period | `reprice_by_vintage.py`, `test_report_consistency.py` |
 | `tou_audit.csv`, `tou_audit_summary.json` | Per bill period and TOU bucket, 45 rows | Period | Billed against rebuilt kWh per bucket | `tou_audit.py`, `report_tokens.py` |
-| `heat_pump_conversion.json` | Per gas statement, 28 rows | Statement dates | Modeled gas saving per statement | `heat_pump_conversion.py`, `all_electric_endgame.py` |
-| `all_electric_endgame.json` | Per statement, 12 rows | Statement dates | Modeled floor saving per statement | `all_electric_endgame.py` |
+| `heat_pump_conversion.json` | Per gas statement, 28 rows | Statement dates. `price_basis.matched_june2026_basis.gas_statement_selection` also gives one statement date with its service-period start and end | Modeled gas saving per statement. The selection record repeats one billing-cycle boundary that `bill_gas_detail.csv` already carries; it adds no new date | `heat_pump_conversion.py`, `all_electric_endgame.py` |
+| `all_electric_endgame.json` | Per statement, 12 rows | Statement dates. Its `price_basis` block repeats the same selection record | Modeled floor saving per statement | `all_electric_endgame.py` |
 | `gross_import_decomposition.json` | Two bill periods; annual | Two statement dates, window dates | Consumption change between two periods, EV share, degradation | `gross_import_decomposition.py` |
 
 ### Files with household attributes and no dated activity
 
 | File | Granularity | Exact dates | Reveals |
 |---|---|---|---|
-| `extra_results.json` | Annual | Two vehicle purchase dates; a capture date | `ev_fleet`: vehicle models and trims, purchase dates, odometer readings, annual miles, per-vehicle charging energy by location (home, fast charger, work, other), session counts, the shared-charger arrangement, days with sessions |
+| `extra_results.json` | Annual | Two vehicle purchase dates; a capture date | `ev_fleet`: vehicle models and trims, purchase dates, odometer readings, annual miles, per-vehicle charging energy by location (home, fast charger, work, other), session counts, the shared-charger arrangement, days with sessions. `provenance.ev_fleet_detector_comparison`: session count and wall kWh of the archived and the current detector. `provenance.upstream_artifacts`: the SHA-256 of `behavior_rebuild.json` and `battery_dispatch_policies.json` as read. Both are tracked aggregate artifacts, so each digest matches a public file and confirms no private input. A run that reads a differing working-directory copy records the digest of that unpublished aggregate and says so in `read_from` |
 | `extended_results.json` | Annual | Permission-to-operate date | `away_days`: count of low-import days with no detected charging and their median import; `nbt_2039` |
 | `nem3_grandfathering.json` | Annual | Permission-to-operate date; window | Rate plan, CCA product, NEM version |
 | `marginal_capacity_value.json` | Annual | Window, two excluded dates | Array kW DC and AC, module count, inverter model and count |
 | `portable_solar_storage.json` | Annual and monthly scenario results | Window and study dates | Module make and count, inverter model, charger make and kW, battery count; SHA-256 of the three private input files |
 | `portable_equipment.json` | Annual scenario results | Window and source-check dates | Modeled cases on the measured load |
-| `behavior_rebuild.json` | Annual | Window | Detected charging sessions, mistimed kWh, modeled shifts |
+| `behavior_rebuild.json` | Annual | Window bounds; the bounds of the bill-audit window (`baseline.actual_billed_window`) | Detected charging sessions, mistimed kWh, modeled shifts. `scenario_assumptions` adds annual shift-delay aggregates: sessions with energy moved, kWh moved, delay percentiles in hours, kWh and sessions delayed more than 12 h and 24 h, and the kWh placed by the backward search. That last figure is tied to a date range: 50.9 kWh of mistimed charging had no later cheap interval before the stated window end, so it sits in the final days of the window. The artifact gives no session date and no clock time. Delay percentiles in whole and quarter hours describe the modeled move, and they also bound when in the day the mistimed charging occurs. The house-load scenarios add the same aggregates per day of on-peak load |
 | `deep_results.json` | Annual | None | Session count, session energy and cost, always-on load |
 | `lifetime_payback.json` | Annual, by year | Year | Installation invoice total (`invoice_usd`), production and value per year |
 | `pvoutput_yearly_2020-2025.csv` | Annual, 6 rows | Year | Generated and exported kWh per year, days reported |
-| `weather_results.json`, `report_data.json`, `package_results.json`, `plan_results.csv`, `battery_dispatch_policies.json`, `battery_plan_matrix.json`, `battery_sim.json`, `battery_sizing_curve.json`, `backup_endurance.json`, `perfect_foresight_dispatch.json`, `tou_spread.json`, `tou_structure_stress.json`, `uncertainty_results.json`, `carbon_results.json`, `carbon_dispatch_tradeoff.json` | Annual or scenario aggregates | Window dates at most | Annual bill levels, load-shift and battery model results. No per-day household series |
+| `package_results.json` | Annual and scenario aggregates | None | `site_constraints`: the backfeed breaker rating of the modeled battery, the pass, fail or not-determined result of three panel tests, the busbar shortfall in amperes, and the absence of a connection quote. These restate the `battery_inverter` block of `service_headroom.json`; the panel ratings behind them are public-ok intake fields. The quote fields state only that no quote field exists |
+| `weather_results.json`, `report_data.json`, `plan_results.csv`, `battery_dispatch_policies.json`, `battery_plan_matrix.json`, `battery_sim.json`, `battery_sizing_curve.json`, `backup_endurance.json`, `perfect_foresight_dispatch.json`, `tou_spread.json`, `tou_structure_stress.json`, `uncertainty_results.json`, `carbon_results.json`, `carbon_dispatch_tradeoff.json` | Annual or scenario aggregates | Window dates at most | Annual bill levels, load-shift and battery model results. No per-day household series |
 
 ### Files that are not household data
 
@@ -161,8 +162,13 @@ balcony cases. It contains two calendar dates (the window bounds) and no clock-t
 stamps. It adds no dated series beyond those in `data/`.
 
 `household.example.yaml` contains placeholders only. `README.md` states the utility, the
-climate zone and the two-vehicle household (`README.md:33`) and labels the tracked tree
-"PII-free" (`README.md:250-251`).
+climate zone and the two-vehicle household (`README.md:33`). Its repository-layout table
+(`README.md:254-255`) names the identifiers removed from the tracked tree: name, address,
+account and meter numbers, coordinates and monitoring-system ids. The same table states
+that activity patterns remain visible (dated per-night demand flags, dated charger
+energy, dated peak times, bill dates and amounts, equipment and vehicle details, and
+raw-input hashes) and that the gates do not test linkage across those fields. It does not
+call the tree free of personal data.
 
 ## Linkage assessment
 
@@ -183,6 +189,10 @@ What becomes known once the release is linked to an address:
 
 - **Overnight charging nights.** `quiet_night_floor.json` flags each of 365 nights as high
   demand or not. With `wall_charger_daily.csv` it shows which nights a vehicle charged.
+- **Charging near the window end.** `behavior_rebuild.json` states that 50.9 kWh of
+  on-peak or off-peak charging had no later super-off-peak interval inside the window
+  (`scenario_assumptions.a.shift_delay.kwh_placed_by_backward_search`). That places some
+  mistimed charging in the last days before the stated window end. It gives no date.
 - **Low-activity days.** `extended_results.json` publishes a count of low-import days
   (`away_days.n_away`) and the threshold. It does not list the dates. The nightly series and
   the dated daily production do not by themselves list them either; the dated per-night
@@ -215,7 +225,7 @@ applied. "Breaks" lists what reads the exact data today and needs a matching cha
 
 | Rank | File | Proposed coarsening | Breaks or needs change | Effort and benefit |
 |---|---|---|---|---|
-| 1 | `data/wall_charger_daily.csv` | Remove the dated rows; publish the comparison result only (days compared, total kWh on each side, agreement, correlation) in an artifact a script writes | No script reads the file. `index.html:1133` quotes its totals; `README.md:316` and `TECHNICAL.md:967-979` describe it. The quoted figures then need a committed generator (§9 "a script per headline number") | Low effort. Removes dated per-day charging. Also resolves the tier question above |
+| 1 | `data/wall_charger_daily.csv` | Remove the dated rows; publish the comparison result only (days compared, total kWh on each side, agreement, correlation) in an artifact a script writes | No script reads the file. The Wall Connector paragraph of `index.html` quotes its totals; `README.md:321` and `TECHNICAL.md` §3.12c describe it. The quoted figures then need a committed generator (§9 "a script per headline number") | Low effort. Removes dated per-day charging. Also resolves the tier question above |
 | 2 | `data/quiet_night_floor.json` → `night_floor.daily_series` | Replace the 365 dated rows with month-level counts of excluded and kept nights and month-level medians (`monthly_median_kw` is already present); keep `july_boundary_nights` as counts | `quiet_night_floor.py` writes it; `report_tokens.py` reads `daily_series`; `test_quiet_night_floor.py` and `test_report_tokens.py` assert on it. Any chart drawn from the nightly series needs a monthly form | Medium effort. Removes the only published per-night presence proxy |
 | 3 | `data/service_headroom.json` → `maximum_demand` timestamps | Keep month, weekday, hour of day, season and TOU period (already in `peak_coincident`); drop the day and minute from `timestamp_local`, `peak_timestamp_local`, `intervals_around_the_peak`, `dst_guard.*_at`, `independent_corroboration.at` | `service_headroom.py` and `test_service_headroom.py`. The DST guard needs the date internally; it can keep it in memory and publish the verdict | Medium effort. Removes the dated clock-time points (14 monthly peaks, the annual peak, five surrounding intervals, and the guard timestamps); the headroom figures do not change |
 | 4 | `data/extra_results.json` → `ev_fleet` | Publish in-service year instead of the day; round odometers; drop trim; publish fleet totals in place of the per-vehicle `tesla_app_stats_12mo` location split | No script reads `purchased`, `odometer_mi` or `tesla_app_stats_12mo` (`grep` over `analysis/` returns none). `index.html:1129-1136` quotes the models, months, odometers and derived miles; annual-miles figures change if inputs are rounded, so round only the published copy | Low to medium effort. Weakens the vehicle-record and observation paths |
