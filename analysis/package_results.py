@@ -100,6 +100,7 @@ to come from.
 
 Run AFTER behavior_rebuild.py and battery_dispatch_policies.py.
 """
+import datetime as _dt
 import json, pathlib
 
 import behavior_rebuild   # THIS run's intake flag (household.has_ev) — the authority
@@ -584,12 +585,21 @@ base = round(br["baseline"]["model_bill"])           # modelled baseline at 6/1/
 try:
     actual_billed = int(br["baseline"]["actual_billed"])
     actual_days = int(br["baseline"]["actual_billed_window"]["days"])
+    # Both service-date ranges in `basis` are the behavior artifact's own:
+    # the modeled interval window and the audited bill window differ.
+    actual_start, actual_end = (
+        _dt.date.fromisoformat(str(br["baseline"]["actual_billed_window"][k])).isoformat()
+        for k in ("start", "end"))
+    model_start, model_end = (
+        _dt.datetime.fromisoformat(str(br["window"][k])).date().isoformat()
+        for k in ("start", "end"))
 except (KeyError, TypeError, ValueError) as _e:
     raise SystemExit(
         f"{BEHAVIOR_JSON} has no usable baseline.actual_billed / "
-        f"baseline.actual_billed_window.days ({_e!r}). Regenerate it with "
+        f"baseline.actual_billed_window.days / .start / .end or window.start / "
+        f"window.end ({_e!r}). Regenerate it with "
         "behavior_rebuild.py; this script will not type the audited actual "
-        "itself.")
+        "or either service-date range itself.")
 sc = br["scenarios"]
 # Scenarios c and d (flexible house-load shifts) exist for EVERY household.
 c, d = (round(sc[k]["saved"]) for k in ("c", "d"))
@@ -676,8 +686,10 @@ out = {
     "basis": (f"integrated pipeline: behavior_rebuild.py {FREE_FIX_PHRASE} -> "
               "battery_dispatch_policies.py price-aware dispatch -> rates.bill_nem "
               "(canonical bill-derived rates, NBC on positive physical interval net); baseline "
-              f"${base:,} at 6/1/2026 rates; actual {actual_days}-day billed baseline ${actual_billed:,} "
-              "(2025-vintage tariffs)"),
+              f"${base:,} modeled for {model_start} through {model_end} at 6/1/2026 rates; "
+              f"actual {actual_days}-day billed baseline ${actual_billed:,} for "
+              f"{actual_start} through {actual_end}, a different window, billed at "
+              "each period's own rates"),
     # What every dollar figure below IS (issue #321, second review). The two
     # upstream generators bill with rates.bill_nem, which sums signed monthly
     # balances and applies no annual settlement.

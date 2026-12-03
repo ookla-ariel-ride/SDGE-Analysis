@@ -135,8 +135,9 @@ prior version of this docstring/artifact read as if it were -- fixed here,
 issue #7 review after the sixth pass).
 
 STRICTLY_IRREDUCIBLE_USD = fixed_charge, summed over
-parse_bills.SUMMARY_STATEMENTS_ELEC (this repo's own definition of "the most
-recent 12 months of bills", reused rather than re-invented). This is the
+parse_bills.SUMMARY_STATEMENTS_ELEC (this repo's fixed 12-statement bill
+audit, a pinned list and not the latest statements in the corpus; reused
+rather than re-invented). This is the
 ONLY figure this script calls a floor: it accrues per day no matter what,
 even at zero kWh imported, and no purchase changes that.
 
@@ -541,8 +542,9 @@ def worst_residual(rows):
 # ---------------------------------------------------------------------------
 def build_floor(rows):
     """The STRICT, unconditional floor -- fixed_charge alone -- summed over
-    parse_bills.SUMMARY_STATEMENTS_ELEC -- this repo's own definition of "the
-    most recent 12 months of bills" (12 statements; the 2025-10-31 statement
+    parse_bills.SUMMARY_STATEMENTS_ELEC -- this repo's fixed bill audit, a
+    pinned list of statements and not the latest statements in the corpus
+    (12 statements; the 2025-10-31 statement
     carries two periods, both in-window by construction since they share its
     statement_date, so the window covers 13 periods).
 
@@ -560,7 +562,7 @@ def build_floor(rows):
     actually happens, not just could). It is therefore NOT part of
     strictly_irreducible_usd; combined_usd_historical is kept as a
     reference figure (what these two components actually cost together over
-    the last 12 real months) but is explicitly not itself called a floor.
+    the audit's 12 real months) but is explicitly not itself called a floor.
 
     taxes_and_fees is not part of either figure: within the window its own
     two largest components (Franchise Fee Equivalent Surcharge, State
@@ -1562,7 +1564,10 @@ QUANTITY_LABEL = (
     "tariffs then in force.")
 
 
-CAVEAT = (
+# The audit's service dates are not typed here. caveat_text() fills the two
+# placeholders from audit_service_window(), which reads them off the audit's own
+# billing periods.
+CAVEAT_TEMPLATE = (
     "strictly_irreducible_usd, in BOTH twelve_month_floor and "
     "package_floor_fractions, is the ONLY figure in this artifact that is a "
     "genuine, unconditional floor: the per-day fixed charge, billed no matter "
@@ -1578,7 +1583,8 @@ CAVEAT = (
     "reference (what they actually cost together) but is explicitly NOT "
     "itself called a floor -- only strictly_irreducible_usd is. "
     "twelve_month_floor states what these two components ACTUALLY cost over "
-    "the most recent 12 months of statements: every dollar figure in that "
+    "the fixed bill audit's 12 months of statements, service "
+    "{audit_service_start} through {audit_service_end}: every dollar figure in that "
     "section is read from the PDFs this repository already has committed "
     "derivatives of (data/bill_periods_electric.csv, data/bill_tou_detail.csv) "
     "or re-derived directly from statement text; nothing in it is modeled or "
@@ -1731,6 +1737,32 @@ def _assert_nbc_gross_check_confirmed(nbc_check):
             "publish an artifact whose historical NBC quantity check did not pass")
 
 
+def audit_service_window(rows):
+    """First and last service date of the fixed bill audit: the billing periods
+    on parse_bills.SUMMARY_STATEMENTS_ELEC's statements, the same rows
+    build_floor() sums. Read from each period's own printed label. Stops if the
+    periods leave a gap or overlap, because a first-to-last date range would
+    then describe days that the summed dollars do not cover."""
+    window_stmts = set(SUMMARY_STATEMENTS_ELEC)
+    spans = sorted(bd._period_dates(r["period"]) for r in rows
+                   if r["statement_date"] in window_stmts)
+    if not spans:
+        raise SystemExit("no periods matched SUMMARY_STATEMENTS_ELEC -- window is empty")
+    for (_a, prev_end), (nxt_start, _b) in zip(spans, spans[1:]):
+        if nxt_start != prev_end + dt.timedelta(days=1):
+            raise SystemExit(
+                "the fixed bill audit's periods are not contiguous: one ends "
+                f"{prev_end} and the next starts {nxt_start} -- refusing to "
+                "describe the audit by a first-to-last service date range")
+    return spans[0][0], spans[-1][1]
+
+
+def caveat_text(service_start, service_end):
+    """The artifact's caveat, with the fixed bill audit's own service dates."""
+    return CAVEAT_TEMPLATE.format(audit_service_start=service_start.isoformat(),
+                                  audit_service_end=service_end.isoformat())
+
+
 def build():
     periods = load_periods()
     rows = classify_periods(periods)
@@ -1762,7 +1794,7 @@ def build():
         "baseline_floor": baseline_floor,
         "minimum_bill_provision": min_bill,
         "nbc_gross_reverification": nbc_check,
-        "caveat": CAVEAT,
+        "caveat": caveat_text(*audit_service_window(rows)),
         "quantity_label": QUANTITY_LABEL,
         "provenance": {
             "bill_periods_electric_csv": {"file": "data/bill_periods_electric.csv",

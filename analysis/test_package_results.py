@@ -81,14 +81,21 @@ class SkipCase(Exception):
 
 
 FIXTURE_ACTUAL = {"actual_billed": 2750,
-                  "actual_billed_window": {"days": 364}}
+                  "actual_billed_window": {"start": "2023-01-05",
+                                           "end": "2024-01-03", "days": 364}}
 """The audited actual package_results.py quotes in `basis`. INVENTED for the
-fixture ($2,750 over 364 days) and deliberately not the committed artifact's,
-so a case that finds these in `basis` cannot be reading a typed literal."""
+fixture ($2,750 over 364 days, 2023-01-05 through 2024-01-03) and deliberately
+not the committed artifact's, so a case that finds these in `basis` cannot be
+reading a typed literal."""
+
+FIXTURE_WINDOW = {"start": "2023-02-01 00:00:00", "end": "2024-01-31 23:45:00"}
+"""The modeled interval window, in behavior_rebuild.json's own timestamp form.
+INVENTED, and deliberately a different window from FIXTURE_ACTUAL's."""
 
 
 def _behavior_json(model_bill, a, b, c, d):
     return json.dumps({
+        "window": dict(FIXTURE_WINDOW),
         "baseline": dict(FIXTURE_ACTUAL, model_bill=model_bill),
         "scenarios": {
             "a": {"saved": a}, "b": {"saved": b},
@@ -143,6 +150,7 @@ def _behavior_json_no_ev(model_bill, c, d):
     shifts, which exist for every household) hold real savings."""
     stub = {"not_applicable": True, "reason": NA_REASON}
     return json.dumps({
+        "window": dict(FIXTURE_WINDOW),
         "baseline": dict(FIXTURE_ACTUAL, model_bill=model_bill),
         "scenarios": {"a": dict(stub), "b": dict(stub),
                       "c": {"saved": c}, "d": {"saved": d}},
@@ -154,6 +162,7 @@ def _behavior_json_scenario_a(model_bill, a_node, b, c, d):
     case can hand the script a malformed a (not a stub) and check that it still
     fails loudly."""
     return json.dumps({
+        "window": dict(FIXTURE_WINDOW),
         "baseline": dict(FIXTURE_ACTUAL, model_bill=model_bill),
         "scenarios": {"a": a_node, "b": {"saved": b},
                       "c": {"saved": c}, "d": {"saved": d}},
@@ -1021,9 +1030,13 @@ def case_unresolved_panel_test_is_reported_as_not_determined():
 
 
 def case_basis_quotes_the_behavior_artifacts_own_audited_actual():
-    """`basis` used to type "$3,282" and "365-day". Fixture actual: $2,750
-    over 364 days (FIXTURE_ACTUAL, invented). The sentence must carry those,
-    and an artifact without the field must stop the run."""
+    """`basis` reads the audited actual and both service-date ranges from the
+    behavior artifact. Fixture actual: $2,750 over 364 days, 2023-01-05 through
+    2024-01-03 (FIXTURE_ACTUAL, invented). Fixture modeled window: 2023-02-01
+    through 2024-01-31 (FIXTURE_WINDOW, invented). The sentence must carry
+    each amount beside its own window, must not date the tariffs the actual was
+    billed on by one year, and an artifact without any of those fields must
+    stop the run."""
     with tempfile.TemporaryDirectory() as td:
         tmp = _ev_root(td, _headroom_json())
         r = _run(tmp)
@@ -1038,6 +1051,37 @@ def case_basis_quotes_the_behavior_artifacts_own_audited_actual():
         assert needle in doc["quantity_label"], (needle, doc["quantity_label"])
     assert "actual 364-day billed baseline $2,750 " in basis, basis
     assert "3,282" not in basis and "365-day" not in basis, basis
+    # each amount sits beside its own service dates, from the fixture
+    assert ("baseline $4,904 modeled for 2023-02-01 through 2024-01-31 at "
+            "6/1/2026 rates") in basis, basis
+    assert ("billed baseline $2,750 for 2023-01-05 through 2024-01-03, a "
+            "different window, billed at each period's own rates") in basis, basis
+    for stale in ("vintage tariffs", "2025-07-24", "2026-07-23", "2025-06-27",
+                  "2026-06-26"):
+        assert stale not in basis, (stale, basis)
+    # the committed artifact carries the committed behavior artifact's dates
+    committed = json.loads((ANALYSIS.parent / "data" / "package_results.json").read_text())
+    behavior = json.loads((ANALYSIS.parent / "data" / "behavior_rebuild.json").read_text())
+    billed = behavior["baseline"]["actual_billed_window"]
+    for needle in (
+            f"modeled for {behavior['window']['start'][:10]} through "
+            f"{behavior['window']['end'][:10]} at 6/1/2026 rates",
+            f"for {billed['start']} through {billed['end']}, a different window"):
+        assert needle in committed["basis"], (needle, committed["basis"])
+    assert "vintage tariffs" not in committed["basis"], committed["basis"]
+    for field, drop in (("window.start", lambda d: d["window"].pop("start")),
+                        ("window", lambda d: d.pop("window")),
+                        ("actual_billed_window.end",
+                         lambda d: d["baseline"]["actual_billed_window"].pop("end"))):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = _ev_root(td, _headroom_json())
+            doc = json.loads(_behavior_json(**BASE_BEHAVIOR))
+            drop(doc)
+            (tmp / "data" / "behavior_rebuild.json").write_text(json.dumps(doc))
+            r = _run(tmp)
+            assert r.returncode != 0, f"ran without {field}"
+            assert "service-date range" in r.stderr, (field, r.stderr[-800:])
+            assert not (tmp / "data" / "package_results.json").exists(), field
     with tempfile.TemporaryDirectory() as td:
         tmp = _ev_root(td, _headroom_json())
         doc = json.loads(_behavior_json(**BASE_BEHAVIOR))
@@ -1048,7 +1092,8 @@ def case_basis_quotes_the_behavior_artifacts_own_audited_actual():
         assert "baseline.actual_billed" in r.stderr, r.stderr[-800:]
         assert not (tmp / "data" / "package_results.json").exists()
     return ("basis quotes the behavior artifact's own audited actual ($2,750 "
-            "over 364 days in the fixture) and the run fails closed without it")
+            "over 364 days in the fixture) and both service-date ranges, and "
+            "the run fails closed without them")
 
 
 def case_missing_or_malformed_headroom_artifact_fails_closed():

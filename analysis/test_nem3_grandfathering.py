@@ -414,6 +414,20 @@ def case_range_carries_its_single_source_and_a_pre_settlement_label():
     for text in (band["quantity_label"], result["quantity_label"]):
         assert text.startswith("pre-settlement scenario value"), text
         assert "not a payable-bill difference" in text, text
+        assert text == NG.QUANTITY_LABEL, "committed label differs from the generator's"
+    # The two totals use different billing methods, and the label says which
+    # is which. Checked against the code: NG.bill_nbt charges gross imports;
+    # rates.bill_nem_monthly nets by month and TOU period and puts the
+    # non-bypassable charge on positive interval net imports.
+    label = " ".join(NG.QUANTITY_LABEL.split())
+    nbt, nem2 = label.split("The NEM 2.0 total")
+    assert "The NBT total charges the year's gross imports" in nbt, label
+    assert "subtracts the year's export credits" in nbt, label
+    assert "gross import" not in nem2, label
+    for phrase in ("nets imports against exports within each month and TOU period",
+                   "non-bypassable charge on positive interval net imports"):
+        assert phrase in nem2, (phrase, label)
+    assert "each the year's gross import charges" not in label, label
     assert len(result["settlement_not_modeled"]) == 4, result["settlement_not_modeled"]
     for word in ("bank", "forfeiture", "floor", "surplus"):
         assert any(word in item for item in result["settlement_not_modeled"]), word

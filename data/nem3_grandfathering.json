@@ -24,7 +24,7 @@
   "annual_bill_usd_modeled": 4901.38,
   "label": "modeled (rates.bill_nem, the canonical NEM 2.0 engine; see actual_billed_anchor for the separate 2025-06-27 through 2026-06-26 bill-audit window; this model uses 2025-07-24 through 2026-07-23. Use the modeled DELTA below, not an identity with that audit)"
  },
- "quantity_label": "pre-settlement scenario value: the difference between two modeled annual totals, each the year's gross import charges and fixed charges less the year's export credits. Annual settlement is not applied, so this is not a payable-bill difference.",
+ "quantity_label": "pre-settlement scenario value: the difference between two modeled annual totals that use different billing methods. The NBT total charges the year's gross imports at the all-in import rate, adds fixed charges and subtracts the year's export credits. The NEM 2.0 total nets imports against exports within each month and TOU period and prices each net quantity, a net import at the energy rate and a net export at the credit rate; it adds fixed charges and a non-bypassable charge on positive interval net imports. Annual settlement is not applied, so this is not a payable-bill difference.",
  "settlement_modeled": false,
  "settlement_not_modeled": [
   "credit bank carried between months or years",
@@ -56,7 +56,7 @@
   ],
   "band_has_zero_width": false,
   "primary_point_estimate_usd_per_yr": 2106.33,
-  "quantity_label": "pre-settlement scenario value: the difference between two modeled annual totals, each the year's gross import charges and fixed charges less the year's export credits. Annual settlement is not applied, so this is not a payable-bill difference.",
+  "quantity_label": "pre-settlement scenario value: the difference between two modeled annual totals that use different billing methods. The NBT total charges the year's gross imports at the all-in import rate, adds fixed charges and subtracts the year's export credits. The NEM 2.0 total nets imports against exports within each month and TOU period and prices each net quantity, a net import at the energy rate and a net export at the credit rate; it adds fixed charges and a non-bypassable charge on positive interval net imports. Annual settlement is not applied, so this is not a payable-bill difference.",
   "settlement_modeled": false,
   "range_source": "one assumption: whether the export credit includes SDG&E's bundled Generation component (low end: included; high end: excluded). The two rate vintages priced add no width in this tariff year, and no other input is varied.",
   "range_sources_count": 1,

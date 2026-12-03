@@ -429,8 +429,13 @@ def load_rate_table():
 # ------------------------------------------------------------ billing engines
 QUANTITY_LABEL = (
     "pre-settlement scenario value: the difference between two modeled annual "
-    "totals, each the year's gross import charges and fixed charges less the "
-    "year's export credits. Annual settlement is not applied, so this is not "
+    "totals that use different billing methods. The NBT total charges the "
+    "year's gross imports at the all-in import rate, adds fixed charges and "
+    "subtracts the year's export credits. The NEM 2.0 total nets imports "
+    "against exports within each month and TOU period and prices each net "
+    "quantity, a net import at the energy rate and a net export at the credit "
+    "rate; it adds fixed charges and a non-bypassable charge on positive "
+    "interval net imports. Annual settlement is not applied, so this is not "
     "a payable-bill difference.")
 SETTLEMENT_NOT_MODELED = (
     "credit bank carried between months or years",

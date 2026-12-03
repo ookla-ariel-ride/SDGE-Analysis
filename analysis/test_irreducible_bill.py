@@ -1998,7 +1998,7 @@ def case_package_denominator_is_labeled_a_balance_before_settlement():
     total stays labeled actual. The label must agree with the label that
     data/package_results.json carries for the same quantity."""
     import re as _re
-    texts = {"QUANTITY_LABEL": irr.QUANTITY_LABEL, "CAVEAT": irr.CAVEAT}
+    texts = {"QUANTITY_LABEL": irr.QUANTITY_LABEL, "CAVEAT": irr.CAVEAT_TEMPLATE}
     if irr.OUT.exists():
         doc = json.loads(irr.OUT.read_text())
         assert doc["quantity_label"] == irr.QUANTITY_LABEL, (
@@ -2034,6 +2034,81 @@ def case_package_denominator_is_labeled_a_balance_before_settlement():
         assert bill_label.search(bad), f"guard misses {bad!r}"
     assert not bill_label.search("projected_bill_current_rates_yr")
     return f"{len(texts)} strings label the denominator as a balance before settlement"
+
+
+@case
+def case_caveat_names_the_fixed_audits_own_service_dates():
+    """The caveat describes twelve_month_floor's window by the service dates of
+    the periods that the floor sums, and never as the latest statements.
+
+    Expected dates are derived here, separately from the generator: the first
+    start and last end among the printed period labels on the
+    SUMMARY_STATEMENTS_ELEC statements in data/bill_periods_electric.csv. The
+    committed caveat must carry exactly those, and they must equal the audit
+    window that data/reprice_by_vintage.json and data/behavior_rebuild.json
+    record for the same 13 periods. A synthetic audit with other dates must
+    produce those dates, and an audit whose periods leave a gap must stop."""
+    window = set(irr.SUMMARY_STATEMENTS_ELEC)
+    with irr.PERIODS_CSV.open(newline="") as fh:
+        labels = [r["period"] for r in csv.DictReader(fh)
+                  if r["statement_date"] in window]
+    bounds = [tuple(dt.datetime.strptime(x.strip(), "%m/%d/%y").date()
+                    for x in label.split(" - ")) for label in labels]
+    start, end = min(a for a, _ in bounds), max(b for _, b in bounds)
+    assert sum((b - a).days + 1 for a, b in bounds) == (end - start).days + 1, (
+        "the audit's periods do not tile its first-to-last date range")
+    assert irr.audit_service_window(irr.load_periods()) == (start, end)
+    needle = (f"the fixed bill audit's 12 months of statements, service "
+              f"{start.isoformat()} through {end.isoformat()}:")
+    generated = irr.caveat_text(start, end)
+    assert needle in generated, generated
+    assert "{" not in generated and "}" not in generated, "unfilled placeholder"
+    stale = re.compile(r"most recent|latest|last 12|past year", re.I)
+    assert not stale.search(generated), stale.search(generated).group(0)
+    doc = json.loads(irr.OUT.read_text())
+    assert doc["caveat"] == generated, "committed caveat differs from the generator's"
+    floor = doc["twelve_month_floor"]
+    assert floor["window_period_count"] == len(bounds), floor["window_period_count"]
+    assert floor["window_statements"] == sorted(window)
+    # the same audit, as two other artifacts record it
+    reprice = json.loads((ROOT / "data" / "reprice_by_vintage.json").read_text())
+    assert reprice["meta"]["bill_window"] == [start.isoformat(), end.isoformat()], (
+        reprice["meta"]["bill_window"])
+    assert round(reprice["actual_total_sum"], 2) == floor["total_current_charges_usd"]
+    billed = json.loads((ROOT / "data" / "behavior_rebuild.json").read_text())[
+        "baseline"]["actual_billed_window"]
+    assert (billed["start"], billed["end"]) == (start.isoformat(), end.isoformat()), billed
+
+    # synthetic audits: invented statements and dates
+    real_window = irr.SUMMARY_STATEMENTS_ELEC
+    rows = [{"statement_date": "2099-01-31", "period": "12/30/98 - 1/28/99"},
+            {"statement_date": "2099-02-28", "period": "1/29/99 - 2/26/99"},
+            {"statement_date": "2099-03-31", "period": "2/27/99 - 3/29/99"}]
+    try:
+        irr.SUMMARY_STATEMENTS_ELEC = ["2099-01-31", "2099-02-28"]
+        got = irr.audit_service_window(rows)
+        assert got == (dt.date(2098, 12, 30), dt.date(2099, 2, 26)), got
+        text = irr.caveat_text(*got)
+        assert "service 2098-12-30 through 2099-02-26:" in text, text
+        assert start.isoformat() not in text and end.isoformat() not in text
+        irr.SUMMARY_STATEMENTS_ELEC = ["2099-01-31", "2099-03-31"]
+        try:
+            irr.audit_service_window(rows)
+        except SystemExit as exc:
+            assert "not contiguous" in str(exc), exc
+        else:
+            raise AssertionError("an audit with a 29-day gap was given a date range")
+        irr.SUMMARY_STATEMENTS_ELEC = ["2098-06-30"]
+        try:
+            irr.audit_service_window(rows)
+        except SystemExit as exc:
+            assert "window is empty" in str(exc), exc
+        else:
+            raise AssertionError("an audit with no periods was given a date range")
+    finally:
+        irr.SUMMARY_STATEMENTS_ELEC = real_window
+    return (f"caveat carries the audit's own service dates, {start} through {end} "
+            f"({len(bounds)} periods), and never calls the audit the latest statements")
 
 
 @case
