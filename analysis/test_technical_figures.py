@@ -6,14 +6,25 @@ WHAT THIS EXISTS TO STOP. TECHNICAL.md restates artifact values in prose. A
 generator change regenerates the artifact, and the prose keeps the old figure
 unless a check compares the two. A hand list of sentences only covers the
 sentences somebody thought of, so the inventory here is a SCAN: every `$`, `%`,
-`yr`/`years`, `kWh` and `therm(s)` figure inside a mapped section is extracted
-and must be accounted for.
+`¢`, `yr`/`years`, `kWh` and `therm(s)` figure inside a mapped section is
+extracted and must be accounted for. Both ends of a range are figures: in
+"4.2 to 8.3 years", "27.7–78.8%", "between 3 and 8 kWh" and "13.5/27 kWh" the
+left bound takes the unit of the right bound, and in "$25–250/yr" the right
+bound takes the `$` of the left.
+
+SIGN. A figure printed with a minus or a plus sign matches only an artifact
+value of that sign. A figure printed without a sign matches on magnitude,
+because prose states direction in words ("saves $417") where the artifact
+stores a signed delta. A pin is stricter: it names one key, so its figure and
+that key's value must agree in sign, and a pin figure without a sign is
+positive.
 
 HOW A FIGURE IS ACCOUNTED FOR, in this order:
 
   matched   A number in one of the section's artifacts (a numeric leaf, a number
             inside a string, or a leaf x 100 for a percent) rounds to the figure
-            at the figure's own number of decimals.
+            at the figure's own number of decimals (a leaf x 100 also for a
+            cents figure), with the sign rule above.
   ALLOW     The figure is not a leaf of the section's artifacts. Its entry is
             keyed by (section, figure text) and names a kind:
               derived         artifact leaves and an operator; RECOMPUTED here.
@@ -161,21 +172,26 @@ class Tree:
             self._pools[artifacts] = (numbers, {})
         return self._pools[artifacts]
 
-    def in_pool(self, artifacts, target, decimals, pct):
+    def in_pool(self, artifacts, target, decimals, pct, sign=None):
         numbers, cache = self.pool(artifacts)
         key = (decimals, pct)
         if key not in cache:
-            rounded = set()
+            rounded = {None: set(), "-": set(), "+": set()}
             for value in numbers:
                 for scale in ((1, 100) if pct else (1,)):
                     for mode in (ROUND_HALF_UP, ROUND_HALF_EVEN):
                         try:
-                            rounded.add((abs(value) * scale).quantize(
-                                Decimal(1).scaleb(-decimals), rounding=mode))
+                            q = (abs(value) * scale).quantize(
+                                Decimal(1).scaleb(-decimals), rounding=mode)
                         except ArithmeticError:  # too large to quantize: no match
-                            pass
+                            continue
+                        rounded[None].add(q)
+                        if value <= 0 or q == 0:
+                            rounded["-"].add(q)
+                        if value >= 0 or q == 0:
+                            rounded["+"].add(q)
             cache[key] = rounded
-        return target in cache[key]
+        return target in cache[key][sign]
 
 
 def _fixture_boundary_gap(tree):
@@ -200,20 +216,61 @@ def _fixture_boundary_gap(tree):
     return total
 
 
-CALLS = {"fixture_boundary_gap": _fixture_boundary_gap}
+def _import_rates_outside_super_off_peak(tree):
+    """Cents per imported kWh (energy rate plus NBC) in every on-peak and
+    off-peak cell of the canonical rates module."""
+    import rates as R
+    return [Decimal(repr((R.energy(season, period) + R.NBC) * 100))
+            for season in ("S", "W") for period in ("on", "off")]
+
+
+CALLS = {
+    "fixture_boundary_gap": _fixture_boundary_gap,
+    "lowest_import_cents_outside_super_off_peak":
+        lambda tree: min(_import_rates_outside_super_off_peak(tree)),
+    "highest_import_cents_outside_super_off_peak":
+        lambda tree: max(_import_rates_outside_super_off_peak(tree)),
+}
 
 NUM = re.compile(r"-?\d[\d,]*\.?\d*(?:[eE][-+]?\d+)?")
+# A number inside artifact text. A hyphen that follows a word character joins
+# two tokens ("2025-06-27", "3-8"), so it is not a minus sign there.
+NUM_IN_TEXT = re.compile(r"(?:(?<![\w)])[−-])?\d[\d,]*\.?\d*(?:[eE][-+]?\d+)?")
+_N = r"\d[\d,]*(?:\.\d+)?"
+# A sign character is a sign only where it does not join two tokens.
+_SIGN = r"(?<![\w.,$%/)\]−+-])[−+-]"
+# A bare number starts a figure only where it is not the tail of another token
+# (a date, an issue number, a rate after "$").
+_BARE = r"(?<![\w.,$/#−+-])"
+_UNIT = r"\s?%|\s?¢|[ -](?:yr|years?)\b|\s(?:kWh|therms?)\b"
 FIG = re.compile(
-    r"(?P<usd>[−-]?\$\d[\d,]*(?:\.\d+)?)(?![\d])"
-    r"|(?P<pct>(?<![\w.,])\d[\d,]*(?:\.\d+)?)\s?%"
-    r"|(?P<yr>(?<![\w.,$/-])\d[\d,]*(?:\.\d+)?)[ -](?:yr|years?)\b"
-    r"|(?P<q>(?<![\w.,$/-])\d[\d,]*(?:\.\d+)?)\s(?P<unit>kWh|therms?)\b")
+    rf"(?P<usd>(?:{_SIGN})?\$[−-]?{_N})(?![\d])"
+    rf"|(?P<pct>(?:{_SIGN}|(?<![\w.,])){_N})\s?%"
+    rf"|(?P<cents>(?:{_SIGN}|{_BARE}){_N})\s?¢"
+    rf"|(?P<yr>(?:{_SIGN}|{_BARE}){_N})[ -](?:yr|years?)\b"
+    rf"|(?P<q>(?:{_SIGN}|{_BARE}){_N})\s(?P<unit>kWh|therms?)\b")
+# Ranges whose two bounds share one printed unit. `a` and `b` are the bounds.
+RANGES = (
+    # "A to B unit", "A–B unit", "A-B unit": the unit follows B.
+    re.compile(rf"(?P<a>(?:{_SIGN}|{_BARE}){_N})(?:\s?(?:–|-)\s?|\sto\s)"
+               rf"(?P<b>{_N})(?P<unit>{_UNIT})"),
+    # "A/B unit", "A / B / C unit": every member takes the unit. `mid` holds
+    # the members between the first and the last.
+    re.compile(rf"(?P<a>{_BARE}{_N})(?P<mid>(?:\s?/\s?{_N})*?)\s?/\s?"
+               rf"(?P<b>{_N})(?P<unit>{_UNIT})"),
+    # "between A and B unit".
+    re.compile(rf"\bbetween\s(?P<a>[−+-]?{_N})\sand\s(?P<b>[−+-]?{_N})(?P<unit>{_UNIT})"),
+    # "$A–B", "$A-B", "$A to B": the `$` precedes A. B must carry no unit of its
+    # own, or it is a figure of that unit and not a dollar bound.
+    re.compile(rf"(?P<a>(?:{_SIGN})?\$[−-]?{_N})(?:\s?(?:–|-)\s?|\sto\s)"
+               rf"(?P<b>{_N})(?![\d$])(?!{_UNIT})(?P<unit>)"),
+)
 HEADING = re.compile(r"#{2,3} ")
 SUBHEADING = re.compile(r"### ")
 
 
 def _dec(token):
-    return Decimal(token.replace(",", "").rstrip("."))
+    return Decimal(token.replace(",", "").replace("−", "-").rstrip("."))
 
 
 def _numbers(obj, out):
@@ -229,15 +286,19 @@ def _numbers(obj, out):
     elif isinstance(obj, (int, float)):
         out.add(Decimal(repr(obj)))
     elif isinstance(obj, str):
-        for token in NUM.findall(obj):
+        for token in NUM_IN_TEXT.findall(obj):
             try:
                 out.add(_dec(token))
             except InvalidOperation:
                 pass
 
 
-def rounds_to(value, target, decimals, pct=False):
-    """True when `value` (or value x 100 for a percent) rounds to `target`."""
+def rounds_to(value, target, decimals, pct=False, sign=None):
+    """True when `value` (or value x 100 for a percent or a cents figure)
+    rounds to `target`. With `sign` ("-" or "+"), `value` must also have that
+    sign, unless the figure is zero at its own decimals."""
+    if sign and target != 0 and (value < 0) != (sign == "-"):
+        return False
     for scale in ((1, 100) if pct else (1,)):
         for mode in (ROUND_HALF_UP, ROUND_HALF_EVEN):
             try:
@@ -249,16 +310,61 @@ def rounds_to(value, target, decimals, pct=False):
     return False
 
 
+class Figure(tuple):
+    """(text, kind, value, decimals, offset, end, sign). `value` is the
+    magnitude; `sign` is "-", "+" or None as printed; `offset:end` is the span
+    whose removal removes the figure."""
+    text, kind, value, decimals, offset, end, sign = (
+        property(lambda self, i=i: self[i]) for i in range(7))
+
+    @property
+    def scaled(self):
+        """True when an artifact leaf x 100 can state the figure."""
+        return self.kind in ("pct", "cents")
+
+
+_UNIT_KIND = {"%": "pct", "¢": "cents", "yr": "yr", "year": "yr", "years": "yr",
+              "kWh": "q", "therm": "q", "therms": "q"}
+
+
+def _figure(text, kind, token, offset, end):
+    sign = None
+    for ch in token:
+        if ch in "−-+":
+            sign = "+" if ch == "+" else "-"
+    number = token.translate({ord(c): None for c in "−-+$,"})
+    decimals = len(number.split(".")[1]) if "." in number else 0
+    return Figure((" ".join(text.split()), kind, Decimal(number), decimals,
+                   offset, end, sign))
+
+
 def figures(body):
-    """Every figure in a section body: (text, kind, value, decimals, offset)."""
-    out = []
+    """Every figure in a section body, in document order."""
+    out, taken = [], []
+    for pattern in RANGES:
+        for m in pattern.finditer(body):
+            if any(m.start() < e and s < m.end() for s, e in taken):
+                continue
+            taken.append(m.span())
+            unit = m.group("unit")
+            if unit == "":
+                kind, a_text, b_text = "usd", m.group("a"), "$" + m.group("b")
+            else:
+                kind = _UNIT_KIND[unit.strip(" -")]
+                a_text, b_text = m.group("a") + unit, m.group("b") + unit
+            out.append(_figure(a_text, kind, m.group("a"), *m.span("a")))
+            if m.groupdict().get("mid"):
+                for mid in re.finditer(_N, m.group("mid")):
+                    at = m.start("mid") + mid.start()
+                    out.append(_figure(mid.group(0) + unit, kind, mid.group(0),
+                                       at, at + len(mid.group(0))))
+            out.append(_figure(b_text, kind, m.group("b"), m.start("b"), m.end()))
     for m in FIG.finditer(body):
+        if any(m.start() < e and s < m.end() for s, e in taken):
+            continue
         kind = "q" if m.lastgroup == "unit" else m.lastgroup
-        token = m.group(kind).lstrip("−-").lstrip("$").replace(",", "")
-        decimals = len(token.split(".")[1]) if "." in token else 0
-        out.append((" ".join(m.group(0).split()), kind, Decimal(token),
-                    decimals, m.start()))
-    return out
+        out.append(_figure(m.group(0), kind, m.group(kind), *m.span()))
+    return sorted(out, key=lambda f: f.offset)
 
 
 # ----------------------------------------------------------------------------
@@ -367,6 +473,9 @@ _OFFPEAK_HIGH_POWER = ("sum",
 _NOT_DETECTED_EV = ("diff", _OFFPEAK_HIGH_POWER, J(BR, "detection", "ev_kwh_offpeak"))
 _SHIFT_A = (BR, "ev_shift_band_split", "a")
 _VINTAGE_GAP = ("diff", J(RV, "native_window_total"), J(RV, "actual_total_sum"))
+# The same gap in the direction the effects are signed (actual less modeled), so
+# a negative effect is a positive share of it.
+_VINTAGE_GAP_SIGNED = ("diff", J(RV, "actual_total_sum"), J(RV, "native_window_total"))
 
 
 def _gas_rate(column, segment):
@@ -397,16 +506,6 @@ allow("3.11-lifetime", "$4,952", "derived",
 allow("3.11-lifetime", "$4,901", "other_artifact", ref=J(BR, "baseline", "model_bill"))
 allow("3.12", "0.54 kWh", "other_artifact",
       ref=J("data/tou_audit_summary.json", "midday_sop_changeover", "best_residual_kwh"))
-allow("3.12", "52 kWh", "other_artifact",
-      ref=C(PVO, "generated_kwh", date="2026-03-01"))
-allow("3.12", "58.0 kWh", "other_artifact",
-      ref=C(PVO, "generated_kwh", date="2026-07-23"))
-allow("3.12", "$18", "derived",
-      expr=("product", C(PVO, "generated_kwh", date="2026-07-22"),
-            J(LP, "blended_new_tou")))
-allow("3.12", "$17", "derived",
-      expr=("product", C(PVO, "generated_kwh", date="2026-07-23"),
-            J(LP, "blended_new_tou")))
 
 # 3.13 battery_dispatch_policies
 allow("3.13", "840.7 kWh", "derived", expr=_NOT_DETECTED_EV)
@@ -418,6 +517,9 @@ allow("3.13", "$79.47", "other_artifact",
       ref=J(PFD, "published_comparison", "optimality_gap_usd"))
 allow("3.13", "3.23%", "other_artifact",
       ref=J(PFD, "published_comparison", "optimality_gap_pct_of_published"))
+for _fig, _bound in (("51¢", "lowest"), ("87¢", "highest")):
+    allow("3.13", _fig, "derived",
+          expr=CALL(f"{_bound}_import_cents_outside_super_off_peak", "analysis/rates.py"))
 allow("3.13", "40 kWh", "lineage",
       reason="the size of a convention gap the same sentence says is closed")
 allow("3.13", "6.3%", "private_only",
@@ -432,6 +534,8 @@ allow("3.13", "50%", "private_only",
 
 # 3.14 extended_results
 allow("3.14", "$150", "other_artifact",
+      ref=J("data/dsgs_vpp_backtest.json", "tesla_sanity_check_note"))
+allow("3.14", "$350", "other_artifact",
       ref=J("data/dsgs_vpp_backtest.json", "tesla_sanity_check_note"))
 allow("3.14", "$1.50", "constant", file="analysis/extended_findings.py",
       text='_bdp["pw3"][_pol]["save"]) <= 1.5, (')
@@ -474,6 +578,10 @@ allow("3.27", "76.3%", "derived", expr=("pct", J(RV, "residual_total"), _VINTAGE
 # 3.29 all_electric_endgame, heat_pump_conversion
 allow("3.29", "16.24 therms", "constant", file="analysis/test_heat_pump_conversion.py",
       text="assert abs(measured - 16.24) < 0.005, measured")
+allow("3.29", "3.2 therms", "constant", file="analysis/all_electric_endgame.py",
+      text="DRYER_THERMS_PER_MONTH_RANGE = (3.2, 9.0)\n")
+allow("3.29", "-0.75 kWh", "constant", file="analysis/test_all_electric_endgame.py",
+      text="Each interval starts at -0.75 net kWh (0.1 import, 0.85 export).")
 allow("3.29", "0.5 therm", "constant", file="analysis/heat_pump_conversion.py",
       text="SEGMENT_ALLOCATION_TOLERANCE_THERMS = 0.5\n")
 allow("3.29", "0.46875 therms", "derived",
@@ -535,24 +643,72 @@ def pin(pid, section, fragment, expr=None, text=None):
 
 _WEEKEND = ("data/extended_results.json", "weekend_sop")
 _GROSS = (LP, "crossover", "gross")
+_RECOVERY = (LP, "gross_recovery")
 _WH = (AEE, "water_heater_conversion")
 
 pin("weekend-half-shift", "3.14", r"half-shift (\$[\d,.]+)/yr, full shift",
     expr=J(*_WEEKEND, "value_if_half_shifts_yr"))
 pin("weekend-full-shift", "3.14", r"half-shift \$[\d,.]+/yr, full shift (\$[\d,.]+)/yr",
     expr=J(*_WEEKEND, "value_if_all_shifts_yr"))
+# The configured case, which both passages name as one case among the stored ones.
 pin("lifetime-cumulative-3.11", "3.11-lifetime", r"stands at (\$[\d,]+) on 2026-07-23",
     expr=J(*_GROSS, "cumulative_usd"))
-pin("lifetime-margin-3.11", "3.11-lifetime", r"a margin of (\$[\d,]+), which is about one day",
+pin("lifetime-margin-3.11", "3.11-lifetime",
+    r"stands at \$[\d,]+ on 2026-07-23, a margin of (\$[\d,]+)\.",
     expr=J(*_GROSS, "margin_usd"))
 pin("lifetime-gross-date-3.11", "3.11-lifetime",
-    r"\(gross\) on \*\*(\d{4}-\d\d-\d\d)\*\*", text=J(*_GROSS, "date"))
+    r"one of the six: it crosses on (\d{4}-\d\d-\d\d) and stands",
+    text=J(*_GROSS, "date"))
 pin("lifetime-cumulative-3.12", "3.12", r"cumulative value is (\$[\d,]+) against the",
     expr=J(*_GROSS, "cumulative_usd"))
-pin("lifetime-margin-3.12", "3.12", r"with a margin of (\$[\d,]+) on 2026-07-23",
+pin("lifetime-margin-3.12", "3.12", r"holds a margin of (\$[\d,]+) on 2026-07-23",
     expr=J(*_GROSS, "margin_usd"))
 pin("lifetime-gross-date-3.12", "3.12",
-    r"Gross cost \*\*reached on (\d{4}-\d\d-\d\d)\*\*", text=J(*_GROSS, "date"))
+    r"that case crosses on (\d{4}-\d\d-\d\d) and holds", text=J(*_GROSS, "date"))
+# The result: the range of margins and of crossing dates over every stored case.
+for _sid, _margins, _dates in (
+        ("3.11-lifetime",
+         r"the margin on 2026-07-23 ranges from {low} to {high} and the",
+         r"crossing date ranges from {low} to {high} \(`gross_recovery`"),
+        ("3.12",
+         r"the margin on 2026-07-23 runs from {low} to {high} \(`margin_usd_min`",
+         r"date runs from {low} to {high} \(`crossing_date_earliest`")):
+    _usd, _any_usd = r"(\$[\d,]+)", r"\$[\d,]+"
+    _day, _any_day = r"(\d{4}-\d\d-\d\d)", r"\d{4}-\d\d-\d\d"
+    pin(f"lifetime-margin-min-{_sid}", _sid, _margins.format(low=_usd, high=_any_usd),
+        expr=J(*_RECOVERY, "margin_usd_min"))
+    pin(f"lifetime-margin-max-{_sid}", _sid, _margins.format(low=_any_usd, high=_usd),
+        expr=J(*_RECOVERY, "margin_usd_max"))
+    pin(f"lifetime-crossing-earliest-{_sid}", _sid, _dates.format(low=_day, high=_any_day),
+        text=J(*_RECOVERY, "crossing_date_earliest"))
+    pin(f"lifetime-crossing-latest-{_sid}", _sid, _dates.format(low=_any_day, high=_day),
+        text=J(*_RECOVERY, "crossing_date_latest"))
+# The change dates the evidence cannot separate, per scenario.
+_DAY, _ANY_DAY = r"(\d{4}-\d\d-\d\d)", r"\d{4}-\d\d-\d\d"
+_UNSEPARATED = (LP, "tou_change", "unseparated_dates")
+for _pid, _sid, _shape, _scenario in (
+        ("3.11-main", "3.11-lifetime",
+         r"cannot separate from {low} to {high} in the main scenario", "main"),
+        ("3.12-main", "3.12", r"`main`\s+{low} to {high}, and `without_march_april_midday`",
+         "main"),
+        ("3.12-without", "3.12",
+         r"`without_march_april_midday` {low} to {high}, one\s+day either side",
+         "without_march_april_midday")):
+    pin(f"lifetime-unseparated-earliest-{_pid}", _sid,
+        _shape.format(low=_DAY, high=_ANY_DAY), text=J(*_UNSEPARATED, _scenario, "earliest"))
+    pin(f"lifetime-unseparated-latest-{_pid}", _sid,
+        _shape.format(low=_ANY_DAY, high=_DAY), text=J(*_UNSEPARATED, _scenario, "latest"))
+_NET_BOUNDS = (LP, "crossover", "net_itc", "date_bounds")
+pin("lifetime-net-dated-from-3.12", "3.12",
+    rf"is [\d,]+ kWh, from {_DAY} to {_ANY_DAY}; the other", text=J(*_NET_BOUNDS, "dated_from"))
+pin("lifetime-net-dated-through-3.12", "3.12",
+    rf"is [\d,]+ kWh, from {_ANY_DAY} to {_DAY}; the other",
+    text=J(*_NET_BOUNDS, "dated_through"))
+pin("lifetime-net-not-before-3.12", "3.12",
+    r"it falls no earlier\s+than (\d{4}-\d\d-\d\d) \(`not_before`\)",
+    text=J(LP, "crossover", "net_itc", "date_bounds", "not_before"))
+pin("lifetime-thin-margin-3.12", "3.12", r"blended value \((\$[\d,]+),\s+`thin_margin_usd`\)",
+    expr=J(*_RECOVERY, "thin_margin_usd"))
 pin("water-heater-net-saving", "3.29",
     r"100%-floor basis: electric cost increase \*\*\$[\d,.]+/yr\*\*, net savings "
     r"\*\*(\$[\d,.]+)/yr\*\*",
@@ -567,13 +723,13 @@ pin("high-dryer-payback", "3.29",
            "payback_years"))
 pin("vintage-gap-share-tou-window", "3.27",
     r"`generation_tou_window_effect` \(-\$[\d,.]+, about ([\d.]+%) of the gap\)",
-    expr=("pct", J(RV, "generation_tou_window_effect"), _VINTAGE_GAP))
+    expr=("pct", J(RV, "generation_tou_window_effect"), _VINTAGE_GAP_SIGNED))
 pin("vintage-gap-share-total-vintage", "3.27",
     r"`total_vintage_effect` is \*\*-\$[\d,.]+, about ([\d.]+%) of the",
-    expr=("pct", J(RV, "total_vintage_effect"), _VINTAGE_GAP))
+    expr=("pct", J(RV, "total_vintage_effect"), _VINTAGE_GAP_SIGNED))
 pin("vintage-gap-share-residual", "3.27",
     r"`residual_total` is \*\*-\$[\d,.]+, about ([\d.]+%) of the gap",
-    expr=("pct", J(RV, "residual_total"), _VINTAGE_GAP))
+    expr=("pct", J(RV, "residual_total"), _VINTAGE_GAP_SIGNED))
 pin("battery-marginal-above-nem2", "3.18",
     r"\*\*\+(\$[\d,.]+)\*\* above the NEM 2\.0 figure",
     expr=J(NEM3, "battery_marginal_reconciliation_vs_nbt_2039",
@@ -596,33 +752,32 @@ def _fragment(pattern):
 def _figure_parts(figure_text):
     found = figures(figure_text)
     assert len(found) == 1, f"{figure_text!r} is not one figure"
-    _, kind, value, decimals, _ = found[0]
-    return value, decimals, kind == "pct"
+    return found[0]
 
 
 def _check_entry(tree, section, figure, entry):
     """None when the entry's evidence still holds, else what is wrong."""
-    value, decimals, pct = _figure_parts(figure)
+    parts = _figure_parts(figure)
+    value, decimals, pct, sign = parts.value, parts.decimals, parts.scaled, parts.sign
     kind = entry["kind"]
     if kind == "derived":
         got = tree.evaluate(entry["expr"])
-        if not rounds_to(got, value, decimals):
+        if not rounds_to(got, value, decimals, sign=sign):
             return f"recomputes to {got:.6f}, which does not round to {figure}"
     elif kind == "other_artifact":
         ref = entry["ref"]
         leaf = tree.leaf(ref)
         numbers = set()
         _numbers(leaf if isinstance(leaf, str) else [leaf], numbers)
-        if not any(rounds_to(n, value, decimals, pct) for n in numbers):
+        if not any(rounds_to(n, value, decimals, pct, sign) for n in numbers):
             return f"{ref[1]} {ref[2:]} holds {leaf!r}, which does not round to {figure}"
     elif kind == "constant":
         if entry["text"] not in tree.text(entry["file"]):
             return f"{entry['file']} no longer contains {entry['text']!r}"
-        token = figure.lstrip("$").split()[0].rstrip("%").replace(",", "")
         literals = set()
         _numbers(entry["text"], literals)
-        if not any(rounds_to(n, value, decimals) for n in literals):
-            return f"the searched text {entry['text']!r} does not state {token}"
+        if not any(rounds_to(n, value, decimals, sign=sign) for n in literals):
+            return f"the searched text {entry['text']!r} does not state {figure}"
     return None
 
 
@@ -642,9 +797,11 @@ def check(tree=None, sections=None):
             continue
         first, body = bodies[sec["id"]]
         used = set()
-        for figure, kind, value, decimals, offset in figures(body):
+        for fig in figures(body):
+            figure, offset = fig.text, fig.offset
             tally["figures"] += 1
-            if tree.in_pool(sec["artifacts"], value, decimals, kind == "pct"):
+            if tree.in_pool(sec["artifacts"], fig.value, fig.decimals, fig.scaled,
+                            fig.sign):
                 tally["matched"] += 1
             elif (sec["id"], figure) in ALLOW:
                 tally["allowed"] += 1
@@ -692,9 +849,10 @@ def check(tree=None, sections=None):
                     expected = tree.leaf(p["text"])
                     ok = hits[0] == expected
                 else:
-                    value, decimals, pct = _figure_parts(hits[0])
+                    parts = _figure_parts(hits[0])
                     expected = tree.evaluate(p["expr"])
-                    ok = rounds_to(expected, value, decimals)
+                    ok = rounds_to(expected, parts.value, parts.decimals,
+                                   sign=parts.sign or "+")
             except (AssertionError, KeyError, IndexError, TypeError,
                     ArithmeticError, OSError) as error:
                 problems.append((f"pin:{p['id']}",
@@ -801,6 +959,86 @@ def case_the_stale_gap_share_is_reported():
     return "16.9% -> 16.8% fails its pin, is reported unmatched, and leaves a stale ALLOW entry"
 
 
+def case_both_bounds_of_a_range_and_the_sign_are_extracted():
+    expected = {
+        "on 4.2 to 8.3 years here": [("4.2 years", None), ("8.3 years", None)],
+        "from 27.7–78.8% of": [("27.7%", None), ("78.8%", None)],
+        "misallocates 250-360 kWh per": [("250 kWh", None), ("360 kWh", None)],
+        "between 3.2 and 9 therms a": [("3.2 therms", None), ("9 therms", None)],
+        "uses 13.5/27 kWh.": [("13.5 kWh", None), ("27 kWh", None)],
+        "b: 753.5 / 216.1 / 1,146.4 kWh by": [("753.5 kWh", None), ("216.1 kWh", None),
+                                             ("1,146.4 kWh", None)],
+        "about $25–250/yr in": [("$25", None), ("$250", None)],
+        "$2.00 to $4.00/W": [("$2.00", None), ("$4.00", None)],
+        "$5 to 10 kWh": [("$5", None), ("10 kWh", None)],
+        "rates of 51–87¢ outside": [("51¢", None), ("87¢", None)],
+        "costs 11.7¢/kWh": [("11.7¢", None)],
+        "(+$31.27, +22.6%)": [("+$31.27", "+"), ("+22.6%", "+")],
+        "is **-$72.89** or −$16.75 or $-53.96": [("-$72.89", "-"), ("−$16.75", "-"),
+                                                ("$-53.96", "-")],
+        "starts at -0.75 kWh and −2.58 kWh": [("-0.75 kWh", "-"), ("−2.58 kWh", "-")],
+        "on 2026-07-23 years and issue #119-127 kWh": [],
+    }
+    for text, want in expected.items():
+        got = [(f.text, f.sign) for f in figures(text)]
+        assert got == want, f"{text!r}: extracted {got}, expected {want}"
+    return (f"{len(expected)} printed forms give the expected figures: both bounds of "
+            f"'A to B', 'A–B', 'A-B', 'between A and B', 'A/B' and '$A–B', the cents "
+            f"unit, and a printed sign")
+
+
+def case_a_stale_range_bound_and_a_stale_cents_figure_are_reported():
+    old = "4.2 to 8.3 years on this value"
+    for new, stale in (("4.1 to 8.3 years on this value", "4.1 years"),
+                       ("4.2 to 8.4 years on this value", "8.4 years")):
+        problems, _ = check(_mutated(old, new), {"3.31"})
+        assert f"unmatched:3.31:{stale}" in _ids(problems), _report(problems)
+    problems, _ = check(_mutated("29.39¢ per added", "29.93¢ per added"), {"3.31"})
+    assert "unmatched:3.31:29.93¢" in _ids(problems), _report(problems)
+    problems, _ = check(_mutated("rates of\n51–87¢ outside", "rates of\n15–87¢ outside"),
+                        {"3.13"})
+    assert {"unmatched:3.13:15¢", "stale-allow:3.13:51¢"} <= _ids(problems), _report(problems)
+    return ("4.2 -> 4.1 on the left and 8.3 -> 8.4 on the right of the payback range, "
+            "29.39¢ -> 29.93¢, and 51¢ -> 15¢ on the left of a cents range are each reported")
+
+
+def case_a_flipped_sign_is_reported():
+    for old, new, section, stale in (
+            ("(**-$290.53**)", "(**+$290.53**)", "3.27", "+$290.53"),
+            ("(**+$17.41**,", "(**-$17.41**,", "3.27", "-$17.41"),
+            ("+$17.25 from the 8¢ figure", "−$17.25 from the 8¢ figure", "3.18", "−$17.25"),
+            ("(+54.53 kWh,", "(-54.53 kWh,", "3.19", "-54.53 kWh")):
+        problems, _ = check(_mutated(old, new), {section})
+        assert f"unmatched:{section}:{stale}" in _ids(problems), _report(problems)
+    problems, _ = check(_mutated("starts\nat -0.75 kWh interval net", "starts\nat +0.75 kWh interval net"),
+                        {"3.29"})
+    assert {"unmatched:3.29:+0.75 kWh", "stale-allow:3.29:-0.75 kWh"} <= _ids(problems), (
+        _report(problems))
+    n = 0
+    for p in PINS:
+        if p["expr"] is None:
+            continue
+        refs = leaves(p["expr"])
+        ref = refs[0]
+        tree = Tree(values={ref: -Tree().number(ref)})
+        problems, _ = check(tree, {p["section"]})
+        assert f"pin:{p['id']}" in _ids(problems), (
+            f"pin {p['id']}: negating {ref} was not reported")
+        n += 1
+    for figure, wrong in (("-$1,619.16", True), ("+$1,619.16", False), ("$1,619.16", False)):
+        got = _check_entry(Tree(), "3.27", figure, {"kind": "derived", "expr": _VINTAGE_GAP})
+        assert bool(got) == wrong, (figure, got)
+    got = _check_entry(Tree(), "3.14", "-$150", ALLOW[("3.14", "$150")])
+    assert got, "a negative figure matched a positive other-artifact value"
+    entry = ALLOW[("3.29", "-0.75 kWh")]
+    got = _check_entry(Tree(), "3.29", "+0.75 kWh", entry)
+    assert got, "a positive figure matched a negative literal"
+    return (f"4 signed figures and 1 signed ALLOW figure are reported when their sign "
+            f"flips; all {n} value pins fail when their first input changes sign; "
+            f"derived, other-artifact and constant entries each reject a figure of "
+            f"the opposite sign")
+
+
 def case_every_pin_reports_a_changed_figure():
     text = Tree().document()
     for p in PINS:
@@ -823,8 +1061,7 @@ def case_a_removed_figure_reports_its_stale_allow_entry():
     for (section, figure), entry in ALLOW.items():
         sec = next(s for s in SECTIONS if s["id"] == section)
         first, body = section_body(text, sec)
-        spans = [(f[4], f[4] + len(FIG.match(body, f[4]).group(0)))
-                 for f in figures(body) if f[0] == figure]
+        spans = [(f.offset, f.end) for f in figures(body) if f.text == figure]
         assert spans, (section, figure)
         new_body = body
         for a, b in reversed(spans):
@@ -904,6 +1141,9 @@ CASES = [
     case_every_allow_entry_and_pin_is_well_formed,
     case_the_stale_weekend_shift_figure_is_reported,
     case_the_stale_gap_share_is_reported,
+    case_both_bounds_of_a_range_and_the_sign_are_extracted,
+    case_a_stale_range_bound_and_a_stale_cents_figure_are_reported,
+    case_a_flipped_sign_is_reported,
     case_every_pin_reports_a_changed_figure,
     case_a_removed_figure_reports_its_stale_allow_entry,
     case_a_changed_input_fails_its_derived_or_carried_figure,

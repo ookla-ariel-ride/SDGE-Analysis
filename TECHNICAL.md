@@ -1110,12 +1110,21 @@ an in-session computation; now reproduced by the committed `analysis/lifetime_pa
 year's actual production × a blended $/kWh value from the recent load/value profile,
 using the TOU structure in force when the energy was produced,
 scaled by the utility's rate history (a rate index, not today's rates back-cast over
-history). The TOU windows changed on a date, 2026-03-01, so 2026 is valued day by day
-(§3.12) and comes to $3,233. The curve **reaches $37,845** (gross) on **2026-07-22**: it
-stands at $37,868 on 2026-07-23, a margin of $23, which is about one day of July
-production. It crosses the net cost of $26,492 in **2024**, at 77% of that year's
-production, if the 30% federal ITC was claimed; the calendar date of that crossing is not
-determined, because no dated 2024 daily production is committed. Current-year model value of solar: **$4,952/yr**: a
+history). The model steps the TOU structure on a configured date, 2026-03-01, so 2026 is
+valued day by day (§3.12) and comes to $3,233 in the configured case. The curve **reaches
+$37,845** (gross) during 2026 in every stored case, and no recovery date is established:
+across the six stored cases the margin on 2026-07-23 ranges from $16 to $2,353 and the
+crossing date ranges from 2026-03-01 to 2026-07-23 (`gross_recovery`, §3.12). Two inputs
+that the evidence does not settle set those ranges: the change date, which the committed
+evidence cannot separate from 2026-02-28 to 2026-05-01 in the main scenario, and the
+assumed Mar/Apr weekday midday window. The configured case is one of the six: it crosses
+on 2026-07-22 and stands at $37,868 on 2026-07-23, a margin of $23. The curve crosses the
+net cost of $26,492 in **2024**, at 77% of that year's production, if the 30% federal ITC
+was claimed; the calendar date of that crossing is not determined, because the committed
+daily production series do not cover 2024 from January 1, so cumulative production from
+the start of that year cannot be dated. In the main scenario the dated part of 2024
+places that crossing no earlier than 2024-08-01; without the assumed window the dated
+part gives no bound. Current-year model value of solar: **$4,952/yr**: a
 no-solar counterfactual re-billed on the validated netting model (NBC on positive physical interval net) costs
 $9,853/yr vs the modeled $4,901/yr baseline. Caveat: the rate-index scaling of historical
 value is approximate and does not reconstruct historical household use. The model does
@@ -1213,8 +1222,8 @@ with crossover markers.
 **Method (documented in the docstring).**
 1. **Blended $/kWh today** = (no-solar counterfactual bill − with-solar bill) ÷ annual
    production, both computed with the §3.6 netting model (`billing_model_nem.bill`) at
-   current rates, computed under both TOU structures: the windows in force before
-   2026-03-01 (sop midnight–6 am on weekdays, plus 10 am–2 pm in Mar/Apr; midnight–2 pm
+   current rates, computed under both TOU structures: the windows the model applies
+   before its configured change date, 2026-03-01 (sop midnight–6 am on weekdays, plus 10 am–2 pm in Mar/Apr; midnight–2 pm
    on weekends and the eight tariff holidays, through `rates.off_peak_day`) for
    production before that date, and the current windows for production from that date
    on. The weekend and holiday window is the one
@@ -1227,26 +1236,63 @@ with crossover markers.
 2. **Each year's value** = that year's actual metered production × the blended $/kWh of
    the TOU structure in force when it was produced × (that year's utility average
    residential rate ÷ the current average rate), a published-rate index, never today's
-   rates back-cast. The structure changed on `TOU_CHANGE_DATE` (2026-03-01), inside a
-   calendar year. That year is valued day by day from the dated daily production in
+   rates back-cast. The model steps the structure on `TOU_CHANGE_DATE` (2026-03-01, the
+   configured date; the evidence bounds it per scenario, below), inside a calendar
+   year. That year is valued day by day from the dated daily production in
    `data/pvoutput_daily.csv`: days before the change date at the old-structure value,
    days from it on at the current-structure value (`blend_for()`). The artifact records
-   the split in `tou_change`: 2,098 kWh before the date and 7,795 kWh from it on.
+   the configured split in `tou_change`: 2,098 kWh before the date and 7,795 kWh from it
+   on.
 3. **Crossovers**: cumulative value vs invoice gross, and vs invoice × 0.70 (30% federal ITC
    for 2019 systems). A crossing carries a calendar date only when dated daily production
    covers its year from January 1; the date is then the first day on which the running
    value reaches the target. Otherwise the artifact carries the year and the share of that
    year's production at the crossing, with `date` null and the reason in `date_basis`.
+   Where part of such a year is dated (`data/cleaning_study_daily.csv`),
+   `crossing_date_bounds()` places the year's undated production first on the earliest
+   undated day and then on the latest one. The two placements bound the crossing day,
+   and `date_bounds` stores each bound that is tighter than the year itself (`not_before`,
+   `not_after`; null where the dated part gives none).
+4. **Change dates the evidence cannot separate.** For each scenario the script derives
+   the range of change dates that give every metered interval the same TOU period
+   (`unseparated_change_dates()`), computes the gross-cost result at the earliest,
+   configured and latest date of that range (`change_date_cases()`), and compares the
+   stored cases (`gross_recovery()`). The page states a recovery date only when
+   `gross_recovery.recovery_date_established` is true.
 
-**Evidence for the change date.** `data/tou_audit_summary.json` →
+**Evidence for the change date, per scenario.** `data/tou_audit_summary.json` →
 `midday_sop_changeover` supports this much: within the statement period 2/27/26–3/27/26,
 a changeover on 2026-02-28, 2026-03-01 or 2026-03-02 leaves the same best residual
 (0.54 kWh), so the audit lists the three days as `indistinguishable_days` and cannot tell
 them apart. `configured` (2026-03-01) is the day the audit code is set to, not a day the
-residuals select. The payback script uses that configured day. Each of the other two
-candidate days moves one day of production (about 52 kWh) between the two blended values,
-a difference of about $6 at $0.4224 − $0.3011 per kWh. That is smaller than the $23
-margin, but the artifact carries no result for either alternative day.
+residuals select. The payback script uses that configured day as its central case. The
+audit's fit (`tou_audit.refit_changeover()`) treats weekday 10 am–2 pm as off-peak before
+the candidate day. Its three-day tie is therefore the bound on the change date only for
+a model whose earlier windows have no weekday midday super-off-peak period in March: the
+scenario without the assumed Mar/Apr window (`sensitivity_without_march_april_midday`).
+
+In the main scenario the earlier windows already carry the weekday 10 am–2 pm period in
+March and April. The earlier and the current windows then put every hour of every day
+from 2026-02-28 through 2026-04-30 in the same TOU period, and they first differ on
+2026-05-01 (`windows_differ()`). Every change date from 2026-02-28 to 2026-05-01 gives
+each metered interval the same period, so the printed TOU quantities are the same for
+all of them and the committed evidence cannot separate them. The audited statement that
+contains 2026-05-01 (4/29/26–5/28/26) reproduces with the current windows, which excludes
+a later date. The artifact stores both ranges in `tou_change.unseparated_dates`: `main`
+2026-02-28 to 2026-05-01, and `without_march_april_midday` 2026-02-28 to 2026-03-02, one
+day either side of the configured date.
+
+**Limit of the valuation inside that range.** The interval assignment is the same for
+every change date in a range. The valuation is not: `blend_for()` prices each day at one
+of two annual blended values and steps between them on the chosen date. In the main
+scenario a change on 2026-05-01 prices March and April production at $0.4224 per kWh
+and a change on 2026-02-28 prices it at $0.3011, although both structures assign those
+intervals alike. An annual blended rate that steps on any date in the range prices March
+and April at one of two annual averages. A month-by-month valuation of the change year,
+which would price those months by their own period mix, is not implemented. The artifact
+therefore stores the result at both ends of each range beside the configured date
+(`change_date_cases`): in the main scenario, production valued before the change date
+runs from 2,046 kWh (2026-02-28) to 5,285 kWh (2026-05-01).
 
 **Fail-closed checks.** The script exits with `SystemExit`, before the artifact write, when:
 
@@ -1257,6 +1303,10 @@ margin, but the artifact carries no result for either alternative day.
   production records for one year that disagree stop the run;
 - the year that contains the change date is not covered on every day through the last
   production date (`cumulative_table()`); an annual total cannot be split at a date;
+- the as-billed windows fail an audited bucket, no audited statement covers the first day
+  on which a scenario's earlier and current windows differ, or the range without the
+  Mar/Apr window is not the audit's own tie (`unseparated_change_dates()`);
+- the configured change date lies outside a scenario's range (`change_date_cases()`);
 - the load or production input does not cover the exact valuation window, or the energy
   balance fails (`derive_blended()`).
 
@@ -1273,24 +1323,46 @@ is a literal in the script.
 
 **Constants at the top of the file** (edit for your system): `ITC` 0.30 (a public tariff
 rate, not a household fact), `PROD` {2020–2026 actual kWh; 2026 partial}, `RATE_IDX` {approx.
-SDG&E average residential ¢/kWh by year, 32→48}, `TOU_CHANGE_DATE` 2026-03-01,
-`DATED_PRODUCTION` `pvoutput_daily.csv`, `FALLBACK_OLD` **0.4224** $/kWh (the TOU
-structure before 2026-03-01, at current rates), `FALLBACK_NEW` **0.3011** $/kWh (current TOU structure). Both are
+SDG&E average residential ¢/kWh by year, 32→48}, `TOU_CHANGE_DATE` 2026-03-01 (the
+configured change date, one of the dates the evidence leaves open),
+`DATED_PRODUCTION` `pvoutput_daily.csv`, `PARTIAL_DATED_PRODUCTION`
+`cleaning_study_daily.csv`, `THIN_MARGIN_DAYS` 7, `DATE_AGREEMENT_DAYS` 1,
+`FALLBACK_OLD` **0.4224** $/kWh (the TOU structure before the change date, at current
+rates), `FALLBACK_NEW` **0.3011** $/kWh (current TOU structure). Both are
 fallbacks only; when the raw inputs are present both blended values and the production
 denominator are derived from the data and written to `data/lifetime_payback.json`.
 
-**Results.** 2026 production through 2026-07-23 is worth $3,233, and cumulative value is
-$37,868 against the $37,845 gross cost. Gross cost **reached on 2026-07-22**, with a
-margin of $23 on 2026-07-23. That margin is about one day of production: the last two
-days produced 59.4 and 58.0 kWh, about $18 and $17 at $0.3011/kWh. The gross date
-therefore depends on the change-day evidence above and on the rate index. Net-of-ITC
+**Results.** In the configured case 2026 production through 2026-07-23 is worth $3,233,
+and cumulative value is $37,868 against the $37,845 gross cost: that case crosses on
+2026-07-22 and holds a margin of $23 on 2026-07-23. It is one of six stored cases, and it
+is not the result. Every stored case reaches the gross cost during 2026
+(`gross_recovery.every_case_reaches_gross_cost`). Across the six cases the margin on
+2026-07-23 runs from $16 to $2,353 (`margin_usd_min`, `margin_usd_max`) and the crossing
+date runs from 2026-03-01 to 2026-07-23 (`crossing_date_earliest`,
+`crossing_date_latest`), so `recovery_date_established` is false and no recovery date is
+published. The rule: a date is established only when every stored case crosses on a
+dated day, those days lie within 1 day of each other, and the smallest margin is at least
+the value of the last 7 days of production at the current-structure blended value ($115,
+`thin_margin_usd`). Per scenario (`gross_recovery.by_scenario`): the main scenario
+crosses between 2026-06-29 and 2026-07-23 with margins of $16 to $409; the scenario
+without the assumed Mar/Apr weekday midday window crosses on 2026-03-01 in all three of
+its cases, with margins of $2,338 to $2,353. No audited statement tests the window, so
+which scenario holds is not determined. Net-of-ITC
 cost ($26,492) crossed in **2024**, at 77% of that year's production; the date is not
-determined, because no dated 2024 daily production is committed, and a share of an
-annual total does not establish a calendar date or a season. Without the assumed Mar/Apr
-weekday midday window the old-structure blended value is $0.4500/kWh instead of $0.4224,
-cumulative value is $40,191, the gross cost is reached on 2026-03-01, and the net cost
-is crossed at 52% of 2024 production. The two scenarios place the gross crossing more
-than four months apart. Every target carries an explicit `reached` state, `margin_usd`
+determined, because the committed daily production series do not cover 2024 from
+January 1, so cumulative production from the start of that year cannot be dated, and a
+share of an annual total does not establish a calendar date or a season. The dated part
+of 2024 is 5,472 kWh, from 2024-07-03 to 2024-10-10; the other 11,182 kWh of the annual
+total has no dates (`crossover.net_itc.date_bounds`). The crossing needs 12,885 kWh of
+2024 production, more than the undated part, so in the main scenario it falls no earlier
+than 2024-08-01 (`not_before`); its latest day is not bounded. Without the assumed
+Mar/Apr weekday midday window the old-structure blended value is $0.4500/kWh instead of
+$0.4224, cumulative value is $40,191 at the configured change date, and the net cost is
+crossed at 52% of 2024 production. That crossing needs 8,685 kWh, less than the undated
+part, so the dated part gives no bound. Every dollar figure in the artifact is rounded
+once, to the nearest dollar, from its unrounded value (`rounding`); a margin is rounded
+from the unrounded difference, so whole-dollar figures need not add up exactly.
+Every target carries an explicit `reached` state, `margin_usd`
 and `date_basis` in `crossover`. Headline values live in
 `data/lifetime_payback.json` (script-owned, §9-gated). Caveat printed with the results: the rate
 index is approximate and historical production uses the recent load/value profile. The
@@ -3183,12 +3255,11 @@ set.
 **Corpus check first (the issue's own first acceptance criterion).** Before inventing
 hypothetical scenarios, the household's own bill corpus was checked for a structural
 change that already happened. It has one: `tou_audit.py`'s `refit_changeover()`
-independently fits the exact changeover day for the weekday 10am-2pm window from statement
-residuals (35.4 kWh unexplained assuming no changeover, 0.5 kWh assuming one) and pins it
-to `tou_audit.
-MIDDAY_SOP_START` (2026-03-01, ambiguous only within the enclosing
-2026-02-28..03-02 weekend). Before that date those hours were off-peak; after,
-super-off-peak. That is exactly the shape of the "midday super-off-peak narrowed"
+independently fits the changeover day for the weekday 10am-2pm window from statement
+residuals (35.4 kWh unexplained assuming no changeover, 0.5 kWh assuming one). The fit
+ties on three days, 2026-02-28, 2026-03-01 and 2026-03-02, and does not select one of
+them; `tou_audit.MIDDAY_SOP_START` is set to 2026-03-01. Before the changeover those
+hours were off-peak; after, super-off-peak. That is exactly the shape of the "midday super-off-peak narrowed"
 scenario, so that scenario reverts to the pre-2026-03-01 structure directly: measured,
 in-corpus precedent. `lifetime_payback.py` separately hardcodes a third, older window
 shape (`_per_old`: weekday midday SOP only in March/April, before 2026-03-01) for its multi-year valuation,
@@ -4310,7 +4381,8 @@ delivery_only=True)` call): run against the real corpus, that call
 for the full reasoning.
 3. **A documented, pre-existing TOU-window vintage limitation, inherited unmodified from
    `billing_model_nem.py`.** `rates.py`'s own docstring records that the weekday 10am-2pm
-   super-off-peak window took effect 2026-03-01 (before that, those hours were off-peak)
+   super-off-peak window took effect 2026-03-01 (before that, those hours were off-peak;
+   the bill audit ties 2026-02-28, 2026-03-01 and 2026-03-02 and does not select one)
    and warns that applying the current window to earlier dates "misallocates 250-360 kWh
    per period between off-peak and super-off-peak." `billing_model_nem.load()` (reused
    here read-only, per CLAUDE.md) assigns every historical interval's TOU period via the
@@ -4763,12 +4835,21 @@ electricity, in the single-appliance states and in the joint state. The generato
 when an appliance's gas-state therms and electric-load therms differ by more than rounding,
 for the year and for each statement (`therm_allocation.by_appliance`, `by_statement`,
 `gas_and_electricity_use_the_same_therms_on_every_statement` true). The electric therms of
-a statement are read back from the added-load series that is re-billed: the kWh it holds
-on the days the statement's therms were placed on, divided by `kwh_per_therm`. The
+a statement are read back from the added-load series that a billing call priced: the kWh
+that series holds on the days the statement's therms were placed on, divided by
+`kwh_per_therm` (`therm_allocation.by_statement_basis`). The read-back covers these
+series: for the water heater, every UEF and schedule case of the standalone re-bill and
+the series of the joint re-bill; for the furnace, the series of the joint re-bill. It
+does not cover three others. The standalone furnace re-bill belongs to the other
+generator, `heat_pump_conversion.py`, and is not read back here. The share scenarios and
+the payback crossover scale a series built from the same schedule, and those scaled
+series are not read back. The
 largest statement difference is 0.0003 therms for the water heater and 0.0 for the
 furnace (`largest_statement_difference_therms`).
 
-**Each statement day's water-heater therms convert to electricity on that date
+**Each statement day's water-heater therms convert to electricity on that date for 338
+of the 365 statement days; the other 27 days (7.59375 therms), which fall before the
+electric window, are a modeled placement on the same month and day in 2026, inside it
 (`therm_allocation.water_heater_electric_schedule`, `water_heater_electric_schedule()`).**
 The gas statements and the electric interval year do not cover the same days. The
 electric window runs 2025-07-24 to 2026-07-23; the statements of the fixed annual window
@@ -4790,7 +4871,13 @@ The 141.05 allocated and 4.15 clipped therms are quoted from `heat_pump_conversi
 which sums its statement rows after it rounds each to a hundredth of a therm.
 `gas_states.appliance_therms` in the endgame artifact rounds the unrounded annual sums
 instead and carries 141.04 and 4.14 (`appliance_therms_rounding`); the two artifacts
-describe the same therms. `therm_conservation_check`
+describe the same therms. Row rounding accumulates, so a column of rounded statement rows
+can differ from its annual figure by more than a hundredth:
+`gas_states.by_statement_sum_less_annual_therms` holds, per column, the sum of the
+rounded rows less the annual figure. It is 0.01 therms for the furnace column and for the
+clipped-heating column, which is the 141.05 against 141.04 and the 4.15 against 4.14
+above. It is -0.02 therms for the water-heater column: the rounded water-heater rows sum
+to 0.02 therms less than the 134.20 annual figure. `therm_conservation_check`
 confirms, per statement, that the four parts equal the billed therms and that each state's
 read equals the billed therms less the therms that state removes.
 
@@ -5454,7 +5541,9 @@ The two estimates do not price the same conversion (`gap_note`,
 No matched calculation moves from one estimate to the other one input at a time, so the
 $68.65 difference is not decomposed into floor share, efficiency, schedule and price
 (`difference_decomposed` false). Within the interval estimate alone,
-`water_heater_conversion.electric_cost_by_scenario` changes only the schedule.
+`water_heater_conversion.electric_cost_by_scenario.central_3.88` is the schedule-only
+comparison: its `uniform`, `super_off_peak` and `on_peak` cases share one UEF (3.88). The
+table's other UEF keys (`low_3.5`, `high_4.0`) change the efficiency as well.
 
 Two further quantities are published separately and are not the same thing.
 
@@ -5752,7 +5841,7 @@ can add it under its existing tariff treatment is not determined (`verdict_check
 
 **The payback is not a figure this repo publishes.** Retrofit dollars per watt is a fact
 about a local installer market on a date, which nothing here collects. The artifact carries
-a $/W ladder (`payback_sensitivity`, $2.00 to $4.00/W, 4.1 to 8.3 years on this value)
+a $/W ladder (`payback_sensitivity`, $2.00 to $4.00/W, 4.2 to 8.3 years on this value)
 labelled as an assumption at every rung, and `EXPANSION_PAYBACK_YEARS` stays a
 `report_tokens.KNOWN_GAPS` entry whose reason now names the artifact as the yield half and
 the uncollected $/W as what still blocks it.
