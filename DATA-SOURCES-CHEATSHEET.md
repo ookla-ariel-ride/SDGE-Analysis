@@ -568,8 +568,8 @@ id: ev_charge_stats
 question: "Capture each car's 12-month charging summary (energy by location and TOU bucket)."
 type: file
 required_if: has_ev
-where: "Tesla app → Charge Stats (per car): trailing-12-month energy by location (home/Supercharger/other) and TOU bucket — screenshot or note Home + Supercharging kWh. Battery-side kWh (≈ wall × 0.88–0.92)."
-privacy: private-only
+where: "Tesla app → Charge Stats (per car): trailing-12-month energy by location (home/Supercharger/other) and TOU bucket — screenshot or note Home + Supercharging kWh. Battery-side kWh (≈ wall × 0.88–0.92). The raw capture stays in gitignored private/1-raw-data/ and is never committed; the repository publishes the totals derived from it (the ev_fleet block of data/extra_results.json)."
+privacy: public-ok
 ```
 
 ```yaml
@@ -586,8 +586,8 @@ id: wall_charger_export
 question: "If your wall charger is networked, export its per-day delivered kWh."
 type: file
 required_if: has_ev
-where: "Wall charger export: networked chargers (Tesla Wall Connector, etc.) export per-day delivered kWh (wall-side) — the gold standard for validating EV session detection. Watch for batched-upload lag in the final rows."
-privacy: private-only
+where: "Wall charger export: networked chargers (Tesla Wall Connector, etc.) export per-day delivered kWh (wall-side) — the gold standard for validating EV session detection. Watch for batched-upload lag in the final rows. The raw export stays in gitignored private/1-raw-data/ and is never committed; the repository publishes the daily table derived from it (data/wall_charger_daily.csv)."
+privacy: public-ok
 ```
 
 ```yaml
@@ -1199,7 +1199,13 @@ privacy: public-ok
 The report's methodology section ends with one neutral note on how the report was produced.
 The note names no tool, vendor, product or model. It is built from four true-or-false answers
 in `private/household.yaml`'s `provenance` block, which reach the page through the
-`PROVENANCE_STATEMENT` token.
+`PROVENANCE_STATEMENT` token. Two optional answers narrow its scope.
+
+**Each question asks exactly what the note then asserts.** The note says that the analysis,
+the report and the supporting documents were produced with AI assistance, and that the data,
+the methods and the conclusions went through review. Answer `true` only when the whole of
+that scope is true for your report. If only part of it is true, use the two optional
+part-scope answers below, and the note says "parts of" or "part of".
 
 Answer these **after** the analysis, not during intake. "No review happened" is the normal
 answer for a reproduction, and the note then says so in plain words.
@@ -1211,28 +1217,46 @@ name, or `null`.
 
 ```yaml
 id: provenance_ai_assisted
-question: "Did AI assistance produce the analysis, the report or the supporting documents?"
+question: "Were the analysis, the report AND the supporting documents all produced with AI assistance?"
 type: bool
 required_if: always
-where: "Your own knowledge of how this report was made. true if any AI tool drafted analysis, prose or code for it. Not this repo's answer: yours."
+where: "Your own knowledge of how this report was made. true only if AI assistance was used for all three. false if it was used for none of them, or for only some; in the second case also answer true to provenance_ai_assisted_in_part. Not this repo's answer: yours."
+privacy: public-ok
+```
+
+```yaml
+id: provenance_ai_assisted_in_part
+question: "Was AI assistance used for some, but not all, of the analysis, the report and the supporting documents?"
+type: bool
+required_if: optional
+where: "Answer true only beside provenance_ai_assisted: false. The note then says that parts of the three were produced with AI assistance. Absent means false: the note then says the work was produced without AI assistance."
 privacy: public-ok
 ```
 
 ```yaml
 id: provenance_independent_review_performed
-question: "Did an INDEPENDENT review of the data, methods and conclusions happen?"
+question: "Did an INDEPENDENT review of the data, the methods AND the conclusions happen?"
 type: bool
 required_if: always
-where: "true only if a real second pass happened. analysis/generate_report.py does not read this field; it states that no review of its run was performed."
+where: "true only if a real second pass happened and it covered all three. A review of only some of them counts only if you also answer true to provenance_review_covered_part_only. analysis/generate_report.py does not read this field; it states that no review of its run was performed."
 privacy: public-ok
 ```
 
 ```yaml
 id: provenance_adversarial_review_performed
-question: "Did an ADVERSARIAL review happen, one that actively tried to break the findings?"
+question: "Did an ADVERSARIAL review of the data, the methods AND the conclusions happen, one that actively tried to break the findings?"
 type: bool
 required_if: always
-where: "true only if it happened. Same rule as the independent review above."
+where: "true only if it happened and it covered all three. Same part-scope rule as the independent review above."
+privacy: public-ok
+```
+
+```yaml
+id: provenance_review_covered_part_only
+question: "Did a review you answered true above cover only some of the data, the methods and the conclusions?"
+type: bool
+required_if: optional
+where: "Answer true only beside a review answer that is true. The note then says that part of the data, methods and conclusions went through review. Absent means false: each review you answered true covered all three."
 privacy: public-ok
 ```
 

@@ -1122,6 +1122,33 @@ def case_all_electric_endgame_section_matches_the_artifact():
     headline = wh["payback"][wh["headline_uef"]]
     e = wh["electric_cost_by_scenario"][wh["headline_uef"]]
     mb = seq["share_robustness"]["marginal_basis"]
+    # THE RESIDUAL IS NOT THE VALUE OF THE UNALLOCATED HEATING THERMS. It is
+    # the statements' printed charges less the modeled joint gas saving, and
+    # its two parts are checked here in whole cents with this file's own sum.
+    residual = recon["printed_charges_less_modeled_joint_saving"]
+    parts = residual["components_usd"]
+    still_billed, printed_gap = (parts["gas_still_billed_in_the_both_removed_state"],
+                                 parts["printed_charges_less_modeled_as_billed_state"])
+    assert (round(residual["printed_charges_usd"] * 100)
+            - round(residual["modeled_joint_gas_saving_usd"] * 100)
+            == round(residual["residual_usd"] * 100)
+            == round(still_billed * 100) + round(printed_gap * 100)), residual
+    unplaced = recon["regression_heating_therms_not_allocated"]
+    assert unplaced["usd"] == "not_determined", unplaced["usd"]
+    assert round((unplaced["regression_heating_therms_yr"]
+                  - unplaced["allocated_heating_therms_yr"]) * 100) == round(
+        unplaced["not_allocated_therms_yr"] * 100), unplaced
+    residual_sentences = (
+        f"The allocation leaves {unplaced['not_allocated_therms_yr']:g} of the regression's "
+        f"{unplaced['regression_heating_therms_yr']:g} heating therms/yr with neither "
+        "conversion. Those therms carry no statement and no rate, so their dollar value is "
+        "not determined. Separately, the statements' printed charges of "
+        f"${residual['printed_charges_usd']:,.2f} exceed the modeled joint gas saving of "
+        f"${residual['modeled_joint_gas_saving_usd']:,.2f} by "
+        f"${residual['residual_usd']:,.2f}/yr. That residual is the ${still_billed:,.2f} of "
+        f"gas the both-converted state still bills, plus a ${printed_gap:,.2f} difference "
+        "between the printed and modeled as-billed charges. It is not the value of the "
+        "unallocated heating therms.")
 
     checks = [
         f"${wh['floor_savings_annual_usd']:,.2f}/yr",
@@ -1137,8 +1164,7 @@ def case_all_electric_endgame_section_matches_the_artifact():
         f"{seq['complete_transition_payback']['combined_install_usd']:,}",
         f"${seq['complete_transition_payback']['combined_annual_net_savings_usd']:,.2f}/yr",
         f"{seq['complete_transition_payback']['payback_years']}-year",
-        f"{recon['unattributed_heating_signal']['unattributed_therms_yr']:g} therms/yr",
-        f"${recon['unattributed_heating_signal']['unattributed_usd']:,.2f}/yr",
+        f"${residual['residual_usd']:,.2f}/yr",
         f"{mb['furnace_payback_years']}-year",
         f"{mb['crossover_water_heater_share'] * 100:.1f}%",
     ]
@@ -1155,46 +1181,55 @@ def case_all_electric_endgame_section_matches_the_artifact():
         "the report's own 'no fixed charge to release' framing depends on "
         "this artifact figure staying exactly zero")
 
-    # The last appliance's STANDALONE payback (its saving as if it were the
-    # only conversion). The report says meter release adds $0 to it, so the
-    # artifact's with-credit and without-credit figures must agree.
+    assert residual_sentences in section, (
+        f"section 10 does not carry the residual statement {residual_sentences!r}")
+    # Each appliance's STANDALONE payback (its saving as if it were the only
+    # conversion). The report says meter release adds $0 to the furnace's, so
+    # the artifact's with-credit and without-credit figures must agree.
     final = seq["final_step_alone_payback"]
     assert final["savings_basis"] == "standalone", final["savings_basis"]
-    assert final["with_fixed_charge_credit"]["payback_years"] == \
-        final["without_fixed_charge_credit"]["payback_years"], (
+    furnace_alone = final["by_final_step"]["furnace"]
+    assert furnace_alone["with_fixed_charge_credit"]["payback_years"] == \
+        furnace_alone["without_fixed_charge_credit"]["payback_years"], (
         "the report says meter release adds $0 to the standalone payback -- the "
         "artifact's with-credit and without-credit figures must agree")
-    assert (f"a standalone payback of {final['with_fixed_charge_credit']['payback_years']} "
+    assert (f"a standalone payback of {furnace_alone['with_fixed_charge_credit']['payback_years']} "
             "years; meter release adds $0.") in section, (
-        "section 10 no longer labels the last appliance's standalone payback as standalone")
-    # The FINAL-STEP payback is the sequenced one: the last step taken after
-    # the first, at its incremental saving. The two step savings must add
+        "section 10 no longer labels the furnace's standalone payback as standalone")
+    # BOTH SEQUENCES, SYMMETRICALLY, AND NO ORDER. In each sequence the final
+    # step is priced at its incremental saving; the two step savings must add
     # back to the joint saving, here by this file's own arithmetic in cents.
     ordered = seq["sequenced_step_paybacks"]
-    chosen = ordered["by_order"][ordered["chosen_order"]]
-    first_step, last_step = chosen["first_step"], chosen["final_step"]
-    assert last_step["savings_basis"] == "incremental", last_step["savings_basis"]
+    assert seq["installation_order"] == ordered["installation_order"] == "not_determined"
+    assert ordered["sequence_kind"] == "illustrative", ordered["sequence_kind"]
     joint_usd = seq["complete_transition_payback"]["combined_annual_net_savings_usd"]
-    assert (round(first_step["annual_net_savings_usd"] * 100)
-            + round(last_step["annual_incremental_net_savings_usd"] * 100)
-            == round(joint_usd * 100)), "the two step savings do not add back to the joint saving"
-    assert last_step["status"] == "payback", (
-        "section 10 prints a final-step payback in years; the artifact now records "
-        f"{last_step['status']!r}, so the sentence needs rewriting")
-    assert abs(last_step["install_usd"] / last_step["annual_incremental_net_savings_usd"]
-               - last_step["payback_years"]) < 0.05 + 1e-9
-    # The device, its standalone payback, its incremental saving and its
-    # final-step payback, in one sentence group read from this basis only.
-    assert (first_step["step"], last_step["step"]) == ("water_heater", "furnace")
-    sentence = ("As the only conversion, the furnace has a standalone payback of "
-                f"{last_step['standalone_payback_years']} years. As the final step after the "
-                "water heater, its incremental saving is "
-                f"${last_step['annual_incremental_net_savings_usd']:,.2f}/yr, for a final-step "
-                f"payback of {last_step['payback_years']} years.")
-    assert sentence in section, f"section 10 does not carry the final-step sentence {sentence!r}"
-    for wrong in (f"final-step payback remains its standalone",
-                  f"final-step payback of {final['with_fixed_charge_credit']['payback_years']} years"):
+    names = {"water_heater": "the water heater", "furnace": "the furnace"}
+    assert sorted(ordered["by_order"]) == ["furnace_then_water_heater",
+                                           "water_heater_then_furnace"]
+    for record in ordered["by_order"].values():
+        first_step, last_step = record["first_step"], record["final_step"]
+        assert record["sequence"] == [first_step["step"], last_step["step"]]
+        assert last_step["savings_basis"] == "incremental", last_step["savings_basis"]
+        assert (round(first_step["annual_net_savings_usd"] * 100)
+                + round(last_step["annual_incremental_net_savings_usd"] * 100)
+                == round(joint_usd * 100)), "the two step savings do not add back to the joint saving"
+        assert last_step["status"] == last_step["standalone_status"] == "payback", (
+            "section 10 prints both paybacks in years; the artifact now records "
+            f"{last_step['status']!r} and {last_step['standalone_status']!r}")
+        assert abs(last_step["install_usd"] / last_step["annual_incremental_net_savings_usd"]
+                   - last_step["payback_years"]) < 0.05 + 1e-9
+        sentence = (f"If {names[last_step['step']]} follows {names[first_step['step']]}, its "
+                    "incremental saving is "
+                    f"${last_step['annual_incremental_net_savings_usd']:,.2f}/yr, for a "
+                    f"final-step payback of {last_step['payback_years']} years; as the only "
+                    "conversion, its standalone payback is "
+                    f"{last_step['standalone_payback_years']} years.")
+        assert sentence in section, f"section 10 does not carry the sequence sentence {sentence!r}"
+        wrong = f"final-step payback of {last_step['standalone_payback_years']} years"
         assert wrong not in section, f"section 10 calls a standalone payback final-step: {wrong!r}"
+    for wrong in ("final-step payback remains its standalone", "supports that installation order",
+                  "The record supports"):
+        assert wrong not in section, f"section 10 asserts an order or mislabels a payback: {wrong!r}"
 
     gap = round(headline["annual_net_savings_usd"]
                - aee["reconciliation"]["water_heater_vs_extended_results_gas_decomposition"]
@@ -2267,9 +2302,16 @@ def case_irreducible_bill_figures_match_the_artifact():
     for value in checks:
         assert value in section, f"§7 irreducible-bill paragraphs: {value!r} not found in it"
 
-    m2 = re.search(r'<p>The \$[\d,]+ modeled bill already includes.*?</p>', HTML, re.S)
+    m2 = re.search(r'<p>The (\$[\d,]+) modeled annual balance before settlement already '
+                   r'includes.*?</p>', HTML, re.S)
     assert m2, "§7 baseline-floor recap sentence not found in index.html"
     recap = m2.group(0)
+    # The denominator is a balance before settlement, and the artifact says so.
+    assert "before settlement" in ib["quantity_label"] and "not a payable bill" in ib[
+        "quantity_label"], ib["quantity_label"]
+    assert m2.group(1) == f"${base['projected_bill_current_rates_yr']:,}", m2.group(1)
+    assert "It is not a payable bill, and the settled amount is not determined." in recap, (
+        "the baseline-floor recap gives shares of a balance without saying it is not a bill")
     # issue #112 review round 2: each amount/percentage pair was
     # already internally ordered, but nothing tied the FIXED-charge pair
     # to its own "is the fixed daily charge" label vs the non-bypassable
@@ -2397,8 +2439,8 @@ def case_reprice_by_vintage_note_matches_the_artifact():
         ("Actual current charges total", _fmt_usd2(rv["actual_total_sum"])),
         ("The NEM model gives", _fmt_usd2(rv["native_window_total"])),
         ("changes modeled cost by", f"−{_fmt_usd2(abs(rv['window_effect']))}"),
-        ("next adjustment changes modeled cost by", f"−{_fmt_usd2(abs(rv['generation_tou_window_effect']))}"),
-        ("changes generation dollars by", f"−{_fmt_usd2(abs(rv['generation_clean_tou_effect']))}"),
+        ("next term changes modeled cost by", f"−{_fmt_usd2(abs(rv['generation_tou_window_effect']))}"),
+        ("Billed TOU-only generation dollars are", f"{_fmt_usd2(abs(rv['generation_clean_tou_effect']))} below"),
         ("A", f"+{_fmt_usd2(rv['delivery_pcia_restart_artifact_usd'])}"),
         ("Clean Impact Plus adds", _fmt_usd2(rv['cip_adder_usd'])),
         ("The state surcharge tax adds", _fmt_usd2(rv['state_surcharge_tax_usd'])),
@@ -2425,6 +2467,23 @@ def case_reprice_by_vintage_note_matches_the_artifact():
             f"after anchor {anchor!r} -- either drifted from its own artifact "
             f"field or been swapped with a neighboring figure")
         cursor = anchor_idx + len(anchor)
+    # THE GENERATION TERM IS A MEASURED DIFFERENCE, NOT AN ISOLATED CAUSE
+    # (issue #321, review 4 finding 10). The artifact says no run changes only
+    # the TOU calendar; the note must say the same and must not name window
+    # shape as the cause. The identity is checked here in whole cents.
+    assert rv["generation_clean_tou_effect"] < 0 < rv["delivery_pcia_restart_artifact_usd"]
+    assert (round(rv["generation_clean_tou_effect"] * 100)
+            + round(rv["delivery_pcia_restart_artifact_usd"] * 100)
+            == round(rv["generation_tou_window_effect"] * 100)), "the term's two parts do not add up"
+    for field in ("generation_tou_window_effect_meaning", "generation_clean_tou_effect_meaning"):
+        assert "no run changes only the tou calendar" in rv[field].lower(), rv[field]
+    for limit in ("It is a measured difference between billed and modeled dollars; its cause "
+                  "is not isolated.",
+                  "No run changes only the TOU calendar, so the share that window shape "
+                  "causes is not determined."):
+        assert limit in note, f"§7 'Model vs. actual' note: {limit!r} not found in it"
+    for claim in ("It reflects TOU window shape", "the same window-shape effect"):
+        assert claim not in note, f"the note attributes the generation term to a cause: {claim!r}"
     return "the §7 'Model vs. actual' note's decomposition terms match reprice_by_vintage.json"
 
 
@@ -8127,7 +8186,21 @@ def case_purchase_and_existing_studies_keep_their_evidence_limits():
         assert "causal lost kWh and dollars remain undetermined" in voltage.group(0), filename
         assert "accuracy" in voltage.group(0) and "gaps" in voltage.group(0), filename
     s5 = HTML[HTML.index('<h2 id="s5">'):HTML.index('<h2 id="s6">')]
-    assert "Whole-home evening grid imports" in s5 and "25%" in s5 and "$480/yr" in s5
+    # The stretch saving is the difference between two re-billed years of one
+    # run (scenarios c and a), in whole cents, rounded to the dollar the page prints.
+    scenarios = json.loads((ROOT / "data" / "behavior_rebuild.json").read_text())["scenarios"]
+    if scenarios["a"].get("not_applicable"):
+        stretch = None
+    else:
+        cents = round(scenarios["c"]["saved"] * 100) - round(scenarios["a"]["saved"] * 100)
+        assert cents > 0, "the house-load shift adds nothing beyond the EV shift"
+        stretch = f"${round(cents / 100):,}/yr"
+        assert _report_tokens().resolve_token("HOUSE_SHIFT_STRETCH_SAVING") + "/yr" == stretch
+        assert "Whole-home evening grid imports" in s5 and "25%" in s5 and stretch in s5, stretch
+        assert HTML.count(f"<b>{stretch}</b>") == 2, (
+            f"the stretch saving {stretch} is bold at two sites: the section 5 pattern and "
+            "the free-change package")
+        assert f"adds about {stretch} as a separate stretch case" in HTML
     assert not re.search(r"\$23[03]|Evening A/C through peak hours", s5), s5
     wildcard = HTML[HTML.index('<h3 id="plan-wildcard">'):HTML.index('<h2 id="s10">')]
     for phrase in ("interval-valued", "assumed event dates", "on-peak-only", "monthly NEM"):
@@ -8745,11 +8818,119 @@ def _issue_321_expectations():
          f"${joint['naive_summed_annual_net_savings_usd']:,.2f}/yr, and the overlap is "
          f"${eg['tier_interaction_overstatement_usd']:,.2f}/yr."),
     ]
-    assert eg["order_changes_vs_published_basis"] is False
+    assert eg["standalone_payback_ranking_changes_vs_published_basis"] is False
     for basis in (endgame["sequencing_and_paybacks"], eg):
-        comparison = basis["sequenced_step_paybacks"]["order_comparison"]
-        assert comparison["chosen_order_holds_under_incremental_accounting"] == "supported"
+        assert basis["installation_order"] == "not_determined", basis["installation_order"]
+        assert basis["sequenced_step_paybacks"]["installation_order"] == "not_determined"
+    out += [(what, htmlmod.escape(text)) for what, text in
+            _schedule_payback_expectations_321(hp) + _gas_period_expectations_321()]
     return out + _issue_321_ledger_production_and_plan_expectations()
+
+
+_COP_LABELS_321 = (("central_3.5", "3.5"), ("high_4.2", "4.2"), ("low_2.8", "2.8"))
+_SCHEDULE_LABELS_321 = (("uniform", "uniform"), ("off_peak", "super-off-peak"),
+                        ("on_peak", "on-peak"))
+
+
+def _schedule_payback_expectations_321(hp):
+    """The furnace payback over EVERY published schedule case (issue #321,
+    review 4 finding 1), rebuilt here from the avoided gas, each case's own
+    electricity increase and the two install costs. Nothing is read from the
+    generator's payback_by_schedule_case or its shortest-payback summary:
+
+        net = avoided gas - added electricity      payback = install / net
+        within the useful life when payback <= npv_horizon_years"""
+    life = hp["npv_horizon_years"]
+    electric = hp["electric_cost_by_scenario"]
+    over_ac = hp["install_cost"]["marginal_over_ac_replacement_usd"]
+    standalone = hp["install_cost"]["standalone_usd"]
+    out = []
+    for label, gas, lead in (
+            ("published", hp["gas_savings_annual_usd"],
+             "Simple payback depends on the heating schedule."),
+            ("matched", hp["gas_savings_annual_usd_matched_june2026_basis"],
+             "On the matched June 2026 basis the same cases give these paybacks.")):
+        cases = []
+        for cop, cop_label in _COP_LABELS_321:
+            for schedule, schedule_label in _SCHEDULE_LABELS_321:
+                cents = round(gas * 100) - round(
+                    electric[cop][schedule]["electric_cost_increase_usd"] * 100)
+                cases.append((cop_label, schedule, schedule_label, cents / 100))
+        paying = [c for c in cases if c[3] > 0]
+        within = [c for c in paying if over_ac / c[3] <= life]
+        assert within, f"{label}: the page names within-life cases and the figures give none"
+        assert all(c[1] == "off_peak" for c in within), (label, within)
+        verb = "repays" if len(within) == 1 else "repay"
+        named = _and_321([f"{c[0]} ({over_ac / c[3]:.1f} years)" for c in within])
+        out.append((f"{label} schedule cases within the useful life",
+                    f"Of the {len(cases)} published schedule cases, {len(within)} {verb} "
+                    f"that cost within {life} years: the super-off-peak schedule at COP "
+                    f"{named}."))
+        uniform = min((c for c in paying if c[1] == "uniform"), key=lambda c: over_ac / c[3])
+        assert over_ac / uniform[3] > life, (label, uniform)
+        out.append((f"{label} uniform-schedule result",
+                    f"{lead} On the ${over_ac:,} extra cost over an AC replacement, the "
+                    f"shortest uniform-schedule payback is {over_ac / uniform[3]:.1f} years, "
+                    f"at COP {uniform[0]}, longer than the study's {life}-year useful life."))
+        assert not [c for c in paying if standalone / c[3] <= life], label
+        best = min(paying, key=lambda c: standalone / c[3])
+        out.append((f"{label} standalone cost",
+                    f"No published schedule case repays that cost within {life} years; the "
+                    f"shortest payback is {standalone / best[3]:.1f} years, on the "
+                    f"{best[2]} schedule at COP {best[0]}."))
+        none = [c for c in cases if c[3] <= 0]
+        out.append((f"{label} cases with no payback",
+                    f"With no positive saving, {len(none)} have no payback:"))
+    # The net present values belong to the schedule they were computed on.
+    by_case = hp["payback_by_schedule_case"]
+    pairs = [(label, by_case[cop]["uniform"]["marginal_over_ac_replacement"]["npv"])
+             for cop, label in _COP_LABELS_321]
+    assert all(v < 0 for _l, npv in pairs for v in npv.values())
+    out.append(("uniform-schedule NPV",
+                f"Over the study's {life}-year useful life, the uniform-schedule net present "
+                f"value of the ${over_ac:,} extra cost over an AC replacement is negative at "
+                "every COP. At 4% and 5% discount rates it is "
+                + _and_321([f"−${-npv['4pct']:,} and −${-npv['5pct']:,} at COP {label}"
+                            for label, npv in pairs]) + "."))
+    return out
+
+
+def _gas_period_expectations_321():
+    """Gas use under two period kinds (review 4 finding 16), read from the two
+    public tables, never from the generator's summary of them: statement
+    periods from data/gas_bill_summary.csv, calendar months from
+    data/gas_monthly_therms.csv."""
+    with open(ROOT / "data" / "gas_bill_summary.csv", newline="") as f:
+        statements = sorted(((float(r["therms"]), float(r["total_gas_service"]))
+                             for r in csv.DictReader(f)), reverse=True)
+    with open(ROOT / "data" / "gas_monthly_therms.csv", newline="") as f:
+        months = [(r["month"], float(r["therms"])) for r in csv.DictReader(f)]
+    kinds = _data("all_electric_endgame.json")["gas_usage_by_period_kind"]
+    partial = kinds["calendar_month_meter_therms"]["partial_months"]
+    # The first and last rows of the monthly table are part months of readings.
+    assert partial == [months[0][0], months[-1][0]], partial
+    complete = sorted(months[1:-1], key=lambda m: -m[1])
+
+    def month(iso):
+        return f"{calendar.month_name[int(iso[5:7])]} {iso[:4]}"
+
+    (hi, hi_usd), (second, second_usd), (lo, lo_usd) = statements[0], statements[1], statements[-1]
+    return [
+        ("gas statement periods",
+         f"The {len(statements)} statements in the annual gas baseline bill "
+         f"{sum(t for t, _u in statements):g} therms and "
+         f"${sum(round(u * 100) for _t, u in statements) / 100:,.2f}. A statement period is "
+         "the printed service period, which differs from a calendar month. The lowest "
+         f"statement period bills {lo:g} therms (${lo_usd:,.2f}); the two highest bill "
+         f"{hi:g} therms (${hi_usd:,.2f}) and {second:g} therms (${second_usd:,.2f})."),
+        ("gas calendar months",
+         "Summed by calendar month, the daily meter readings total "
+         f"{sum(round(t * 10) for _m, t in months) / 10:,.1f} therms, including "
+         f"{len(partial)} partial months. Across the {len(complete)} complete months they "
+         f"run from {complete[-1][1]:.1f} therms in {month(complete[-1][0])} to "
+         f"{complete[0][1]:.1f} in {month(complete[0][0])} and {complete[1][1]:.1f} in "
+         f"{month(complete[1][0])}. Statement dollars belong with statement therms."),
+    ]
 
 
 def _issue_321_ledger_production_and_plan_expectations():
@@ -9020,13 +9201,19 @@ def _free_change_limit_failures(html):
     return failures
 
 
-def _final_step_expectations_321(endgame):
-    """[(basis, sentence group)] for the two price bases, built from each
-    basis's own chosen_order_final_step with this file's own formatting.
+_MISSING_INPUTS_321 = "the installation dates, a discount rate and the decision objective"
 
-    Device, standalone payback, incremental saving and final-step payback
-    come from ONE block, so a page that joins one basis's device to the other
-    basis's figures carries neither sentence."""
+
+def _sequence_expectations_321(endgame):
+    """[(basis, sequence, sentence)]: for each price basis, the lead sentence
+    and one sentence per illustrative sequence, built from that basis's own
+    by_order records with this file's own formatting.
+
+    Device, incremental saving, final-step payback and standalone payback of
+    one sentence come from ONE record, so a page that joins one basis's device
+    or sequence to another's figures carries no such sentence. Neither
+    sequence is an installation order: the lead says the order is not
+    determined, and the artifact must say the same."""
     names = {"water_heater": "the water heater", "furnace": "the furnace"}
     selection = endgame["price_basis"]["matched_june2026_basis"]["gas_statement_selection"]
     when = dt.date.fromisoformat(selection["electricity_rate_effective_date"])
@@ -9037,37 +9224,34 @@ def _final_step_expectations_321(endgame):
     out = []
     for label, block, lead in leads:
         ordered = block["sequenced_step_paybacks"]
-        final = ordered["chosen_order_final_step"]
-        chosen = ordered["by_order"][ordered["chosen_order"]]
-        assert chosen["final_step"]["step"] == final["step"], label
-        assert final["final_step_status"] == final["standalone_status"] == "payback", (
-            f"{label}: the page prints both paybacks in years; the artifact records "
-            f"{final['final_step_status']!r} and {final['standalone_status']!r}")
-        step, first = names[final["step"]], names[final["first_step"]]
-        if final["order_status"] == "supported":
-            head = (f"{lead}, the standalone payback ranking lists {step} last, and the record "
-                    "supports that installation order: the first step costs no more and saves "
-                    "no less.")
-            tail_lead = f"As the final step after {first}"
-        else:
-            assert final["order_status"] == "not_determined", final["order_status"]
-            head = (f"{lead}, the standalone payback ranking lists {step} last. That ranking "
-                    "does not establish an installation order, and the order is not "
-                    "determined.")
-            tail_lead = f"If {step} is the final step after {first}"
-        out.append((label, htmlmod.escape(
-            f"{head} As the only conversion, {step} has a standalone payback of "
-            f"{final['standalone_payback_years']} years. {tail_lead}, its incremental saving is "
-            f"${final['annual_incremental_net_savings_usd']:,.2f}/yr, for a final-step payback "
-            f"of {final['final_step_payback_years']} years.")))
+        assert ordered["installation_order"] == "not_determined", label
+        assert len(ordered["installation_order_missing_inputs"]) == 3, label
+        assert ordered["sequence_kind"] == "illustrative", label
+        out.append((label, "lead", htmlmod.escape(
+            f"{lead}, the installation order is not determined, because the record lacks "
+            f"{_MISSING_INPUTS_321}. Two illustrative sequences price each appliance as the "
+            "final step.")))
+        for key in ("water_heater_then_furnace", "furnace_then_water_heater"):
+            record = ordered["by_order"][key]
+            first, final = record["first_step"], record["final_step"]
+            assert [first["step"], final["step"]] == record["sequence"] == key.split("_then_"), key
+            assert final["status"] == final["standalone_status"] == "payback", (
+                f"{label}/{key}: the page prints both paybacks in years; the artifact records "
+                f"{final['status']!r} and {final['standalone_status']!r}")
+            out.append((label, key, htmlmod.escape(
+                f"If {names[final['step']]} follows {names[first['step']]}, its incremental "
+                f"saving is ${final['annual_incremental_net_savings_usd']:,.2f}/yr, for a "
+                f"final-step payback of {final['payback_years']} years; as the only "
+                f"conversion, its standalone payback is {final['standalone_payback_years']} "
+                "years.")))
     return out
 
 
 def _final_step_failures(html):
-    """Section 10 statements about the last conversion step that the
-    artifact does not support: a missing per-basis sentence group, step
-    savings that do not add back, or any 'final-step payback' whose figure is
-    not a sequenced one."""
+    """Section 10 statements about a final conversion step that the artifact
+    does not support: a missing lead or sequence sentence, step savings that
+    do not add back, or any 'final-step payback' whose figure is not a
+    sequenced one."""
     endgame = _data("all_electric_endgame.json")
     if endgame.get("applicable") is False:
         return []
@@ -9076,21 +9260,20 @@ def _final_step_failures(html):
     failures, allowed = [], set()
     for label, block in (("published", endgame["sequencing_and_paybacks"]),
                          ("matched", endgame["matched_june2026_basis"])):
-        ordered = block["sequenced_step_paybacks"]
-        chosen = ordered["by_order"][ordered["chosen_order"]]
-        first, last = chosen["first_step"], chosen["final_step"]
-        # The two step savings add back to the joint saving, in whole cents.
-        if (round(first["annual_net_savings_usd"] * 100)
-                + round(last["annual_incremental_net_savings_usd"] * 100)
-                != round(chosen["joint_annual_net_savings_usd"] * 100)):
-            failures.append(f"{label}: step savings do not add back to the joint saving")
-        if last["status"] != "payback" or last["savings_basis"] != "incremental":
-            failures.append(f"{label}: the artifact no longer records an incremental payback")
-            continue
-        allowed.add(str(last["payback_years"]))
-    for label, sentence in _final_step_expectations_321(endgame):
+        for key, record in block["sequenced_step_paybacks"]["by_order"].items():
+            first, last = record["first_step"], record["final_step"]
+            # The two step savings add back to the joint saving, in whole cents.
+            if (round(first["annual_net_savings_usd"] * 100)
+                    + round(last["annual_incremental_net_savings_usd"] * 100)
+                    != round(record["joint_annual_net_savings_usd"] * 100)):
+                failures.append(f"{label}/{key}: step savings do not add back to the joint saving")
+            if last["status"] != "payback" or last["savings_basis"] != "incremental":
+                failures.append(f"{label}/{key}: the artifact no longer records an incremental payback")
+                continue
+            allowed.add(str(last["payback_years"]))
+    for label, key, sentence in _sequence_expectations_321(endgame):
         if sentence not in section:
-            failures.append(f"{label}: missing {sentence!r}")
+            failures.append(f"{label}/{key}: missing {sentence!r}")
     for m in re.finditer(r"final-step payback[^.]*?([\d,]+\.\d) years", section):
         if m.group(1) not in allowed:
             failures.append(f"a final-step payback of {m.group(1)} years is not a sequenced figure")
@@ -9115,30 +9298,49 @@ def _and_321(items):
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
-def _order_sentences_321(rob):
-    """What the page must say about one cost basis's crossover and orders."""
+def _order_sentences_321(rob, furnace_years, also=""):
+    """What the page must say about one cost basis: the payback crossover,
+    that no installation order is determined at any illustrated share, and
+    which step costs less and saves more per year at each share.
+
+    The annual facts are recomputed here from each scenario's install costs
+    and annual savings, in whole cents. The artifact's own labels
+    (lower_install_cost_step and the rest) are not read."""
     assert rob["crossover_kind"] == "standalone_payback_crossover"
     assert rob["crossover_establishes_installation_order"] is False
-    out = [f"the two standalone paybacks are equal at a "
-           f"{_share_321(rob['crossover_water_heater_share'])} water-heater share. That "
-           "crossover ranks standalone paybacks; it does not establish an installation order."]
-    label = {"water_heater": "water-heater-first", "furnace": "furnace-first"}
-    scenarios = sorted(rob["named_scenarios"].values(), key=lambda s: -s["water_heater_share"])
-    supported, undecided = {}, []
-    for s in scenarios:
-        if s["order_status"] == "supported":
-            assert s["first_step_costs_no_more"] and s["first_step_saves_no_less"]
-            supported.setdefault(s["order"][0], []).append(_share_321(s["water_heater_share"]))
-        else:
-            assert s["order"] == "not_determined" and s["dominance_test"] == "does_not_hold"
-            undecided.append(_share_321(s["water_heater_share"]))
-    for first, shares in supported.items():
-        out.append(f"The record supports {label[first]} at the illustrated {_and_321(shares)} "
-                   f"{'share' if len(shares) == 1 else 'shares'}, where the first step costs "
-                   "no more and saves no less.")
-    if undecided:
-        out.append(f"At the illustrated {_and_321(undecided)} "
-                   f"{'share' if len(undecided) == 1 else 'shares'} the order is not determined")
+    assert rob["crossover_outcome"] == "crossing_at_share", rob["crossover_outcome"]
+    assert rob["installation_order"] == "not_determined"
+    crossing = rob["crossover_water_heater_share"]
+    out = [f"the two standalone paybacks are equal at a {_share_321(crossing)} water-heater "
+           "share. That crossover ranks standalone paybacks; it does not establish an "
+           "installation order.",
+           f"The installation order is {also}not determined at any illustrated share, because "
+           f"the record lacks {_MISSING_INPUTS_321}. The comparisons here use repeated "
+           "whole-year figures."]
+    names = {"water_heater": "the water heater", "furnace": "the furnace"}
+    groups = {}
+    for s in sorted(rob["named_scenarios"].values(), key=lambda s: -s["water_heater_share"]):
+        assert s["installation_order"] == "not_determined", s
+        cost = {"water_heater": s["water_heater_install_usd"], "furnace": s["furnace_install_usd"]}
+        cents = {"water_heater": round(s["water_heater_annual_net_savings_usd"] * 100),
+                 "furnace": round(s["furnace_annual_net_savings_usd"] * 100)}
+        assert cost["water_heater"] != cost["furnace"] and cents["water_heater"] != cents["furnace"]
+        cheaper = min(cost, key=cost.get)
+        saver = max(cents, key=cents.get)
+        # The crossing against this scenario's own two paybacks: above it the
+        # water heater's payback is the shorter one, below it the furnace's.
+        wh_years = cost["water_heater"] / (cents["water_heater"] / 100)
+        assert (wh_years < furnace_years) == (s["water_heater_share"] > crossing), (
+            f"the {_share_321(s['water_heater_share'])} scenario's paybacks ({wh_years:.1f} "
+            f"and {furnace_years} years) sit on the wrong side of the {_share_321(crossing)} "
+            "crossing")
+        groups.setdefault((cheaper, saver), []).append(_share_321(s["water_heater_share"]))
+    for (cheaper, saver), shares in groups.items():
+        noun = "share" if len(shares) == 1 else "shares"
+        saves = ("saves more per year" if saver == cheaper
+                 else f"{names[saver]} saves more per year")
+        out.append(f"At the illustrated {_and_321(shares)} {noun}, {names[cheaper]} costs less "
+                   f"to install and {saves}.")
     return out
 
 
@@ -9197,8 +9399,11 @@ def _round_3_expectations_321():
              f"It finds {on:,.0f} kWh on-peak and {late + other:,.0f} kWh in off-peak hours, "
              f"{late:,.0f} kWh of that between 9pm and midnight."),
             ("EV charging past 6am",
-             f"the detector finds {other:,.1f} kWh of EV charging in off-peak hours other than "
-             "9pm to midnight"),
+             f"The detector finds {other:,.1f} kWh of EV charging in off-peak hours other than "
+             "9pm to midnight. That band covers "
+             + split["band_definitions"]["off_peak_other_hours"].partition(":")[2].strip()
+             + ". It combines morning and afternoon hours, so it does not establish how "
+             "much charging ran past 6am. The dollar share of this band is not determined."),
         ]
         hp = br["high_power_intervals"]
         bands = hp["by_band"]
@@ -9270,9 +9475,14 @@ def _round_3_expectations_321():
     if endgame.get("applicable") is not False:
         seq = endgame["sequencing_and_paybacks"]
         rob = seq["share_robustness"]
-        for what, basis in (("standalone basis", rob), ("over-AC basis", rob["marginal_basis"])):
-            for i, sentence in enumerate(_order_sentences_321(basis)):
+        furnace = seq["sequenced_step_paybacks"]["annual_comparison"]["steps"]["furnace"]
+        for what, basis, years, also in (
+                ("standalone basis", rob, furnace["standalone_payback_years"], ""),
+                ("over-AC basis", rob["marginal_basis"],
+                 rob["marginal_basis"]["furnace_payback_years"], "also ")):
+            for i, sentence in enumerate(_order_sentences_321(basis, years, also)):
                 out.append((f"appliance order, {what} #{i + 1}", sentence))
+        out.append(("appliance order, share not verified", "The actual share is not verified."))
         states = seq["gas_states"]
         by_type = states["interaction_by_charge_type_usd"]
         flat = round(by_type["gas_energy"] + by_type["other_fees"], 2)
@@ -9281,10 +9491,78 @@ def _round_3_expectations_321():
                     f"That overlap is ${states['interaction_usd']:,.2f}/yr: "
                     f"${by_type['gas_service']:,.2f} in the Gas Service tiers and ${flat:,.2f} "
                     "in the flat per-therm charges"))
+    out += _round_4_expectations_321()
     # -- provenance: one neutral statement that names no tool (criterion 13)
     out.append(("provenance statement",
                 '<p class="small"><b>How this report was produced:</b> the analysis, report, '
                 "and supporting documents were produced "))
+    return out
+
+
+def _round_4_expectations_321():
+    """Fourth review: sentences that were typed beside figures they
+    contradicted, now derived from the records that decide them."""
+    out = []
+    # -- the purchase headline is a balance change, not bill savings (finding 8)
+    pk = _data("package_results.json")
+    assert pk["settlement_modeled"] is False
+    marginal = pk["packages"]["MID"]["battery_alone_post_ev_fix_yr"]
+    out.append(("purchase headline is a balance change",
+                "one proposed Powerwall 3 lowers the modeled annual balance before settlement "
+                f"by <b>${marginal:,}/yr</b>. The payable saving is not determined."))
+    floor = _data("irreducible_bill.json")
+    assert "before settlement" in floor["quantity_label"]
+    base = floor["baseline_floor"]
+    out.append(("baseline floor is a share of a balance",
+                f"The ${base['projected_bill_current_rates_yr']:,} modeled annual balance "
+                f"before settlement already includes ${base['strictly_irreducible_usd']:,.2f} "
+                "of fixed daily charges, "
+                f"{base['strictly_irreducible_fraction_of_projected_bill'] * 100:.1f}% of that "
+                "balance. It is not a payable bill, and the settled amount is not determined."))
+    # -- what the free change moves out of the excluded intervals (finding 9)
+    br = _data("behavior_rebuild.json")
+    if not br["detection"].get("not_applicable"):
+        hp = br["high_power_intervals"]
+        off = [hp["by_band"]["off_peak_9pm_to_midnight"], hp["by_band"]["off_peak_other_hours"]]
+        assert sum(b["detected_ev_kwh"] for b in off) > 0
+        assert sum(b["import_kwh_not_moved_by_scenario_a"] for b in off) > 0
+        out.append(("controls summary: the free change moves only detected EV charging",
+                    "The battery model withholds service from intervals that import at "
+                    f"{hp['threshold_kw']:g} kW or more outside on-peak. The free schedule "
+                    "change moves only the part of that off-peak load the session detector "
+                    "assigns to EV charging; the rest stays in place."))
+    # -- enrollment and the legacy tariff (finding 7)
+    finding = _data("dsgs_vpp_backtest.json")["grandfathering_interaction_finding"]
+    for phrase in ("found no provision that establishes an effect", "It is not an assurance",
+                   "an effect is neither established nor ruled out"):
+        assert phrase in finding, f"the DSGS record no longer says: {phrase!r}"
+    check = _data("marginal_capacity_value.json")["verdict_check"]
+    assert check["loss_of_existing_tariff_treatment_if_exceeded"] == "not_determined"
+    out += [
+        ("enrollment and grandfathering",
+         "Whether DSGS enrollment affects NEM 2.0 grandfathering is not determined. A search "
+         "of the CEC's 89-page guidelines found no provision that establishes an effect"),
+        ("enrollment search is not an assurance",
+         "That searched absence is not an assurance from the tariff or the utility."),
+        ("exceeding the expansion limit",
+         "Whether exceeding the limit ends the existing array's legacy treatment is not "
+         "determined; it depends on the proposed connection."),
+    ]
+    # -- the per-aggregation range states its own limit (template_and_prose)
+    sens = _data("dsgs_vpp_backtest.json")["per_aggregation_sensitivity"]
+    assert sens["recomputed"] is False
+    out.append(("per-aggregation range limit",
+                "The range on the price-aware policy is not determined. The artifact records "
+                "the range with its own policy and marks it as not recomputed"))
+    # -- the full-period charger agreement is an archived figure (criterion 11)
+    extra = _data("extra_results.json")
+    assert extra["provenance"]["keys"]["ev_fleet"]["kind"] == "archived_record"
+    note = extra["ev_fleet"]["wall_charger_daily"]["tail_note"]
+    full = re.search(r"full aligned Jul 1-(\d+) agreement ([\d.]+)%", note)
+    assert full, f"the archived record no longer states its full-period agreement: {note!r}"
+    out.append(("archived full-period charger agreement",
+                f"For the full aligned period, July 1 to {full.group(1)}, the archived record "
+                f"gives {full.group(2)}% agreement with the same earlier detector run."))
     return out
 
 
@@ -9328,7 +9606,15 @@ def _limit_rows_321():
     mid_li = r"<h3>Home storage[^<]*</h3>.*?(<li><b>[^<]* at constant [^<]*</b>.*?</li>)"
     stress = r'<details id="s7-billing">.*?(<table class="evidence">.*?</table>)\s*(<p>.*?</p>)'
     nem_head = r'(<h3 id="nem-value-answer">.*?</h3>)\s*(<p>.*?</p>)'
-    charger = r"<p>The Wall Connector provides a shorter check.*?</p>\s*(<p>.*?</p>)"
+    # The two charger paragraphs, found by position under their heading and
+    # never by their own words: the fifth and sixth paragraphs of the section.
+    fleet = r"<h3>The EV fleet[^<]*<span[^>]*>[^<]*</span></h3>\s*(?:<p>.*?</p>\s*)"
+    charger_window = fleet + r"{4}(<p>.*?</p>)"
+    charger = fleet + r"{5}(<p>.*?</p>)"
+    sequences = r"<p>With gas at each statement(?:'|&#x27;)s own rates,.*?</p>"
+    enrollment = (r"<p><b>The CEC(?:'|&#x27;)s 2026 restriction is on aggregators.*?</p>"
+                  r"(?:<p>.*?</p>){2}")
+    schedule_cases = r"<p>Simple payback depends on the heating schedule\..*?</p>"
     headroom = (r"(<p>This home(?:'|&#x27;)s original interconnected capacity.*?</p>)\s*"
                 r"(<p>.*?</p>)")
     rows = [(f"site limit/{name}", _payback_site_321(name), _SITE_LIMIT_321)
@@ -9428,10 +9714,10 @@ def _limit_rows_321():
         ("high-power on-peak/not detected EV", _rx_321(r"<li><b>Large loads run during.*?</li>"),
          "is not detected EV charging"),
         ("high-power exclusion/separate from the detector",
-         _rx_321(r"<p>The battery model withholds service.*?</p>"),
+         _rx_321(r"<p>The battery model withholds service from every interval.*?</p>"),
          "is separate from the EV session detector"),
         ("high-power exclusion/not detected EV",
-         _rx_321(r"<p>The battery model withholds service.*?</p>"),
+         _rx_321(r"<p>The battery model withholds service from every interval.*?</p>"),
          "is not detected EV charging and stays in place"),
         ("billing methods/cause not determined",
          _rx_321(r'<p class="small">The two methods differ in more than their rates\..*?</p>'),
@@ -9443,24 +9729,108 @@ def _limit_rows_321():
          _rx_321(r'<p class="small">The table starts with.*?</p>'),
          "The evening-only saving after the change is not determined."),
     ]
+    # -- fourth review, finding 15: the three sites whose limit could be removed
+    # with every earlier row still passing, and the sentences reworded with them.
+    rows += [
+        ("EV report card/the partial figure is one seeded draw",
+         _rx_321(r"<p>The full case takes .*?</p>\s*(<p>.*?</p>)", 1),
+         "The 80% figure is one seeded draw; it is not an average across draws."),
+        ("enrollment check/acceptance not established",
+         _rx_321(r"<li><b>Check manufacturer enrollment if DSGS revenue affects the "
+                 r"purchase\.</b>.*?</li>"),
+         "It does not establish whether an eligible aggregator accepts new households."),
+        ("charger window/upload-lag qualification", _rx_321(charger_window, 1),
+         "That window excludes final rows affected by the connector's batched-upload lag."),
+        ("charger window/archived label", _rx_321(charger_window, 1),
+         "An archived Wall Connector record"),
+        ("charger full period/archived agreement", _rx_321(charger_window, 1),
+         "the archived record gives"),
+        ("charger full period/detector identity", _rx_321(charger_window, 1),
+         "with the same earlier detector run"),
+        ("purchase headline/payable saving",
+         _rx_321(r"<p>After that free change, one proposed Powerwall 3.*?</p>"),
+         "The payable saving is not determined."),
+        ("purchase headline/balance label",
+         _rx_321(r"<p>After that free change, one proposed Powerwall 3.*?</p>"),
+         "the modeled annual balance before settlement"),
+        ("baseline floor/not a payable bill",
+         _rx_321(r"<p>The \$[\d,]+ modeled annual balance.*?</p>"),
+         "It is not a payable bill, and the settled amount is not determined."),
+        ("gap term/cause not isolated",
+         _rx_321(r"<p>The next term changes modeled cost by.*?</p>"),
+         "its cause is not isolated"),
+        ("gap term/window-shape share",
+         _rx_321(r"<p>The next term changes modeled cost by.*?</p>"),
+         "so the share that window shape causes is not determined"),
+        ("enrollment/grandfathering effect", _rx_321(enrollment),
+         "Whether DSGS enrollment affects NEM 2.0 grandfathering is not determined."),
+        ("enrollment/search is not an assurance", _rx_321(enrollment),
+         "That searched absence is not an assurance from the tariff or the utility."),
+        ("expansion limit/existing treatment",
+         _rx_321(r"<p>For larger additions, SC 9\(b\).*?</p>"),
+         "Whether exceeding the limit ends the existing array's legacy treatment is not "
+         "determined"),
+        ("per-aggregation range/price-aware policy",
+         _rx_321(r"<p><b>The hypothetical battery models.*?</p><p>.*?</p>"
+                 r'(<p class="small">.*?</p>)', 1),
+         "The range on the price-aware policy is not determined."),
+        ("other off-peak hours/past 6am", _rx_321(r"<li><b>Other off-peak hours:</b>.*?</li>"),
+         "so it does not establish how much charging ran past 6am"),
+        ("other off-peak hours/band dollars",
+         _rx_321(r"<li><b>Other off-peak hours:</b>.*?</li>"),
+         "The dollar share of this band is not determined."),
+        ("controls summary/only detected EV charging",
+         _rx_321(r'<h3 id="s6-controls">.*?</h3>\s*<p>.*?</p>\s*(<p>.*?</p>)', 1),
+         "moves only the part of that off-peak load the session detector assigns to EV "
+         "charging; the rest stays in place"),
+    ]
     stress_doc = _data("tou_structure_stress.json")
     if stress_doc["scenarios_with_balance_below_fixed_charge"]:
         rows.append(("stress table/settled amount", _rx_321(stress, 2),
                      "so it is not a payable bill; the settled amount is not determined."))
     endgame = _data("all_electric_endgame.json")
     if endgame.get("applicable") is not False:
-        rob = endgame["sequencing_and_paybacks"]["share_robustness"]
-        for what, basis, anchor in (
-                ("standalone", rob,
-                 r"<p>On the furnace(?:'|&#x27;)s standalone install-cost basis,.*?</p>"),
-                ("over-AC", rob["marginal_basis"],
-                 r"<p>If an AC replacement is already due,.*?</p>")):
+        for what, anchor, undetermined in (
+                ("standalone",
+                 r"<p>On the furnace(?:'|&#x27;)s standalone install-cost basis,.*?</p>",
+                 "The installation order is not determined at any illustrated share"),
+                ("over-AC", r"<p>If an AC replacement is already due,.*?</p>",
+                 "The installation order is also not determined at any illustrated share")):
             rows.append((f"appliance order, {what}/crossover is no order", _rx_321(anchor),
                          "it does not establish an installation order"))
-            if any(s["order_status"] == "not_determined"
-                   for s in basis["named_scenarios"].values()):
-                rows.append((f"appliance order, {what}/order not determined", _rx_321(anchor),
-                             "the order is not determined"))
+            rows.append((f"appliance order, {what}/order not determined", _rx_321(anchor),
+                         undetermined))
+            rows.append((f"appliance order, {what}/annual figures", _rx_321(anchor),
+                         "The comparisons here use repeated whole-year figures."))
+        rows += [
+            ("appliance order, standalone/share not verified",
+             _rx_321(r"<p>On the furnace(?:'|&#x27;)s standalone install-cost basis,.*?</p>"),
+             "The actual share is not verified."),
+            ("sequences, published/order not determined", _rx_321(sequences),
+             "the installation order is not determined"),
+            ("sequences, published/illustrative", _rx_321(sequences),
+             "Two illustrative sequences price each appliance as the final step."),
+            ("sequences, matched/order not determined",
+             _rx_321(sequences + r"\s*(<p>.*?</p>)", 1), "the installation order is not determined"),
+            ("sequences, matched/illustrative", _rx_321(sequences + r"\s*(<p>.*?</p>)", 1),
+             "Two illustrative sequences price each appliance as the final step."),
+            ("schedule cases/schedule not determined", _rx_321(schedule_cases),
+             htmlmod.escape("The household's actual heating schedule is not determined.")),
+            ("schedule cases/payback depends on the schedule", _rx_321(schedule_cases),
+             "Simple payback depends on the heating schedule."),
+            ("schedule NPV/names its schedule",
+             _rx_321(schedule_cases + r"\s*<p>.*?</p>\s*(<p>.*?</p>)", 1),
+             "the uniform-schedule net present value"),
+            ("unallocated heating therms/dollar value",
+             _rx_321(r"<p>The allocation leaves .*?</p>"),
+             "so their dollar value is not determined"),
+            ("joint residual/not the unallocated therms",
+             _rx_321(r"<p>The allocation leaves .*?</p>"),
+             "It is not the value of the unallocated heating therms."),
+            ("gas summary/statement dollars", _rx_321(r"<p>The \d+ statements in the annual gas "
+                                                      r"baseline.*?</p>"),
+             "Statement dollars belong with statement therms."),
+        ]
         rows.append(("matched basis/not a forecast",
                      _rx_321(r"<p>On the matched June 2026 basis, with .*?</p>"),
                      "It is not a forecast"))
@@ -9481,6 +9851,397 @@ def _limit_table_failures(html):
     return failures
 
 
+# THE LIMIT INVENTORY (issue #321, fourth review, finding 15). The table above
+# is a hand list: a limit sentence nobody listed could leave the page with
+# every row still passing. The inventory closes that. Its rows come from a
+# SCAN of the page: every sentence that contains one of the limit phrases
+# below, in every block of the body. The scan result must equal the committed
+# inventory, row for row and count for count:
+#
+#   a sentence on the page with no inventory row fails as "unlisted limit";
+#   an inventory row with no sentence on the page fails as "missing limit".
+#
+# So a limit cannot be removed, reworded or added without this file changing
+# in the same commit. A row is (the opening words of its block, the sentence).
+# The opening words say where the sentence stands, so moving a limit away from
+# its figure into another block also fails. To rewrite the inventory after a
+# deliberate change to a limit sentence, run this file with --limit-inventory
+# and paste the output over _LIMIT_INVENTORY_321.
+_LIMIT_PHRASES_321 = (
+    "not determined", "undetermined", "assumed", "assumption", "one seeded draw",
+    "before settlement", "pre-settlement", "archived", "not a payable bill",
+    "no trip deadline", "illustrative", "not an assurance", "not verified", "unverified",
+    "not a forecast", "does not establish", "not established", "not isolated",
+    "not measured", "not a measured", "hypothetical", "not confirmed")
+_LIMIT_BLOCK_OPENING_CHARS_321 = 48
+_INLINE_TAGS_321 = "b|i|em|strong|code|a|span|sup|sub|u|small|br|wbr|abbr|mark"
+_BLOCK_BREAK_321 = re.compile(rf"<(?!/?(?:{_INLINE_TAGS_321})\b)[^>]*>")
+_NOT_TEXT_321 = re.compile(r"<script\b.*?</script>|<style\b.*?</style>|<!--.*?-->", re.S)
+_SENTENCE_BREAK_321 = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(§$−+])")
+
+
+def _limit_blocks_321(html):
+    """The text of every block of the page body: tags removed, entities
+    decoded, whitespace collapsed. A block ends at any tag that is not inline."""
+    body = _NOT_TEXT_321.sub(" ", html[html.index("<body"):])
+    blocks = []
+    for chunk in _BLOCK_BREAK_321.split(body):
+        text = re.sub(r"\s+", " ", htmlmod.unescape(re.sub(r"<[^>]+>", "", chunk))).strip()
+        if text:
+            blocks.append(text)
+    return blocks
+
+
+def _limit_sentences_321(blocks):
+    """{(block opening, sentence): count} for every sentence that contains a
+    limit phrase."""
+    found = {}
+    for block in blocks:
+        for sentence in _SENTENCE_BREAK_321.split(block):
+            low = sentence.lower()
+            if any(phrase in low for phrase in _LIMIT_PHRASES_321):
+                key = (block[:_LIMIT_BLOCK_OPENING_CHARS_321], sentence)
+                found[key] = found.get(key, 0) + 1
+    return found
+
+
+def _limit_inventory_text_321(html):
+    """The inventory as this file stores it: one "opening<TAB>sentence" line
+    per occurrence, sorted."""
+    lines = []
+    for (opening, sentence), count in _limit_sentences_321(_limit_blocks_321(html)).items():
+        lines += [f"{opening}\t{sentence}"] * count
+    return "\n".join(sorted(lines))
+
+
+def _limit_inventory_321():
+    declared = {}
+    for line in _LIMIT_INVENTORY_321.strip("\n").split("\n"):
+        opening, tab, sentence = line.partition("\t")
+        assert tab and sentence, f"a limit inventory line has no sentence: {line!r}"
+        low = sentence.lower()
+        assert any(phrase in low for phrase in _LIMIT_PHRASES_321), (
+            f"a limit inventory row holds no limit phrase: {sentence!r}")
+        declared[(opening, sentence)] = declared.get((opening, sentence), 0) + 1
+    return declared
+
+
+def _limit_inventory_failures(blocks):
+    """["missing limit: ..." / "unlisted limit: ..."] between the page's
+    scanned limit sentences and the committed inventory."""
+    declared, found = _limit_inventory_321(), _limit_sentences_321(blocks)
+    failures = []
+    for key in sorted(set(declared) | set(found)):
+        have, want = found.get(key, 0), declared.get(key, 0)
+        if have < want:
+            failures.append(f"missing limit: {key[1]!r} in the block that opens {key[0]!r} "
+                            f"({have} of {want})")
+        elif have > want:
+            failures.append(f"unlisted limit: {key[1]!r} in the block that opens {key[0]!r} "
+                            f"({have} on the page, {want} in the inventory)")
+    return failures
+
+
+_LIMIT_INVENTORY_321 = """
+$1,000 assumed cost	$1,000 assumed cost
+$2,500 assumed cost	$2,500 assumed cost
+$5,000 assumed cost	$5,000 assumed cost
+$7,500 assumed cost	$7,500 assumed cost
+*TOU-DR-P excludes $1.16/kWh Reduce-Your-Use eve	The modeled bundled totals are 1.2% to 1.5% above the tool totals on the four overlapping plans; the cause of that difference is not determined.
+*The cost estimate follows a straight line betwe	Both product rows match their assumed installed prices exactly.
++ DSGS VPP revenue $97–$213 across 14 aggregatio	Acceptance of a new household site for 2026 is not determined, and no SGIP incentive is assumed.
++ DSGS VPP revenue $97–$213 across 14 aggregatio	It is not an annual figure; a full-season or annual figure is not determined.
+1.2 kW is instantaneous power. Held from 4pm to 	The table gives illustrative frozen June 2026 tariff arithmetic.
+100% (whole floor, unverified — a live possibili	100% (whole floor, unverified — a live possibility if this household has neither a gas dryer nor gas cooking)
+A different increment can support more cost: the	This holds the same generic connection and power assumptions; it is not an installed expansion quote.
+A hypothetical PW3 bought in 2026 reaches its te	A hypothetical PW3 bought in 2026 reaches its ten-year warranty end around 2036, three years before NEM expiry.
+A qualifying receptacle-PV system needs no prior	The legal evidence states the effective date and sunset; battery-only qualification and actual export treatment remain undetermined.
+A seven-input Monte Carlo varies rate escalation	A seven-input Monte Carlo varies rate escalation, capacity fade, installed cost, EV behavior, soiling/production loss, round-trip efficiency, and an assumed production sensitivity.
+A seven-input Monte Carlo varies rate escalation	That sensitivity uses a standard deviation of 2.05%, the one annual difference between the PVOutput and Enphase totals; it is not a measured error distribution, and the independence of the two series is not determined.
+A super-off-peak timer lowers the modeled electr	Like the furnace assumption, this favors the heat pump.
+A super-off-peak timer lowers the modeled electr	The conversion assumes the existing gas water heater's UEF is 0.60, DOE's federal-minimum assumption near the low end of the 0.59 to 0.64 band.
+After that free change, one proposed Powerwall 3	After that free change, one proposed Powerwall 3 lowers the modeled annual balance before settlement by $2,378/yr.
+After that free change, one proposed Powerwall 3	Installed payback is not determined until a supported connection has a quote.
+After that free change, one proposed Powerwall 3	The payable saving is not determined.
+All storage rows below use the portable study's 	A storage-only row does not establish SB 868 qualification.
+An archived Wall Connector record provides a sho	An archived Wall Connector record provides a shorter check at the wall, across 20 days, July 1 to 20, 2026.
+An archived Wall Connector record provides a sho	For the full aligned period, July 1 to 23, the archived record gives 94.6% agreement with the same earlier detector run.
+An archived record compares 708.9 kWh from the w	Agreement for the current 563-session detector is not determined.
+An archived record compares 708.9 kWh from the w	An archived record compares 708.9 kWh from the wall charger with 706.1 kWh from an earlier detector run of 560 sessions: 99.6% aggregate agreement, with daily correlation r = 0.985.
+Annual saving with hypothetical extra-export cre	Annual saving with hypothetical extra-export credit
+Another four cells, with actual CEA charges tota	Their bundled value is not determined from a single bill line, so these cells are also excluded.
+Answering household.appliance_fuels settles whic	Re-establishing gas service is also not determined: a secondary $5.85 Schedule SE figure lacks a checked current tariff, and may not include a licensed plumber's line inspection.
+Archived cadence estimates and evidence limits m	Archived cadence estimates and evidence limits modeled
+Ask the installer to check simultaneous EV and b	That schedule needs a check against required charging energy and a new dispatch run; identical savings are not established.
+Assumed 1,200 W saving/yr	Assumed 1,200 W saving/yr
+Assumed 1,200 W subtotal payback	Assumed 1,200 W subtotal payback
+Assumed annual fee	Assumed annual fee
+Assumed complete extra cost / simple payback	Assumed complete extra cost / simple payback
+Assumed complete incremental cost	Assumed complete incremental cost
+Assumed year-six service	Assumed year-six service
+At 2026 NBT prices, the same dispatch adds $2,51	That figure is a pre-settlement scenario value; the settled value is not determined.
+At COP 3.5 under the illustrative uniform schedu	At COP 3.5 under the illustrative uniform schedule, simple payback is 167.0 years for a standalone heat-pump replacement.
+At June 1, 2026 rates, every package owes the sa	It equals 7.9% of LOW's modeled balance before settlement, 22.2% of MID's, and 26.7% of HIGH's.
+At June 1, 2026 rates, the model values this hom	At June 1, 2026 rates, the model values this home's NEM 2.0 status at a pre-settlement $2,106.33–$2,458.39/yr (§13).
+At an assumed $2,500 complete cost, the combined	At an assumed $2,500 complete cost, the combined purchase has 3.4 years simple payback without extra-export credit.
+At an assumed $2,500 complete cost, the combined	Hypothetical extra-export credit gives 2.4 years.
+At an assumed $2,500 complete cost, the combined	These are separate settlement assumptions, not confidence bounds.
+At least the water heater uses the non-heating g	Gas cooking, a clothes dryer, or both may share it; that composition is not determined from committed public data.
+At least the water heater uses the non-heating g	Private equipment-photo detail does not establish a reportable answer under this project's privacy rules.
+At the unverified 100%-floor share and central U	At the unverified 100%-floor share and central UEF 3.88, a heat-pump water heater adds 608 kWh/yr.
+Battery comparisons use different starting cases	Before the free EV change, a hypothetical Powerwall 3 saves a modeled $2,464/yr at June 1, 2026 rates.
+Battery comparisons use different starting cases	Installed payback is not determined until a supported connection has a quote.
+Battery-alone payback after the free change is a	Installed payback is not determined until a supported connection has a quote.
+Battery-alone payback after the free change is a	Its payback after the free change is not determined.
+Both figures are compliance scenarios. The model	The model applies the charger power cap and conserves energy; it applies no trip deadline and no vehicle-availability check.
+Caveats: Check SDG&E rates in January and June, 	The separate interval-valued screen uses assumed event dates.
+Ceilings discount savings at 5% per year, assume	Simple payback divides the assumed complete extra cost by its own extra annual saving.
+Change in signed annual credit balance before se	Change in signed annual credit balance before settlement (negative = lower)
+Check how the two cars share the installed charg	That illustration does not establish two chargers here.
+Check manufacturer enrollment if DSGS revenue af	It does not establish whether an eligible aggregator accepts new households.
+Check the EV schedule first; request a battery q	The free-change saving is an unrestricted compliance scenario: the model applies no trip deadline and no vehicle-availability check.
+Check the EV schedule first; request a battery q	The saving from a specific charging schedule with actual departures is not determined.
+Compare hardware after the free schedule change.	Before that change, one hypothetical Tesla Powerwall 3 models $2,464/yr with the published policy versus $1,718 with evening-only dispatch.
+Component health: undetermined from the saved da	Component health: undetermined from the saved daily series.
+Confidence labels: Measured means read from mete	A modeled label does not establish complete bill reconciliation.
+Confidence labels: Measured means read from mete	Modeled means calculated under stated assumptions.
+Coverage gaps and unknown sensing location and a	The study does not establish zero production loss; causal lost kWh and dollars remain undetermined.
+DSGS VPP backtest (§6): analysis/dsgs_vpp_backte	DSGS VPP backtest (§6): analysis/dsgs_vpp_backtest.py replays the real 2025 DSGS event calendar against measured household load and a hypothetical Powerwall 3.
+Daily range: mean 45.2 kWh · best ~63 · worst 2.	Daily range: mean 45.2 kWh · best ~63 · worst 2.0; the daily total does not establish its cause
+Defer rooftop expansion pending connection, sett	The array exports 60% of production, with $2,106–2,458/yr of pre-settlement NEM 2.0 grandfathering
+Direction B prices seven bundled-era periods, 21	Its ten excluded net-export cells carry a hypothetical CEA credit of −$472.80.
+Does a home battery pay for itself: which one, d	Controller value, program revenue, and backup use separate assumptions.
+EV charging discipline: $1,222/yr at 100% compli	EV charging discipline: $1,222/yr at 100% compliance, $1,010 at 80%: compliance scenarios with no trip deadline or vehicle-availability check; the 80% figure is one seeded draw (delays in §9).
+EV charging discipline: $1,222/yr at 100% compli	The dollar share of each time band is not determined.
+EV detection finds 1,253 kWh across 50 sessions 	Both vehicles were already owned in 2024; earlier EV charging cannot be assumed zero.
+EV detection finds 1,253 kWh across 50 sessions 	The private meter archive does not cover the 2024 window, so the EV share of the two-year increase is not determined.
+EV-TOU-5 wins this separate on-peak-only, interv	TOU-DR-P adds a ~$1.16/kWh surcharge on ~15 assumed event dates.
+Each figure is a change in the signed annual cre	Each figure is a change in the signed annual credit balance before settlement.
+Each figure is a change in the signed annual cre	That is $386.62 below the $289.60 annual fixed charge, so it is not a payable bill; the settled amount is not determined.
+Each payback divides the component subtotal by i	A long ratio does not establish equipment life.
+Each payback in this table is a hardware-only fi	Installed payback is not determined until a supported connection has a quote.
+Each point divides an assumed complete purchase 	A long ratio does not establish service life.
+Each point divides an assumed complete purchase 	Each point divides an assumed complete purchase cost by that purchase's own first-year bill saving.
+Each point divides interval energy by elapsed ho	Physical exports show energy leaving the meter; export-credit assumptions change dollars, not these physical curves.
+Each qualifying aggregator's 2026 payment is cap	Acceptance of a new site is not determined; check the manufacturer's program directly.
+Each qualifying aggregator's 2026 payment is cap	The anonymized data does not establish this household's aggregator.
+Each row re-runs the tiered gas calculation and 	Each row re-runs the tiered gas calculation and real-interval electricity bill at its assumed share.
+Fix EV charging timing. Moving all of it to supe	Both are modeled compliance scenarios with no trip deadline or vehicle-availability check; the 80% figure is one seeded draw.
+Fix EV charging timing. Moving all of it to supe	Shifting an assumed 25% of on-peak house load adds about $479/yr as a separate stretch case; the model identifies no appliance.
+Fix EV charging timing. Moving all of it to supe	The dollar share of each time band is not determined.
+For larger additions, SC 9(b) offers separate in	Whether exceeding the limit ends the existing array's legacy treatment is not determined; it depends on the proposed connection.
+Free win: fully super-off-peak EV charging (sess	The free-change saving is an unrestricted compliance scenario: the model applies no trip deadline and no vehicle-availability check.
+Free win: fully super-off-peak EV charging (sess	The saving from a specific charging schedule with actual departures is not determined.
+Generic home storage alone saves $1,964/yr at 13	Generic home storage alone saves $1,964/yr at 13.5 kWh or $2,490/yr at 27 kWh on this study's schedule and assumptions.
+Holding 1.03 kW across the entire year gives a m	Both use the same meter series, constant-floor assumption, and analysis/rates.py rates.
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical credit	Hypothetical credit
+Hypothetical extra-export credit	Hypothetical extra-export credit
+Hypothetical extra-export credit	Hypothetical extra-export credit
+If an AC replacement is already due, the furnace	That crossover ranks standalone paybacks; it does not establish an installation order.
+If an AC replacement is already due, the furnace	The installation order is also not determined at any illustrated share, because the record lacks the installation dates, a discount rate and the decision objective.
+Inverters: 30 × Enphase IQ7X microinverters (IQ7	A peak below the nameplate ceiling does not establish annual clipping loss
+Is the service voltage within specification, and	Formal compliance and causal energy or dollar loss remain not determined.
+Keep healthy panels and microinverters unless fa	A proposed addition also needs a clear tariff treatment: the model values the existing NEM 2.0 grandfathering at $2,106 to $2,458/yr before settlement.
+Larger additions can use a separate eligible tar	That status has a pre-settlement scenario value of $2,106.33–$2,458.39/yr (§13).
+Larger additions can use a separate eligible tar	Whether exceeding the limit ends the existing array's NEM 2.0 status is not determined.
+Low-import days measured selection: 11 days with	Occupancy is not established.
+Modeled annual balance before settlement at cons	Both figures are signed annual balances before settlement.
+Modeled annual balance before settlement at cons	Both figures are signed annual balances before settlement.
+Modeled annual balance before settlement at cons	Modeled annual balance before settlement at constant 2026-06-01 rates: $1,302/yr, against $4,901/yr with no changes.
+Modeled annual balance before settlement at cons	Modeled annual balance before settlement at constant 2026-06-01 rates: $3,679/yr, against $4,901/yr with no changes.
+Modeled annual balance before settlement at cons	Neither is a payable bill, and the settled amount is not determined.
+Modeled annual balance before settlement at cons	Neither is a payable bill, and the settled amount is not determined.
+Modeled hardware-only battery payback before and	Installed payback is not determined until a supported connection has a quote.
+Modeled pre-settlement NEM 2.0 value is $2,106–2	Modeled pre-settlement NEM 2.0 value is $2,106–2,458/yr; overnight grid power runs 416 kg CO₂/yr dirtier than midday for the same load
+Monthly savings equal the starting equipment's m	The two bars show separate extra-export-credit assumptions.
+More solar? Defer the purchase. The 10.05 kW arr	Original capacity and remaining conventional rooftop headroom are not determined.
+Moving an assumed 25% of 4–9pm house load adds a	Moving an assumed 25% of 4–9pm house load adds a modeled $479/yr, for $1,701 total.
+Moving an assumed 25% of 4–9pm house load adds a	The share is an assumption; the model identifies no appliance.
+NBT counterfactual & price map (§13): the princi	NBT counterfactual & price map (§13): the principal comparison uses the published hourly export schedule and the stated CEA component assumptions (data/nem3_grandfathering.json).
+New PV follows the existing rooftop production s	New PV follows the existing rooftop production shape, not measured balcony placement.
+No aligned 2024 hourly shape is available to che	Both cases assign under 30 kWh to the array and roughly 480 kWh to consumption, conditional on their assumed shapes and endpoint calibration.
+No aligned 2024 hourly shape is available to che	No aligned 2024 hourly shape is available to check the assumption.
+No battery is installed. Every battery result be	Projections use rates effective June 1, 2026, not a forecast of future rates.
+No furnace heat-pump model or nameplate MCA is s	No furnace heat-pump model or nameplate MCA is selected, so that remaining capacity does not establish a pass.
+On the furnace's standalone install-cost basis, 	That crossover ranks standalone paybacks; it does not establish an installation order.
+On the furnace's standalone install-cost basis, 	The actual share is not verified.
+On the furnace's standalone install-cost basis, 	The installation order is not determined at any illustrated share, because the record lacks the installation dates, a discount rate and the decision objective.
+On the matched June 2026 basis, the installation	On the matched June 2026 basis, the installation order is not determined, because the record lacks the installation dates, a discount rate and the decision objective.
+On the matched June 2026 basis, the installation	Two illustrative sequences price each appliance as the final step.
+On the matched June 2026 basis, with $379.86 of 	It is not a forecast; the better predictor of a future year is not determined.
+On the unverified 100%-water-heater-share basis,	On the unverified 100%-water-heater-share basis, both installations cost $18,729 and jointly save $203.53/yr, a 92.0-year simple payback.
+On the unverified 100%-water-heater-share basis,	That basis applies one June 2026 gas price to winter therms and is not a forecast.
+One Powerwall 3 then adds $2,378/yr, for about 6	Installed payback is not determined until a supported connection has a quote.
+One Powerwall 3 then adds $2,378/yr, for about 6	The seven-input uncertainty model repays within the 10-year warranty on every tested draw, conditional on its stated assumptions.
+Other off-peak hours: The detector finds 1,395.4	It combines morning and afternoon hours, so it does not establish how much charging ran past 6am.
+Other off-peak hours: The detector finds 1,395.4	The dollar share of this band is not determined.
+Package savings compare runs of analysis/behavio	SGIP is not assumed.
+Panels + portable battery; hypothetical credit	Panels + portable battery; hypothetical credit
+Panels + portable battery; hypothetical extra cr	Panels + portable battery; hypothetical extra credit
+Panels + portable battery; hypothetical extra cr	Panels + portable battery; hypothetical extra credit
+Panels add 1 kW DC beside the existing rooftop. 	The matched screen states the operating assumptions.
+Panels only; hypothetical extra credit	Panels only; hypothetical extra credit
+Plan-matrix scope: The §3 and §4 comparisons ran	Canonical bill-derived rates exist only for the billed plan, so a full ranking on those rates is not determined. analysis/battery_plan_matrix.py prices the §6 dispatch under each top-three plan's rates.
+Plan-matrix scope: The §3 and §4 comparisons ran	The methods differ in rates, channel treatment and NBC basis; the cause of that difference is not determined.
+Pre-staging leaves 23 of 46 hours below the deli	The load and event calendar are measured; the battery and same-day household notice are assumed.
+Present-NBT repricing gives the matched portable	Present-NBT repricing gives the matched portable-only row $752 to $778 and credited PV-only $122 to $171 in annual signed ledger deltas before settlement.
+Present-NBT repricing stays separate from NEM re	Ordinary Stream-fed home outlets lose supply during an outage; constant-load runtime arithmetic does not establish circuit coverage.
+Price panels against their own saving. After mat	After matched 0.8 kW portable output, panels add $456/yr with hypothetical extra credit or $140/yr without it.
+Production: 16,502 kWh/yr (CT meter; PVOutput an	Production: 16,502 kWh/yr (CT meter; PVOutput and derived series agree within ±2%, an arithmetic consistency check; their independence is not determined)
+Question 10: modeled NEM 2.0 grandfathering valu	Question 10: modeled NEM 2.0 grandfathering value before settlement: $2,106.33–$2,458.39/yr modeled
+Record the criteria before the schedule change. 	Dollar comparisons need matched usage, weather, and rate assumptions:
+Remaining headroom under the tariff's expansion 	Remaining headroom under the tariff's expansion allowance is not determined, and neither is whether the priced 1 kW fits within it.
+Remaining headroom under the tariff's expansion 	Whether exceeding the allowance ends the existing array's tariff treatment is also not determined.
+Request PW3 and IQ 10C quotes that include panel	New-site acceptance remains undetermined, and no SGIP incentive enters the estimate.
+Request a quote for a connection this panel supp	Installed payback is not determined until a supported connection has a quote.
+Request a quote for a connection this panel supp	The breaker-position test is not determined.
+SGIP ratepayer-budget closure does not mean ever	Household eligibility and available funding remain undetermined (checked October 22, 2026).
+See §8: the archived power sample does not measu	See §8: the archived power sample does not measure full-year clipping loss or establish an upgrade payback.
+Set weekday charging in the Tesla app to midnigh	The §9 model moves charging to any later super-off-peak interval with room; it does not price this schedule, so the saving of this setting is not determined.
+Should I add panels, install higher-capacity pan	Remaining headroom, component faults, and annual clipping loss remain not determined.
+Simple payback depends on the heating schedule. 	The household's actual heating schedule is not determined.
+Site limit. The 60 A battery breaker is 45 A ove	The breaker-position test is not determined.
+Solar/load data: The sources are Enphase SAM 876	That agreement is arithmetic consistency; the independence of the PVOutput and Enphase series is not determined.
+Specific yield: 1,642 kWh/kW/yr · capacity facto	Specific yield: 1,642 kWh/kW/yr · capacity factor ~18.7%; component health remains undetermined
+Stay on EV-TOU-5. Change the EV schedule first: 	At 80% compliance, the modeled saving is $1,010/yr in one seeded draw.
+Stay on EV-TOU-5. Change the EV schedule first: 	The free-change saving is an unrestricted compliance scenario: the model applies no trip deadline and no vehicle-availability check.
+Stay on EV-TOU-5. Change the EV schedule first: 	The saving from a specific charging schedule with actual departures is not determined.
+Summer's full-window trend is driven by one $0.0	Summer growth is also not determined.
+Supporting costs: assumed complete prices and ad	Supporting costs: assumed complete prices and added battery capacity
+Supporting operation: controls, output ratings a	Supporting operation: controls, output ratings and connection assumptions
+Supporting prices: component sources and assumed	Supporting prices: component sources and assumed US premiums
+Tesla Powerwall 3 (PW3): 11.5 kW discharge capac	The assumed cost difference is roughly −$1,500; the −$270/yr savings difference belongs to the on-peak-only table above.
+The $4,901 modeled annual balance before settlem	It is not a payable bill, and the settled amount is not determined.
+The $4,901 modeled annual balance before settlem	The $4,901 modeled annual balance before settlement already includes $289.60 of fixed daily charges, 5.9% of that balance.
+The 2024 statement applies $128.39 of NEM genera	Its cause is not established.
+The 2024-08-12 study estimates an 11.8% producti	Future cleaning payback and the best interval remain undetermined; the archived cadence calculation is not reproduced.
+The 3%, 5%, 8%, and 12% table therefore stays an	The 3%, 5%, 8%, and 12% table therefore stays an assumed sensitivity.
+The 3.84 kWh portable runtime example gives 9.14	It includes assumed standby and conversion loss with zero rooftop recharge.
+The 3.84 kWh portable runtime example gives 9.14	These are arithmetic runtimes, not measured appliance or household outage coverage.
+The 80% figure is one seeded draw; it is not an 	Source: data/behavior_rebuild.json → scenario_assumptions.
+The 80% figure is one seeded draw; it is not an 	The 25% house-load case moves 777.9 kWh on an assumed share, with no appliance identified.
+The 80% figure is one seeded draw; it is not an 	The 80% figure is one seeded draw; it is not an average across draws.
+The Balco Transfer Hub manual supports the Europ	The Delta Pro Ultra X pairing, future US voltage and meter compatibility remain assumptions.
+The DSGS backtest models one revenue route; curr	Household acceptance, net savings, NEM treatment, and dispatch terms remain undetermined (checked October 22, 2026).
+The Delta rows are separate storage alternatives	Battery-only SB 868 qualification remains undetermined.
+The TOU-DR-P wildcard is a separate interval-val	The TOU-DR-P wildcard is a separate interval-valued screen with assumed event dates.
+The allocation leaves 63.95 of the regression's 	Those therms carry no statement and no rate, so their dollar value is not determined.
+The alternative excludes SDG&E's Generation comp	Credit banks, forfeiture of unused credits, bill floors and net surplus compensation are not modeled, so the settled value is not determined.
+The archived October 2025 year-to-date NEM ledge	The archived October 2025 year-to-date NEM ledger amounts are arithmetically consistent: $1,005.31 charges less $492.91 credits equals $512.40.
+The archived October 2025 year-to-date NEM ledge	They are an archived record; no committed bill artifact reproduces them.
+The archived microinverter sample shows no susta	The archived microinverter sample shows no sustained clipping plateau.
+The assumed, uncited 20% reserve applies only du	The assumed, uncited 20% reserve applies only during declared event hours.
+The backtest covers only a partial 2025 season. 	A full-season or annual figure is not determined.
+The battery payback above excludes virtual power	This backtest covers a partial season, and household enrollment remains undetermined.
+The bill analysis assigns about 4.5% of the gap 	The rest remains undetermined.
+The cadence estimates in data/extra_results.json	Their archived dates and dollar values do not establish an optimum or purchase recommendation.
+The charging-source and stress cases use a separ	The NBT sensitivity prices signed balances before settlement.
+The conversion assumes an existing furnace effic	The 78% assumption therefore favors the heat pump.
+The conversion assumes an existing furnace effic	The assumption matches the CZ7 study below and the historical federal minimum.
+The district-based exposure estimate is 1–2.5 ou	At an assumed $25–100/h household outage cost, expected resilience value is ~$40–250/yr.
+The district-based exposure estimate is 1–2.5 ou	These assumptions frame a preference purchase; they do not establish this home's future outages.
+The dryer and cooking benchmark high ends total 	Those assumptions conflict with each other.
+The equipment below is installed. Battery config	Battery configurations elsewhere in this report are hypothetical.
+The financial source table below gives assumed c	The financial source table below gives assumed complete costs and conditional simple paybacks.
+The following sensitivity raises only EU-derived	Each payback uses the assumed 1,200 W case; the main table also shows the 800 W reference.
+The following sensitivity raises only EU-derived	The premiums are assumptions, not forecasts.
+The free EV-charging fix is worth a modeled $1,2	After that change, a hypothetical Tesla Powerwall 3 models its own $2,378/yr (~6.1-yr payback).
+The free schedule change is the starting point. 	The table compares hypothetical purchases with that same baseline; it excludes the free saving.
+The free-change saving is an unrestricted compli	Installed payback is not determined until a supported connection has a quote.
+The free-change saving is an unrestricted compli	The free-change saving is an unrestricted compliance scenario: the model applies no trip deadline and no vehicle-availability check.
+The free-change saving is an unrestricted compli	The saving from a specific charging schedule with actual departures is not determined.
+The full case takes 911.0 kWh from on-peak, 312.	The dollar share of each time band is not determined, and kWh shares are not dollar shares.
+The heating-degree-day regression assigns up to 	Its actual share is not determined. modeled · HDD regression modeled
+The high ends together exceed the entire floor, 	The table therefore gives three illustrative water-heater shares at central UEF 3.88 with uniform electricity timing.
+The hypothetical battery models $97–$213 over th	The hypothetical battery models $97–$213 over the covered partial season, depending on its aggregation schedule.
+The legal evidence explains the qualifying PV ex	Export compensation and future account treatment remain undetermined.
+The lifetime model places solar break-even in th	Future cleaning payback and cadence remain undetermined (§12).
+The meter's 1am to 5am import floor has a median	The full quiet-night account prices the same assumption a second way and explains the difference.
+The model assumes access to whole-meter load. Ac	New exports receiving NEM credit remain a hypothetical pricing case.
+The model estimates recovery of the $37,845 gros	Qualification of 2019 systems does not establish that the household claimed it. measured · 5/2024–6/2026
+The model keeps charging sources, losses, standb	Added PV follows the existing production shape; it is not a measured balcony placement.
+The model values NEM 2.0 grandfathering at $2,10	This is a pre-settlement scenario value: the difference between two modeled annual totals.
+The modeled policy captures 96.9% of the maximum	The modeled policy captures 96.9% of the maximum under these assumptions.
+The modeled policy leaves little value unclaimed	A day-ahead schedule alone does not establish that result.
+The modeled water-heater step avoids up to $360/	The modeled water-heater step avoids up to $360/yr of gas, with its share unverified.
+The modeled water-heater step avoids up to $360/	Their presence and conversion costs are not determined, so this is not a confirmed plan to close the gas account.
+The next term changes modeled cost by −$273.12, 	It is a measured difference between billed and modeled dollars; its cause is not isolated.
+The next term changes modeled cost by −$273.12, 	No run changes only the TOU calendar, so the share that window shape causes is not determined.
+The nine-year-locked schedule rises between year	That future import effect is not modeled here, so the net direction by 2039 is not determined.
+The official text endpoint returned an access er	Existing hardwired rooftop PV appears separate from the defined qualifying devices; that reading does not establish a battery-only exemption or new-export credit.
+The per-aggregation range uses unconditional cha	The range on the price-aware policy is not determined.
+The power sweep's cost and payback are separatel	The power sweep's cost and payback are separately not determined (no real quote isolates power-only cost).
+The price map values that load at about $3,155/y	These are two modeled calculations with shared rates and assumptions; their agreement does not establish independent measurement.
+The price-aware policy tests both charging and d	Average solar surplus of ~27 kWh/day does not establish the midday energy available; timing, price, and charge limits still matter.
+The principal case combines SDG&E Delivery and G	This assumption has sources, but those sources do not demonstrate CEA settlement.
+The remaining −$1,236.21, about 76.3% of the gap	That alignment does not establish its cause.
+The remaining −$1,236.21, about 76.3% of the gap	The remaining −$1,236.21, about 76.3% of the gap, is not determined.
+The saved SAM8760 load series totals 29,857 kWh,	The export does not establish where its sensor sits or whether it uses an independent instrument.
+The shared-cap comparison uses the same post-fre	A quoted product must support its assumed load access and schedule.
+The study also prices unchanged physical flows u	The study also prices unchanged physical flows under current NBT assumptions.
+The summer battery chart combines a hypothetical	The summer battery chart combines a hypothetical price-aware battery with the measured grid profile.
+The summer-extension case is hypothetical. No ad	Evidence of a longer fire/heat season motivates the case, but does not establish a tariff change.
+The summer-extension case is hypothetical. No ad	The summer-extension case is hypothetical.
+The table grows first-year savings by assumed pe	The table grows first-year savings by assumed percentages and applies fade.
+The table starts with $2,378/yr of additional ba	The evening-only saving after the change is not determined.
+The threshold is an assumption about the load. A	The threshold is an assumption about the load.
+The true panel degradation rate is not determine	Lower output in 2023 does not establish its cause or diagnose a failed panel or inverter.
+The true panel degradation rate is not determine	The true panel degradation rate is not determined.
+The two methods differ in more than their rates.	No run changes one input or billing rule at a time, so the cause of that difference is not determined.
+The water heater can avoid at most $360.38/yr of	The meter does not establish its share.
+These annual fees and year-six service costs are	These annual fees and year-six service costs are assumptions, not quotations or failure forecasts.
+These are total hardware ceilings before ownersh	The NEM case retains rooftop treatment; extra-export credit for new PV is hypothetical.
+These complete incremental costs are assumptions	These complete incremental costs are assumptions.
+These percentages are assumptions. The bills do 	These percentages are assumptions.
+These simulations start with a full battery and 	The model caps demand at each battery's discharge rating, so it does not establish that every peak load receives power. analysis/battery_backup_sims.py → data/backup_endurance.json.
+These studies explain carbon timing, grandfather	Their assumptions differ; the dollar and carbon comparisons do not share one charging schedule automatically.
+This home's original interconnected capacity is 	The current DC equipment inventory does not establish remaining headroom or unused allowance.
+This home's original interconnected capacity is 	This home's original interconnected capacity is not determined.
+Two provider effects sit outside this energy-onl	Two provider effects sit outside this energy-only comparison, with full-corpus effects not determined.
+VPP revenue: hypothetical battery on the 2025 ev	VPP revenue: hypothetical battery on the 2025 event calendar modeled
+Was paying for panel cleaning worth it, and what	Dollar recovery and the best cleaning schedule remain undetermined.
+What is NEM 2.0 grandfathering actually worth pe	The best purchase date around NEM expiry remains not determined.
+What is NEM 2.0 grandfathering actually worth pe	The comparison uses frozen rates and stated settlement assumptions.
+What the modeled saving covers. The free-change 	The free-change saving is an unrestricted compliance scenario: the model applies no trip deadline and no vehicle-availability check.
+What the modeled saving covers. The free-change 	The saving from a specific charging schedule with actual departures is not determined.
+Whether DSGS enrollment affects NEM 2.0 grandfat	Program enrollment does not establish interconnection or tariff eligibility.
+Whether DSGS enrollment affects NEM 2.0 grandfat	That searched absence is not an assurance from the tariff or the utility.
+Whether DSGS enrollment affects NEM 2.0 grandfat	Whether DSGS enrollment affects NEM 2.0 grandfathering is not determined.
+Whole-home evening grid imports: summer evenings	The study does not establish the achievable A/C share (§9).
+With gas at each statement's own rates, the inst	Two illustrative sequences price each appliance as the final step.
+With gas at each statement's own rates, the inst	With gas at each statement's own rates, the installation order is not determined, because the record lacks the installation dates, a discount rate and the decision objective.
+Without extra-export credit, panels alone change	The cost ceilings and high-output equipment cases use this generic study's assumptions.
+data/weather_results.json records archived daily	It is not metered A/C consumption, and it does not establish on-peak cooling energy, hot-year costs, or achievable pre-cooling savings.
+data/weather_results.json records archived daily	data/weather_results.json records archived daily-temperature regression estimates, including about 1,740 kWh/yr attributed to cooling.
+hypothetical	hypothetical
+modeled estimated costs European designs provide	The comparison can price those assumptions now; US release, electrical ratings and complete-system certification remain purchase checks.
+“Not priced” means the statement prints Rate/kWh	This settlement outcome does not establish a zero tariff.
+−$23.01 — each cell's printed comparison segment	−$23.01 — each cell's printed comparison segments carry BOTH signs within one billing period (part net-exported, part net-imported), so pricing the whole cell as one blended figure would average a real rate with a non-price (not determined)
+−$338.87, 20.3× the priced-cell delta — no same-	−$338.87, 20.3× the priced-cell delta — no same-date bundled comparison is printed to compare it against (not determined)
+"""
+
+
 # Wording that credits a named tool, vendor or model for producing or
 # reviewing the analysis. The page carries one neutral provenance statement
 # and names none of these anywhere.
@@ -9496,7 +10257,9 @@ def case_issue_321_limits_and_figures_match_their_artifacts():
     for what, failures in (("site limit", _site_limit_failures(HTML)),
                            ("free-change limit", _free_change_limit_failures(HTML)),
                            ("final-step payback", _final_step_failures(HTML)),
-                           ("limit table", _limit_table_failures(HTML))):
+                           ("limit table", _limit_table_failures(HTML)),
+                           ("limit inventory",
+                            _limit_inventory_failures(_limit_blocks_321(HTML)))):
         assert not failures, f"{what}: {failures}"
     # Retired wording must not return.
     for old in ("within 1% on every overlapping plan", "reconciles exactly",
@@ -9513,7 +10276,12 @@ def case_issue_321_limits_and_figures_match_their_artifacts():
                 "The rate basis explains that difference", "It reverses below",
                 "order holds at the illustrated", "the water heater goes first only above",
                 "goes first", "Original analysis", "This revision", "generated with",
-                "reviewed with", "charging on 335 of 365 days", "fits under", "forfeits"):
+                "reviewed with", "charging on 335 of 365 days", "fits under", "forfeits",
+                "Even the shortest payback", "supports that installation order",
+                "The record supports", "Charging spills past 6am", "It reflects TOU window shape",
+                "does not change NEM 2.0 grandfathering", "which this checkout lacks",
+                "does not automatically remove", "modeled bill savings", "modeled bill already",
+                "treated as EV charging in this model"):
         assert old not in HTML, f"wording the artifacts do not support is in the report: {old!r}"
     credit = _TOOL_CREDIT_321.search(HTML)
     assert credit is None, (
@@ -9521,8 +10289,10 @@ def case_issue_321_limits_and_figures_match_their_artifacts():
         f"no other passage may credit one: {HTML[max(0, credit.start() - 60):credit.end() + 40]!r}")
     assert HTML.count("How this report was produced:") == 1, "the provenance note must appear once"
     rows = len(_limit_rows_321())
+    inventory = sum(_limit_inventory_321().values())
     return (f"{len(expectations)} artifact-derived statements are present; all {rows} rows of "
-            "the limit table hold; every site of the post-change payback carries the site "
+            f"the limit table hold; the page's {inventory} scanned limit sentences (for "
+            f"{len(_LIMIT_PHRASES_321)} limit phrases) equal the committed inventory; every site of the post-change payback carries the site "
             "limit, every site of the free-change saving carries its scenario limit, each "
             "final-step payback is the sequenced figure of its own price basis, and the page "
             "names no tool or model")
@@ -9567,40 +10337,78 @@ def case_issue_321_limit_guards_fail_when_one_site_loses_its_limit():
     assert claimed != HTML
     assert any("schedule item claims" in f for f in _free_change_limit_failures(claimed))
     checked += ["free-change limit/Monday appendix", "Monday schedule claim"]
-    # Final-step pins: each basis's sentence group removed, the standalone
-    # figure printed as a final-step payback, and one basis's final-step
-    # figure moved into the other basis's sentence.
+    # THE INVENTORY: every scanned limit sentence, removed from its own block
+    # in a copy of the page, must come back as a missing limit that names it.
+    # Where the sentence stands in the page source as plain text, the copy is
+    # the page source with that text cut out; where inline markup runs through
+    # it, the copy is the page's block list with the sentence cut out.
+    blocks = _limit_blocks_321(HTML)
+    assert not _limit_inventory_failures(blocks)
+    in_source = in_blocks = 0
+    for (opening, sentence), count in _limit_inventory_321().items():
+        raw = htmlmod.escape(sentence, quote=False)
+        at = -1
+        for form in (raw, raw.replace("'", "&#x27;")):
+            # Only where the text stands once in the source, so the cut is in
+            # this row's own block and nowhere else.
+            if count == 1 and HTML.count(form) == 1:
+                at = HTML.find(form)
+                mutant_blocks = _limit_blocks_321(HTML[:at] + HTML[at + len(form):])
+                in_source += 1
+                break
+        if at == -1:
+            index = next(i for i, block in enumerate(blocks)
+                         if block[:_LIMIT_BLOCK_OPENING_CHARS_321] == opening
+                         and sentence in block)
+            mutant_blocks = list(blocks)
+            mutant_blocks[index] = blocks[index].replace(sentence, "", 1)
+            in_blocks += 1
+        failures = _limit_inventory_failures(mutant_blocks)
+        assert any(f.startswith(f"missing limit: {sentence!r}") for f in failures), (
+            f"the limit inventory passed with {sentence!r} removed: {failures[:3]}")
+    checked.append(f"inventory ({in_source} cut from the page source, {in_blocks} from a block)")
+    # A new limit sentence nobody listed fails too.
+    added = _limit_blocks_321(HTML.replace("</body>", "<p>This new figure is assumed.</p></body>"))
+    assert any(f.startswith("unlisted limit: 'This new figure is assumed.'")
+               for f in _limit_inventory_failures(added)), "an unlisted limit sentence passed"
+    checked.append("unlisted limit")
+    # Sequence pins: each basis's lead and each sequence sentence removed, a
+    # standalone figure printed as a final-step payback, and one sequence's
+    # final-step figure moved into another sequence's sentence.
     endgame = _data("all_electric_endgame.json")
     if endgame.get("applicable") is not False:
-        by_basis = {}
+        finals = {}
         for label, block in (("published", endgame["sequencing_and_paybacks"]),
                              ("matched", endgame["matched_june2026_basis"])):
-            by_basis[label] = block["sequenced_step_paybacks"]["chosen_order_final_step"]
-        figures = {by_basis[b][k] for b in by_basis
-                   for k in ("standalone_payback_years", "final_step_payback_years")}
-        assert len(figures) == 4, f"the four paybacks must differ for these mutations: {figures}"
-        for label, sentence in _final_step_expectations_321(endgame):
+            for key, record in block["sequenced_step_paybacks"]["by_order"].items():
+                finals[(label, key)] = record["final_step"]
+        figures = {f[k] for f in finals.values()
+                   for k in ("standalone_payback_years", "payback_years")}
+        assert len(figures) == 8, f"the eight paybacks must differ for these mutations: {figures}"
+        for label, key, sentence in _sequence_expectations_321(endgame):
             assert HTML.count(sentence) == 1, sentence
-            assert any(f.startswith(f"{label}: missing")
-                       for f in _final_step_failures(HTML.replace(sentence, ""))), label
-            checked.append(f"final-step sentence removed/{label}")
-        other = {"published": "matched", "matched": "published"}
-        for label, final in by_basis.items():
-            own = f"for a final-step payback of {final['final_step_payback_years']} years."
+            assert any(f.startswith(f"{label}/{key}: missing")
+                       for f in _final_step_failures(HTML.replace(sentence, ""))), (label, key)
+            checked.append(f"sequence sentence removed/{label}/{key}")
+        keys = list(finals)
+        for i, (label, key) in enumerate(keys):
+            final = finals[(label, key)]
+            own = f"for a final-step payback of {final['payback_years']} years;"
             assert HTML.count(own) == 1, own
-            for new in (f"for a final-step payback of {final['standalone_payback_years']} years.",
-                        "for a final-step payback of "
-                        f"{by_basis[other[label]]['final_step_payback_years']} years."):
+            other = finals[keys[(i + 1) % len(keys)]]
+            for new in (f"for a final-step payback of {final['standalone_payback_years']} years;",
+                        f"for a final-step payback of {other['payback_years']} years;"):
                 failures = _final_step_failures(HTML.replace(own, new))
-                assert any(f.startswith(f"{label}: missing") for f in failures), (
+                assert any(f.startswith(f"{label}/{key}: missing") for f in failures), (
                     f"the final-step guard passed with {own!r} changed to {new!r}")
-                checked.append(f"final-step figure swapped/{label}")
+                checked.append(f"final-step figure swapped/{label}/{key}")
     # A named tool in the provenance note fails the credit check.
     assert _TOOL_CREDIT_321.search(HTML.replace(
         "were produced with AI assistance", "were produced with Codex assistance")) is not None
     checked.append("tool credit")
-    return (f"{len(checked)} single-site mutations each fail their own guard, including all "
-            f"{len(rows)} rows of the limit table")
+    return (f"{len(checked)} single-site mutation groups each fail their own guard, including "
+            f"all {len(rows)} rows of the limit table and all "
+            f"{sum(_limit_inventory_321().values())} rows of the scanned limit inventory")
 
 
 CASES.append(case_issue_321_limits_and_figures_match_their_artifacts)
@@ -9608,6 +10416,9 @@ CASES.append(case_issue_321_limit_guards_fail_when_one_site_loses_its_limit)
 
 
 def main():
+    if "--limit-inventory" in sys.argv[1:]:
+        print(_limit_inventory_text_321(HTML))
+        return 0
     ran = skipped = failures = 0
     skipped_names = []
     for case in CASES:

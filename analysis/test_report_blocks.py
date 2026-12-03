@@ -472,7 +472,7 @@ _RECLASSIFIED_FIGURES = {
     "s13#8": ("SPREAD_TREND_SUMMER", "SPREAD_TREND_WINTER"),
     "s13#9": ("BATTERY_ON_MEASURED_SPREAD", "SPREAD_BATTERY_SEED_SAVING",
               "PAYBACK_AT_HISTORICAL_ESCALATION", "NPV_AT_HISTORICAL_ESCALATION"),
-    "s5#7": ("NIGHT_FLOOR_MEDIAN", "NIGHT_FLOOR_SPREAD", "NIGHT_FLOOR_SAMPLE",
+    "s5#6": ("NIGHT_FLOOR_MEDIAN", "NIGHT_FLOOR_SPREAD", "NIGHT_FLOOR_SAMPLE",
                "NIGHT_FLOOR_ANNUAL_KWH", "NIGHT_FLOOR_ANNUAL_COST",
                "NIGHT_FLOOR_CYCLING", "NIGHT_FLOOR_SEASONALITY",
                "NIGHT_FLOOR_PRICING_BASIS", "PHANTOM_METHOD_DISCREPANCY"),
@@ -527,7 +527,7 @@ _FIGURE_NEEDS_QUALIFIER = {
              ("EV_ANNUAL_KWH", "EV_DETECTION_BASIS")],
     # Both annual figures extend a four-hour measurement across 8,760 hours,
     # which quiet_night_floor.py's own confidence_labels call modeled.
-    "s5#7": [("NIGHT_FLOOR_ANNUAL_KWH", "NIGHT_FLOOR_PRICING_BASIS"),
+    "s5#6": [("NIGHT_FLOOR_ANNUAL_KWH", "NIGHT_FLOOR_PRICING_BASIS"),
                ("NIGHT_FLOOR_ANNUAL_COST", "NIGHT_FLOOR_PRICING_BASIS"),
                # Section 9 publishes a different figure for this same load, and
                # CLAUDE.md section 0 forbids carrying both silently.
@@ -785,10 +785,12 @@ _QUALIFIER_ACCOUNTED = {
      "sequencing_and_paybacks.complete_transition_payback", "tier_interaction_note"):
         ("same: an applied correction, not an unmet condition", None),
     ("s10#4", "all_electric_endgame.json", "sequencing_and_paybacks.share_robustness",
-     "basis"): ("ELECTRIFICATION_SEQUENCE computes this check's own result from "
-                "robust_across_named_scenarios and crossover_water_heater_share", None),
+     "basis"): ("ELECTRIFICATION_SEQUENCE and the two ELECTRIFICATION_ORDER tokens compute "
+                "this check's own result from each scenario's install costs, savings and "
+                "paybacks, and state that no installation order is determined", None),
     ("s10#4", "all_electric_endgame.json", "sequencing_and_paybacks.share_robustness",
-     "crossover_note"): ("ELECTRIFICATION_SEQUENCE renders the crossover share itself",
+     "crossover_note"): ("ELECTRIFICATION_SEQUENCE renders the crossover outcome and its "
+                         "share itself, and says it establishes no installation order",
                          None),
     ("s10#4", "all_electric_endgame.json", "water_heater_conversion", "gas_wh_uef_basis"):
         ("the assumed gas water-heater efficiency; HPWH_SHARE_CAVEAT and "
@@ -800,13 +802,13 @@ _QUALIFIER_ACCOUNTED = {
          "quote it", None),
     ("s13#8", "tou_spread.json", "delivery_spread.winter", "ci_basis"):
         ("same, for SPREAD_TREND_WINTER", None),
-    ("s5#7", "quiet_night_floor.json", "night_floor", "selection_caveat"):
+    ("s5#6", "quiet_night_floor.json", "night_floor", "selection_caveat"):
         ("NIGHT_FLOOR_SAMPLE computes this caveat's exclusion rate from quiet_nights and "
          "nights_total, and the TODO requires it be kept in view", "exclusion rate"),
-    ("s5#7", "quiet_night_floor.json", "pricing", "floor_kw_basis"):
+    ("s5#6", "quiet_night_floor.json", "pricing", "floor_kw_basis"):
         ("NIGHT_FLOOR_PRICING_BASIS states the constant-across-the-year method this "
          "field describes, from confidence_labels.pricing", None),
-    ("s5#7", "quiet_night_floor.json", "pricing.floor_assumption_violations", "note"):
+    ("s5#6", "quiet_night_floor.json", "pricing.floor_assumption_violations", "note"):
         ("NIGHT_FLOOR_PRICING_BASIS computes this note's direction and magnitude from "
          "usd_dropped_at_export_rate", None),
     # --- raised by the ancestor walk (issue #132, /review finding 9) --------
@@ -814,13 +816,8 @@ _QUALIFIER_ACCOUNTED = {
         ("states how the two conversions were computed -- provenance for the "
          "arithmetic, not a condition on reading its result", None),
     ("s10#4", "all_electric_endgame.json", "sequencing_and_paybacks", "basis"):
-        ("states how the ORDER was chosen; ELECTRIFICATION_SEQUENCE carries that "
-         "order's own robustness and crossover share", None),
-    ("s10#4", "all_electric_endgame.json", "sequencing_and_paybacks",
-     "not_verified_caveat"):
-        ("the sequencing copy of water_heater_conversion.not_verified_caveat; "
-         "HPWH_SHARE_CAVEAT states it and ELECTRIFICATION_SEQUENCE repeats it inline "
-         "('on an unverified water-heater-share assumption')", None),
+        ("says the ranking is an annual comparison and the installation order is not "
+         "determined; ELECTRIFICATION_SEQUENCE states both", None),
     ("s10#4", "all_electric_endgame.json", "water_heater_conversion."
      "water_heater_share_sensitivity", "basis"):
         ("HPWH_SHARE_CAVEAT states this basis's own conclusion -- illustrative "
@@ -834,21 +831,40 @@ _QUALIFIER_ACCOUNTED = {
      "matched_june2026_basis.sequenced_step_paybacks", "basis"):
         ("the same basis on the matched price vintage; the same TODO sentence governs "
          "both final-step pairs", "incremental saving"),
-    # --- raised by the per-basis final-step and order tokens (issue #321, review 3)
-    ("s10#4", "all_electric_endgame.json", "sequencing_and_paybacks", "order_basis"):
-        ("says the order is a standalone payback ranking and not by itself an "
-         "installation order; ELECTRIFICATION_SEQUENCE and ENDGAME_FINAL_STEP_STATEMENT "
-         "state the ranking as a ranking and whether the record supports it", None),
-    ("s10#4", "all_electric_endgame.json", "matched_june2026_basis", "order_basis"):
-        ("the same statement on the matched basis; "
-         "ENDGAME_MATCHED_FINAL_STEP_STATEMENT states it", None),
-    ("s10#4", "all_electric_endgame.json",
-     "sequencing_and_paybacks.sequenced_step_paybacks", "chosen_order_basis"):
-        ("the sequenced copy of order_basis; ENDGAME_FINAL_STEP_STATEMENT states the "
-         "ranking and its order_status", None),
-    ("s10#4", "all_electric_endgame.json",
-     "matched_june2026_basis.sequenced_step_paybacks", "chosen_order_basis"):
-        ("the same copy on the matched basis", None),
+    # --- raised by the sequence, order and gas-summary tokens (issue #321, review 4).
+    # Each of these fields says in the artifact's words what a fixed token
+    # sentence beside the block states in the page's words.
+    **{("s10#4", "all_electric_endgame.json", path, "installation_order_note"):
+       ("says the installation order is not determined and why; the fixed sentences "
+        "ENDGAME_FINAL_STEP_STATEMENT, ENDGAME_MATCHED_FINAL_STEP_STATEMENT and the two "
+        "ELECTRIFICATION_ORDER tokens state that with the missing inputs, and the TODO "
+        "forbids asserting an order", "The preferred installation order is not determined")
+       for path in ("sequencing_and_paybacks", "matched_june2026_basis",
+                    "sequencing_and_paybacks.sequenced_step_paybacks",
+                    "matched_june2026_basis.sequenced_step_paybacks")},
+    **{("s10#4", "all_electric_endgame.json", path, "standalone_payback_ranking_basis"):
+       ("says the ranking lists the shorter standalone payback first and is not an "
+        "installation order; ELECTRIFICATION_SEQUENCE states the ranking as an annual "
+        "comparison and the TODO repeats it", "never as a recommendation or an order")
+       for path in ("sequencing_and_paybacks", "matched_june2026_basis")},
+    **{("s10#4", "all_electric_endgame.json", path, "sequence_note"):
+       ("says both sequences are priced the same way and neither is chosen; the two "
+        "final-step statements call them illustrative and render both", None)
+       for path in ("sequencing_and_paybacks.sequenced_step_paybacks",
+                    "matched_june2026_basis.sequenced_step_paybacks")},
+    **{("s10#4", "all_electric_endgame.json", path, "annual_comparison_basis"):
+       ("defines the annual comparison as repeated whole-year figures; the two "
+        "ELECTRIFICATION_ORDER tokens recompute it from the install costs and savings and "
+        "say the comparisons use repeated whole-year figures", None)
+       for path in ["sequencing_and_paybacks.sequenced_step_paybacks.annual_comparison"] + [
+           f"sequencing_and_paybacks.share_robustness.{basis}named_scenarios.{name}"
+           for basis in ("", "marginal_basis.")
+           for name in ("100pct_full_floor", "21pct_if_dryer_present_at_benchmark_high",
+                        "72pct_if_dryer_present_at_benchmark_low")]},
+    ("s10#4", "all_electric_endgame.json", "gas_usage_by_period_kind", "note"):
+        ("says statement periods and calendar months are different period kinds; "
+         "GAS_USAGE_BY_PERIOD_KIND states each under its own label and says statement "
+         "dollars belong with statement therms", None),
     ("s10#4", "all_electric_endgame.json",
      "sequencing_and_paybacks.complete_transition_payback", "combined_savings_basis"):
         ("says the joint saving is priced directly from one joint state and one joint "
@@ -863,7 +879,7 @@ _QUALIFIER_ACCOUNTED = {
         ("ELECTRIFICATION_ORDER_OVER_AC renders this crossover share, labels it a payback "
          "crossover that does not establish an order, and states each scenario's "
          "order_status", None),
-    ("s5#7", "behavior_rebuild.json", "(root)", "note"):
+    ("s5#6", "behavior_rebuild.json", "(root)", "note"):
         ("qualifies the model's absolute bill levels; the block's scope reads this "
          "artifact for kWh only, through HIGH_POWER_ONPEAK's high_power_intervals, and "
          "states no modeled bill level", None),
@@ -939,18 +955,18 @@ _QUALIFIER_ACCOUNTED = {
     # --- issue #140: the sensitivity ladder NIGHT_FLOOR_SENSITIVITY_PER_100W
     # publishes, on the corrected reduction_w axis (issue #173). All four are
     # this change's own debt, so all four are here.
-    ("s5#7", "quiet_night_floor.json", "sensitivity_per_100w", "basis"):
+    ("s5#6", "quiet_night_floor.json", "sensitivity_per_100w", "basis"):
         ("names the engine and step size the ladder was re-billed with (method b, 100 W "
          "steps) -- provenance for the arithmetic, not a condition on reading the rate; "
          "NIGHT_FLOOR_ANNUAL_COST and PHANTOM_METHOD_DISCREPANCY already publish what "
          "method b is and what it agrees with", None),
-    ("s5#7", "quiet_night_floor.json", "sensitivity_per_100w",
+    ("s5#6", "quiet_night_floor.json", "sensitivity_per_100w",
      "linearity_note"):
         ("NIGHT_FLOOR_SENSITIVITY_PER_100W recomputes this note's argument from the "
          "ladder's own marginal_usd_per_100w column and prints the spread across the "
          "rungs this floor can reach, so the curvature is stated as a range rather than "
          "quoted as a note", None),
-    ("s5#7", "quiet_night_floor.json", "sensitivity_per_100w",
+    ("s5#6", "quiet_night_floor.json", "sensitivity_per_100w",
      "linearity_note_full_ladder"):
         ("issue #264: this note qualifies usd_per_100w_full_ladder_average, the "
          "linear-fit slope and its deviation across ALL twelve rungs. "
@@ -960,13 +976,13 @@ _QUALIFIER_ACCOUNTED = {
          "full_ladder's raw min/max only when none is, but never the linear-fit average "
          "or the deviation this note states. No figure in this block's scope carries "
          "the condition linearity_note_full_ladder qualifies", None),
-    ("s5#7", "quiet_night_floor.json",
+    ("s5#6", "quiet_night_floor.json",
      "sensitivity_per_100w.usd_per_100w_at_current_floor", "note"):
         ("NIGHT_FLOOR_SENSITIVITY_PER_100W states this note's own conclusion -- the "
          "published rate is the FIRST 100 W removed from the floor as measured, a rate "
          "at that floor rather than a multiplier for any amount removed -- and names the "
          "removal it prices, in watts taken off the floor", None),
-    ("s5#7", "quiet_night_floor.json", "sensitivity_per_100w.marginal_range", "note"):
+    ("s5#6", "quiet_night_floor.json", "sensitivity_per_100w.marginal_range", "note"):
         ("the same token recomputes BOTH halves of this range from the ladder's own "
          "marginal_usd_per_100w column and refuses the artifact when either disagrees, "
          "then prints the reachable half with the floor that bounds it, so the clamping "

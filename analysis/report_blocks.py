@@ -256,7 +256,7 @@ CLASSIFICATION = {
 
     # --- s5 Usage profile ---------------------------------------------
     "s5#1": "prose", "s5#2": "prose", "s5#3": "prose", "s5#4": "prose",
-    "s5#5": "prose", "s5#6": "prose",
+    "s5#5": "prose",
 
     # --- s6 Battery hardware -------------------------------------------
     "s6#2": "human",   # framing incl. current incentive status -- INCENTIVE_STATUS is a KNOWN_GAP
@@ -334,7 +334,7 @@ CLASSIFICATION = {
     "s9#5": "prose",   # EV report card -- EV_SESSION_COUNT/ANNUAL_KWH/AVG_SESSION_KWH/
                         # WINDOW_DECOMPOSITION/SOP_COMPLIANCE_PCT, behavior_rebuild.json
     "s9#6": "prose",   # wildcard plan -- WILDCARD_PLAN + BEST_PLAN tokens, qualitative verdict
-    "s5#8": "prose",   # phantom honesty note, qualitative
+    "s5#7": "prose",   # phantom honesty note, qualitative
 
     # --- s10 Bills, gas & electrification ----------------------------
     "s10#1": "prose",  # bill facts -- narrative rows, not a uniform artifact loop
@@ -374,7 +374,7 @@ CLASSIFICATION = {
     "s13#9": "prose",  # battery on the measured spread -- BATTERY_ON_MEASURED_SPREAD /
                         # SPREAD_BATTERY_SEED_SAVING, tou_spread.json:battery
     "s13#10": "prose", # scope caveat, qualitative
-    "s5#7": "prose", # night floor -- the seven NIGHT_FLOOR_* tokens, quiet_night_floor.json
+    "s5#6": "prose", # night floor -- the seven NIGHT_FLOOR_* tokens, quiet_night_floor.json
     "s13#11": "data",  # one <tr> per season x TOU-period -- analysis/rates.py
     "s13#12": "prose", # rate-table provenance, qualitative
 

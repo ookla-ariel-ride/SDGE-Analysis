@@ -417,7 +417,7 @@ SITES = (
      r"window \((?P<g1>\d{4}-\d\d-\d\d)\.\.(?P<g2>\d{4}-\d\d-\d\d)\) are not",
      {"g1": "audit_first_iso", "g2": "audit_last_iso"}),
     ("TECHNICAL.md:audit_periods:one-these", _T, "audit",
-     r"one of these (?P<g1>\d+) periods\. It is the",
+     r"one of these (?P<g1>\d+) periods\. The term is a measured",
      {"g1": "audit_periods"}),
     ("TECHNICAL.md:audit_periods:against-the-real", _T, "audit",
      r"against the real (?P<g1>\d+)\-period bill",
@@ -630,6 +630,9 @@ SITES = (
     ("index.html:gas_audit_statements:gas-baseline-uses", _I, "audit",
      r"gas baseline uses (?P<g1>\d+) gas bill PDFs\. The longer",
      {"g1": "gas_audit_statements"}),
+    ("index.html:gas_audit_statements:annual-gas-baseline-bill", _I, "audit",
+     r"The (?P<g1>\d+) statements in the annual gas baseline bill",
+     {"g1": "gas_audit_statements"}),
     # -- round 4: figures the round-3 EXEMPT list accepted at any value ------
     ("TECHNICAL.md:gas_split_statements:mid-cycle", _T, "corpus",
      r"real gas corpus has (?P<g1>\d+) statements with a mid\-cycle Gas Service "
@@ -707,7 +710,7 @@ SITES = (
       "tu_done_stmt_first_iso", "g8": "tu_done_stmt_last_iso"}),
     ("TECHNICAL.md:tu_open_n:incomplete-years", _T, "trueup",
      r"the (?P<g1>\w+) incomplete years: (?P<g2>\d{4}-\d\d-\d\d), only (?P<g3>\d+) "
-     r"of (?P<g4>\d+) days covered since the corpus starts mid\-cycle, and "
+     r"of at least (?P<g4>\d+) days covered since the corpus starts mid\-cycle, and "
      r"(?P<g5>\d{4}-\d\d-\d\d), still accruing at (?P<g6>\d+) days\)",
      {"g1": "tu_open_n", "g2": "tu_open_1_iso", "g3": "tu_open_1_days", "g4": "=365",
       "g5": "tu_open_2_iso", "g6": "tu_open_2_days"}),
@@ -903,11 +906,11 @@ EXEMPT = (
      None, _METER),
     (_T, r"<<model_first>>(?:–| through )<<model_last>>", None, _METER),
     (_I, r"<<model_first>> to <<model_last>>", None, _METER),
-    (_T, r"The export used here covered 2025-07-01 through <<model_last_iso>>", 1,
-     "pinned: the first day of the raw interval export the meter window was cut "
-     "from (the last day is derived). The export is private and no tracked "
-     "artifact records its first day. Source to read: the Green Button export "
-     "under private/1-raw-data/"),
+    (_T, r"The export used here covers 2025-06-27 through 2026-07-26", 1,
+     "pinned: the extent of the raw interval export the meter window was cut "
+     "from. The export is private; data/gross_import_decomposition.json "
+     "meta.data_sources records this extent as text. Source to read: that "
+     "field, and the Green Button export under private/1-raw-data/"),
     (_T, r"<<model_first_iso>>(?:\.\.| through )<<dsgs_last_iso>>", None, _DSGS),
     (_I, r"<<model_first_iso>>(?:–| through )<<dsgs_last_iso>>", None, _DSGS),
 )

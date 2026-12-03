@@ -12929,7 +12929,7 @@ def case_the_poison_harness_does_not_claim_findings_it_does_not_close():
 #     A short repeated number is not flagged, and neither is a figure repeated
 #     in a DIFFERENT CONTAINER. The live example of the latter is the lifetime
 #     table, which prints the first year's value in both the annual and the
-#     cumulative cell (report-template.html:885) -- and be precise about WHICH
+#     cumulative cell (report-template.html:891) -- and be precise about WHICH
 #     rule spares it, because there are two and only one of them is load-
 #     bearing. Today's FIRST_YEAR_VALUE happens to be 7 characters, one under
 #     _SEAM_MIN_ECHO, so the length floor would exclude it anyway; that is an
@@ -13278,7 +13278,7 @@ _SEAM_INLINE_TAGS = frozenset((
 # or list items are not one run of text however few characters of markup the
 # author put between them, so the echo rule does not compare ACROSS one at all
 # -- not "at a distance", not at all. That is what spares the lifetime table's
-# cumulative column (report-template.html:885, which prints FIRST_YEAR_VALUE in
+# cumulative column (report-template.html:891, which prints FIRST_YEAR_VALUE in
 # both the annual and the cumulative cell) no matter how long that value grows,
 # and it does so without a second threshold to tune.
 #
@@ -13448,7 +13448,7 @@ _SEAM_CLASSES = ("doubled-sigil", "missing-unit", "echoed-phrase")
 #
 # ONE STATED LIMIT: a marker cannot separate two occurrences of the SAME token
 # on the SAME line. Several template lines print a token twice -- the lifetime
-# table's row (report-template.html:885, FIRST_YEAR_VALUE in both the annual
+# table's row (report-template.html:891, FIRST_YEAR_VALUE in both the annual
 # and the cumulative cell) is the one this file has reason to name elsewhere --
 # and none of them is allowlisted, so an entry for one would excuse both.
 # Line numbers are the next granularity down and they do not help here either.
@@ -16065,14 +16065,14 @@ def case_the_lifetime_tables_cumulative_cell_is_not_an_echo():
     clear the floor, and a case that passed only because of the floor fails.
 
     The line number is pinned too. Three contextual comments in this file name
-    report-template.html:885 as this row. Keep those citations synchronized
+    report-template.html:891 as this row. Keep those citations synchronized
     when template edits move it."""
     text = rt.TEMPLATE.read_text()
     row = _seam_template_line("FIRST_YEAR_VALUE", text)
     lineno = text.splitlines().index(row) + 1
-    assert lineno == 885, (
+    assert lineno == 891, (
         f"the lifetime table's repeated-value row is report-template.html:{lineno}, "
-        "not 885. Update the three contextual comments that name that line -- "
+        "not 891. Update the three contextual comments that name that line -- "
         "the class 3 explanation, container-boundary policy, and allowlist "
         "limitation -- in the same edit, which is what this assertion exists to force")
     assert row.count("{{FIRST_YEAR_VALUE}}") == 2, (
@@ -18258,37 +18258,46 @@ def case_evening_only_basis_names_its_load_and_refuses_a_changed_basis():
 _MB_321 = "matched_june2026_basis"
 
 
-def _sequenced_321(first, last, first_saving, incremental, years, standalone_saving,
-                   standalone_years, order_status="supported", cheaper=True, saves=True):
+_ORDER_MISSING_321 = [
+    "the installation dates of the two appliances (the length and season of the interval "
+    "between them)",
+    "a discount rate for that interval",
+    "the decision objective (for example least cost outstanding, or most saving while "
+    "only one step is done)",
+]
+_MISSING_WORDS_321 = "the installation dates, a discount rate and the decision objective"
+_INSTALL_321 = {"water_heater": 4000, "furnace": 5000}
+
+
+def _sequenced_321(alone, joint, final_years, alone_years):
     """One price basis's sequenced_step_paybacks, in the shape
-    all_electric_endgame.py writes: the by_order record and the
-    chosen_order_final_step summary derived from it."""
-    key = f"{first}_then_{last}"
-    final_status = "payback" if years is not None else "no_payback"
-    return {
-        "chosen_order": key,
-        "by_order": {key: {
-            "order": [first, last],
-            "first_step": {"step": first, "annual_net_savings_usd": first_saving},
+    all_electric_endgame.py writes: both sequences under by_order, neither
+    chosen. `alone` is each appliance's standalone saving, `joint` the joint
+    saving; a final step's incremental saving is the joint saving less the
+    other appliance's standalone saving. `final_years` and `alone_years` are
+    the paybacks, worked by hand beside each call and typed in."""
+    def step(years):
+        return "payback" if years is not None else "no_payback"
+    by_order = {}
+    for first, last in (("water_heater", "furnace"), ("furnace", "water_heater")):
+        incremental = round(joint - alone[first], 2)
+        by_order[f"{first}_then_{last}"] = {
+            "sequence": [first, last], "sequence_kind": "illustrative",
+            "first_step": {"step": first, "savings_basis": "standalone",
+                           "annual_net_savings_usd": alone[first]},
             "final_step": {"step": last, "savings_basis": "incremental",
+                           "install_usd": _INSTALL_321[last],
                            "annual_incremental_net_savings_usd": incremental,
-                           "payback_years": years, "status": final_status,
-                           "standalone_payback_years": standalone_years},
-            "joint_annual_net_savings_usd": round(first_saving + incremental, 2),
-            "step_savings_add_back_to_joint": True}},
-        "chosen_order_final_step": {
-            "step": last, "first_step": first, "order": [first, last],
-            "order_status": order_status,
-            "annual_incremental_net_savings_usd": incremental,
-            "final_step_payback_years": years, "final_step_status": final_status,
-            "standalone_annual_net_savings_usd": standalone_saving,
-            "standalone_payback_years": standalone_years,
-            "standalone_status": "payback" if standalone_years is not None else "no_payback"},
-        "order_comparison": {
-            "order_status": order_status,
-            "dominance_test": "holds" if order_status == "supported" else "does_not_hold",
-            "chosen_first_step_costs_no_more": cheaper,
-            "chosen_first_step_saves_no_less": saves}}
+                           "payback_years": final_years[last], "status": step(final_years[last]),
+                           "standalone_annual_net_savings_usd": alone[last],
+                           "standalone_payback_years": alone_years[last],
+                           "standalone_status": step(alone_years[last])},
+            "joint_annual_net_savings_usd": joint,
+            "step_savings_add_back_to_joint": True}
+    return {"sequence_kind": "illustrative", "installation_order": "not_determined",
+            "installation_order_missing_inputs": list(_ORDER_MISSING_321),
+            "same_joint_saving_and_combined_install_in_both_sequences": True,
+            "by_order": by_order}
 
 
 def _matched_docs_321():
@@ -18296,38 +18305,51 @@ def _matched_docs_321():
     Each published-basis figure is 9999 so a token that reads the wrong key
     prints it.
 
-    THE TWO BASES ORDER THE APPLIANCES DIFFERENTLY, on purpose. Published:
-    water heater first, furnace last. Matched: furnace first, water heater
-    last. A token that takes the device from one basis and the figures from
-    the other prints a sentence neither block holds."""
+    THE TWO BASES HOLD DIFFERENT FIGURES FOR EVERY STEP, on purpose, and on
+    the matched basis one final step has no payback. A token that takes a
+    device or a sequence from one basis and a figure from the other prints a
+    sentence neither block holds."""
     basis = {"status": "available", "single_rate_vintage": True,
              "gas_statement_selection": {"electricity_rate_effective_date": "2031-03-15"}}
     hp = {"applicable": True,
           "price_basis": {_MB_321: dict(basis)},
           "gas_savings_annual_usd": 9999.0,
           "gas_savings_annual_usd_matched_june2026_basis": 1234.5,
+          # Every published saving is +9999.00: positive, so a matched saving
+          # changes sign exactly when it is at or below zero (COP 2.8 only).
           "payback": {"central_3.5": {"annual_net_savings_usd": 9999.0,
-                                      "standalone": {"payback_years": 9999.0}}},
+                                      "standalone": {"payback_years": 9999.0}},
+                      "high_4.2": {"annual_net_savings_usd": 9999.0},
+                      "low_2.8": {"annual_net_savings_usd": 9999.0}},
           "payback_matched_june2026_basis": {
               "central_3.5": {"annual_net_savings_usd": 10.0,
+                              "published_basis_annual_net_savings_usd": 9999.0,
                               "net_savings_sign_changes_vs_published_basis": False,
                               "standalone": {"payback_years": 300.04},
                               "marginal_over_ac_replacement": {"payback_years": 80.06}},
               "high_4.2": {"annual_net_savings_usd": 1050.5,
+                           "published_basis_annual_net_savings_usd": 9999.0,
                            "net_savings_sign_changes_vs_published_basis": False},
               "low_2.8": {"annual_net_savings_usd": -0.5,
+                          "published_basis_annual_net_savings_usd": 9999.0,
                           "net_savings_sign_changes_vs_published_basis": True}}}
     eg = {"applicable": True,
           "price_basis": {_MB_321: dict(basis)},
-          # Published: 80.00 + 20.00 = 100.00. The furnace costs 5,000:
-          # 5,000 / 20.00 = 250.0 yr as the final step, and
-          # 5,000 / 30.00 = 166.67 yr as the only conversion.
+          # Published. Alone: water heater 80.00, furnace 30.00. Joint 100.00.
+          # The water heater costs 4,000 and the furnace 5,000.
+          #   furnace after the water heater  100.00 - 80.00 = 20.00   5,000 / 20.00 = 250.0 yr
+          #   furnace alone                                            5,000 / 30.00 = 166.67 yr
+          #   water heater after the furnace  100.00 - 30.00 = 70.00   4,000 / 70.00 = 57.14 yr
+          #   water heater alone                                       4,000 / 80.00 = 50.0 yr
           "sequencing_and_paybacks": {"sequenced_step_paybacks": _sequenced_321(
-              "water_heater", "furnace", 80.0, 20.0, 250.0, 30.0, 166.67)},
-          # Matched: the ranking reverses. 60.00 + 17.70 = 77.70. The water
-          # heater costs 4,200: 4,200 / 17.70 = 237.29 yr as the final step and
-          # 4,200 / 25.00 = 168.0 yr alone. The furnace costs more and saves
-          # more, so the order is not determined.
+              {"water_heater": 80.0, "furnace": 30.0}, 100.0,
+              final_years={"furnace": 250.0, "water_heater": 57.1},
+              alone_years={"furnace": 166.7, "water_heater": 50.0})},
+          # Matched. Alone: water heater 80.00, furnace 10.00. Joint 77.70.
+          #   furnace after the water heater  77.70 - 80.00 = -2.30    no payback
+          #   furnace alone                                            5,000 / 10.00 = 500.0 yr
+          #   water heater after the furnace  77.70 - 10.00 = 67.70    4,000 / 67.70 = 59.08 yr
+          #   water heater alone                                       4,000 / 80.00 = 50.0 yr
           _MB_321: {
               "status": "available",
               "complete_transition_payback": {"combined_annual_net_savings_usd": 77.7,
@@ -18337,8 +18359,9 @@ def _matched_docs_321():
               "water_heater": {"annual_net_savings_usd": 80.0},
               "furnace_central_cop_3_5": {"annual_net_savings_usd": 10.0},
               "sequenced_step_paybacks": _sequenced_321(
-                  "furnace", "water_heater", 60.0, 17.7, 237.29, 25.0, 168.0,
-                  order_status="not_determined", cheaper=False, saves=True)}}
+                  {"water_heater": 80.0, "furnace": 10.0}, 77.7,
+                  final_years={"furnace": None, "water_heater": 59.1},
+                  alone_years={"furnace": 500.0, "water_heater": 50.0})}}
     return hp, eg
 
 
@@ -18355,21 +18378,25 @@ _MATCHED_TOKENS_321 = {
     "ENDGAME_MATCHED_TIER_OVERLAP": "$12.30/yr",
     "ENDGAME_MATCHED_WH_NET": "$80.00",
     "ENDGAME_MATCHED_FURNACE_NET": "$10.00",
-    # The matched basis lists the WATER HEATER last, with its own three figures.
+    # The matched basis: its own four figures, and one final step with no payback.
     "ENDGAME_MATCHED_FINAL_STEP_STATEMENT": (
-        "On the matched March 2031 basis, the standalone payback ranking lists the water "
-        "heater last. That ranking does not establish an installation order, and the order "
-        "is not determined. As the only conversion, the water heater has a standalone "
-        "payback of 168.0 years. If the water heater is the final step after the furnace, "
-        "its incremental saving is $17.70/yr, for a final-step payback of 237.3 years."),
+        "On the matched March 2031 basis, the installation order is not determined, because "
+        f"the record lacks {_MISSING_WORDS_321}. Two illustrative sequences price each "
+        "appliance as the final step. If the furnace follows the water heater, its "
+        "incremental saving is −$2.30/yr, so it has no final-step payback; as the only "
+        "conversion, its standalone payback is 500.0 years. If the water heater follows the "
+        "furnace, its incremental saving is $67.70/yr, for a final-step payback of 59.1 "
+        "years; as the only conversion, its standalone payback is 50.0 years."),
 }
 _FINAL_STEP_TOKENS_321 = {
     "ENDGAME_FINAL_STEP_STATEMENT": (
-        "With gas at each statement's own rates, the standalone payback ranking lists the "
-        "furnace last, and the record supports that installation order: the first step "
-        "costs no more and saves no less. As the only conversion, the furnace has a "
-        "standalone payback of 166.7 years. As the final step after the water heater, its "
-        "incremental saving is $20.00/yr, for a final-step payback of 250.0 years."),
+        "With gas at each statement's own rates, the installation order is not determined, "
+        f"because the record lacks {_MISSING_WORDS_321}. Two illustrative sequences price "
+        "each appliance as the final step. If the furnace follows the water heater, its "
+        "incremental saving is $20.00/yr, for a final-step payback of 250.0 years; as the "
+        "only conversion, its standalone payback is 166.7 years. If the water heater follows "
+        "the furnace, its incremental saving is $70.00/yr, for a final-step payback of 57.1 "
+        "years; as the only conversion, its standalone payback is 50.0 years."),
 }
 _HP_321, _EG_321 = "heat_pump_conversion.json", "all_electric_endgame.json"
 
@@ -18403,11 +18430,10 @@ def case_matched_basis_electrification_tokens_read_the_matched_keys_only():
 
 
 @case
-def case_each_final_step_sentence_reads_one_price_basis_when_the_order_reverses():
-    """Issue #321, review 3 finding 7. In the fixture the published basis
-    lists the furnace last and the matched basis lists the water heater last.
-    Each sentence must carry its own basis's device and that device's three
-    figures, and nothing from the other basis."""
+def case_each_sequence_statement_reads_one_price_basis_and_shows_both_sequences():
+    """Issue #321, review 3 finding 7 and review 4 finding 2. Each statement
+    carries its own basis's figures for BOTH sequences, names no installation
+    order, and takes nothing from the other basis."""
     hp, eg = _matched_docs_321()
     got = _resolve_321(["ENDGAME_FINAL_STEP_STATEMENT",
                         "ENDGAME_MATCHED_FINAL_STEP_STATEMENT"], hp, eg)
@@ -18415,41 +18441,63 @@ def case_each_final_step_sentence_reads_one_price_basis_when_the_order_reverses(
                           got["ENDGAME_MATCHED_FINAL_STEP_STATEMENT"])
     assert published == _FINAL_STEP_TOKENS_321["ENDGAME_FINAL_STEP_STATEMENT"], published
     assert matched == _MATCHED_TOKENS_321["ENDGAME_MATCHED_FINAL_STEP_STATEMENT"], matched
-    for foreign in ("lists the furnace last", "166.7", "250.0", "$20.00"):
+    for foreign in ("250.0", "166.7", "57.1", "$20.00", "$70.00"):
         assert foreign not in matched, f"the matched sentence carries a published figure: {foreign}"
-    for foreign in ("lists the water heater last", "168.0", "237.3", "$17.70"):
+    for foreign in ("500.0", "59.1", "$2.30", "$67.70"):
         assert foreign not in published, f"the published sentence carries a matched figure: {foreign}"
-    # No token renders a device name or one of the three figures alone.
+    for text in (published, matched):
+        # Symmetric: each appliance is the final step of one sequence.
+        assert text.count("If the furnace follows the water heater") == 1, text
+        assert text.count("If the water heater follows the furnace") == 1, text
+        for claim in ("supports", "lists the", "goes first", "recommended", "preferred order is"):
+            assert claim not in text, f"an installation order is asserted: {claim!r}"
+    # No token renders a device name or one of the figures alone.
     for retired in ("ENDGAME_FINAL_STEP_NAME", "ENDGAME_FINAL_STEP_SAVINGS",
                     "ENDGAME_FINAL_STEP_PAYBACK", "ENDGAME_MATCHED_FINAL_STEP_SAVINGS",
                     "ENDGAME_MATCHED_FINAL_STEP_PAYBACK"):
         assert retired not in rt.TOKENS, f"{retired} can be joined to another basis's device"
-    assert "{{ENDGAME_FINAL_STEP_STATEMENT}} {{ENDGAME_MATCHED_FINAL_STEP_STATEMENT}}" in \
-        rt.TEMPLATE.read_text(), "the template no longer renders the two sentences as a pair"
-    # A summary block that names a device its own by_order record does not.
+    template = rt.TEMPLATE.read_text()
+    assert ("<p>{{ENDGAME_FINAL_STEP_STATEMENT}}</p>\n"
+            "<p>{{ENDGAME_MATCHED_FINAL_STEP_STATEMENT}}</p>") in template, (
+        "the template no longer renders the two statements as adjacent paragraphs")
     refused = 0
-    for basis in ("published", "matched"):
+
+    def refuses(token, mutate):
         hp, eg = _matched_docs_321()
-        block = (eg["sequencing_and_paybacks"] if basis == "published" else eg[_MB_321])
-        summary = block["sequenced_step_paybacks"]["chosen_order_final_step"]
-        summary["step"], summary["first_step"] = summary["first_step"], summary["step"]
-        token = ("ENDGAME_FINAL_STEP_STATEMENT" if basis == "published"
-                 else "ENDGAME_MATCHED_FINAL_STEP_STATEMENT")
+        block = (eg["sequencing_and_paybacks"] if token == "ENDGAME_FINAL_STEP_STATEMENT"
+                 else eg[_MB_321])
+        mutate(block["sequenced_step_paybacks"])
         with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
-            assert _refuses_321(token), f"{token} rendered a device from the other order"
-        refused += 1
-    # An order status the dominance test contradicts.
-    for status, test in (("supported", "does_not_hold"), ("not_determined", "holds"),
-                         ("maybe", "holds")):
-        hp, eg = _matched_docs_321()
-        seq = eg["sequencing_and_paybacks"]["sequenced_step_paybacks"]
-        seq["chosen_order_final_step"]["order_status"] = status
-        seq["order_comparison"].update(order_status=status, dominance_test=test)
-        with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
-            assert _refuses_321("ENDGAME_FINAL_STEP_STATEMENT"), (status, test)
-        refused += 1
-    return ("with the order reversed between bases, each final-step sentence carries its "
-            f"own device and figures; {refused} mismatched records are refused")
+            return _refuses_321(token)
+
+    wh_first = "water_heater_then_furnace"
+    for token in ("ENDGAME_FINAL_STEP_STATEMENT", "ENDGAME_MATCHED_FINAL_STEP_STATEMENT"):
+        for why, mutate in {
+                # THE REVERSED ORDER ARRAY (review 4 finding 11): the sequence
+                # names furnace first while its own steps say water heater first.
+                "a reversed sequence array":
+                    lambda s: s["by_order"][wh_first].update(
+                        sequence=["furnace", "water_heater"]),
+                "a final step that names the first step's appliance":
+                    lambda s: s["by_order"][wh_first]["final_step"].update(step="water_heater"),
+                "an installation order the record does not hold":
+                    lambda s: s.update(installation_order=["water_heater", "furnace"]),
+                "an order with no missing input": lambda s: s.update(
+                    installation_order_missing_inputs=[]),
+                "a sequence called chosen": lambda s: s.update(sequence_kind="chosen"),
+                "one sequence removed": lambda s: s["by_order"].pop(wh_first),
+                "two joint savings": lambda s: s["by_order"][wh_first].update(
+                    joint_annual_net_savings_usd=101.0)}.items():
+            assert refuses(token, mutate), f"{token} rendered over {why}"
+            refused += 1
+    # Missing inputs this module has no words for are counted, not paraphrased.
+    hp, eg = _matched_docs_321()
+    eg["sequencing_and_paybacks"]["sequenced_step_paybacks"][
+        "installation_order_missing_inputs"] = ["a fourth input"]
+    assert "because the record lacks inputs the record lists as missing." in _resolve_321(
+        ["ENDGAME_FINAL_STEP_STATEMENT"], hp, eg)["ENDGAME_FINAL_STEP_STATEMENT"]
+    return ("each statement shows both sequences from its own basis and names no order; "
+            f"{refused} records that contradict their own operands are refused")
 
 
 @case
@@ -18617,8 +18665,22 @@ def case_no_payback_needs_an_explicit_null_beside_a_saving_that_is_not_positive(
             f"{refused} absent, null-with-saving and payback-without-saving records are refused")
 
 
+def _set_sign_change_321(hp, key, flips):
+    """Make one COP's record a case that changes sign, or one that does not,
+    in its operands as well as its flag: the published saving takes the
+    opposite sign of the matched saving, or the same one."""
+    case = hp["payback_matched_june2026_basis"][key]
+    matched_positive = case["annual_net_savings_usd"] > 0
+    published = 40.0 if matched_positive != flips else -40.0
+    case["published_basis_annual_net_savings_usd"] = published
+    case["net_savings_sign_changes_vs_published_basis"] = flips
+    hp["payback"].setdefault(key, {})["annual_net_savings_usd"] = published
+
+
 @case
 def case_matched_sign_change_renders_no_one_and_several_reversals():
+    """The matched savings are +10.00, +1,050.50 and -0.50. A case changes
+    sign when its published saving sits on the other side of zero."""
     keys = ("central_3.5", "high_4.2", "low_2.8")
     expected = {
         (False, False, False): "No tested case changes sign.",
@@ -18630,8 +18692,7 @@ def case_matched_sign_change_renders_no_one_and_several_reversals():
     for flips, sentence in expected.items():
         hp, eg = _matched_docs_321()
         for key, flag in zip(keys, flips):
-            hp["payback_matched_june2026_basis"][key][
-                "net_savings_sign_changes_vs_published_basis"] = flag
+            _set_sign_change_321(hp, key, flag)
         got = _resolve_321(["HP_MATCHED_SIGN_CHANGE"], hp, eg)["HP_MATCHED_SIGN_CHANGE"]
         assert got == sentence, (flips, got)
     # A flag that is not true or false is not a count of anything.
@@ -18640,24 +18701,50 @@ def case_matched_sign_change_renders_no_one_and_several_reversals():
         "net_savings_sign_changes_vs_published_basis"]
     with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
         assert _refuses_321("HP_MATCHED_SIGN_CHANGE"), "rendered with a missing sign record"
-    return f"HP_MATCHED_SIGN_CHANGE renders {len(expected)} sign-reversal counts"
+    # THE FLIPPED FLAG (issue #321, review 4 finding 11). Only the label
+    # changes; the two savings beside it still say what happened.
+    refused = 0
+    for key, flag, why in (("low_2.8", False, "-0.50 against +9,999.00 labeled no change"),
+                           ("central_3.5", True, "+10.00 against +9,999.00 labeled a change")):
+        hp, eg = _matched_docs_321()
+        hp["payback_matched_june2026_basis"][key][
+            "net_savings_sign_changes_vs_published_basis"] = flag
+        with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+            assert _refuses_321("HP_MATCHED_SIGN_CHANGE"), f"rendered over {why}"
+        refused += 1
+    # The published saving in the matched block is a copy; the two must agree.
+    hp, eg = _matched_docs_321()
+    hp["payback"]["low_2.8"]["annual_net_savings_usd"] = -3.0
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("HP_MATCHED_SIGN_CHANGE"), "rendered over two published savings"
+    hp, eg = _matched_docs_321()
+    del hp["payback_matched_june2026_basis"]["high_4.2"]["published_basis_annual_net_savings_usd"]
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("HP_MATCHED_SIGN_CHANGE"), "rendered with an operand missing"
+    return (f"HP_MATCHED_SIGN_CHANGE renders {len(expected)} sign-reversal counts and refuses "
+            f"{refused + 3} records whose flag and savings disagree")
 
 
 @case
-def case_final_step_sentences_render_no_payback_and_refuse_records_they_do_not_describe():
+def case_sequence_statements_render_no_payback_and_refuse_records_they_do_not_describe():
     no_payback = "no payback (no positive annual saving)"
-    # The published final step with no positive saving: 80.00 + (-5.00) = 75.00,
-    # and the furnace alone losing 1.00/yr.
+    # Alone: water heater 80.00, furnace -1.00. Joint 75.00.
+    #   furnace after the water heater  75.00 - 80.00 = -5.00    no payback, and none alone
+    #   water heater after the furnace  75.00 - (-1.00) = 76.00  4,000 / 76.00 = 52.63 yr
     hp, eg = _matched_docs_321()
     eg["sequencing_and_paybacks"]["sequenced_step_paybacks"] = _sequenced_321(
-        "water_heater", "furnace", 80.0, -5.0, None, -1.0, None)
+        {"water_heater": 80.0, "furnace": -1.0}, 75.0,
+        final_years={"furnace": None, "water_heater": 52.6},
+        alone_years={"furnace": None, "water_heater": 50.0})
     got = _resolve_321(_FINAL_STEP_TOKENS_321, hp, eg)["ENDGAME_FINAL_STEP_STATEMENT"]
     assert got == (
-        "With gas at each statement's own rates, the standalone payback ranking lists the "
-        "furnace last, and the record supports that installation order: the first step costs "
-        f"no more and saves no less. As the only conversion, the furnace has {no_payback}. "
-        "As the final step after the water heater, its incremental saving is −$5.00/yr, so it "
-        "has no final-step payback."), got
+        "With gas at each statement's own rates, the installation order is not determined, "
+        f"because the record lacks {_MISSING_WORDS_321}. Two illustrative sequences price "
+        "each appliance as the final step. If the furnace follows the water heater, its "
+        "incremental saving is −$5.00/yr, so it has no final-step payback; as the only "
+        f"conversion, it has {no_payback}. If the water heater follows the furnace, its "
+        "incremental saving is $76.00/yr, for a final-step payback of 52.6 years; as the "
+        "only conversion, its standalone payback is 50.0 years."), got
 
     def published(mutate):
         hp, eg = _matched_docs_321()
@@ -18665,40 +18752,49 @@ def case_final_step_sentences_render_no_payback_and_refuse_records_they_do_not_d
         with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
             return _refuses_321("ENDGAME_FINAL_STEP_STATEMENT")
 
+    def record(seq):
+        return seq["by_order"]["water_heater_then_furnace"]
+
     def final(seq):
-        return seq["by_order"][seq["chosen_order"]]["final_step"]
+        return record(seq)["final_step"]
 
     mutations = {
         "a standalone saving labeled as the final step":
             lambda s: final(s).update(savings_basis="standalone"),
         "steps flagged as not adding back":
-            lambda s: s["by_order"][s["chosen_order"]].update(step_savings_add_back_to_joint=False),
+            lambda s: record(s).update(step_savings_add_back_to_joint=False),
         "an incremental saving that does not add back to the joint saving":
-            lambda s: s["by_order"][s["chosen_order"]].update(joint_annual_net_savings_usd=101.0),
-        "a summary saving that differs from the by_order saving":
-            lambda s: s["chosen_order_final_step"].update(annual_incremental_net_savings_usd=21.0),
-        "a summary payback that differs from the by_order payback":
-            lambda s: s["chosen_order_final_step"].update(final_step_payback_years=166.67),
+            lambda s: final(s).update(annual_incremental_net_savings_usd=21.0),
+        # FINITE AGAINST NULL (review 4 finding 11): a payback and its saving
+        # are read together, in both directions.
         "a final-step payback removed beside a positive saving":
-            lambda s: (s["chosen_order_final_step"].pop("final_step_payback_years"),
-                       final(s).pop("payback_years")),
+            lambda s: final(s).pop("payback_years"),
         "a null final-step payback beside a positive saving":
-            lambda s: (s["chosen_order_final_step"].update(final_step_payback_years=None),
-                       final(s).update(payback_years=None)),
+            lambda s: final(s).update(payback_years=None),
         "status no_payback beside a positive saving and a payback":
-            lambda s: (s["chosen_order_final_step"].update(final_step_status="no_payback"),
-                       final(s).update(status="no_payback")),
-        "an unknown final-step status":
-            lambda s: (s["chosen_order_final_step"].update(final_step_status="unknown"),
-                       final(s).update(status="unknown")),
-        "a standalone payback removed":
-            lambda s: (s["chosen_order_final_step"].pop("standalone_payback_years"),
-                       final(s).pop("standalone_payback_years")),
+            lambda s: final(s).update(status="no_payback"),
+        "a finite payback beside a saving that is not positive":
+            lambda s: (final(s).update(annual_incremental_net_savings_usd=-20.0),
+                       record(s).update(joint_annual_net_savings_usd=60.0),
+                       s["by_order"]["furnace_then_water_heater"].update(
+                           joint_annual_net_savings_usd=60.0),
+                       s["by_order"]["furnace_then_water_heater"]["final_step"].update(
+                           annual_incremental_net_savings_usd=30.0)),
+        "an unknown final-step status": lambda s: final(s).update(status="unknown"),
+        # 5,000 / 20.00 is 250.0 years; the record says 166.7, the standalone figure.
+        "a final-step payback its install cost and saving do not give":
+            lambda s: final(s).update(payback_years=166.7),
+        "a standalone payback its install cost and saving do not give":
+            lambda s: final(s).update(standalone_payback_years=250.0),
+        "a standalone payback removed": lambda s: final(s).pop("standalone_payback_years"),
         "a null standalone payback beside a positive standalone saving":
-            lambda s: (s["chosen_order_final_step"].update(standalone_payback_years=None),
-                       final(s).update(standalone_payback_years=None)),
-        "no order comparison": lambda s: s.pop("order_comparison"),
-        "no summary block": lambda s: s.pop("chosen_order_final_step"),
+            lambda s: final(s).update(standalone_payback_years=None),
+        "no install cost": lambda s: final(s).pop("install_usd"),
+        # The furnace's standalone saving is 30.00 where it goes first.
+        "a standalone saving that differs between the two sequences":
+            lambda s: final(s).update(standalone_annual_net_savings_usd=31.0,
+                                      standalone_payback_years=161.3),
+        "no by_order record": lambda s: s.pop("by_order"),
     }
     for why, mutate in mutations.items():
         assert published(mutate), f"ENDGAME_FINAL_STEP_STATEMENT rendered over {why}"
@@ -18706,23 +18802,28 @@ def case_final_step_sentences_render_no_payback_and_refuse_records_they_do_not_d
     del eg["sequencing_and_paybacks"]["sequenced_step_paybacks"]
     with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
         assert _refuses_321("ENDGAME_FINAL_STEP_STATEMENT"), "rendered with no sequenced record"
-    # The committed artifact, by hand: the furnace costs 14,529.
-    #   published  14,529 / 87.72 = 165.63   14,529 / 57.32 = 253.47
-    #   matched    14,529 / 60.60 = 239.75   14,529 / 29.30 = 495.87
+    # The committed artifact, by hand. The furnace costs 14,529 and the water
+    # heater 4,200.
+    #   published  14,529 / 67.56 = 215.05    4,200 / 116.51 = 36.05
+    #   matched    14,529 / 39.91 = 364.04    4,200 / 103.10 = 40.74
     if rt._json(_EG_321).get("applicable") is not False:
         live = {n: rt.resolve_token(n) for n in ("ENDGAME_FINAL_STEP_STATEMENT",
                                                  "ENDGAME_MATCHED_FINAL_STEP_STATEMENT")}
         assert live["ENDGAME_FINAL_STEP_STATEMENT"].endswith(
-            "As the only conversion, the furnace has a standalone payback of 165.6 years. As "
-            "the final step after the water heater, its incremental saving is $57.32/yr, for a "
-            "final-step payback of 253.5 years."), live
+            "If the furnace follows the water heater, its incremental saving is $67.56/yr, "
+            "for a final-step payback of 215.1 years; as the only conversion, its standalone "
+            "payback is 167.0 years. If the water heater follows the furnace, its incremental "
+            "saving is $116.51/yr, for a final-step payback of 36.0 years; as the only "
+            "conversion, its standalone payback is 30.9 years."), live
         assert live["ENDGAME_MATCHED_FINAL_STEP_STATEMENT"].startswith(
-            "On the matched June 2026 basis, the standalone payback ranking lists the furnace "
-            "last") and live["ENDGAME_MATCHED_FINAL_STEP_STATEMENT"].endswith(
-            "As the only conversion, the furnace has a standalone payback of 239.8 years. As "
-            "the final step after the water heater, its incremental saving is $29.30/yr, for a "
-            "final-step payback of 495.9 years."), live
-    return (f"no payback renders in both clauses and the final-step sentence refuses "
+            "On the matched June 2026 basis, the installation order is not determined") and \
+            live["ENDGAME_MATCHED_FINAL_STEP_STATEMENT"].endswith(
+            "If the furnace follows the water heater, its incremental saving is $39.91/yr, "
+            "for a final-step payback of 364.0 years; as the only conversion, its standalone "
+            "payback is 242.1 years. If the water heater follows the furnace, its incremental "
+            "saving is $103.10/yr, for a final-step payback of 40.7 years; as the only "
+            "conversion, its standalone payback is 34.1 years."), live
+    return (f"no payback renders in both clauses and the sequence statement refuses "
             f"{len(mutations) + 1} records")
 
 
@@ -19273,115 +19374,277 @@ def case_engine_difference_states_the_gap_and_assigns_no_cause():
     return f"ENGINE_DIFFERENCE_STATEMENT renders three states and refuses {refused} records"
 
 
+_ORDER_NOT_AN_ORDER_321 = ("That comparison ranks standalone paybacks; it does not establish "
+                           "an installation order.")
+_ORDER_CROSSOVER_321 = ("That crossover ranks standalone paybacks; it does not establish an "
+                        "installation order.")
+
+
+def _order_scenario_321(share, wh_saving, wh_years, furnace_install, furnace_saving,
+                        lower, larger, dominant, ranking):
+    """One illustrated share. Every label is typed here by hand from the
+    figures beside it, never computed by this file."""
+    return {"water_heater_share": share, "water_heater_install_usd": 4000,
+            "water_heater_annual_net_savings_usd": wh_saving,
+            "water_heater_payback_years": wh_years,
+            "furnace_install_usd": furnace_install,
+            "furnace_annual_net_savings_usd": furnace_saving,
+            "standalone_payback_ranking": ranking,
+            "lower_install_cost_step": lower, "larger_annual_net_saving_step": larger,
+            "annual_dominance": "holds" if dominant else "does_not_hold",
+            "step_with_lower_cost_and_larger_annual_saving": dominant,
+            "installation_order": "not_determined",
+            "installation_order_missing_inputs": list(_ORDER_MISSING_321)}
+
+
 def _order_doc_321():
-    """all_electric_endgame.json with a hand-written share_robustness. The
-    furnace's standalone ranking: supported at 90% and 60%, not determined at
-    25%. Over an AC replacement: no crossover, and furnace-first at all
-    three."""
-    def scenario(share, status, first=None, cheaper=True, saves=True):
-        out = {"water_heater_share": share, "order_status": status,
-               "first_step_costs_no_more": cheaper, "first_step_saves_no_less": saves,
-               "dominance_test": "holds" if status == "supported" else "does_not_hold"}
-        if status == "supported":
-            other = "furnace" if first == "water_heater" else "water_heater"
-            out.update(order=[first, other], not_determined_missing_inputs=[])
-        else:
-            out.update(order="not_determined",
-                       not_determined_missing_inputs=list(rt._ORDER_MISSING_INPUTS))
-        return out
+    """all_electric_endgame.json with a hand-written share_robustness.
+
+    The water heater costs 4,000 at every share. Its saving and payback:
+
+        share   saving    payback
+        90%     120.00    4,000 / 120.00 =  33.3 yr
+        60%      50.00    4,000 /  50.00 =  80.0 yr
+        25%      20.00    4,000 /  20.00 = 200.0 yr
+
+    STANDALONE BASIS. The furnace costs 14,000 and saves 100.00: 140.0 yr.
+    The water heater's payback is shorter at 90% and 60% and longer at 25%,
+    so the two cross between 25% and 60%; the record says 30.5%. The water
+    heater costs less at every share. It also saves more at 90% only.
+
+    OVER AN AC REPLACEMENT. The furnace costs 3,000 and saves 100.00: 30.0 yr,
+    shorter than the water heater's payback at all three shares, so there is
+    no crossing. The furnace costs less at every share. The water heater
+    saves more at 90% only."""
+    wh, f = "water_heater", "furnace"
+    crossover = {"crossover_kind": "standalone_payback_crossover",
+                 "crossover_establishes_installation_order": False,
+                 "crossover_searched_shares": [0.0001, 1.0],
+                 "crossover_no_finite_payback_for": [],
+                 "installation_order": "not_determined",
+                 "installation_order_missing_inputs": list(_ORDER_MISSING_321)}
     doc = copy.deepcopy(rt._json("all_electric_endgame.json"))
     doc["applicable"] = True
-    doc["sequencing_and_paybacks"] = dict(doc.get("sequencing_and_paybacks") or {})
-    doc["sequencing_and_paybacks"].update(order=["water_heater", "furnace"],
-                                          order_status="supported")
-    doc["sequencing_and_paybacks"]["share_robustness"] = {
-        "crossover_kind": "standalone_payback_crossover",
-        "crossover_establishes_installation_order": False,
-        "crossover_water_heater_share": 0.305, "robust_across_named_scenarios": True,
-        "named_scenarios": {
-            "a": scenario(0.9, "supported", "water_heater"),
-            "b": scenario(0.6, "supported", "water_heater"),
-            "c": scenario(0.25, "not_determined", saves=False)},
-        "marginal_basis": {
-            "crossover_kind": "standalone_payback_crossover",
-            "crossover_establishes_installation_order": False,
-            "crossover_water_heater_share": None,
-            "furnace_install_usd": 3000, "furnace_payback_years": 12.34,
-            "furnace_payback_years_basis": "marginal_over_ac_replacement",
-            "named_scenarios": {k: scenario(s, "supported", "furnace")
-                                for k, s in (("a", 0.9), ("b", 0.6), ("c", 0.25))}}}
+    doc["sequencing_and_paybacks"] = {
+        "installation_order": "not_determined",
+        "installation_order_missing_inputs": list(_ORDER_MISSING_321),
+        "not_verified_caveat": "the water-heater share is not verified",
+        "standalone_payback_ranking": [wh, f],
+        "sequenced_step_paybacks": {"annual_comparison": {
+            "steps": {wh: {"install_usd": 4000, "standalone_annual_net_savings_usd": 120.0,
+                           "standalone_payback_years": 33.3},
+                      f: {"install_usd": 14000, "standalone_annual_net_savings_usd": 100.0,
+                          "standalone_payback_years": 140.0}},
+            "lower_install_cost_step": wh, "larger_annual_net_saving_step": wh,
+            "annual_dominance": "holds", "step_with_lower_cost_and_larger_annual_saving": wh}},
+        "share_robustness": dict(
+            crossover, crossover_outcome="crossing_at_share", crossover_water_heater_share=0.305,
+            named_scenarios={
+                "a": _order_scenario_321(0.9, 120.0, 33.3, 14000, 100.0, wh, wh, wh, [wh, f]),
+                "b": _order_scenario_321(0.6, 50.0, 80.0, 14000, 100.0, wh, f, None, [wh, f]),
+                "c": _order_scenario_321(0.25, 20.0, 200.0, 14000, 100.0, wh, f, None, [f, wh])},
+            marginal_basis=dict(
+                crossover, crossover_outcome="no_crossing_furnace_shorter_at_every_share",
+                crossover_water_heater_share=None,
+                furnace_install_usd=3000, furnace_payback_years=30.0,
+                furnace_payback_years_basis="marginal_over_ac_replacement",
+                named_scenarios={
+                    "a": _order_scenario_321(0.9, 120.0, 33.3, 3000, 100.0, f, wh, None, [f, wh]),
+                    "b": _order_scenario_321(0.6, 50.0, 80.0, 3000, 100.0, f, f, f, [f, wh]),
+                    "c": _order_scenario_321(0.25, 20.0, 200.0, 3000, 100.0, f, f, f, [f, wh])}))}
     return doc
 
 
 @case
-def case_appliance_order_tokens_call_the_crossover_a_crossover_and_follow_each_status():
-    """Issue #321, review 3 finding 4: a share at which two standalone
-    paybacks are equal does not say which appliance to install first."""
+def case_appliance_order_tokens_state_annual_facts_and_no_installation_order():
+    """Issue #321, review 3 finding 4 and review 4 finding 2: annual savings
+    and a payback crossover do not say which appliance to install first. The
+    tokens say the order is not determined at every share and state which
+    step costs less and saves more per year."""
     name = "all_electric_endgame.json"
-    crossover = ("That crossover ranks standalone paybacks; it does not establish an "
-                 "installation order.")
+    undetermined = ("not determined at any illustrated share, because the record lacks "
+                    f"{_MISSING_WORDS_321}. The comparisons here use repeated whole-year "
+                    "figures.")
     got = _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: _order_doc_321()})
     assert got == (
         "On the furnace's standalone install-cost basis, the two standalone paybacks are equal "
-        f"at a 30.5% water-heater share. {crossover} The record supports water-heater-first at "
-        "the illustrated 90% and 60% shares, where the first step costs no more and saves no "
-        "less. At the illustrated 25% share the order is not determined: the lower-cost step "
-        "also saves less there, so the order depends on the time between the installations, a "
-        "discount rate and the decision objective."), got
-    got = _renders_or_refuses_321("ELECTRIFICATION_ORDER_OVER_AC", {name: _order_doc_321()})
-    assert got == (
+        f"at a 30.5% water-heater share. {_ORDER_CROSSOVER_321} The installation order is "
+        f"{undetermined} At the illustrated 90% share, the water heater costs less to install "
+        "and saves more per year. At the illustrated 60% and 25% shares, the water heater "
+        "costs less to install and the furnace saves more per year. The actual share is not "
+        "verified."), got
+    over_ac = _renders_or_refuses_321("ELECTRIFICATION_ORDER_OVER_AC", {name: _order_doc_321()})
+    assert over_ac == (
         "If an AC replacement is already due, the furnace costs its $3,000 extra over that "
-        "replacement, with a 12.3-year payback on that cost. On that basis, the water heater's "
-        "standalone payback stays longer than the furnace's at every share up to 100%, so the "
-        "two paybacks do not cross. The record supports furnace-first at the illustrated 90%, "
-        "60% and 25% shares, where the first step costs no more and saves no less."), got
+        "replacement, with a 30.0-year payback on that cost. On that basis, the furnace's "
+        "payback is shorter than the water heater's standalone payback at every share "
+        f"searched, the 100% share included, so the two do not cross. {_ORDER_NOT_AN_ORDER_321} "
+        f"The installation order is also {undetermined} At the illustrated 90% share, the "
+        "furnace costs less to install and the water heater saves more per year. At the "
+        "illustrated 60% and 25% shares, the furnace costs less to install and saves more per "
+        "year."), over_ac
     sequence = _renders_or_refuses_321("ELECTRIFICATION_SEQUENCE", {name: _order_doc_321()})
     assert sequence == (
-        "the water heater, then the furnace by standalone simple payback ranking, on an "
-        "unverified water-heater-share assumption; the record supports it as an installation "
-        "order at the headline share, and the two standalone paybacks are equal at a 30.5% "
-        "water-heater share, a crossover that does not establish an installation order"), sequence
-    undecided = _order_doc_321()
-    undecided["sequencing_and_paybacks"]["order_status"] = "not_determined"
-    assert "it is not a determined installation order" in _renders_or_refuses_321(
-        "ELECTRIFICATION_SEQUENCE", {name: undecided})
-    for text in (got, sequence):
-        for claim in ("reverses", "goes first", "order holds"):
-            assert claim not in text, f"an order is asserted from a crossover: {claim!r}"
+        "the preferred installation order is not determined, because the record lacks "
+        f"{_MISSING_WORDS_321}. By standalone simple payback the water heater ranks ahead of "
+        "the furnace, on an unverified water-heater-share assumption; that is an annual "
+        "comparison. On that ranking, the two standalone paybacks are equal at a 30.5% "
+        f"water-heater share. {_ORDER_CROSSOVER_321}"), sequence
+    for text in (got, over_ac, sequence):
+        for claim in ("reverses", "goes first", "order holds", "The record supports",
+                      "water-heater-first", "furnace-first"):
+            assert claim not in text, f"an installation order is asserted: {claim!r}"
     refused = 0
 
-    def standalone(change):
+    def standalone(change, token="ELECTRIFICATION_ORDER_STANDALONE"):
         doc = _order_doc_321()
         change(doc["sequencing_and_paybacks"]["share_robustness"])
-        return _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: doc})
+        return _renders_or_refuses_321(token, {name: doc})
+    wh, f = "water_heater", "furnace"
     for why, change in {
             "a crossover said to establish the order":
                 lambda r: r.update(crossover_establishes_installation_order=True),
             "an unlabeled crossover": lambda r: r.pop("crossover_kind"),
             "a crossover share above 1": lambda r: r.update(crossover_water_heater_share=1.2),
-            "a supported order whose first step saves less":
-                lambda r: r["named_scenarios"]["a"].update(first_step_saves_no_less=False),
-            "a supported order the dominance test rejects":
-                lambda r: r["named_scenarios"]["b"].update(dominance_test="does_not_hold"),
-            "an undetermined order that names an order":
-                lambda r: r["named_scenarios"]["c"].update(order=["water_heater", "furnace"]),
-            "an undetermined order whose first step costs more and saves less":
-                lambda r: r["named_scenarios"]["c"].update(first_step_costs_no_more=False),
-            "an undetermined order with no missing input":
-                lambda r: r["named_scenarios"]["c"].update(not_determined_missing_inputs=[]),
-            "an unknown order status": lambda r: r["named_scenarios"]["a"].update(
-                order_status="likely"),
+            # THE REVERSED ORDER ARRAY (review 4 finding 11): 33.3 years against
+            # 140.0, and a ranking that lists the furnace first.
+            "a ranking array reversed against its paybacks":
+                lambda r: r["named_scenarios"]["a"].update(standalone_payback_ranking=[f, wh]),
+            # 4,000 against 14,000, labeled as the furnace costing less.
+            "a lower-cost label its install costs contradict":
+                lambda r: r["named_scenarios"]["a"].update(lower_install_cost_step=f),
+            # 50.00 against 100.00, labeled as the water heater saving more.
+            "a larger-saving label its savings contradict":
+                lambda r: r["named_scenarios"]["b"].update(larger_annual_net_saving_step=wh),
+            "a dominance flag its figures contradict":
+                lambda r: r["named_scenarios"]["b"].update(
+                    annual_dominance="holds",
+                    step_with_lower_cost_and_larger_annual_saving=wh),
+            # FINITE AGAINST NULL: a positive saving beside a null payback, and
+            # a payback beside a saving that is not positive.
+            "a null payback beside a positive saving":
+                lambda r: r["named_scenarios"]["c"].update(water_heater_payback_years=None),
+            "a payback beside a saving that is not positive":
+                lambda r: r["named_scenarios"]["c"].update(
+                    water_heater_annual_net_savings_usd=-20.0),
+            # 4,000 / 20.00 is 200.0 years, not 20.0.
+            "a payback its install cost and saving do not give":
+                lambda r: r["named_scenarios"]["c"].update(water_heater_payback_years=20.0),
+            "an installation order at one share":
+                lambda r: r["named_scenarios"]["a"].update(installation_order=[wh, f]),
+            "an installation order for the basis":
+                lambda r: r.update(installation_order=[wh, f]),
+            # The 25% share's paybacks (200.0 against 140.0) put the crossing
+            # above 25%; a crossing at 10% contradicts them.
+            "a crossing on the wrong side of an illustrated share":
+                lambda r: r.update(crossover_water_heater_share=0.10),
             "no scenarios": lambda r: r.update(named_scenarios={})}.items():
         assert standalone(change) is None, f"rendered over {why}"
         refused += 1
+    # A NULL CROSSOVER SHARE UNDER EACH OUTCOME (review 4 finding 11). On the
+    # standalone basis the paybacks cross, so a null share is wrong whatever
+    # outcome it is filed under: none of the five reads as another.
+    for outcome in ("crossing_at_share", "no_crossing_water_heater_shorter_at_every_share",
+                    "no_crossing_furnace_shorter_at_every_share", "endpoint_tie",
+                    "no_finite_payback", "unknown", None):
+        assert standalone(lambda r: r.update(crossover_outcome=outcome,
+                                             crossover_water_heater_share=None)) is None, (
+            f"a null crossover share rendered as {outcome!r} on a basis whose paybacks cross")
+        refused += 1
+    assert standalone(lambda r: r.pop("crossover_water_heater_share")) is None, (
+        "a missing crossover share rendered")
+    # On the over-AC basis the furnace is shorter at every share: that
+    # outcome renders with its null share, and the other four are refused.
+    for outcome in ("crossing_at_share", "no_crossing_water_heater_shorter_at_every_share",
+                    "endpoint_tie", "no_finite_payback"):
+        doc = _order_doc_321()
+        doc["sequencing_and_paybacks"]["share_robustness"]["marginal_basis"].update(
+            crossover_outcome=outcome)
+        assert _renders_or_refuses_321("ELECTRIFICATION_ORDER_OVER_AC", {name: doc}) is None, (
+            f"the over-AC basis rendered {outcome!r} with a null share")
+        refused += 1
+    refused += 1
+
+    # EACH OTHER OUTCOME, ON FIGURES THAT SUPPORT IT.
+    def with_furnace(saving, years, outcome, share=None, none_for=(), scenarios=None):
+        """The standalone basis with another furnace saving and payback."""
+        doc = _order_doc_321()
+        seq = doc["sequencing_and_paybacks"]
+        step = seq["sequenced_step_paybacks"]["annual_comparison"]["steps"][f]
+        step.update(standalone_annual_net_savings_usd=saving, standalone_payback_years=years)
+        rob = seq["share_robustness"]
+        rob.update(crossover_outcome=outcome, crossover_water_heater_share=share,
+                   crossover_no_finite_payback_for=list(none_for))
+        if scenarios is not None:
+            rob["named_scenarios"] = scenarios
+        return doc
+
+    # The furnace saves 10.00: 14,000 / 10.00 = 1,400.0 years, longer than the
+    # water heater's payback at all three shares. It saves less at each.
+    always = with_furnace(10.0, 1400.0, "no_crossing_water_heater_shorter_at_every_share",
+                          scenarios={
+        "a": _order_scenario_321(0.9, 120.0, 33.3, 14000, 10.0, wh, wh, wh, [wh, f]),
+        "b": _order_scenario_321(0.6, 50.0, 80.0, 14000, 10.0, wh, wh, wh, [wh, f]),
+        "c": _order_scenario_321(0.25, 20.0, 200.0, 14000, 10.0, wh, wh, wh, [wh, f])})
+    got = _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: always})
+    assert got == (
+        "On the furnace's standalone install-cost basis, the water heater's standalone "
+        "payback is shorter than the furnace's payback at every share searched, so the two "
+        f"do not cross. {_ORDER_NOT_AN_ORDER_321} The installation order is {undetermined} At "
+        "the illustrated 90%, 60% and 25% shares, the water heater costs less to install and "
+        "saves more per year. The actual share is not verified."), got
+    # The furnace loses 5.00 a year: it has no payback, and no pair to compare.
+    none = with_furnace(-5.0, None, "no_finite_payback", none_for=["furnace"], scenarios={
+        "a": _order_scenario_321(0.9, 120.0, 33.3, 14000, -5.0, wh, wh, wh, [wh, f]),
+        "b": _order_scenario_321(0.6, 50.0, 80.0, 14000, -5.0, wh, wh, wh, [wh, f]),
+        "c": _order_scenario_321(0.25, 20.0, 200.0, 14000, -5.0, wh, wh, wh, [wh, f])})
+    got = _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: none})
+    assert got.startswith(
+        "On the furnace's standalone install-cost basis, the furnace has no positive annual "
+        "saving, so there is no pair of standalone paybacks to compare and no crossover. The "
+        "installation order is not determined at any illustrated share"), got
+    # A FINITE PAYBACK AGAINST A NULL ONE NEVER RAISES, and is never ranked the
+    # wrong way: the same record filed as a crossing, or naming no appliance.
+    for change in (dict(crossover_outcome="crossing_at_share",
+                        crossover_water_heater_share=0.5),
+                   dict(crossover_no_finite_payback_for=[]),
+                   dict(crossover_no_finite_payback_for=["water_heater_at_100pct_share"])):
+        bad = copy.deepcopy(none)
+        bad["sequencing_and_paybacks"]["share_robustness"].update(change)
+        assert _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: bad}) is None, (
+            f"a furnace with no payback rendered over {change}")
+        refused += 1
+    # A tie at the 100% end: 4,000 / 28.57 = 140.0 years, the furnace's own.
+    tie = with_furnace(100.0, 140.0, "endpoint_tie", share=1.0, scenarios={
+        "a": _order_scenario_321(1.0, 28.57, 140.0, 14000, 100.0, wh, f, None, [wh, f]),
+        "b": _order_scenario_321(0.6, 20.0, 200.0, 14000, 100.0, wh, f, None, [f, wh]),
+        "c": _order_scenario_321(0.25, 10.0, 400.0, 14000, 100.0, wh, f, None, [f, wh])})
+    tie["sequencing_and_paybacks"]["standalone_payback_ranking"] = [f, wh]
+    got = _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: tie})
+    assert got.startswith(
+        "On the furnace's standalone install-cost basis, the two standalone paybacks are equal "
+        "at the 100% end of the searched water-heater shares and do not cross inside them. "
+        f"{_ORDER_NOT_AN_ORDER_321}"), got
+    off_end = copy.deepcopy(tie)
+    off_end["sequencing_and_paybacks"]["share_robustness"]["crossover_water_heater_share"] = 0.6
+    assert _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: off_end}) is None
+    refused += 1
+
     doc = _order_doc_321()
     doc["sequencing_and_paybacks"]["share_robustness"]["marginal_basis"].update(
         furnace_payback_years_basis="standalone")
     assert _renders_or_refuses_321("ELECTRIFICATION_ORDER_OVER_AC", {name: doc}) is None
+    # ELECTRIFICATION_SEQUENCE: a ranking array reversed against its paybacks
+    # (33.3 years against 140.0), and an order the record does not hold.
+    for change in (dict(standalone_payback_ranking=[f, wh]),
+                   dict(installation_order=[wh, f])):
+        doc = _order_doc_321()
+        doc["sequencing_and_paybacks"].update(change)
+        assert _renders_or_refuses_321("ELECTRIFICATION_SEQUENCE", {name: doc}) is None, change
+        refused += 1
     doc = _order_doc_321()
-    doc["sequencing_and_paybacks"]["share_robustness"].update(
-        crossover_establishes_installation_order=True)
-    assert _renders_or_refuses_321("ELECTRIFICATION_SEQUENCE", {name: doc}) is None
+    del doc["sequencing_and_paybacks"]["not_verified_caveat"]
+    assert _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: doc}) is None
     # No gas: both order tokens answer in a sentence.
     stub = {"applicable": False, "reason": "household.has_gas is false"}
     for token in ("ELECTRIFICATION_ORDER_STANDALONE", "ELECTRIFICATION_ORDER_OVER_AC"):
@@ -19391,11 +19654,11 @@ def case_appliance_order_tokens_call_the_crossover_a_crossover_and_follow_each_s
     # Missing inputs this module has no words for are counted, not paraphrased.
     doc = _order_doc_321()
     doc["sequencing_and_paybacks"]["share_robustness"]["named_scenarios"]["c"][
-        "not_determined_missing_inputs"] = ["a fourth input"]
-    assert _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: doc}).endswith(
-        "so the order depends on inputs the record lists as missing.")
-    return (f"the order tokens label the crossover, follow each scenario's status and refuse "
-            f"{refused + 2} records")
+        "installation_order_missing_inputs"] = ["a fourth input"]
+    assert ("because the record lacks inputs the record lists as missing."
+            in _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: doc}))
+    return (f"the order tokens state annual facts for five crossover outcomes, name no "
+            f"installation order and refuse {refused + 3} records their own figures contradict")
 
 
 _PROVENANCE_CASES_321 = {
@@ -19452,9 +19715,10 @@ def case_provenance_statement_is_built_from_what_happened_and_names_no_tool():
     _require_household()
     fields = ("ai_assisted", "independent_review_performed", "adversarial_review_performed",
               "reworked_after_review")
-    assert rt._PROVENANCE_FIELDS == fields
+    scope = ("ai_assisted_in_part", "review_covered_part_only")
+    assert rt._PROVENANCE_FIELDS == fields and rt._PROVENANCE_SCOPE_FIELDS == scope
     assert rt.TOKENS["PROVENANCE_STATEMENT"]["sources"] == [
-        f"private/household.yaml:provenance.{f}" for f in fields]
+        f"private/household.yaml:provenance.{f}" for f in fields + scope]
     for answers, want in _PROVENANCE_CASES_321.items():
         with _provenance_321(dict(zip(fields, answers))):
             got = rt.resolve_token("PROVENANCE_STATEMENT")
@@ -19494,6 +19758,41 @@ def case_provenance_statement_is_built_from_what_happened_and_names_no_tool():
         del missing[field]
         assert refuses(missing), f"rendered with provenance.{field} absent"
         refused += 1
+    # A NARROWER TRUTH GETS A NARROWER SENTENCE (review 4 finding 13). The four
+    # questions ask about the whole scope; the two optional answers say that
+    # only part of it is true.
+    def renders(block):
+        with _provenance_321(block):
+            return rt.resolve_token("PROVENANCE_STATEMENT")
+    none = dict(zip(fields, (False, False, False, False)))
+    assert renders(dict(none, ai_assisted_in_part=True)) == (
+        "parts of the analysis, report, and supporting documents were produced with AI "
+        "assistance under the owner's direction. No independent or adversarial review of "
+        "this report has been performed.")
+    assert renders(dict(good, review_covered_part_only=True)) == (
+        "the analysis, report, and supporting documents were produced with AI assistance "
+        "under the owner's direction. Part of the data, methods, and conclusions went "
+        "through independent and adversarial review, and the analysis was re-worked to "
+        "incorporate the findings.")
+    assert renders(dict(zip(fields, (False, False, True, False)), ai_assisted_in_part=True,
+                        review_covered_part_only=True)) == (
+        "parts of the analysis, report, and supporting documents were produced with AI "
+        "assistance under the owner's direction. Part of the data, methods, and conclusions "
+        "went through adversarial review; no independent review has been performed. The "
+        "analysis has not been re-worked to incorporate the findings.")
+    # An explicit false is the same as an absent key: the full-scope sentence.
+    for answers, want in _PROVENANCE_CASES_321.items():
+        block = dict(zip(fields, answers), ai_assisted_in_part=False,
+                     review_covered_part_only=False)
+        assert renders(block) == want, answers
+    # "All three" beside "only some", and a part-scope review with no review.
+    assert refuses(dict(good, ai_assisted_in_part=True))
+    assert refuses(dict(none, review_covered_part_only=True))
+    refused += 2
+    for field in scope:
+        for bad in ("REPLACE ME", "true", None, 1, ["true"]):
+            assert refuses(dict(good, **{field: bad})), (field, bad)
+            refused += 1
     # The earlier schema's three names are not answers.
     assert refuses({"generation_tool": "A Generator", "review_tool_independent": "A Reviewer",
                     "review_tool_adversarial": "Another Reviewer"})
@@ -19524,7 +19823,8 @@ def case_the_shipped_provenance_placeholders_stop_the_render():
     import yaml
     node = yaml.safe_load((rt.ROOT / "household.example.yaml").read_text())
     shipped = node["provenance"]
-    assert sorted(shipped) == sorted(rt._PROVENANCE_FIELDS), sorted(shipped)
+    assert sorted(shipped) == sorted(rt._PROVENANCE_FIELDS + rt._PROVENANCE_SCOPE_FIELDS), (
+        sorted(shipped))
     assert all(isinstance(v, str) and v.strip() for v in shipped.values()), (
         "household.example.yaml no longer ships placeholder strings for the four "
         "provenance answers; this case assumes a reproducer has to replace them")
@@ -19548,18 +19848,417 @@ def case_the_shipped_provenance_placeholders_stop_the_render():
     assert out["PROVENANCE_STATEMENT"].endswith(
         "No independent or adversarial review of this report has been performed."), (
         out["PROVENANCE_STATEMENT"])
-    # The cheatsheet asks the same four questions, as booleans, public-ok.
+    # The cheatsheet asks the same questions, as booleans, public-ok: four
+    # required and two optional.
     sheet = (rt.ROOT / "DATA-SOURCES-CHEATSHEET.md").read_text()
-    for field in rt._PROVENANCE_FIELDS:
+    blocks = {}
+    for field, need in ([(f, "always") for f in rt._PROVENANCE_FIELDS]
+                        + [(f, "optional") for f in rt._PROVENANCE_SCOPE_FIELDS]):
         block = re.search(rf"```yaml\nid: provenance_{field}\n(.*?)```", sheet, re.S)
         assert block, f"DATA-SOURCES-CHEATSHEET.md has no field block for provenance_{field}"
-        for line in ("type: bool", "required_if: always", "privacy: public-ok"):
+        for line in ("type: bool", f"required_if: {need}", "privacy: public-ok"):
             assert line in block.group(1), (field, line)
+        blocks[field] = block.group(1)
+    # EACH QUESTION ASKS THE SCOPE ITS CLAUSE ASSERTS (review 4 finding 13).
+    # The note says "the analysis, report, and supporting documents" and "the
+    # data, methods, and conclusions": a question that accepts any one of the
+    # three would let a true answer publish a claim about all three.
+    for field, scope_words in (
+            ("ai_assisted", "the analysis, the report AND the supporting documents all"),
+            ("independent_review_performed", "the data, the methods AND the conclusions"),
+            ("adversarial_review_performed", "the data, the methods AND the conclusions")):
+        question = re.search(r'question: "(.*?)"\n', blocks[field]).group(1)
+        assert scope_words in question, (field, question)
+        assert not re.search(r"\bor\b", question), (
+            f"provenance_{field} asks about any part of the scope: {question!r}")
     for retired in ("provenance_generation_tool", "provenance_review_tool_independent",
                     "provenance_review_tool_adversarial"):
         assert retired not in sheet, f"the cheatsheet still asks for {retired}"
-    return ("the four shipped placeholders stop the token and the bulk resolve by name, and "
-            "the cheatsheet asks the same four boolean questions")
+    return ("the shipped placeholders stop the token and the bulk resolve by name, and the "
+            "cheatsheet asks four full-scope boolean questions and two optional part-scope ones")
+
+
+# ---------------------------------------------------------------------------
+# Issue #321, review 4: the payback over every schedule case, gas use by
+# period kind, the stretch saving, and three sentences about the free change.
+# ---------------------------------------------------------------------------
+_SCHEDULE_CASES_321 = {
+    # Avoided gas is 500.00 on every case. Over an AC replacement the furnace
+    # costs 3,000; alone it costs 12,000. The useful life is 15 years.
+    #
+    #   COP  schedule   electricity   net       3,000 / net     12,000 / net
+    #   3.5  uniform    400.00        100.00    30.0            120.0
+    #   3.5  off_peak   250.00        250.00    12.0  (within)   48.0
+    #   3.5  on_peak    600.00       -100.00    none            none
+    #   4.2  uniform    350.00        150.00    20.0             80.0
+    #   4.2  off_peak   300.00        200.00    15.0  (within)   60.0
+    #   4.2  on_peak    520.00        -20.00    none            none
+    #   2.8  uniform    480.00         20.00   150.0            600.0
+    #   2.8  off_peak   380.00        120.00    25.0            100.0
+    #   2.8  on_peak    700.00       -200.00    none            none
+    #
+    # 15.0 years is exactly the useful life, and counts as within it.
+    # (electricity, net, over-AC years, over-AC within, standalone years, over-AC NPVs)
+    ("central_3.5", "uniform"): (400.0, 100.0, 30.0, False, 120.0, (-1900, -2000)),
+    ("central_3.5", "off_peak"): (250.0, 250.0, 12.0, True, 48.0, (-200, -400)),
+    ("central_3.5", "on_peak"): (600.0, -100.0, None, False, None, None),
+    ("high_4.2", "uniform"): (350.0, 150.0, 20.0, False, 80.0, (-1300, -1400)),
+    ("high_4.2", "off_peak"): (300.0, 200.0, 15.0, True, 60.0, (50, -100)),
+    ("high_4.2", "on_peak"): (520.0, -20.0, None, False, None, None),
+    ("low_2.8", "uniform"): (480.0, 20.0, 150.0, False, 600.0, (-2800, -2850)),
+    ("low_2.8", "off_peak"): (380.0, 120.0, 25.0, False, 100.0, (-1500, -1600)),
+    ("low_2.8", "on_peak"): (700.0, -200.0, None, False, None, None),
+}
+
+
+def _schedule_doc_321():
+    """heat_pump_conversion.json's schedule-case blocks, typed from the table
+    above. The summary names the shortest cases by hand: over an AC
+    replacement COP 3.5 super-off-peak (12.0) and uniform COP 4.2 (20.0);
+    alone, COP 3.5 super-off-peak (48.0) and uniform COP 4.2 (80.0)."""
+    def node(years, within, npv):
+        out = {"payback_years": years, "status": "payback" if years is not None else "no_payback",
+               "within_useful_life": within}
+        if npv is not None:
+            out["npv"] = {"4pct": npv[0], "5pct": npv[1]}
+        return out
+    cases = {}
+    for (cop, schedule), (electric, net, ac, within, alone, npv) in _SCHEDULE_CASES_321.items():
+        cases.setdefault(cop, {})[schedule] = {
+            "annual_gas_savings_usd": 500.0, "annual_electric_cost_increase_usd": electric,
+            "annual_net_savings_usd": net,
+            "marginal_over_ac_replacement": node(ac, within, npv),
+            "standalone": node(alone, False, (-9000, -9100) if alone is not None else None)}
+    none = [{"cop": cop, "schedule": "on_peak"} for cop in ("central_3.5", "high_4.2", "low_2.8")]
+    summary = {
+        "marginal_over_ac_replacement": {
+            "install_cost_usd": 3000, "useful_life_years": 15, "cases_published": 9,
+            "cases_with_no_payback": list(none),
+            "cases_within_useful_life": [{"cop": "central_3.5", "schedule": "off_peak"},
+                                         {"cop": "high_4.2", "schedule": "off_peak"}],
+            "status": "payback", "cop": "central_3.5", "schedule": "off_peak",
+            "payback_years": 12.0, "within_useful_life": True,
+            "shortest_uniform_schedule": {"cop": "high_4.2", "payback_years": 20.0,
+                                          "within_useful_life": False}},
+        "standalone": {
+            "install_cost_usd": 12000, "useful_life_years": 15, "cases_published": 9,
+            "cases_with_no_payback": list(none), "cases_within_useful_life": [],
+            "status": "payback", "cop": "central_3.5", "schedule": "off_peak",
+            "payback_years": 48.0, "within_useful_life": False,
+            "shortest_uniform_schedule": {"cop": "high_4.2", "payback_years": 80.0,
+                                          "within_useful_life": False}}}
+    return {"applicable": True, "npv_horizon_years": 15, "discount_rates": [0.04, 0.05],
+            "payback_by_schedule_case": cases,
+            "shortest_payback_over_all_published_cases": summary}
+
+
+@case
+def case_the_shortest_payback_sentence_is_derived_from_every_schedule_case():
+    """Issue #321, review 4 finding 1. "Even the shortest payback exceeds 15
+    years" was true of the uniform schedule only. The statement gives the
+    uniform result and the cases inside the useful life separately, and each
+    net present value under the schedule it was computed on."""
+    name, token = "heat_pump_conversion.json", "HP_SCHEDULE_PAYBACK_STATEMENT"
+    got = _renders_or_refuses_321(token, {name: _schedule_doc_321()})
+    assert got == (
+        "Simple payback depends on the heating schedule. On the $3,000 extra cost over an AC "
+        "replacement, the shortest uniform-schedule payback is 20.0 years, at COP 4.2, longer "
+        "than the study's 15-year useful life. Of the 9 published schedule cases, 2 repay "
+        "that cost within 15 years: the super-off-peak schedule at COP 3.5 (12.0 years) and "
+        "4.2 (15.0 years). With no positive saving, 3 have no payback: the on-peak schedule at "
+        "COP 3.5, 4.2 and 2.8. On the $12,000 standalone cost, the shortest uniform-schedule "
+        "payback is 80.0 years, at COP 4.2, longer than the study's 15-year useful life. No "
+        "published schedule case repays that cost within 15 years; the shortest payback is "
+        "48.0 years, on the super-off-peak schedule at COP 3.5. The household's actual "
+        "heating schedule is not determined."), got
+    npv = _renders_or_refuses_321("HP_NPV_STATEMENT", {name: _schedule_doc_321()})
+    # One within-life case has a positive figure (+50), so the sentence makes
+    # no claim about their sign.
+    assert npv == (
+        "Over the study's 15-year useful life, the uniform-schedule net present value of the "
+        "$3,000 extra cost over an AC replacement is negative at every COP. At 4% and 5% "
+        "discount rates it is −$1,900 and −$2,000 at COP 3.5, −$1,300 and −$1,400 at COP 4.2 "
+        "and −$2,800 and −$2,850 at COP 2.8. The 2 cases that repay within 15 years on simple "
+        "payback have these net present values at those rates: −$200 and −$400 for the "
+        "super-off-peak schedule at COP 3.5 and +$50 and −$100 for the super-off-peak "
+        "schedule at COP 4.2."), npv
+    refused = 0
+
+    def changed(mutate, which=token):
+        doc = _schedule_doc_321()
+        mutate(doc)
+        return _renders_or_refuses_321(which, {name: doc})
+
+    cases = "payback_by_schedule_case"
+    summary = "shortest_payback_over_all_published_cases"
+    over_ac = "marginal_over_ac_replacement"
+    for why, mutate in {
+            # THE WITHIN-LIFE CLAIM AGAINST ITS OPERANDS: 3,000 / 250.00 is 12.0
+            # years, inside 15; 3,000 / 100.00 is 30.0, outside.
+            "a within-life flag turned off beside a 12.0-year payback":
+                lambda d: d[cases]["central_3.5"]["off_peak"][over_ac].update(
+                    within_useful_life=False),
+            "a within-life flag turned on beside a 30.0-year payback":
+                lambda d: d[cases]["central_3.5"]["uniform"][over_ac].update(
+                    within_useful_life=True),
+            # THE REVIEW'S DEFECT: the summary names the uniform case as the
+            # shortest of all nine.
+            "a summary that calls the uniform case the shortest":
+                lambda d: d[summary][over_ac].update(
+                    cop="high_4.2", schedule="uniform", payback_years=20.0,
+                    within_useful_life=False),
+            "a summary that lists no within-life case":
+                lambda d: d[summary][over_ac].update(cases_within_useful_life=[]),
+            "a summary that omits a case with no payback":
+                lambda d: d[summary][over_ac]["cases_with_no_payback"].pop(),
+            "a summary that counts eight cases":
+                lambda d: d[summary][over_ac].update(cases_published=8),
+            "a uniform summary that is not the shortest uniform case":
+                lambda d: d[summary][over_ac]["shortest_uniform_schedule"].update(
+                    cop="central_3.5", payback_years=30.0),
+            # FINITE AGAINST NULL.
+            "a null payback beside a positive saving":
+                lambda d: d[cases]["low_2.8"]["off_peak"][over_ac].update(
+                    payback_years=None, status="no_payback"),
+            "a payback beside a saving that is not positive":
+                lambda d: d[cases]["high_4.2"]["on_peak"][over_ac].update(
+                    payback_years=150.0, status="payback"),
+            "a payback its install cost and saving do not give":
+                lambda d: d[cases]["low_2.8"]["uniform"][over_ac].update(payback_years=15.0),
+            "a net saving that is not gas less electricity":
+                lambda d: d[cases]["low_2.8"]["uniform"].update(annual_net_savings_usd=200.0),
+            "a useful life that differs from the horizon":
+                lambda d: d[summary][over_ac].update(useful_life_years=20),
+            "a missing schedule case": lambda d: d[cases]["low_2.8"].pop("on_peak")}.items():
+        assert changed(mutate) is None, f"{token} rendered over {why}"
+        refused += 1
+    assert changed(lambda d: d[cases]["high_4.2"]["uniform"][over_ac].pop("npv"),
+                   "HP_NPV_STATEMENT") is None, "an NPV statement rendered with a figure missing"
+    # No uniform case pays: every uniform electricity cost above the gas saving.
+    doc = _schedule_doc_321()
+    for cop in doc[cases]:
+        doc[cases][cop]["uniform"].update(annual_electric_cost_increase_usd=510.0,
+                                          annual_net_savings_usd=-10.0)
+        for basis in (over_ac, "standalone"):
+            doc[cases][cop]["uniform"][basis] = {"payback_years": None, "status": "no_payback",
+                                                 "within_useful_life": False}
+    for basis in (over_ac, "standalone"):
+        doc[summary][basis]["shortest_uniform_schedule"] = {
+            "status": "no_payback", "payback_years": None, "within_useful_life": False}
+        doc[summary][basis]["cases_with_no_payback"] += [
+            {"cop": cop, "schedule": "uniform"} for cop in doc[cases]]
+    got = _renders_or_refuses_321(token, {name: doc})
+    assert "On the $3,000 extra cost over an AC replacement, no uniform-schedule case has a " \
+        "payback." in got and "With no positive saving, 6 have no payback" in got, got
+    # No gas: a sentence, from the artifact's own reason.
+    stub = {"applicable": False, "reason": "household.has_gas is false"}
+    for which in (token, "HP_NPV_STATEMENT"):
+        assert _renders_or_refuses_321(which, {name: stub}) == (
+            "This record is not applicable to this household — household.has_gas is false.")
+    # The committed artifact, by hand: 4,098 / 314.78 = 13.02 and 4,098 /
+    # 296.33 = 13.83, both inside 15 years; 4,098 / 140.35 = 29.20 outside it.
+    if rt._json(name).get("applicable") is not False:
+        live = rt.resolve_token(token)
+        assert ("the shortest uniform-schedule payback is 29.2 years, at COP 4.2, longer than "
+                "the study's 15-year useful life. Of the 9 published schedule cases, 2 repay "
+                "that cost within 15 years: the super-off-peak schedule at COP 3.5 (13.8 "
+                "years) and 4.2 (13.0 years).") in live, live
+        assert "Even the shortest" not in live
+    return (f"the schedule statement renders the uniform result and the within-life cases "
+            f"separately and refuses {refused + 1} records the cases contradict")
+
+
+def _gas_kinds_doc_321():
+    """Four statements and six calendar months, small enough to rank by eye.
+
+    Statements: 10, 30, 20 and 5 therms; 25.00, 80.00, 55.00 and 12.50
+    dollars. Totals 65 therms and 172.50. Highest 30, second 20, lowest 5.
+    Months: two part months (2.0 and 1.0 therms) and four complete ones (8.5,
+    21.0, 30.5, 4.5). Total 67.5. Highest April, second March, lowest May."""
+    rows = [{"statement_date": d, "therms": t, "billed_usd": u}
+            for d, t, u in (("2030-02-01", 10.0, 25.0), ("2030-03-01", 30.0, 80.0),
+                            ("2030-04-01", 20.0, 55.0), ("2030-05-01", 5.0, 12.5))]
+    months = [{"month": m, "therms": t, "complete_month": c}
+              for m, t, c in (("2030-01", 2.0, False), ("2030-02", 8.5, True),
+                              ("2030-03", 21.0, True), ("2030-04", 30.5, True),
+                              ("2030-05", 4.5, True), ("2030-06", 1.0, False))]
+    doc = copy.deepcopy(rt._json("all_electric_endgame.json"))
+    doc["applicable"] = True
+    doc["gas_usage_by_period_kind"] = {
+        "statement_period_therms": {
+            "statements": rows, "annual_therms": 65.0, "annual_billed_usd": 172.5,
+            "agrees_with_gas_bill_summary_csv": True,
+            "highest": rows[1], "second_highest": rows[2], "lowest": rows[3]},
+        "calendar_month_meter_therms": {
+            "months": months, "total_therms": 67.5, "complete_months": 4,
+            "partial_months": ["2030-01", "2030-06"],
+            "highest_complete_month": months[3], "second_highest_complete_month": months[2],
+            "lowest_complete_month": months[4]}}
+    return doc
+
+
+@case
+def case_gas_use_is_stated_by_statement_period_and_by_calendar_month_separately():
+    """Issue #321, review 4 finding 16: a calendar-month meter total is not a
+    bill, and statement dollars belong with statement therms."""
+    name, token = "all_electric_endgame.json", "GAS_USAGE_BY_PERIOD_KIND"
+    got = _renders_or_refuses_321(token, {name: _gas_kinds_doc_321()})
+    assert got == (
+        "The 4 statements in the annual gas baseline bill 65 therms and $172.50. A statement "
+        "period is the printed service period, which differs from a calendar month. The "
+        "lowest statement period bills 5 therms ($12.50); the two highest bill 30 therms "
+        "($80.00) and 20 therms ($55.00). Summed by calendar month, the daily meter readings "
+        "total 67.5 therms, including 2 partial months. Across the 4 complete months they run "
+        "from 4.5 therms in May 2030 to 30.5 in April 2030 and 21.0 in March 2030. Statement "
+        "dollars belong with statement therms."), got
+    refused = 0
+    kinds = "gas_usage_by_period_kind"
+    st, cal = "statement_period_therms", "calendar_month_meter_therms"
+    for why, mutate in {
+            "a highest statement that is not the highest":
+                lambda d: d[kinds][st].update(highest=d[kinds][st]["statements"][0]),
+            "an annual total the statements do not add up to":
+                lambda d: d[kinds][st].update(annual_therms=70.0),
+            "a billed total the statements do not add up to":
+                lambda d: d[kinds][st].update(annual_billed_usd=180.0),
+            "statements that disagree with the bill summary":
+                lambda d: d[kinds][st].update(agrees_with_gas_bill_summary_csv=False),
+            "a part month ranked as the lowest month":
+                lambda d: d[kinds][cal].update(
+                    lowest_complete_month=d[kinds][cal]["months"][5]),
+            "a meter total the months do not add up to":
+                lambda d: d[kinds][cal].update(total_therms=70.0),
+            "a wrong count of complete months":
+                lambda d: d[kinds][cal].update(complete_months=6),
+            "no calendar months": lambda d: d[kinds].pop(cal)}.items():
+        doc = _gas_kinds_doc_321()
+        mutate(doc)
+        assert _renders_or_refuses_321(token, {name: doc}) is None, f"rendered over {why}"
+        refused += 1
+    stub = {"applicable": False, "reason": "household.has_gas is false"}
+    assert _renders_or_refuses_321(token, {name: stub}) == (
+        "This record is not applicable to this household — household.has_gas is false.")
+    return f"gas use renders under two period labels and refuses {refused} inconsistent records"
+
+
+@case
+def case_the_stretch_saving_is_the_difference_between_two_rebilled_years():
+    """1,300.95 - 1,000.40 = 300.55, printed as $301. The figure used to be
+    typed into the page."""
+    token = "HOUSE_SHIFT_STRETCH_SAVING"
+    doc = copy.deepcopy(rt._json("behavior_rebuild.json"))
+    doc["scenarios"]["a"] = {"saved": 1000.40}
+    doc["scenarios"]["c"] = {"saved": 1300.95}
+    assert _renders_or_refuses_321(token, {"behavior_rebuild.json": doc}) == "$301"
+    # A house-load shift that costs money keeps its sign: 990.00 - 1,000.40.
+    doc["scenarios"]["c"] = {"saved": 990.0}
+    assert _renders_or_refuses_321(token, {"behavior_rebuild.json": doc}) == "-$10"
+    doc["scenarios"]["c"] = {"saved": None}
+    assert _renders_or_refuses_321(token, {"behavior_rebuild.json": doc}) is None
+    # No EV: there is no EV shift for the house-load shift to add to.
+    doc["scenarios"]["a"] = {"not_applicable": True, "reason": "household.has_ev is false"}
+    assert _renders_or_refuses_321(token, {"behavior_rebuild.json": doc}) == (
+        "not applicable to this household — household.has_ev is false")
+    assert "{{HOUSE_SHIFT_STRETCH_SAVING}}" in rt.TEMPLATE.read_text()
+    # The committed artifact, by hand: 1,701.42 - 1,222.26 = 479.16.
+    live = rt._json("behavior_rebuild.json")["scenarios"]
+    if not live["a"].get("not_applicable"):
+        assert (live["a"]["saved"], live["c"]["saved"]) == (1222.26, 1701.42), live
+        assert rt.resolve_token(token) == "$479"
+    return "the stretch saving renders c less a, keeps its sign and has a no-EV answer"
+
+
+def _high_power_doc_321(detected, stays):
+    """behavior_rebuild.json whose two off-peak bands each import
+    detected + stays kWh at or above a 3 kW threshold."""
+    doc = copy.deepcopy(rt._json("behavior_rebuild.json"))
+    band = {"import_kwh": detected + stays, "detected_ev_kwh": detected,
+            "import_kwh_not_moved_by_scenario_a": stays}
+    doc["high_power_intervals"] = {"threshold_kw": 3.0, "by_band": {
+        "on_peak": dict(band), "off_peak_9pm_to_midnight": dict(band),
+        "off_peak_other_hours": dict(band),
+        "super_off_peak": {"import_kwh": 50.0, "detected_ev_kwh": 40.0,
+                           "import_kwh_not_moved_by_scenario_a": 50.0}}}
+    return doc
+
+
+@case
+def case_the_free_change_sentences_follow_what_the_record_says_it_moves():
+    """Issue #321, review 4 finding 9. The page said the free change moves the
+    excluded high-power load; the record says it moves the detected EV
+    charging and leaves the rest. And the band of off-peak hours outside 9pm
+    to midnight does not show that charging ran past 6am."""
+    name = "behavior_rebuild.json"
+    lead = "The battery model withholds service from intervals that import at 3 kW or more " \
+           "outside on-peak."
+    tail = (" The supporting calculation gives the quantities. The battery controls need to "
+            "preserve this exclusion; otherwise the purchase estimate needs a new simulation.")
+    expected = {
+        (100.0, 60.0): ("The free schedule change moves only the part of that off-peak load "
+                        "the session detector assigns to EV charging; the rest stays in place."),
+        (100.0, 0.0): ("The session detector assigns all of that off-peak load to EV charging, "
+                       "which the free schedule change moves."),
+        (0.0, 60.0): ("The session detector assigns none of that off-peak load to EV charging, "
+                      "so the free schedule change leaves it in place."),
+    }
+    for (detected, stays), sentence in expected.items():
+        got = _renders_or_refuses_321("HIGH_POWER_CONTROL_SUMMARY",
+                                      {name: _high_power_doc_321(detected, stays)})
+        assert got == f"{lead} {sentence}{tail}", (detected, stays, got)
+    # 100 detected and 60 left do not add up to an import of 200.
+    bad = _high_power_doc_321(100.0, 60.0)
+    bad["high_power_intervals"]["by_band"]["off_peak_other_hours"]["import_kwh"] = 200.0
+    assert _renders_or_refuses_321("HIGH_POWER_CONTROL_SUMMARY", {name: bad}) is None
+    # The other off-peak band.
+    doc = copy.deepcopy(rt._json(name))
+    doc["ev_shift_band_split"] = {
+        "a": {"source_kwh_by_band": {"off_peak_other_hours": 123.4}},
+        "band_definitions": {"off_peak_other_hours": "every other off-peak interval: "
+                                                      "weekday mornings and afternoons"},
+        "dollar_attribution": {"per_band_dollar_share": "not_determined"}}
+    got = _renders_or_refuses_321("EV_OFFPEAK_OTHER_BAND", {name: doc})
+    assert got == (
+        "The detector finds 123.4 kWh of EV charging in off-peak hours other than 9pm to "
+        "midnight. That band covers weekday mornings and afternoons. It combines morning and "
+        "afternoon hours, so it does not establish how much charging ran past 6am. The dollar "
+        "share of this band is not determined."), got
+    for claim in ("spills", "past 6am it pays", "Finish charging"):
+        assert claim not in got, f"the band sentence makes a schedule claim: {claim!r}"
+    refused = 1
+    for change in ({"dollar_attribution": {"per_band_dollar_share": "53%"}},
+                   {"band_definitions": {}},
+                   {"a": {"source_kwh_by_band": {"off_peak_other_hours": None}}}):
+        bad = copy.deepcopy(doc)
+        bad["ev_shift_band_split"].update(change)
+        assert _renders_or_refuses_321("EV_OFFPEAK_OTHER_BAND", {name: bad}) is None, change
+        refused += 1
+    # No EV: each sentence is the artifact's own stub, and names no vehicle.
+    no_ev = copy.deepcopy(rt._json(name))
+    stub = {"not_applicable": True, "reason": "household.has_ev is false"}
+    no_ev["ev_shift_band_split"] = dict(stub)
+    no_ev["high_power_intervals"] = dict(stub)
+    for token in ("EV_OFFPEAK_OTHER_BAND", "HIGH_POWER_CONTROL_SUMMARY"):
+        assert _renders_or_refuses_321(token, {name: no_ev}) == (
+            "This record is not applicable to this household — household.has_ev is false.")
+    # Section 5's lead names charging only where the free change moves it.
+    packages = copy.deepcopy(rt._json("package_results.json"))
+    packages["packages"]["LOW"]["free_fix_scenario"] = "a"
+    assert _renders_or_refuses_321("S5_FREE_CHANGE_LEAD", {"package_results.json": packages}) == (
+        "The free schedule change addresses mistimed charging before either storage purchase.")
+    packages["packages"]["LOW"]["free_fix_scenario"] = "c"
+    house = copy.deepcopy(rt._json(name))
+    house["detection"] = dict(stub)
+    assert _renders_or_refuses_321(
+        "S5_FREE_CHANGE_LEAD", {"package_results.json": packages, name: house}) == (
+        "The free schedule change moves flexible house load before either storage purchase.")
+    packages["packages"]["LOW"]["free_fix_scenario"] = "z"
+    assert _renders_or_refuses_321("S5_FREE_CHANGE_LEAD",
+                                   {"package_results.json": packages}) is None
+    template = rt.TEMPLATE.read_text()
+    assert "{{S5_FREE_CHANGE_LEAD}}" in template and "addresses mistimed charging" not in template, (
+        "section 5's lead names EV charging in fixed markup")
+    return (f"the control summary renders three states, the band sentence refuses {refused} "
+            "records, and the section 5 lead has a no-EV rendering")
 
 
 if __name__ == "__main__":

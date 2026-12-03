@@ -291,10 +291,18 @@ provenance:                          # HOW THIS REPORT WAS PRODUCED. Four true-o
                                      # reworked_after_review may be true only when at
                                      # least one review answer is true.
                                      #
+                                     # Answer true only when the WHOLE scope is true:
+                                     # all three outputs AI-assisted, all of data,
+                                     # methods and conclusions reviewed. For a narrower
+                                     # truth use the two part-scope answers, and the note
+                                     # says "parts of" or "part of".
+                                     #
                                      # analysis/generate_report.py does not read these:
                                      # it writes its own note, which says that no review
                                      # of that run has been performed.
-  ai_assisted: "REPLACE ME"                    # true if AI assistance produced the analysis, report or documents
-  independent_review_performed: "REPLACE ME"   # true only if an independent review of data, methods and conclusions happened
-  adversarial_review_performed: "REPLACE ME"   # true only if an adversarial review happened
+  ai_assisted: "REPLACE ME"                    # true only if the analysis, the report AND the documents were all AI-assisted
+  ai_assisted_in_part: "REPLACE ME"            # optional: true if only some of the three were (then ai_assisted is false)
+  independent_review_performed: "REPLACE ME"   # true only if an independent review of data, methods AND conclusions happened
+  adversarial_review_performed: "REPLACE ME"   # true only if an adversarial review of data, methods AND conclusions happened
+  review_covered_part_only: "REPLACE ME"       # optional: true if a review covered only some of data, methods and conclusions
   reworked_after_review: "REPLACE ME"          # true only if the analysis was re-worked to incorporate review findings
