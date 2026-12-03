@@ -28,14 +28,44 @@ SUMMARY_STATEMENTS_GAS in analysis/parse_bills.py. A manifest leaf that nothing
 recomputes is a figure this gate would let drift, so a generated case mutates
 EVERY numeric and date leaf, one at a time, and fails if the checker stays silent.
 
-EVERY CORPUS CLAIM IS EITHER RULED OR EXEMPT, BY CENSUS. check_census() searches
-README.md, TECHNICAL.md and index.html for every occurrence of a current corpus
-count next to "statement/period/bill/PDF", of a corpus day total next to "day",
-and of a manifest span date in five formats. Each hit must fall inside a
-PROSE_RULES match or inside a CENSUS_EXEMPT match that says what the number is
-and why it is not a corpus claim. LIMIT: the census finds a claim by its CURRENT
-value. A new sentence that states a wrong corpus size from the start is found
-only if its wording matches an existing rule.
+EVERY PUBLICATION SITE IS CHECKED ON ITS OWN (issue #321, round 3). Round 2 used
+shared rules: one pattern matched several sentences, and the census looked for
+the CURRENT corpus values. Changing one sentence from "for all 29 periods" to
+"for all 31 billing periods" then passed -- the edited sentence no longer matched
+the rule, the rule's other sentences kept it satisfied, and a census that
+searches for 29 does not see 31. Now:
+
+  SITES             one entry per place in README.md, TECHNICAL.md or index.html
+                    that states a corpus count or span date: a short anchor that
+                    must be found EXACTLY ONCE, and the derived value each figure
+                    at it must equal. A reworded or removed sentence loses its
+                    anchor and fails under its own id. Entries are of three
+                    kinds with separate derivations: the FULL corpus, the FIXED
+                    13-period annual audit sample, and derived subsets.
+  check_census()    finds corpus-SHAPED claims by wording, whatever value they
+                    carry ("<N> statements", "<N> billing periods", "<N>-period",
+                    "<N> days" near a corpus word, "<date> through <date>",
+                    "highest-usage statement in the corpus"), and separately by
+                    current value in any wording. Every hit must be a listed
+                    site or an EXEMPT entry that says what the figure is.
+  check_artifact_strings()  applies the same two steps to the note strings the
+                    corpus artifacts carry, where a generator can hard-code a
+                    count that no extent field records.
+
+Generated cases mutate every listed site (value only, wording only, both, sentence
+removed, anchor duplicated) and inject wrong claims into all three files and every
+artifact; a mutation that is not reported fails the suite.
+
+WHAT THIS STILL CANNOT CATCH. (1) A NEW sentence that states a wrong corpus size
+in a wording outside CLAIM_SHAPES: a count with no statement/period/bill/PDF noun
+("each of the other 26 contains ..."), a singular noun, a day total under 100 or
+with no corpus word within 60 characters, a number written as a word above
+twenty. Listed sites of those shapes ARE checked; only an unlisted new one is
+invisible. (2) Whether an exempt figure is itself right: an exemption says the
+figure is a different quantity, it does not derive it. (3) Whether an anchor is
+attached to the right fact: that is a reading of the sentence, made once when
+the entry is written. (4) Prose outside the three files, and strings in
+artifacts outside ARTIFACT_STRING_FILES.
 
 PUBLIC INPUTS ONLY. Reads tracked, de-identified files; needs no private archive
 and runs in CI. Every check is a function of a root path, so the negative cases
@@ -132,162 +162,498 @@ FIXED_WINDOW = {
 DATE = r"[A-Z][a-z]+ \d{1,2}, \d{4}"
 ISO = r"\d{4}-\d\d-\d\d"
 
-# Sentences that state the corpus size or span.
-# (id, file, pattern, {group: fact}[, options]).
-# A space in a pattern matches any whitespace run, so a re-wrapped line still
-# matches; a sentence that no longer matches at all is itself a failure. A rule may
-# match several sentences: every match is checked. Options:
-#   optional  the rule may match nothing (a sentence the page need not carry);
-#   example   a sentence with {group} slots, injected by the mutation case when an
-#             optional rule has no match in the committed text.
+# ---------------------------------------------------------------------------
+# THE SITE INVENTORY (issue #321, round 3). One entry per place where README.md,
+# TECHNICAL.md or index.html states a corpus count or a corpus span date.
+# (id, file, kind, anchor pattern, {group: fact}).
+#
+#   anchor   a short stretch of the sentence around the figure, with each figure
+#            replaced by a named group. A space matches any whitespace run, so a
+#            re-wrapped line still matches. The anchor must be found EXACTLY ONCE.
+#            Not found = the sentence was reworded or removed = a failure that
+#            names this entry: update the anchor to the new wording (or delete
+#            the entry if the claim is gone). Found twice = the anchor no longer
+#            identifies one site = also a failure.
+#   kind     corpus  the FULL published corpus (manifest + bill_periods_*.csv);
+#                    moves on every refresh.
+#            audit   the FIXED annual audit sample (data/electric_bill_summary.csv,
+#                    data/gas_bill_summary.csv): 13 periods on 12 statements. It
+#                    must NOT move with the corpus and has its own derivation.
+#            subset  a derived subset with its own artifact (the NBC periods the
+#                    interval export covers, data/nbc_bill_reconciliation.json).
+#   fact     a key of corpus_facts(): the value the group must equal.
+#
+# Every entry is checked on its own. No entry can be satisfied by another site.
+# ---------------------------------------------------------------------------
 _T, _I, _R = "TECHNICAL.md", "index.html", "README.md"
-PROSE_RULES = (
-    ("README.md:corpus-sentence", _R,
-     rf"The broader bill corpus contains (?P<n>\d+) electric statements, dated "
-     rf"(?P<s1>{DATE})[–-](?P<s2>{DATE}), covering service from "
-     rf"(?P<p1>{DATE}) through (?P<p2>{DATE})\.",
-     {"n": "e_statements", "s1": "e_stmt_first", "s2": "e_stmt_last",
-      "p1": "e_period_first", "p2": "e_period_last"}),
-    ("README.md:cca-statements", _R,
-     r"(?:from all|from each of the) (?P<n>\d+) (?:CCA-era bill PDFs|statements →)",
-     {"n": "cca_statements"}),
-    ("TECHNICAL.md:corpus-sentence", _T,
-     rf"The broader (?P<n>\d+)-statement electric corpus covers service from "
-     rf"(?P<p1>{DATE}) through (?P<p2>{DATE})",
-     {"n": "e_statements", "p1": "e_period_first", "p2": "e_period_last"}),
-    ("TECHNICAL.md:periods-from-statements", _T,
-     r"(?P<periods>\d+) electric periods come from (?P<n>\d+) statements",
-     {"periods": "e_periods", "n": "e_statements"}),
-    ("TECHNICAL.md:export-reconciliation", _T,
-     r"all (?P<n>\d+) statements reconcile to \$0\.00",
-     {"n": "e_statements"}),
-    ("TECHNICAL.md:current-corpus", _T,
-     r"\*\*Current corpus\.\*\* (?P<periods>\d+) electric periods spanning "
-     r"(?P<days>[\d,]+) continuous days",
-     {"periods": "e_periods", "days": "e_days"}),
-    ("TECHNICAL.md:all-electric-periods", _T,
-     r"(?:for all|in all|Every one of the|on every one of the) (?P<periods>\d+)"
-     r"(?: electric)? periods(?:, so its systematic| in `data/bill_periods_electric"
-     r"\.csv`|; the worst observed|\. \*\*Privacy)",
-     {"periods": "e_periods"}),
-    ("TECHNICAL.md:corpus-start", _T,
-     rf"the bill corpus here only starts (?P<p1>{ISO})",
-     {"p1": "e_period_first_iso"}),
-    ("TECHNICAL.md:cca-heading", _T,
-     r"\*\*The (?P<n>\d+) statements, the (?P<periods>\d+) periods\.\*\* "
-     r"`data/bill_periods_electric\.csv` carries (?P<rows>\d+) rows with "
-     r"`generation_provider == \"CCA\"`, spanning (?P<n2>\d+) distinct statement "
-     r"dates",
-     {"n": "cca_statements", "periods": "cca_periods", "rows": "cca_periods",
-      "n2": "cca_statements"}),
-    ("TECHNICAL.md:cca-statement-span", _T,
-     r"across all (?P<n>\d+) statements \((?P<m1>[A-Z][a-z]{2} \d{4}) – "
-     r"(?P<m2>[A-Z][a-z]{2} \d{4})\)",
-     {"n": "cca_statements", "m1": "cca_stmt_first_my", "m2": "cca_stmt_last_my"}),
-    ("TECHNICAL.md:cca-statements", _T,
-     r"(?:across all|on every one of the|This is what the) (?P<n>\d+) "
-     r"(?:CCA-era statement PDFs|statements\. `test_cca|statements on file show)",
-     {"n": "cca_statements"}),
-    ("TECHNICAL.md:cca-periods", _T,
-     r"(?:on every one of the|Direction A — the|in the|of the|Averaged across all) "
-     r"(?P<periods>\d+)(?: CCA-era billing periods| CCA periods repriced|"
-     r"-period sample that reads| priced periods have| periods, including these)",
-     {"periods": "cca_periods"}),
-    ("TECHNICAL.md:cca-days", _T,
-     r"(?:same-date bundled comparison over the|Direction A's own|same-date bill "
-     r"rates,|the full) (?P<days>\d+)(?: days on file|-day sample| days spanning "
-     r"two|-day average)",
-     {"days": "cca_days"}),
-    ("TECHNICAL.md:bundled-periods", _T,
-     r"(?:0 of the|Direction B — the) (?P<periods>\d+) bundled(?:-era)? periods",
-     {"periods": "bundled_periods"}),
-    ("TECHNICAL.md:bundled-days", _T,
-     r"(?:flat rate would have billed over the|vs Direction B's) (?P<days>\d+) "
-     r"days (?:on file|of one summer)",
-     {"days": "bundled_days"}),
-    ("TECHNICAL.md:bundled-statement-span", _T,
-     rf"bundled-era corpus \((?P<s1>{ISO}) – (?P<s2>{ISO})\)",
-     {"s1": "bundled_stmt_first_iso", "s2": "bundled_stmt_last_iso"}),
-    ("TECHNICAL.md:gas-periods", _T,
-     r"all (?P<periods>\d+) real billed periods",
-     {"periods": "gas_periods"}),
-    ("index.html:spread-count", _I,
-     r"priced cells across (?P<periods>\d+) (?:billing )?periods on "
-     r"(?P<n>\d+) statements",
-     {"periods": "e_periods", "n": "e_statements"}),
-    # STRICT. A date pair that follows "on N statements," reads as the span of
-    # those statements, so it must BE the statement-date span. Mid-dates of rate
-    # segments belong under index.html:spread-midpoints, labeled as such.
-    ("index.html:spread-statement-dates", _I,
-     rf"periods on \d+ statements, (?P<s1>{DATE}) to (?P<s2>{DATE})",
-     {"s1": "e_stmt_first", "s2": "e_stmt_last"},
-     {"optional": True,
-      "example": "<p>It has 1 priced cells across 2 periods on 3 statements, "
-                 "{s1} to {s2}.</p>"}),
-    ("index.html:spread-midpoints", _I,
-     rf"[Rr]ate-segment midpoints (?:run|range|span) from (?P<m1>{DATE}) to "
-     rf"(?P<m2>{DATE})",
-     {"m1": "spread_mid_first", "m2": "spread_mid_last"},
-     {"optional": True,
-      "example": "<p>Rate-segment midpoints run from {m1} to {m2}.</p>"}),
-    ("index.html:deferral-count", _I,
-     r"Each of the other (?P<other>\d+) contains a deferral sentence",
-     {"other": "e_statements_not_payable"}),
-    ("index.html:export-reconciliation", _I,
-     r"All (?P<n>\d+) statements reconcile to that export",
-     {"n": "e_statements"}),
-    ("index.html:corpus-start", _I,
-     rf"Statements before (?P<p1>{DATE}) also permit",
-     {"p1": "e_period_first"}),
-    ("index.html:corpus-start-month", _I,
-     r"Before (?P<m>[A-Z][a-z]+ \d{4}), the statement corpus supplies no bill "
-     r"evidence",
-     {"m": "e_period_first_month"}),
-    ("index.html:day-split", _I,
-     r"Of (?P<days>[\d,]+) days, (?P<cca>\d+) follow the December 27, 2024 provider "
-     r"change and (?P<bundled>\d+) use bundled service",
-     {"days": "e_days", "cca": "cca_days", "bundled": "bundled_days"}),
-    ("index.html:cca-statements", _I,
-     r"CEA's charged rate stayed flat across (?P<n>\d+) statements",
-     {"n": "cca_statements"}),
-    ("index.html:cca-periods", _I,
-     r"(?:statement is one of its|averages|one of Direction A's|of the) "
-     r"(?P<periods>\d+) (?:periods\.|CCA-era billing periods on file|<span|"
-     r"priced periods)",
-     {"periods": "cca_periods"}),
-    ("index.html:cca-extent", _I,
-     r"(?:<td>|It covers )(?P<periods>\d+) periods(?:,| and) (?P<days>\d+) days"
-     r"(?: <span class=\"pill y\">modeled · same-date bill rates|\. Of)",
-     {"periods": "cca_periods", "days": "cca_days"}),
-    ("index.html:cca-days", _I,
-     r"(?:same-date bill rates across|belongs to the) (?P<days>\d+)"
-     r"(?: days\.|-day comparison above)",
-     {"days": "cca_days"}),
-    ("index.html:bundled-extent", _I,
-     r"(?:<td>|Direction B prices )(?P<periods>\w+) (?:bundled-era )?periods, "
-     r"(?P<days>\d+) days (?:<span class=\"pill y\">modeled</span>|in 2024)",
-     {"periods": "bundled_periods", "days": "bundled_days"}),
-    ("index.html:gas-regression", _I,
-     r"A regression across (?P<periods>\d+) periods",
-     {"periods": "gas_periods"}),
+SITES = (
+    ("README.md:audit_first:bill-audit-covers", _R, "audit+corpus",
+     r"bill audit covers (?P<g1>[A-Z][a-z]+ \d{1,2}, "
+     r"\d{4})–(?P<g2>[A-Z][a-z]+ \d{1,2}, \d{4})\. The broader bill corpus "
+     r"contains (?P<g3>\d+) electric statements, dated (?P<g4>[A-Z][a-z]+ "
+     r"\d{1,2}, \d{4})–(?P<g5>[A-Z][a-z]+ \d{1,2}, \d{4}), covering service "
+     r"from (?P<g6>[A-Z][a-z]+ \d{1,2}, \d{4}) through (?P<g7>[A-Z][a-z]+ "
+     r"\d{1,2}, \d{4})\. Production",
+     {"g1": "audit_first", "g2": "audit_last", "g3": "e_statements", "g4":
+      "e_stmt_first", "g5": "e_stmt_last", "g6": "e_period_first", "g7":
+      "e_period_last"}),
+    ("README.md:audit_statements:parsed-from-the", _R, "audit",
+     r"parsed from the (?P<g1>\d+) detailed electric bills \| \|",
+     {"g1": "audit_statements"}),
+    ("README.md:cca_statements:directly-from-all", _R, "corpus",
+     r"directly from all (?P<g1>\d+) CCA\-era bill PDFs; the",
+     {"g1": "cca_statements"}),
+    ("README.md:cca_statements:from-each-the", _R, "corpus",
+     r"rate directly from each of the (?P<g1>\d+) statements →",
+     {"g1": "cca_statements"}),
+    ("README.md:audit_periods:within-the-fixed", _R, "audit",
+     r"within the fixed (?P<g1>\d+)\-period audit,",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:nbc_periods:across", _T, "subset",
+     r"Across (?P<g1>\d+) fully covered periods \((?P<g2>\d+) days,",
+     {"g1": "nbc_periods", "g2": "nbc_days"}),
+    ("TECHNICAL.md:e_statements:rates-the-broader", _T, "corpus",
+     r"rates\. The broader (?P<g1>\d+)\-statement electric corpus covers "
+     r"service from (?P<g2>[A-Z][a-z]+ \d{1,2}, \d{4}) through "
+     r"(?P<g3>[A-Z][a-z]+ \d{1,2}, \d{4}); it does",
+     {"g1": "e_statements", "g2": "e_period_first", "g3": "e_period_last"}),
+    ("TECHNICAL.md:audit_statements:detailed-electric-bill", _T, "audit",
+     r"(?P<g1>\d+) detailed electric bill PDFs ├──",
+     {"g1": "audit_statements"}),
+    ("TECHNICAL.md:gas_audit_statements:detailed-gas-bill", _T, "audit",
+     r"(?P<g1>\d+) detailed gas bill PDFs └──",
+     {"g1": "gas_audit_statements"}),
+    ("TECHNICAL.md:audit_statements:against-the", _T, "audit",
+     r"against the (?P<g1>\d+) actual bills\. On",
+     {"g1": "audit_statements"}),
+    ("TECHNICAL.md:audit_statements:against-the+", _T, "audit",
+     r"against the (?P<g1>\d+) real bills\. The NBC",
+     {"g1": "audit_statements"}),
+    ("TECHNICAL.md:audit_days:day-audit-the", _T, "audit",
+     r"\((?P<g1>\d+)\-day audit\); the",
+     {"g1": "audit_days"}),
+    ("TECHNICAL.md:audit_first_iso:its-own-window", _T, "audit",
+     r"its own window: (?P<g1>\d{4}-\d\d-\d\d) to (?P<g2>\d{4}-\d\d-\d\d), "
+     r"(?P<g3>\d+) days, (?P<g4>\d+) bill periods, source",
+     {"g1": "audit_first_iso", "g2": "audit_last_iso", "g3": "audit_days", "g4":
+      "audit_periods"}),
+    ("TECHNICAL.md:cca_statements:gate-across-all", _T, "corpus",
+     r"total\" gate\) across all (?P<g1>\d+) CCA\-era statement PDFs, so later",
+     {"g1": "cca_statements"}),
+    ("TECHNICAL.md:cca_statements:period-total-the", _T, "corpus",
+     r"a period total\. \*\*The (?P<g1>\d+) statements, the (?P<g2>\d+) "
+     r"periods\.\*\* `data/bill_periods_electric\.csv` carries (?P<g3>\d+) "
+     r"rows with `generation_provider == \"CCA\"`, spanning (?P<g4>\d+) "
+     r"distinct statement dates; one",
+     {"g1": "cca_statements", "g2": "cca_periods", "g3": "cca_periods", "g4":
+      "cca_statements"}),
+    ("TECHNICAL.md:cca_statements:extracted-across-all", _T, "corpus",
+     r"Extracted across all (?P<g1>\d+) statements \((?P<g2>[A-Z][a-z]+ "
+     r"\d{4}) – (?P<g3>[A-Z][a-z]+ \d{4})\), CEA's",
+     {"g1": "cca_statements", "g2": "cca_stmt_first_my", "g3": "cca_stmt_last_my"}),
+    ("TECHNICAL.md:cca_statements:every-one-the", _T, "corpus",
+     r"on every one of the (?P<g1>\d+) statements\. `test_cca",
+     {"g1": "cca_statements"}),
+    ("TECHNICAL.md:cca_statements:this-what-the", _T, "corpus",
+     r"not move once\. This is what the (?P<g1>\d+) statements on file show, "
+     r"not a",
+     {"g1": "cca_statements"}),
+    ("TECHNICAL.md:cca_periods:every-one-the", _T, "corpus",
+     r"TOU\) cell, on every one of the (?P<g1>\d+) CCA\-era billing periods, "
+     r"and found",
+     {"g1": "cca_periods"}),
+    ("TECHNICAL.md:cca_periods:fact-direction-the", _T, "corpus",
+     r"either fact\. \*\*Direction A — the (?P<g1>\d+) CCA periods repriced "
+     r"at bundled",
+     {"g1": "cca_periods"}),
+    ("TECHNICAL.md:cca_days:comparison-over-the", _T, "corpus",
+     r"of same\-date bundled comparison over the (?P<g1>\d+) days on file:",
+     {"g1": "cca_days"}),
+    ("TECHNICAL.md:bundled_periods:ever-found-the", _T, "corpus",
+     r"is ever found \(0 of the (?P<g1>\d+) bundled\-era periods' cells mix",
+     {"g1": "bundled_periods"}),
+    ("TECHNICAL.md:bundled_periods:scope-direction-the", _T, "corpus",
+     r"this scope\. \*\*Direction B — the (?P<g1>\d+) bundled periods "
+     r"repriced at",
+     {"g1": "bundled_periods"}),
+    ("TECHNICAL.md:bundled_days:billed-over-the", _T, "corpus",
+     r"CEA's flat rate would have billed over the (?P<g1>\d+) days on file:",
+     {"g1": "bundled_days"}),
+    ("TECHNICAL.md:cca_days:from-direction-own", _T, "corpus",
+     r"entirely from Direction A's own (?P<g1>\d+)\-day sample, its own",
+     {"g1": "cca_days"}),
+    ("TECHNICAL.md:cca_days:date-bill-rates", _T, "corpus",
+     r"\(modeled · same\-date bill rates, (?P<g1>\d+) days spanning two "
+     r"summers and",
+     {"g1": "cca_days"}),
+    ("TECHNICAL.md:bundled_days:two-winters-direction", _T, "corpus",
+     r"and two winters, vs Direction B's (?P<g1>\d+) days of one summer and a",
+     {"g1": "bundled_days"}),
+    ("TECHNICAL.md:cca_periods:itself-one-direction", _T, "corpus",
+     r"is itself one of Direction A's (?P<g1>\d+) sampled periods: summing",
+     {"g1": "cca_periods"}),
+    ("TECHNICAL.md:cca_periods:only-period-the", _T, "corpus",
+     r"the only period in the (?P<g1>\d+)\-period sample that reads",
+     {"g1": "cca_periods"}),
+    ("TECHNICAL.md:cca_periods:the", _T, "corpus",
+     r"of the (?P<g1>\d+) priced periods have a",
+     {"g1": "cca_periods"}),
+    ("TECHNICAL.md:cca_periods:averaged-across-all", _T, "corpus",
+     r"Averaged across all (?P<g1>\d+) periods, including these",
+     {"g1": "cca_periods"}),
+    ("TECHNICAL.md:cca_days:have-the-full", _T, "corpus",
+     r"would have; the full (?P<g1>\d+)\-day average is the",
+     {"g1": "cca_days"}),
+    ("TECHNICAL.md:bundled_stmt_first_iso:bundled-era-corpus", _T, "corpus",
+     r"household's own bundled\-era corpus \((?P<g1>\d{4}-\d\d-\d\d) – "
+     r"(?P<g2>\d{4}-\d\d-\d\d)\) ever went",
+     {"g1": "bundled_stmt_first_iso", "g2": "bundled_stmt_last_iso"}),
+    ("TECHNICAL.md:e_periods:line-for-all", _T, "corpus",
+     r"this line for all (?P<g1>\d+) periods, so its systematic dollar",
+     {"g1": "e_periods"}),
+    ("TECHNICAL.md:e_period_first_iso:here-only-starts", _T, "corpus",
+     r"a bill, and the bill corpus here only starts (?P<g1>\d{4}-\d\d-\d\d)\."
+     r" It is",
+     {"g1": "e_period_first_iso"}),
+    ("TECHNICAL.md:audit_periods:the", _T, "audit",
+     r"The (?P<g1>\d+) real billing periods",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:audit_first_iso:window", _T, "audit",
+     r"window, (?P<g1>\d{4}-\d\d-\d\d)\.\.(?P<g2>\d{4}-\d\d-\d\d), and",
+     {"g1": "audit_first_iso", "g2": "audit_last_iso"}),
+    ("TECHNICAL.md:audit_periods:these-specific", _T, "audit",
+     r"these specific (?P<g1>\d+) periods; what",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:audit_periods:exactly-these", _T, "audit",
+     r"on exactly these (?P<g1>\d+) periods, and",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:audit_periods:exceptions-all", _T, "audit",
+     r"exceptions, all (?P<g1>\d+) periods covered\.",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:audit_periods:across-all", _T, "audit",
+     r"across all (?P<g1>\d+) periods \(the",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:audit_periods:the+", _T, "audit",
+     r"of the (?P<g1>\d+) periods\. See the",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:audit_periods:across-the-fixed", _T, "audit",
+     r"Across the fixed (?P<g1>\d+) audit periods, positive",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:audit_days:arithmetic", _T, "audit",
+     r"arithmetic, (?P<g1>\d+)\-day sum, period contiguity\), a",
+     {"g1": "audit_days"}),
+    ("TECHNICAL.md:gas_periods:claim-fitting-all", _T, "corpus",
+     r"claim: fitting all (?P<g1>\d+) real billed periods' own",
+     {"g1": "gas_periods"}),
+    ("TECHNICAL.md:gas_min_stmt_iso:statement-the-corpus", _T, "corpus",
+     r"cap removed, the lowest\-usage statement in the corpus "
+     r"\((?P<g1>\d{4}-\d\d-\d\d), (?P<g2>\d+) real billed",
+     {"g1": "gas_min_stmt_iso", "g2": "gas_min_therms"}),
+    ("TECHNICAL.md:gas_audit_statements:the-trailing", _T, "audit",
+     r"to the trailing (?P<g1>\d+) real statements \(the same window "
+     r"`heat_pump_",
+     {"g1": "gas_audit_statements"}),
+    ("TECHNICAL.md:audit_statements:validation-all", _T, "audit",
+     r"validation\.\*\* All (?P<g1>\d+) detailed electric bills were",
+     {"g1": "audit_statements"}),
+    ("TECHNICAL.md:audit_days:giving-complete", _T, "audit",
+     r"it, giving a complete (?P<g1>\d+)\-day actual of \*\*\$3,282/yr\*\* "
+     r"\((?P<g2>\d+) statements, (?P<g3>\d+) billing periods; see",
+     {"g1": "audit_days", "g2": "audit_statements", "g3": "audit_periods"}),
+    ("TECHNICAL.md:audit_periods:over-all", _T, "audit",
+     r"it over all (?P<g1>\d+) billing periods, against",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:audit_first_iso:window+", _T, "audit",
+     r"window \((?P<g1>\d{4}-\d\d-\d\d)\.\.(?P<g2>\d{4}-\d\d-\d\d)\) are not",
+     {"g1": "audit_first_iso", "g2": "audit_last_iso"}),
+    ("TECHNICAL.md:audit_periods:one-these", _T, "audit",
+     r"one of these (?P<g1>\d+) periods\. It is the",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:audit_periods:against-the-real", _T, "audit",
+     r"against the real (?P<g1>\d+)\-period bill",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:e_periods:electric-periods-come", _T, "corpus",
+     r"(?P<g1>\d+) electric periods come from (?P<g2>\d+) statements\. "
+     r"Duplicate",
+     {"g1": "e_periods", "g2": "e_statements"}),
+    ("TECHNICAL.md:e_periods:pass-current-corpus", _T, "corpus",
+     r"a sentence pass\. \*\*Current corpus\.\*\* (?P<g1>\d+) electric "
+     r"periods spanning (?P<g2>\d+) continuous days with no",
+     {"g1": "e_periods", "g2": "e_days"}),
+    ("TECHNICAL.md:audit_periods:periods-the", _T, "audit",
+     r"periods; the (?P<g1>\d+) periods of the report's audited year sum to "
+     r"(?P<g2>\d+) days and",
+     {"g1": "audit_periods", "g2": "audit_days"}),
+    ("TECHNICAL.md:e_periods:net-kwh-all", _T, "corpus",
+     r"ties to `net_kwh` in all (?P<g1>\d+) periods\. \*\*Privacy\.\*\* The "
+     r"PDFs",
+     {"g1": "e_periods"}),
+    ("TECHNICAL.md:e_statements_not_payable:never-changed", _T, "corpus",
+     r"never changed \((?P<g1>\d+) of the (?P<g2>\d+) statements accrue and "
+     r"carry",
+     {"g1": "e_statements_not_payable", "g2": "e_statements"}),
+    ("TECHNICAL.md:e_statements:climate-credit-all", _T, "corpus",
+     r"Climate Credit`; all (?P<g1>\d+) statements reconcile to \$0\.00\. ",
+     {"g1": "e_statements"}),
+    ("TECHNICAL.md:e_periods:every-one-the", _T, "corpus",
+     r"classification\.\*\* Every one of the (?P<g1>\d+) electric periods in "
+     r"`data/bill_periods_electric\.csv` is split",
+     {"g1": "e_periods"}),
+    ("TECHNICAL.md:e_periods:every-one-the+", _T, "corpus",
+     r"never widened\) on every one of the (?P<g1>\d+) periods; the worst "
+     r"observed residual is",
+     {"g1": "e_periods"}),
+    ("TECHNICAL.md:audit_statements:bills-reused", _T, "audit",
+     r"bills,\" reused \((?P<g1>\d+) statements;",
+     {"g1": "audit_statements"}),
+    ("TECHNICAL.md:audit_periods:the-window-covers", _T, "audit",
+     r"the window covers (?P<g1>\d+) periods\)\. \*\*One",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:audit_periods:periods-billed-the", _T, "audit",
+     r"of (?P<g1>\d+) periods billed the flat Monthly",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:e_periods:statement-the", _T, "corpus",
+     r"No statement in the (?P<g1>\d+)\-period corpus ever prints",
+     {"g1": "e_periods"}),
+    ("TECHNICAL.md:audit_periods:periods-straddle", _T, "audit",
+     r"(?P<g1>\d+) periods straddle",
+     {"g1": "audit_periods"}),
+    ("TECHNICAL.md:audit_stmt_first_iso:own-window", _T, "audit",
+     r"own window \((?P<g1>\d{4}-\d\d-\d\d) through "
+     r"(?P<g2>\d{4}-\d\d-\d\d)\), which only",
+     {"g1": "audit_stmt_first_iso", "g2": "audit_stmt_last_iso"}),
+    ("index.html:audit_bill_pdfs:interval-data", _I, "audit",
+     r"interval data · (?P<g1>\d+) detailed bill PDFs for the annual baseline"
+     r" \((?P<g2>\d+) electric — (?P<g3>\d+) billing periods covering a full "
+     r"(?P<g4>\d+) days — \+ (?P<g5>\d+) gas\) · SDG\&amp;E",
+     {"g1": "audit_bill_pdfs", "g2": "audit_statements", "g3": "audit_periods",
+      "g4": "audit_days", "g5": "gas_audit_statements"}),
+    ("index.html:audit_days:across-complete", _I, "audit",
+     r"across a complete (?P<g1>\d+)\-day audit of (?P<g2>\d+) statements "
+     r"\((?P<g3>\d+) billing periods\)\. That",
+     {"g1": "audit_days", "g2": "audit_statements", "g3": "audit_periods"}),
+    ("index.html:audit_first:bill-audit-covers", _I, "audit",
+     r"bill audit covers (?P<g1>[A-Z][a-z]+ \d{1,2}, "
+     r"\d{4})–(?P<g2>[A-Z][a-z]+ \d{1,2}, \d{4}) and uses",
+     {"g1": "audit_first", "g2": "audit_last"}),
+    ("index.html:audit_days:from-complete", _I, "audit",
+     r"from a complete (?P<g1>\d+)\-day bill audit, (?P<g2>[A-Z][a-z]+ "
+     r"\d{1,2}, \d{4})–(?P<g3>[A-Z][a-z]+ \d{1,2}, \d{4})</div></div>",
+     {"g1": "audit_days", "g2": "audit_first", "g3": "audit_last"}),
+    ("index.html:audit_periods:billing-periods-kwh", _I, "audit",
+     r"<tr><td>(?P<g1>\d+) billing periods, kWh per",
+     {"g1": "audit_periods"}),
+    ("index.html:cca_periods:estimate-averages", _I, "corpus",
+     r"estimate averages (?P<g1>\d+) CCA\-era billing periods on file\. It "
+     r"uses",
+     {"g1": "cca_periods"}),
+    ("index.html:audit_first:bill-for", _I, "audit",
+     r"bill for (?P<g1>[A-Z][a-z]+ \d{1,2}, \d{4})–(?P<g2>[A-Z][a-z]+ "
+     r"\d{1,2}, \d{4})\.</p> <p",
+     {"g1": "audit_first", "g2": "audit_last"}),
+    ("index.html:audit_days:complete", _I, "audit",
+     r"complete (?P<g1>\d+)\-day audit, (?P<g2>[A-Z][a-z]+ \d{1,2}, "
+     r"\d{4})–(?P<g3>[A-Z][a-z]+ \d{1,2}, \d{4})\.</b> The",
+     {"g1": "audit_days", "g2": "audit_first", "g3": "audit_last"}),
+    ("index.html:audit_first:actual-covers", _I, "audit",
+     r"actual covers (?P<g1>[A-Z][a-z]+ \d{1,2}, \d{4})–(?P<g2>[A-Z][a-z]+ "
+     r"\d{1,2}, \d{4}), a",
+     {"g1": "audit_first", "g2": "audit_last"}),
+    ("index.html:audit_first:different-window", _I, "audit",
+     r"different window, (?P<g1>[A-Z][a-z]+ \d{1,2}, "
+     r"\d{4})–(?P<g2>[A-Z][a-z]+ \d{1,2}, \d{4}), and is not",
+     {"g1": "audit_first", "g2": "audit_last"}),
+    ("index.html:cca_days:bill-rates-across", _I, "corpus",
+     r"comparison uses same\-date bill rates across (?P<g1>\d+) days\. A",
+     {"g1": "cca_days"}),
+    ("index.html:audit_statements:baseline-uses", _I, "audit",
+     r"baseline uses (?P<g1>\d+) detailed electric statements covering "
+     r"(?P<g2>\d+) billing periods, (?P<g3>[A-Z][a-z]+ \d{1,2}, \d{4}) to "
+     r"(?P<g4>[A-Z][a-z]+ \d{1,2}, \d{4})\. Those periods total exactly "
+     r"(?P<g5>\d+) days\. The longer",
+     {"g1": "audit_statements", "g2": "audit_periods", "g3": "audit_first", "g4":
+      "audit_last", "g5": "audit_days"}),
+    ("index.html:audit_first:for", _I, "audit",
+     r"for (?P<g1>[A-Z][a-z]+ \d{1,2}, \d{4}) to (?P<g2>[A-Z][a-z]+ \d{1,2}, "
+     r"\d{4}), or about",
+     {"g1": "audit_first", "g2": "audit_last"}),
+    ("index.html:audit_periods:rates-all", _I, "audit",
+     r"rates in all (?P<g1>\d+) periods, matching",
+     {"g1": "audit_periods"}),
+    ("index.html:audit_periods:periods-span-two", _I, "audit",
+     r"(?P<g1>\d+) periods</span></p> <p>Two",
+     {"g1": "audit_periods"}),
+    ("index.html:audit_periods:modeled-across", _I, "audit",
+     r"modeled across (?P<g1>\d+) periods\. The <a",
+     {"g1": "audit_periods"}),
+    ("index.html:audit_periods:billing-model-nem", _I, "audit",
+     r"· billing_model_nem\.py, (?P<g1>\d+) periods</span> <span",
+     {"g1": "audit_periods"}),
+    ("index.html:audit_periods:rates-history", _I, "audit",
+     r"rates_history\.py, (?P<g1>\d+) periods</span></p>",
+     {"g1": "audit_periods"}),
+    ("index.html:cca_periods:cells-only", _I, "corpus",
+     r"cells only</td><td>(?P<g1>\d+) periods, (?P<g2>\d+) days <span "
+     r"class=\"pill y\">modeled · same\-date bill rates",
+     {"g1": "cca_periods", "g2": "cca_days"}),
+    ("index.html:bundled_periods:cells-only", _I, "corpus",
+     r"cells only</td><td>(?P<g1>\d+) periods, (?P<g2>\d+) days <span "
+     r"class=\"pill y\">modeled</span></td><td>CCA",
+     {"g1": "bundled_periods", "g2": "bundled_days"}),
+    ("index.html:cca_periods:period-one-direction", _I, "corpus",
+     r"period, one of Direction A's (?P<g1>\d+) <span class=\"pill",
+     {"g1": "cca_periods"}),
+    ("index.html:cca_periods:the", _I, "corpus",
+     r"of the (?P<g1>\d+) priced periods that read",
+     {"g1": "cca_periods"}),
+    ("index.html:cca_periods:comparison-rate-covers", _I, "corpus",
+     r"comparison rate\. It covers (?P<g1>\d+) periods and (?P<g2>\d+) days\."
+     r" Of",
+     {"g1": "cca_periods", "g2": "cca_days"}),
+    ("index.html:bundled_periods:excluded-direction-prices", _I, "corpus",
+     r"excluded\.</p> <p>Direction B prices (?P<g1>\w+) bundled\-era periods,"
+     r" (?P<g2>\d+) days in 2024, at CEA's",
+     {"g1": "bundled_periods", "g2": "bundled_days"}),
+    ("index.html:cca_statements:stayed-flat-across", _I, "corpus",
+     r"difference\. CEA's charged rate stayed flat across (?P<g1>\d+) "
+     r"statements\. Period",
+     {"g1": "cca_statements"}),
+    ("index.html:cca_periods:statement-one-its", _I, "corpus",
+     r"statement is one of its (?P<g1>\d+) periods\. Its five",
+     {"g1": "cca_periods"}),
+    ("index.html:cca_periods:cent-ten-the", _I, "corpus",
+     r"to the cent\. Ten of the (?P<g1>\d+) priced periods favor CEA,",
+     {"g1": "cca_periods"}),
+    ("index.html:cca_days:statement-belongs-the", _I, "corpus",
+     r"<p>This statement belongs to the (?P<g1>\d+)\-day comparison above\. "
+     r"Across",
+     {"g1": "cca_days"}),
+    ("index.html:e_statements_payable:required-exactly", _I, "corpus",
+     r"is required on exactly (?P<g1>\w+) statements in this corpus, December",
+     {"g1": "e_statements_payable"}),
+    ("index.html:e_statements_not_payable:each-the-other", _I, "corpus",
+     r"true\-up dates\. Each of the other (?P<g1>\d+) contains a deferral "
+     r"sentence\. A payment",
+     {"g1": "e_statements_not_payable"}),
+    ("index.html:e_statements:the-export-all", _I, "corpus",
+     r"by the export\. All (?P<g1>\d+) statements reconcile to that export "
+     r"with a",
+     {"g1": "e_statements"}),
+    ("index.html:gas_periods:charges-regression-across", _I, "corpus",
+     r"charges\. A regression across (?P<g1>\d+) periods gives a",
+     {"g1": "gas_periods"}),
+    ("index.html:e_period_first_month:crossover-dates-before", _I, "corpus",
+     r"crossover dates\. Before (?P<g1>[A-Z][a-z]+ \d{4}), the statement "
+     r"corpus supplies no bill evidence\. Source:",
+     {"g1": "e_period_first_month"}),
+    ("index.html:e_periods:priced-cells-across", _I, "corpus",
+     r"priced cells across (?P<g1>\d+) periods on (?P<g2>\d+) statements\. "
+     r"Rate\-segment midpoints run from (?P<g3>[A-Z][a-z]+ \d{1,2}, \d{4}) to"
+     r" (?P<g4>[A-Z][a-z]+ \d{1,2}, \d{4})\. Another",
+     {"g1": "e_periods", "g2": "e_statements", "g3": "spread_mid_first", "g4":
+      "spread_mid_last"}),
+    ("index.html:e_period_first:penalty-statements-before", _I, "corpus",
+     r"penalty\. Statements before (?P<g1>[A-Z][a-z]+ \d{1,2}, \d{4}) also "
+     r"permit a formal",
+     {"g1": "e_period_first"}),
+    ("index.html:e_days:delivery-only", _I, "corpus",
+     r"delivery only\. Of (?P<g1>\d+) days, (?P<g2>\d+) follow the December "
+     r"27, 2024 provider change and (?P<g3>\d+) use bundled service\. The",
+     {"g1": "e_days", "g2": "cca_days", "g3": "bundled_days"}),
+    ("index.html:audit_first:bill-total-for", _I, "audit",
+     r"bill total for (?P<g1>[A-Z][a-z]+ \d{1,2}, \d{4})–(?P<g2>[A-Z][a-z]+ "
+     r"\d{1,2}, \d{4}) in <a",
+     {"g1": "audit_first", "g2": "audit_last"}),
+    ("index.html:nbc_periods:across", _I, "subset",
+     r"Across (?P<g1>\d+) fully covered periods, (?P<g2>\d+) days, the bills",
+     {"g1": "nbc_periods", "g2": "nbc_days"}),
+    ("index.html:audit_statements:reads", _I, "audit",
+     r"reads (?P<g1>\d+) detailed electric statements covering (?P<g2>\d+) "
+     r"billing periods and the full (?P<g3>\d+) days\. One",
+     {"g1": "audit_statements", "g2": "audit_periods", "g3": "audit_days"}),
+    ("index.html:audit_first:for+", _I, "audit",
+     r"for (?P<g1>[A-Z][a-z]+ \d{1,2}, \d{4})–(?P<g2>[A-Z][a-z]+ \d{1,2}, "
+     r"\d{4}) \(<a",
+     {"g1": "audit_first", "g2": "audit_last"}),
+    ("index.html:gas_audit_statements:gas-baseline-uses", _I, "audit",
+     r"gas baseline uses (?P<g1>\d+) gas bill PDFs\. The longer",
+     {"g1": "gas_audit_statements"}),
 )
 
+SITE_KINDS = {"corpus", "audit", "subset", "audit+corpus"}
 
-def _rule(r):
-    """(id, file, pattern, groups, options) with options defaulted."""
-    return r if len(r) == 5 else r + ({},)
+# ---------------------------------------------------------------------------
+# CLAIM SHAPES. The census finds a corpus-shaped claim by its WORDING, whatever
+# number or date it carries. Each hit must be a listed site or a documented
+# exemption. `v1`/`v2` mark the figures a site must own.
+# ---------------------------------------------------------------------------
+_NUMBER_WORDS = ("zero one two three four five six seven eight nine ten eleven "
+                 "twelve thirteen fourteen fifteen sixteen seventeen eighteen "
+                 "nineteen twenty").split()
+_WORDS = {w: str(i) for i, w in enumerate(_NUMBER_WORDS)}
+_NUM = rf"(?:\d{{1,3}}(?:,\d{{3}})+|\d+|{'|'.join(_NUMBER_WORDS)})"
+_ANY_DATE = (rf"(?:{DATE}|{ISO}|[A-Z][a-z]{{2,8}}\.? \d{{4}})").replace(" ", r"\s+")
+_NEAR_CORPUS = re.compile(
+    r"statement|corpus|on file|audit|periods?\b|bundled|CCA", re.I)
+CLAIM_SHAPES = (
+    # "<N> statements", "<N> billing periods", "all <N> CCA-era bill PDFs",
+    # "<N>-statement", "<N>-period". Plural nouns and hyphenated compounds only: a
+    # singular ("the 2026 statement", "one period") names one item, not a size.
+    # A bare year is not a count.
+    ("count", re.compile(
+        rf"(?<![\w$.,/–-])(?!(?:19|20)\d\d\b)(?P<v1>{_NUM})(?:[-\s]\s*"
+        rf"(?:[A-Za-z][\w-]*\s+){{0,3}}?(?:statements|periods|bills|PDFs)\b"
+        rf"|-(?:statement|period|bill)\b)", re.I), None),
+    # "<N> days" / "<N>-day" with N >= 100, within 60 characters of a corpus word.
+    # Shorter lengths are single billing periods; a year of meter data with no
+    # bill word nearby is the analysis window, not the bill corpus.
+    ("days", re.compile(
+        r"(?<![\w$.,/–-])(?P<v1>\d{1,3}(?:,\d{3})+|\d{3,})[-\s]"
+        r"(?:(?:corpus|calendar|continuous)\s+)?days?\b"),
+     lambda text, h: bool(_NEAR_CORPUS.search(
+         text[max(0, h.start() - 60):h.end() + 60]))),
+    # "<date> to <date>", "<date>–<date>", "<date>..<date>", "<date> through <date>".
+    ("span", re.compile(
+        rf"(?P<v1>{_ANY_DATE})\s*(?:to|through|until|–|—|-|\.\.)\s*"
+        rf"(?P<v2>{_ANY_DATE})"), None),
+    # "the highest-usage statement in the corpus", "corpus maximum".
+    ("extreme", re.compile(
+        r"\b(?P<x>highest|lowest|largest|smallest|maximum|minimum)(?:-\w+)?\s+"
+        r"(?:[\w-]+\s+){0,3}?(?:in|of|across)\s+the\s+(?:[\w-]+\s+)?corpus\b"
+        r"|\bcorpus[-\s](?P<x2>maximum|minimum|max|min)\b", re.I), None),
+)
+_MAXIMUM = {"highest", "largest", "maximum", "max"}
 
-
-# Census hits that are NOT corpus-size or corpus-span claims.
-# (file, pattern, what the figure is and why no rule derives it from the manifest).
+# ---------------------------------------------------------------------------
+# EXEMPTIONS. Census hits that are NOT corpus-size or corpus-span claims.
+# (file, pattern, what the figure is and why no site derives it from the corpus).
+# <<fact>> is replaced by that corpus_facts() value, so an exemption for the
+# meter window follows data/behavior_rebuild.json instead of pinning a date.
 # A pattern that matches nothing fails the census: a stale exemption is removed,
 # not left to excuse a later sentence.
+# ---------------------------------------------------------------------------
 _ANCHOR = ("names ONE statement, the bundled-era member of the fixed two-statement "
            "comparison (bill_decomposition.py); it is the corpus's first statement "
            "date by coincidence and is not offered as a span")
 _TRUE_UP = ("names the two annual-settlement statements; the earlier one is also "
             "the last bundled-era statement date. Two named statements, not a span")
-CENSUS_EXEMPT = (
+_PAIR = ("the fixed two-statement / two-period comparison of bill_decomposition.py "
+         "and gross_import_decomposition.py (FIXED_WINDOW): two named statements, "
+         "not a corpus size")
+_TOU = "the number of TOU periods in a tariff (2-period or 3-period plan), not bills"
+_METER = ("the meter analysis window of data/behavior_rebuild.json (interval data), "
+          "not the bill corpus")
+_DSGS = "the observed DSGS partial season inside the meter window, not the bill corpus"
+_STUB = ("one named statement that carries two billing periods (a stub cycle); a "
+         "property of that statement, not a corpus size")
+_SUBSET = ("a named subset of the fixed 13-period audit window, counted by the "
+           "generator that the sentence cites; not the corpus size and not the "
+           "audit size (the audit size beside it has its own site)")
+_TRUEUP_YEAR = ("the utility's annual NEM true-up year (irreducible_bill.py), a "
+                "third window that is neither the corpus nor the audit sample")
+_MONTHS = "a count of MONTHS ('12 months of bills'), not of statements or periods"
+EXEMPT = (
+    # -- named statements that coincide with a corpus end -------------------
     (_T, rf"exactly one bundled statement,? \(?{ISO}", _ANCHOR),
     (_T, rf"The {ISO} \(bundled\) statement's own", _ANCHOR),
     (_T, rf"\(bundled, {ISO}: \$", _ANCHOR),
@@ -295,9 +661,197 @@ CENSUS_EXEMPT = (
      "the period label of that same anchor statement (section 10's fixed pair); "
      "its first day is the corpus's first service day by coincidence"),
     (_T, rf"the other two, {ISO} and {ISO}, are annual settlements", _TRUE_UP),
+    (_T, r"hard-coded \"the two annual settlement statements\"",
+     "quotes a retired phrase to say it is gone; " + _TRUE_UP),
     (_I, rf"The single {ISO} vs {ISO} statement pair", _ANCHOR),
-    (_I, rf"exactly two statements in this corpus, {DATE} and {DATE}", _TRUE_UP),
+    (_I, rf"statements in this corpus, {DATE} and {DATE}", _TRUE_UP),
     (_I, rf"annual true-up statements dated {DATE} and {DATE}", _TRUE_UP),
+    # -- the fixed two-statement comparison ----------------------------------
+    (_R, r"between two matched periods", _PAIR),
+    (_R, r"between two early-summer bill periods", _PAIR),
+    (_T, r"one hand-picked pair of statements", _PAIR),
+    (_T, r"two (?:real )?anchor (?:statements|PDFs)", _PAIR),
+    (_T, r"two-statement identity", _PAIR),
+    (_T, r"[Tt]wo comparable early-summer bill(?:ing)? periods", _PAIR),
+    (_T, r"two-year-apart billing periods", _PAIR),
+    (_T, r"on two matched periods", _PAIR),
+    (_T, r"neither of the two statements", _PAIR),
+    (_I, r"on the two anchor statements", _PAIR),
+    (_T, r"Two real gas bill PDFs were read directly",
+     "the two gas statements read line by line for the fixed-charge check "
+     "(all_electric_endgame.json fixed_charge_check.bill_evidence)"),
+    # -- one statement that carries two periods ------------------------------
+    (_T, rf"one statement \({ISO}\) bills two periods", _STUB),
+    (_T, r"One statement can hold two billing periods", _STUB),
+    (_T, r"a two-period statement", _STUB),
+    (_T, r"statement carries two billing periods", _STUB),
+    (_T, r"totals across the two periods", _STUB),
+    (_T, r"splits into two periods", _STUB),
+    # -- other quantities -----------------------------------------------------
+    (_T, r"(?:[23]|two|three)-period(?: plans?| TOU| tariff| windows|, for TOU-DR2)",
+     _TOU),
+    (_T, r"§5 periods chart", "a reference to report section 5, not a count"),
+    (_T, r"two bills a few cents apart",
+     "two hypothetical plan totals in an explanation of rounding"),
+    (_R, r"\d+ months of detailed bills", _MONTHS),
+    (_T, r"\d+ months of (?:actual )?bills", _MONTHS),
+    (_T, rf"the \d+ periods ending before {ISO}, and the \d+ periods ending on or "
+         r"after", _SUBSET),
+    (_I, rf"the nine periods before the {DATE} window change", _SUBSET),
+    (_T, r"real gas corpus has nine periods with a mid-cycle",
+     "the number of gas periods with a mid-cycle Gas Service rate change "
+     "(a property subset counted by the gas repricing study). NOT derived here: "
+     "no committed artifact field records it, so this suite does not verify it"),
+    (_T, r"an arbitrary 12-statement billing window",
+     "a hypothetical window, named in order to reject it"),
+    (_T, r"its first \d+ periods print true-up date", _TRUEUP_YEAR),
+    (_T, rf"running {ISO} through {ISO} \(\d+ days, \d+ periods, spanning "
+         rf"statements {ISO} through {ISO}\)", _TRUEUP_YEAR),
+    (_T, rf"only \d+ of \d+ days covered since the corpus starts mid-cycle, and "
+         rf"{ISO}, still accruing at \d+ days", _TRUEUP_YEAR),
+    (_T, rf"service period {ISO} to {ISO}\. 2\.",
+     "the service period of ONE statement in a worked lookup example"),
+    (_I, r">10 Bills &amp; gas<", "a navigation label: section 10, 'Bills & gas'"),
+    # -- dated history (TECHNICAL.md method lineage; CLAUDE.md section 9) ----
+    (_T, r"extended from 12 to 25 statements per fuel",
+     "a dated event in the corpus's history (2026-07-27), not its current size"),
+    (_T, r"The audit initially covered 338 days",
+     "a dated event in the audit's history, superseded in the same sentence"),
+    # -- the meter window and other datasets ---------------------------------
+    (_R, r"<<model_first>>–<<model_last>>", _METER),
+    (_T, r"<<model_first_iso>>(?: through | to |\.\.| \.\. )<<model_last_iso>>",
+     _METER),
+    (_T, r"<<model_first>>(?:–| through )<<model_last>>", _METER),
+    (_I, r"<<model_first>> to <<model_last>>", _METER),
+    (_T, rf"The export used here covered {ISO} through <<model_last_iso>>",
+     "the range of the raw interval export the meter window is cut from"),
+    (_T, rf"<<model_first_iso>>(?:\.\.| through ){ISO}(?: only\)| window|, roughly)",
+     _DSGS),
+    (_I, rf"<<model_first_iso>>(?:–| through ){ISO}(?:\. During|\. The \d+ earlier"
+         rf"| partial season|, depending on)", _DSGS),
+    (_T, r"trailing 12 months, Aug 2025–Jul 2026",
+     "the Tesla Charge Stats window (vehicle data), not bills"),
+    (_I, r"Tesla Charge Stats covers August 2025 to July 2026",
+     "the Tesla Charge Stats window (vehicle data), not bills"),
+    (_R, r"\), Jul 2025–Jul 2026 \|",
+     "the span of a solar-production dataset (PVOutput / Enphase), not bills"),
+    (_I, r"Performance \(Jul 2025 – Jul 2026\)",
+     "the solar-performance year in a section heading, not bills"),
+)
+
+# ---------------------------------------------------------------------------
+# CORPUS CLAIMS INSIDE ARTIFACT STRINGS. A generator can write a corpus count
+# into a note ("for all 29 periods") that no extent field carries. Every prose
+# string of these artifacts is searched with CLAIM_SHAPES; each hit is an
+# ARTIFACT_SITES entry (same form as SITES; the anchor must match in exactly one
+# string of the artifact) or an ARTIFACT_EXEMPT entry
+# (file, key-path pattern, text pattern, why).
+# ---------------------------------------------------------------------------
+_CF = "data/cca_bundled_counterfactual.json"
+_BD = "data/bill_decomposition.json"
+_IB = "data/irreducible_bill.json"
+_TA = "data/tou_audit_summary.json"
+_NBC = "data/nbc_bill_reconciliation.json"
+_AE = "data/all_electric_endgame.json"
+_TS = "data/tou_spread.json"
+_BR = "data/behavior_rebuild.json"
+ARTIFACT_STRING_FILES = (MANIFEST, _CF, _BD, _IB, _TS, _TA, _NBC,
+                         "data/heat_pump_conversion.json", _AE, _BR)
+ARTIFACT_SITES = (
+    ("cca_bundled_counterfactual.json:string:direction-a-sample", _CF, "corpus",
+     r"Direction A's own (?P<p>\d+)-period, (?P<d>\d+)-day sample",
+     {"p": "cca_periods", "d": "cca_days"}),
+    ("cca_bundled_counterfactual.json:string:direction-a-days", _CF, "corpus",
+     r"same-date bill rates, (?P<d>\d+) days spanning two summers",
+     {"d": "cca_days"}),
+    ("cca_bundled_counterfactual.json:string:direction-b-days", _CF, "corpus",
+     r"Direction B \(modeled, (?P<d>\d+) days, May-Dec",
+     {"d": "bundled_days"}),
+    ("cca_bundled_counterfactual.json:string:bundled-era-span", _CF, "corpus",
+     rf"bundled-era corpus \((?P<a>{ISO}) \.\. (?P<b>{ISO})\) ever went",
+     {"a": "bundled_stmt_first_iso", "b": "bundled_stmt_last_iso"}),
+    ("cca_bundled_counterfactual.json:string:franchise-fee-all-periods", _CF,
+     "corpus",
+     r"extracts this line for all (?P<p>\d+) periods, so",
+     {"p": "e_periods"}),
+    ("cca_bundled_counterfactual.json:string:adders-all-cca-periods", _CF, "corpus",
+     r"summed over all (?P<p>\d+) CCA periods --",
+     {"p": "cca_periods"}),
+    ("cca_bundled_counterfactual.json:string:credits-all-cca-periods", _CF,
+     "corpus",
+     r"credit values for all (?P<p>\d+) CCA periods \(",
+     {"p": "cca_periods"}),
+    ("cca_bundled_counterfactual.json:string:sample-days", _CF, "corpus",
+     r"representative sample \((?P<a>\d+) days vs (?P<b>\d+)\)",
+     {"a": "cca_days", "b": "bundled_days"}),
+    ("bill_decomposition.json:string:accruing-statements", _BD, "corpus",
+     r"(?P<a>\d+) of the (?P<b>\d+) statements in the corpus print",
+     {"a": "e_statements_not_payable", "b": "e_statements"}),
+    ("bill_decomposition.json:string:corpus-start", _BD, "corpus",
+     r"the corpus starts (?P<a>\d+/\d+/\d+),",
+     {"a": "e_period_first_mdy"}),
+    ("irreducible_bill.json:string:window-periods", _IB, "audit",
+     r"of (?P<a>\d+) periods in this window billed the",
+     {"a": "audit_periods"}),
+    ("tou_spread.json:string:corpus-days", _TS, "corpus",
+     rf"(?P<a>\d+) of (?P<b>\d+) corpus days \((?P<c>{ISO})\.\.(?P<d>{ISO})\)",
+     {"a": "cca_days", "b": "e_days", "c": "e_period_first_iso",
+      "d": "e_period_last_iso"}),
+    ("all_electric_endgame.json:string:regression-extent", _AE, "corpus",
+     rf"all (?P<a>\d+) parsed periods, statement dates (?P<b>{ISO}) through "
+     rf"(?P<c>{ISO});",
+     {"a": "gas_periods", "b": "gas_stmt_first_iso", "c": "gas_stmt_last_iso"}),
+    ("all_electric_endgame.json:string:gas-audit-window", _AE, "audit",
+     rf"SUMMARY_STATEMENTS_GAS \((?P<a>{ISO}) through (?P<b>{ISO}); statement",
+     {"a": "gas_audit_stmt_first_iso", "b": "gas_audit_stmt_last_iso"}),
+    ("all_electric_endgame.json:string:gas-audit-statements", _AE, "audit",
+     r"water heater over the (?P<a>\d+) statements in",
+     {"a": "gas_audit_statements"}),
+    ("behavior_rebuild.json:string:audit-window", _BR, "audit",
+     rf"\((?P<a>\d+) bill periods, (?P<b>{ISO}) through (?P<c>{ISO}), not this",
+     {"a": "audit_periods", "b": "audit_first_iso", "c": "audit_last_iso"}),
+)
+
+
+def _gas_usage_rank(record, f):
+    """The figures a gas bill-evidence note states about ITS OWN statement,
+    recomputed from data/bill_periods_gas.csv and SUMMARY_STATEMENTS_GAS: the
+    statement's therms, its usage rank in the corpus and in the fixed annual
+    window (1 = highest; a rank is one more than the number of statements that
+    used more), and the therm range of each."""
+    therms = {r["statement_date"]: float(r["therms"]) for r in f["gas_rows"]}
+    own = therms[record["statement_date"]]
+    window = [therms[d] for d in f["gas_audit_dates"]]
+
+    def rank(values):
+        return str(1 + sum(1 for v in values if v > own))
+    return {"t": f"{own:g}", "r": rank(therms.values()), "n": str(len(therms)),
+            "lo": f"{min(therms.values()):g}", "hi": f"{max(therms.values()):g}",
+            "wr": rank(window), "wn": str(len(window)),
+            "wlo": f"{min(window):g}", "whi": f"{max(window):g}"}
+
+
+# A claim every RECORD of a list repeats about itself.
+# (id, file, key-path pattern, anchor, fn(record, facts) -> {group: value}).
+# The anchor must match exactly once in EVERY string the key path selects, and at
+# least one string must be selected.
+ARTIFACT_RECORD_SITES = (
+    ("all_electric_endgame.json:string:bill-evidence-rank", _AE,
+     r"fixed_charge_check\.bill_evidence\.\d+\.note",
+     r"a (?P<t>\d+)-therm statement, usage rank (?P<r>\d+) of (?P<n>\d+) parsed "
+     r"statements \(1 is the highest; the corpus runs from (?P<lo>\d+) to "
+     r"(?P<hi>\d+) therms\) and rank (?P<wr>\d+) of the (?P<wn>\d+) in the fixed "
+     r"annual window \((?P<wlo>\d+) to (?P<whi>\d+) therms\)",
+     _gas_usage_rank),
+)
+ARTIFACT_EXEMPT = (
+    (_CF, r".*", r"two anchor statements", _PAIR),
+    (_BD, r".*", r"two-period index", _PAIR),
+    (_BD, r".*", r"two (?:early-summer|compared) periods", _PAIR),
+    (_IB, r"caveat", r"12 months of statements", _MONTHS),
+    (_AE, r"fixed_charge_check\.resolution", r"two real bill PDFs",
+     "the two gas statements read line by line for the fixed-charge check "
+     "(fixed_charge_check.bill_evidence), not a corpus size"),
 )
 
 FILES_READ = (tuple("data/" + n for n in BILL_ARTIFACTS) + (
@@ -307,6 +861,7 @@ FILES_READ = (tuple("data/" + n for n in BILL_ARTIFACTS) + (
     "data/tou_spread.json", "data/tou_audit_summary.json",
     "data/nbc_bill_reconciliation.json", "data/heat_pump_conversion.json",
     "data/all_electric_endgame.json", "data/electric_bill_summary.csv",
+    "data/gas_bill_summary.csv",
     "data/behavior_rebuild.json", "analysis/parse_bills.py",
     "README.md", "TECHNICAL.md", "index.html"))
 
@@ -342,17 +897,20 @@ def _prose_date(iso):
     return f"{d:%B} {d.day}, {d.year}"
 
 
+_AST_CACHE = {}
+
+
 def _module_list(root, rel, name):
     """A module-level list of string literals, read without importing the module."""
-    for node in ast.parse((pathlib.Path(root) / rel).read_text()).body:
+    source = (pathlib.Path(root) / rel).read_text()
+    if source not in _AST_CACHE:
+        _AST_CACHE.clear()
+        _AST_CACHE[source] = ast.parse(source).body
+    for node in _AST_CACHE[source]:
         if isinstance(node, ast.Assign) and any(
                 isinstance(x, ast.Name) and x.id == name for x in node.targets):
             return set(ast.literal_eval(node.value))
     raise KeyError(f"{rel} declares no module-level {name}")
-
-
-_WORDS = {w: str(i) for i, w in enumerate(
-    "zero one two three four five six seven eight nine ten eleven twelve".split())}
 
 
 def _norm(value):
@@ -385,6 +943,7 @@ def corpus_facts(root):
     electric = _rows(root, "data/bill_periods_electric.csv")
     gas = _rows(root, "data/bill_periods_gas.csv")
     cca = [r for r in electric if r["generation_provider"] == "CCA"]
+    payable = None
     try:
         payable = _json(root, "data/bill_decomposition.json")[
             "billing_mode"]["finding"]["statements_payable"]
@@ -409,7 +968,87 @@ def corpus_facts(root):
     def month_abbr(iso):
         return f"{dt.date.fromisoformat(iso):%b %Y}"
 
+    extra = {}
+
+    def derive(keys, what, fn):
+        """Facts from one further committed file. Unreadable = every site that
+        cites them fails with this text; it never passes empty."""
+        try:
+            values = tuple(fn())
+            if len(values) != len(keys):
+                raise ValueError(f"{len(values)} values for {len(keys)} facts")
+            extra.update(zip(keys, values))
+        except (OSError, KeyError, TypeError, ValueError, IndexError) as e:
+            for k in keys:
+                extra[k] = f"not determined ({what}: {type(e).__name__})"
+
+    def audit_sample():
+        # THE FIXED AUDIT SAMPLE: the periods data/electric_bill_summary.csv
+        # carries, and the statements those periods were printed on.
+        rows = _rows(root, "data/electric_bill_summary.csv")
+        bounds = [_electric_bounds(r["period"]) for r in rows]
+        a, z = min(b[0] for b in bounds), max(b[1] for b in bounds)
+        printed_on = {r["period"]: r["statement_date"] for r in electric}
+        stmts = sorted({printed_on[r["period"]] for r in rows})
+        return (str(len(rows)), str(sum(int(r["days"]) for r in rows)),
+                _prose_date(a.isoformat()), _prose_date(z.isoformat()),
+                a.isoformat(), z.isoformat(), str(len(stmts)), stmts[0], stmts[-1])
+
+    def gas_audit_sample():
+        listed = sorted(_module_list(root, "analysis/parse_bills.py",
+                                     "SUMMARY_STATEMENTS_GAS"))
+        return (str(len(_rows(root, "data/gas_bill_summary.csv"))),
+                listed[0], listed[-1])
+
+    def nbc_subset():
+        periods = _json(root, "data/nbc_bill_reconciliation.json")["periods"]
+        return str(len(periods)), str(sum(int(p["days"]) for p in periods))
+
+    def gas_extremes():
+        lo = min(gas, key=lambda r: float(r["therms"]))
+        hi = max(gas, key=lambda r: float(r["therms"]))
+        dates = sorted(r["statement_date"] for r in gas)
+        return (lo["statement_date"], f"{float(lo['therms']):g}",
+                hi["statement_date"], f"{float(hi['therms']):g}",
+                dates[0], dates[-1])
+
+    def meter_window():
+        w = _json(root, "data/behavior_rebuild.json")["window"]
+        a, z = w["start"].split(" ")[0], w["end"].split(" ")[0]
+        return a, z, _prose_date(a), _prose_date(z)
+
+    derive(("audit_periods", "audit_days", "audit_first", "audit_last",
+            "audit_first_iso", "audit_last_iso", "audit_statements",
+            "audit_stmt_first_iso", "audit_stmt_last_iso"),
+           "data/electric_bill_summary.csv", audit_sample)
+    derive(("gas_audit_statements", "gas_audit_stmt_first_iso",
+            "gas_audit_stmt_last_iso"),
+           "data/gas_bill_summary.csv / SUMMARY_STATEMENTS_GAS", gas_audit_sample)
+    derive(("nbc_periods", "nbc_days"), "data/nbc_bill_reconciliation.json",
+           nbc_subset)
+    derive(("gas_min_stmt_iso", "gas_min_therms", "gas_max_stmt_iso",
+            "gas_max_therms", "gas_stmt_first_iso", "gas_stmt_last_iso"),
+           "data/bill_periods_gas.csv", gas_extremes)
+    derive(("model_first_iso", "model_last_iso", "model_first", "model_last"),
+           "data/behavior_rebuild.json window", meter_window)
+    try:
+        gas_audit_dates = sorted(_module_list(root, "analysis/parse_bills.py",
+                                              "SUMMARY_STATEMENTS_GAS"))
+    except (OSError, KeyError, ValueError, SyntaxError):
+        gas_audit_dates = []
+    both = (extra["audit_statements"], extra["gas_audit_statements"])
+    extra["audit_bill_pdfs"] = (str(int(both[0]) + int(both[1]))
+                                if all(x.isdigit() for x in both)
+                                else "not determined (an audit summary is unreadable)")
+    extra["e_statements_payable"] = (
+        str(payable) if not_payable.isdigit()
+        else "not determined (bill_decomposition.json unreadable)")
+
     return {
+        **extra,
+        "gas_audit_dates": gas_audit_dates,
+        "e_period_first_mdy": f"{first.month}/{first.day}/{first:%y}",
+        "e_period_last_iso": m["published_period_span"][1],
         "manifest": m,
         "electric_rows": electric,
         "gas_rows": gas,
@@ -776,35 +1415,83 @@ def check_fixed_window(root):
 
 
 # ---------------------------------------------------------------------------
-# Check 3: the sentences that state the corpus size or span
+# Check 3: every listed site, on its own
 # ---------------------------------------------------------------------------
+_COMPILED = {}
+_HIT_CACHE = {}
+PROSE_FILES = ("README.md", "TECHNICAL.md", "index.html")
+
+
 def _compiled(pattern):
-    return re.compile(pattern.replace(" ", r"\s+"))
+    rx = _COMPILED.get(pattern)
+    if rx is None:
+        rx = _COMPILED[pattern] = re.compile(pattern.replace(" ", r"\s+"))
+    return rx
+
+
+def _site_hits(pattern, text):
+    """Every match of one anchor in one text, as (span, {group: (span, value)}).
+    Cached on the text's hash: the mutation loops re-check unchanged files."""
+    key = (pattern, len(text), hash(text))
+    hits = _HIT_CACHE.get(key)
+    if hits is None:
+        if len(_HIT_CACHE) > 20000:
+            _HIT_CACHE.clear()
+        hits = _HIT_CACHE[key] = tuple(
+            (h.span(), {g: (h.span(g), h.group(g)) for g in h.groupdict()})
+            for h in _compiled(pattern).finditer(text))
+    return hits
+
+
+def _line(text, pos):
+    return text.count("\n", 0, pos) + 1
+
+
+def site_findings(site, text, facts, where=None):
+    """What is wrong with ONE listed site in `text`. Nothing else is consulted:
+    a second site that states the same figure cannot stand in for this one."""
+    _ident, rel, _kind, pattern, groups = site
+    where = where or rel
+    hits = _site_hits(pattern, text)
+    if not hits:
+        yield (f"ANCHOR NOT FOUND in {where}: the sentence was reworded or "
+               f"removed, so nothing checks the {sorted(set(groups.values()))} it "
+               f"stated. Update this entry's anchor to the new wording (or delete "
+               f"the entry if the claim is gone); do not leave the claim unlisted")
+        return
+    if len(hits) > 1:
+        lines = [_line(text, span[0]) for span, _ in hits]
+        yield (f"ANCHOR AMBIGUOUS in {where}: it matches {len(hits)} places "
+               f"(lines {lines}), so it no longer identifies one site. Lengthen "
+               f"the anchor, or give the new sentence its own entry")
+        return
+    span, got = hits[0]
+    for group, fact in groups.items():
+        value = got[group][1]
+        if _norm(value) != facts[fact]:
+            yield (f"{where} line {_line(text, span[0])} says {value!r} for "
+                   f"{fact}; the derived value is {facts[fact]!r}")
+
+
+def _texts(root):
+    return {rel: (pathlib.Path(root) / rel).read_text() for rel in PROSE_FILES}
 
 
 def check_prose(root):
     found = []
     f = corpus_facts(root)
-    for ident, rel, pattern, groups, opts in map(_rule, PROSE_RULES):
-        def rule(rel=rel, pattern=pattern, groups=groups, opts=opts):
-            text = (pathlib.Path(root) / rel).read_text()
-            hits = list(_compiled(pattern).finditer(text))
-            if not hits and not opts.get("optional"):
-                yield (f"the sentence is no longer in {rel}, so nothing checks the "
-                       f"figure it stated. Update this rule's pattern to the new "
-                       f"wording; do not delete the rule")
-            for h in hits:
-                for group, fact in groups.items():
-                    if _norm(h.group(group)) != f[fact]:
-                        yield (f"{rel} line {text.count(chr(10), 0, h.start()) + 1} "
-                               f"says {h.group(group)!r} for {fact}; the corpus "
-                               f"manifest gives {f[fact]!r}")
-        _guarded(found, ident, rule)
+    texts = {}
+    for site in SITES:
+        def one(site=site):
+            if site[1] not in texts:
+                texts[site[1]] = (pathlib.Path(root) / site[1]).read_text()
+            yield from site_findings(site, texts[site[1]], f)
+        _guarded(found, site[0], one)
     return found
 
 
 # ---------------------------------------------------------------------------
-# Check 4: the census -- every corpus-valued figure is ruled or exempt
+# Check 4: the census -- every corpus-shaped claim is a listed site or exempt
 # ---------------------------------------------------------------------------
 def _date_forms(iso):
     d = dt.date.fromisoformat(iso)
@@ -817,7 +1504,8 @@ def _alt(values):
 
 
 def census_patterns(f):
-    """The search that finds corpus claims by their CURRENT values."""
+    """The second search: corpus claims found by their CURRENT values, in any
+    wording. It catches a correct figure in a shape CLAIM_SHAPES does not know."""
     m = f["manifest"]
     counts = {f[k] for k in ("e_statements", "e_periods", "cca_statements",
                              "cca_periods", "bundled_periods", "gas_periods",
@@ -831,45 +1519,223 @@ def census_patterns(f):
                 + [f["bundled_stmt_first_iso"], f["bundled_stmt_last_iso"]]):
         dates |= _date_forms(iso)
     return (
-        ("count", re.compile(
-            rf"(?<![\w$.,/-])(?:{_alt(counts | words)})[- ](?:[\w-]+ ){{0,3}}?"
-            rf"(?:statements?|periods?|bills?|PDFs?)\b", re.I)),
-        ("days", re.compile(rf"(?<![\w$.,/-])(?:{_alt(days)})[- ]days?\b")),
-        ("date", re.compile(rf"(?<![\w/-])(?:{_alt(dates)})(?![\w/-])")),
+        ("value:count", re.compile(
+            rf"(?<![\w$.,/-])(?P<v1>{_alt(counts | words)})[- ](?:[\w-]+ ){{0,3}}?"
+            rf"(?:statements?|periods?|bills?|PDFs?)\b", re.I), None),
+        ("value:days", re.compile(
+            rf"(?<![\w$.,/-])(?P<v1>{_alt(days)})[- ]days?\b"), None),
+        ("value:date", re.compile(
+            rf"(?<![\w/-])(?P<v1>{_alt(dates)})(?![\w/-])"), None),
     )
 
 
+def _claims(text, f, by_value=True):
+    """Every corpus-shaped claim in `text`: (kind, span, value spans, match)."""
+    for kind, rx, keep in CLAIM_SHAPES + (census_patterns(f) if by_value else ()):
+        for h in rx.finditer(text):
+            if keep and not keep(text, h):
+                continue
+            values = [h.span(g) for g in ("v1", "v2")
+                      if g in h.groupdict() and h.group(g) is not None]
+            yield kind, h.span(), values, h
+
+
+def _exempt_pattern(pattern, f):
+    return re.sub(r"<<(\w+)>>", lambda x: _literal(f[x.group(1)]), pattern)
+
+
+def _literal(text):
+    """`text` as an anchor pattern: literal, with a space still any whitespace."""
+    return re.escape(text).replace("\\ ", " ")
+
+
+def _overlap(a, b):
+    return a[0] < b[1] and b[0] < a[1]
+
+
+def _inside(inner, outer):
+    return outer[0] <= inner[0] and inner[1] <= outer[1]
+
+
+def census_findings(rel, text, f, sites=None, exempt=None, where=None,
+                    by_value=True):
+    """(unlisted claims, exemptions that matched nothing) for one file.
+
+    A claim is LISTED when a site owns each figure in it: the site's captured
+    group overlaps that figure. A claim with no figure of its own (an "extreme")
+    is listed when it lies inside a site's match. Sitting near a site is not
+    enough -- the figure itself must be one a site compares."""
+    sites = SITES if sites is None else sites
+    exempt = EXEMPT if exempt is None else exempt
+    groups, matches = [], []
+    for site in sites:
+        if site[1] != rel:
+            continue
+        for span, got in _site_hits(site[3], text):
+            matches.append(span)
+            groups += [s for s, _v in got.values()]
+    spans, stale = [], []
+    for e_rel, pattern, _why in exempt:
+        if e_rel != rel:
+            continue
+        hits = _site_hits(_exempt_pattern(pattern, f), text)
+        if not hits:
+            stale.append(pattern)
+        spans += [span for span, _ in hits]
+    found, seen = [], set()
+    for kind, span, values, h in _claims(text, f, by_value):
+        if any(_inside(span, e) for e in spans):
+            continue
+        if values and all(any(_overlap(v, g) for g in groups) for v in values):
+            continue
+        if not values and any(_inside(span, m) for m in matches):
+            continue
+        key = values[0] if values else span
+        if key in seen:
+            continue
+        seen.add(key)
+        ctx = " ".join(text[max(0, span[0] - 60):span[1] + 40].split())
+        found.append(
+            f"[census:{kind}] {where or f'{rel} line {_line(text, span[0])}'}: "
+            f"{' '.join(h.group(0).split())!r} is shaped like a corpus claim and "
+            f"is neither a listed site nor exempt: ...{ctx}...")
+    return found, stale
+
+
 def check_census(root):
-    """Every census hit lies inside a PROSE_RULES match or a CENSUS_EXEMPT match."""
+    """Every corpus-shaped claim in the three files is a SITES entry or an EXEMPT
+    entry, whatever value it carries."""
     found = []
     f = corpus_facts(root)
-    texts = {rel: (pathlib.Path(root) / rel).read_text()
-             for rel in ("README.md", "TECHNICAL.md", "index.html")}
-    cover = {rel: [] for rel in texts}
-    for _ident, rel, pattern, _groups, _opts in map(_rule, PROSE_RULES):
-        cover[rel] += [h.span() for h in _compiled(pattern).finditer(texts[rel])]
-    for rel, pattern, _why in CENSUS_EXEMPT:
-        spans = [h.span() for h in _compiled(pattern).finditer(texts[rel])]
-        if not spans:
-            found.append(f"[census:stale-exemption] {rel}: exemption {pattern!r} "
-                         f"matches nothing; remove it")
-        cover[rel] += spans
-    for rel, text in texts.items():
-        for kind, rx in census_patterns(f):
-            for h in rx.finditer(text):
-                if any(a <= h.start() and h.end() <= z for a, z in cover[rel]):
+    for rel, text in _texts(root).items():
+        unlisted, stale = census_findings(rel, text, f)
+        found += unlisted
+        found += [f"[census:stale-exemption] {rel}: exemption {p!r} matches "
+                  f"nothing; remove it" for p in stale]
+    return found
+
+
+# ---------------------------------------------------------------------------
+# Check 5: corpus claims inside generated STRINGS of the corpus artifacts
+# ---------------------------------------------------------------------------
+_LABEL_ONLY = re.compile(
+    rf"\s*(?:{ISO}|\d+/\d+/\d+ - \d+/\d+/\d+|[A-Z][a-z]{{2}} \d+, \d{{4}} - "
+    rf"[A-Z][a-z]{{2}} \d+, \d{{4}}|\S+)\s*")
+
+
+def _string_leaves(node, path=(), parent=None):
+    """Every prose string in a JSON value: (dotted path, string, parent dict).
+    A leaf that is ONLY a date, a period label or one token (a path, a key) is a
+    data field, not a sentence; the extent checks above own those."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from _string_leaves(v, path + (str(k),), node)
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _string_leaves(v, path + (str(i),), parent)
+    elif isinstance(node, str) and not _LABEL_ONLY.fullmatch(node):
+        yield ".".join(path), node, parent
+
+
+def _record_sites(rel):
+    return [x for x in ARTIFACT_RECORD_SITES if x[1] == rel]
+
+
+def artifact_string_findings(rel, doc, f):
+    """Site, census and extreme findings for the strings of one artifact."""
+    leaves = list(_string_leaves(doc))
+    name = rel.split("/")[-1]
+    by_path = {}
+    for site in ARTIFACT_SITES:
+        if site[1] != rel:
+            continue
+        ident, _rel, kind, pattern, groups = site
+        hits = [(path, s) for path, s, _p in leaves if _site_hits(pattern, s)]
+        if len(hits) == 1:
+            path, s = hits[0]
+            by_path.setdefault(path, []).append(site)
+            for msg in site_findings(site, s, f, where=f"{rel} key {path}"):
+                yield f"[{ident}] {msg}"
+        elif not hits:
+            for msg in site_findings(site, "", f, where=f"{rel} (no string leaf)"):
+                yield f"[{ident}] {msg}"
+        else:
+            yield (f"[{ident}] ANCHOR AMBIGUOUS in {rel}: it matches in "
+                   f"{len(hits)} strings ({[p for p, _ in hits]}); lengthen it")
+    for ident, _rel, key_rx, pattern, derive in _record_sites(rel):
+        records = [x for x in leaves if re.fullmatch(key_rx, x[0])]
+        if not records:
+            yield (f"[{ident}] ANCHOR NOT FOUND in {rel}: no string at a key "
+                   f"matching {key_rx!r}. Update this entry, or delete it if the "
+                   f"generator no longer writes the claim")
+        for path, s, parent in records:
+            site = (ident, rel, "corpus", pattern,
+                    {g: g for g in _compiled(pattern).groupindex})
+            by_path.setdefault(path, []).append(site)
+            try:
+                own = derive(parent, f)
+            except (KeyError, TypeError, ValueError) as e:
+                yield (f"[{ident}] {rel} key {path}: the record's figures cannot "
+                       f"be derived: {type(e).__name__}: {e}")
+                continue
+            for msg in site_findings(site, s, own, where=f"{rel} key {path}"):
+                yield f"[{ident}] {msg}"
+    live = set()
+    for path, s, parent in leaves:
+        exempt = [(rel, pat, why) for a_rel, key_rx, pat, why in ARTIFACT_EXEMPT
+                  if a_rel == rel and re.fullmatch(key_rx, path)]
+        sites = by_path.get(path, [])
+        gas = f.get("gas_rows") or []
+        if isinstance(parent, dict) and "therms" in parent and gas:
+            # A string that calls its own record the corpus extreme is checked
+            # against the corpus, not listed: the record carries the figure.
+            for kind, span, _values, h in _claims(s, f, by_value=False):
+                if kind != "extreme":
                     continue
-                line = text.count("\n", 0, h.start()) + 1
-                ctx = " ".join(text[max(0, h.start() - 60):h.end() + 40].split())
-                found.append(
-                    f"[census:{kind}] {rel} line {line}: {h.group(0)!r} equals a "
-                    f"corpus figure and no rule or exemption covers it: ...{ctx}...")
+                word = (h.group("x") or h.group("x2")).lower()
+                pick = max if word in _MAXIMUM else min
+                want = pick(float(r["therms"]) for r in gas)
+                if float(parent["therms"]) != want:
+                    yield (f"[{name}:string:extreme] {rel} key {path} says "
+                           f"{' '.join(h.group(0).split())!r} of a record with "
+                           f"{parent['therms']} therms; data/bill_periods_gas.csv "
+                           f"gives {want} as the corpus "
+                           f"{'maximum' if pick is max else 'minimum'}")
+                exempt.append((rel, _literal(h.group(0)), ""))
+        unlisted, stale = census_findings(
+            rel, s, f, sites=sites, exempt=exempt, where=f"{rel} key {path}",
+            by_value=False)
+        live |= {p for _r, p, _w in exempt} - set(stale)
+        for msg in unlisted:
+            yield msg.replace("[census:", f"[{name}:string:unlisted-", 1)
+    for a_rel, key_rx, pat, _why in ARTIFACT_EXEMPT:
+        if a_rel == rel and pat not in live:
+            yield (f"[{name}:string:stale-exemption] {rel}: exemption "
+                   f"{(key_rx, pat)!r} matches nothing; remove it")
+
+
+def check_artifact_strings(root):
+    """Corpus counts and spans written into the artifacts' own note strings.
+
+    A generator that hard-codes "all 29 periods" in a sentence, or calls a record
+    "the highest-usage statement in the corpus", publishes a corpus claim that no
+    extent field carries. Each such string is a listed ARTIFACT_SITES entry, an
+    ARTIFACT_EXEMPT entry, or a failure."""
+    found = []
+    f = corpus_facts(root)
+    for rel in ARTIFACT_STRING_FILES:
+        name = rel.split("/")[-1]
+        try:
+            found += list(artifact_string_findings(rel, _json(root, rel), f))
+        except (OSError, KeyError, TypeError, ValueError) as e:
+            found.append(f"[{name}:string:unreadable] {rel}: {type(e).__name__}: {e}")
     return found
 
 
 def check_tree(root):
     return (check_bill_artifacts(root) + check_downstream(root)
-            + check_fixed_window(root) + check_prose(root))
+            + check_fixed_window(root) + check_prose(root)
+            + check_artifact_strings(root))
 
 
 def _ids(found):
@@ -879,8 +1745,10 @@ def _ids(found):
 STALE_HELP = (
     "A bill-corpus refresh is incomplete, or a sentence was left behind. Rerun "
     "every generator that reads the bill corpus (WHOLE_CORPUS in this file names "
-    "them), then correct the listed sentences. Do not edit an expectation here: "
-    "all of them are derived from data/bill_corpus_boundary.json.")
+    "them), then correct the listed sentences. Do not edit an expected VALUE "
+    "here: all of them are derived from data/bill_corpus_boundary.json and the "
+    "bill CSVs. An ANCHOR NOT FOUND is different: the sentence was reworded, so "
+    "update that entry's anchor in SITES to the new wording, in the same change.")
 
 
 # ---------------------------------------------------------------------------
@@ -961,7 +1829,6 @@ def _extend_bill_artifacts(root, extra=2):
 
 
 DOWNSTREAM_IDS = {i for ids in WHOLE_CORPUS.values() for i in ids}
-PROSE_IDS = {r[0] for r in PROSE_RULES}
 MANIFEST_IDS = {"bill_corpus_boundary.json:internal",
                 "bill_corpus_boundary.json:export",
                 "bill_corpus_boundary.json:window-coverage",
@@ -1004,6 +1871,8 @@ def _moved(value):
         return "eleven" if value.lower() != "eleven" else "twelve"
     if re.fullmatch(DATE, value):
         return "January 1, 2001"
+    if re.fullmatch(r"\d+/\d+/\d+", value):
+        return "1/1/01"
     if re.fullmatch(r"[A-Z][a-z]{2} \d{4}", value):
         return "Jan 2001"
     if re.fullmatch(r"[A-Z][a-z]+ \d{4}", value):
@@ -1072,12 +1941,6 @@ def _edit_note(rel, *path):
     return (f"{rel}:{'.'.join(map(str, path))} first date moved", apply)
 
 
-_CF = "data/cca_bundled_counterfactual.json"
-_BD = "data/bill_decomposition.json"
-_IB = "data/irreducible_bill.json"
-_TA = "data/tou_audit_summary.json"
-_NBC = "data/nbc_bill_reconciliation.json"
-_AE = "data/all_electric_endgame.json"
 # check id -> every single-value mutation that id must report. Every extent a
 # check reads appears here; case_every_artifact_extent_... fails when a check id
 # has no entry, so a new extent cannot be added without its mutation.
@@ -1164,13 +2027,34 @@ def case_fixed_window_artifacts_stay_inside_the_corpus():
     return "the fixed-window annual summary names only periods the corpus publishes"
 
 
-def case_corpus_sentences_match_the_manifest():
+def case_every_listed_site_states_its_derived_value():
     found = check_prose(ROOT)
-    assert not found, (f"{len(found)} statement(s) of the corpus size or span "
-                       f"disagree with the manifest:\n  " + "\n  ".join(found)
+    assert not found, (f"{len(found)} listed site(s) disagree with the corpus or "
+                       f"have lost their anchor:\n  " + "\n  ".join(found)
                        + "\n" + STALE_HELP)
-    return (f"all {len(PROSE_RULES)} corpus-size sentences in README.md, "
-            f"TECHNICAL.md and index.html state the manifest corpus")
+    kinds = sorted({s[2] for s in SITES})
+    assert set(kinds) <= SITE_KINDS, kinds
+    n = {k: sum(1 for s in SITES if k in s[2].split("+")) for k in
+         ("corpus", "audit", "subset")}
+    return (f"all {len(SITES)} listed sites in README.md, TECHNICAL.md and "
+            f"index.html are found exactly once and state the derived value "
+            f"({n['corpus']} full-corpus, {n['audit']} fixed-audit-sample, "
+            f"{n['subset']} derived-subset)")
+
+
+def case_artifact_strings_state_the_corpus():
+    found = check_artifact_strings(ROOT)
+    assert not found, (f"{len(found)} corpus claim(s) inside artifact strings "
+                       f"disagree with the corpus, or are unlisted:\n  "
+                       + "\n  ".join(found) + "\nFix the GENERATOR that writes "
+                       "the string (derive the figure from its input rows), then "
+                       "regenerate; do not edit the artifact or an expectation.")
+    return (f"all {len(ARTIFACT_SITES)} corpus claims and "
+            f"{len(ARTIFACT_RECORD_SITES)} per-record claim(s) inside the strings of "
+            f"{len(ARTIFACT_STRING_FILES)} artifacts are found once and state the "
+            f"derived value; every other corpus-shaped string is one of "
+            f"{len(ARTIFACT_EXEMPT)} documented exemptions or a record checked "
+            f"against the corpus extreme")
 
 
 # ---------------------------------------------------------------------------
@@ -1178,8 +2062,9 @@ def case_corpus_sentences_match_the_manifest():
 # ---------------------------------------------------------------------------
 def case_a_partial_refresh_is_reported_at_every_stale_site():
     """THE DEFECT. Two statements are added to the five bill artifacts and nothing
-    else moves. Every downstream extent and every corpus sentence must be named;
-    the bill artifacts, consistent with each other, must not be."""
+    else moves. Every downstream extent, every listed site and every listed
+    artifact string whose figure moved must be named; the bill artifacts,
+    consistent with each other, must not be; a fixed-audit site must not be."""
     with tempfile.TemporaryDirectory() as tmp:
         root = _copy_tree(tmp)
         before = _ids(check_tree(root))
@@ -1194,30 +2079,37 @@ def case_a_partial_refresh_is_reported_at_every_stale_site():
             f"{check_bill_artifacts(root)}")
         found = check_tree(root)
         got = _ids(found)
-    # A sentence is stale only if a figure it states moved. The fixture adds two
+    # A site is stale only if a figure it states moved. The fixture adds two
     # CCA-era statements at the end, so the corpus start and the bundled era stay.
     moved = {k for k, v in facts_after.items()
              if isinstance(v, str) and facts_before[k] != v}
     assert {"e_statements", "e_periods", "e_days", "e_stmt_last", "e_period_last",
             "cca_statements", "cca_periods", "cca_days", "gas_periods"} <= moved, moved
-    stale_prose = {r[0] for r in PROSE_RULES
-                   if set(r[3].values()) & moved
-                   and _compiled(r[2]).search((ROOT / r[1]).read_text())}
-    assert len(stale_prose) >= 20, sorted(stale_prose)
-    silent = sorted((DOWNSTREAM_IDS | stale_prose) - got)
+    fixed = {k for k in facts_after if k.startswith(("audit_", "gas_audit_",
+                                                     "nbc_", "model_"))}
+    assert not fixed & moved, (
+        f"a corpus refresh moved a fixed-sample fact: {sorted(fixed & moved)}")
+    stale = {s[0] for s in SITES + ARTIFACT_SITES if set(s[4].values()) & moved}
+    stale |= {s[0] for s in ARTIFACT_RECORD_SITES}    # every record names the size
+    still = {s[0] for s in SITES + ARTIFACT_SITES if not set(s[4].values()) & moved}
+    assert len(stale) >= 45, sorted(stale)
+    silent = sorted((DOWNSTREAM_IDS | stale) - got)
     assert not silent, (
         f"a +2-statement refresh of the bill artifacts alone left these sites "
         f"stale and the checker said nothing about them: {silent}")
     wrong = sorted(got & BILL_IDS)
     assert not wrong, f"the refreshed bill artifacts were blamed: {wrong}"
+    blamed = sorted((got & still) - before)
+    assert not blamed, f"sites whose figures did not move were blamed: {blamed}"
     new = sorted(got - before)
     assert set(new) >= DOWNSTREAM_IDS, (
         f"some downstream ids were already failing before the refresh, so this "
         f"case proves nothing about them: {sorted(DOWNSTREAM_IDS - set(new))}")
     return (f"a refresh of the bill artifacts alone (+2 statements) is reported "
             f"at all {len(DOWNSTREAM_IDS)} downstream extents and all "
-            f"{len(stale_prose)} corpus-sentence rules whose figures moved, and at "
-            f"no bill artifact")
+            f"{len(stale)} listed sites and artifact strings whose figures moved, "
+            f"at none of the {len(still)} sites whose figures stayed (the fixed "
+            f"audit sample among them), and at no bill artifact")
 
 
 def case_a_manifest_the_bill_csvs_do_not_match_is_reported():
@@ -1262,64 +2154,170 @@ def case_a_manifest_the_bill_csvs_do_not_match_is_reported():
             "and a manifest whose counts do not add up are each reported")
 
 
-def _rewrite(text, hits, values):
-    """`text` with hit k's captured groups replaced by values[k][group]."""
-    for h, vals in sorted(zip(hits, values), key=lambda x: x[0].start(), reverse=True):
-        s, base = h.group(0), h.start()
-        for g in sorted(vals, key=h.start, reverse=True):
-            s = s[:h.start(g) - base] + vals[g] + s[h.end(g) - base:]
-        text = text[:h.start()] + s + text[h.end():]
+def _put(text, hit, values):
+    """`text` with the named groups of one site hit replaced by `values`."""
+    _span, got = hit
+    for g in sorted(values, key=lambda g: got[g][0][0], reverse=True):
+        (a, z), _old = got[g]
+        text = text[:a] + values[g] + text[z:]
     return text
 
 
-def case_each_corpus_sentence_is_accepted_when_right_and_rejected_when_wrong():
-    """MUTATION, GENERATED. Every prose rule, every sentence it matches, every
-    figure it captures: one figure at one site is moved and the rule must report
-    exactly that site. All matches are first rewritten to the manifest-derived
-    values, so the result does not depend on whether the committed text is right
-    today. An optional rule with no match in the committed text is probed on its
-    own example sentence, so no rule escapes the loop."""
-    probes = sites = 0
+def _site_mutants(site, text, facts):
+    """The generated mutants of ONE site in `text`, which must hold exactly one
+    match of its anchor: (label, mutated text, a string its report must contain).
+
+    First the site is set to its derived values, so the result does not depend on
+    whether the committed text is right today. Then:
+      value     each figure alone moves; the wording stays.
+      wording   a word is inserted between the first figure and what follows it
+                (before it, when the anchor ends on the figure); the value stays.
+      both      the reviewer's counterexample: a new value AND a new wording.
+      removed   every line the anchor touches is deleted.
+      doubled   the sentence appears a second time, so the anchor is ambiguous."""
+    pattern, groups = site[3], site[4]
+    right = {g: facts[fact] for g, fact in groups.items()}
+    base = _put(text, _site_hits(pattern, text)[0], right)
+    hits = _site_hits(pattern, base)
+    assert len(hits) == 1, f"{site[0]}: writing the derived values broke the anchor"
+    hit = hits[0]
+    yield "right", base, None
+    for g in groups:
+        wrong = _moved(right[g])
+        assert _norm(wrong) != right[g], (site[0], g, wrong)
+        yield f"value:{g}", _put(base, hit, {g: wrong}), repr(wrong)
+    (m0, m1), got = hit
+    first = min(got, key=lambda g: got[g][0][0])
+
+    def reworded(t, shift=0):
+        (a, z), _v = got[first]
+        z += shift
+        return (t[:z] + " billing" + t[z:] if z < m1 + shift
+                else t[:a] + "billing " + t[a:])
+    yield "wording", reworded(base), "ANCHOR NOT FOUND"
+    wrong = _moved(right[first])
+    yield ("both", reworded(_put(base, hit, {first: wrong}),
+                            len(wrong) - len(got[first][1])), "ANCHOR NOT FOUND")
+    a = base.rfind("\n", 0, m0) + 1
+    z = base.find("\n", m1)
+    z = len(base) if z < 0 else z + 1
+    yield "removed", base[:a] + base[z:], "ANCHOR NOT FOUND"
+    yield "doubled", base + "\n" + base[m0:m1] + "\n", "ANCHOR AMBIGUOUS"
+
+
+def case_every_listed_site_reports_each_of_its_mutations():
+    """MUTATION, GENERATED. Every listed site: its value alone, its wording alone,
+    both, its removal and its duplication are each reported BY THAT SITE. No other
+    site is consulted, so a second sentence that states the same figure cannot
+    make a mutated one pass."""
+    facts = corpus_facts(ROOT)
+    texts = _texts(ROOT)
+    probes, silent, unprobed = 0, [], []
+    for site in SITES:
+        text = texts[site[1]]
+        if len(_site_hits(site[3], text)) != 1:
+            unprobed.append(site[0])
+            continue
+        for label, mutant, needle in _site_mutants(site, text, facts):
+            got = list(site_findings(site, mutant, facts))
+            ok = (not got) if needle is None else (
+                len(got) == 1 and needle in got[0])
+            if not ok:
+                silent.append(f"{site[0]} <- {label}: {got}")
+            probes += 1
+    assert not unprobed, (
+        f"{len(unprobed)} site(s) do not match exactly once in the committed "
+        f"text, so they cannot be mutated (see the listed-site case): {unprobed}")
+    assert not silent, (
+        f"{len(silent)} mutation(s) of a listed site were not reported as "
+        f"expected:\n  " + "\n  ".join(silent))
+    return (f"each of the {len(SITES)} listed sites passes at its derived value "
+            f"and reports a moved value, a reworded sentence, both at once, a "
+            f"removed sentence and a duplicated anchor ({probes} generated probes)")
+
+
+def case_the_round_three_counterexample_is_reported():
+    """The reviewer's edit, end to end through the public checks: one sentence of
+    TECHNICAL.md gets a different count AND a different noun phrase. Round 2
+    stayed silent; the listed site and the census must both speak."""
+    rx = re.compile(r"for all (\d+) periods, so its systematic")
     with tempfile.TemporaryDirectory() as tmp:
         root = _copy_tree(tmp)
-        facts = corpus_facts(root)
-        originals = {rel: (root / rel).read_text()
-                     for rel in {r[1] for r in PROSE_RULES}}
-        for ident, rel, pattern, groups, opts in map(_rule, PROSE_RULES):
-            text = originals[rel]
-            rx = _compiled(pattern)
-            right = {g: facts[fact] for g, fact in groups.items()}
-            if not rx.search(text):
-                assert opts.get("optional") and opts.get("example"), (
-                    f"{ident}: sentence not found in {rel} and the rule carries "
-                    f"no example to probe")
-                text += "\n" + opts["example"].format(**right) + "\n"
-            hits = list(rx.finditer(text))
-            assert hits, f"{ident}: its own example does not match its pattern"
+        p = root / "TECHNICAL.md"
+        text = p.read_text()
+        hits = rx.findall(text)
+        assert len(hits) == 1, (
+            f"the counterexample sentence is no longer in TECHNICAL.md "
+            f"({len(hits)} matches); point this case at its new wording")
+        before = set(check_tree(root)) | set(check_census(root))
+        edited = f"for all {int(hits[0]) + 2} billing periods, so its systematic"
+        p.write_text(rx.sub(edited, text))
+        tree = set(check_tree(root)) - before
+        census = set(check_census(root)) - before
+    assert len(tree) == 1 and "ANCHOR NOT FOUND" in next(iter(tree)), tree
+    assert len(census) == 1 and "census:count" in next(iter(census)), census
+    return (f"'for all {hits[0]} periods' -> 'for all {int(hits[0]) + 2} billing "
+            f"periods' in TECHNICAL.md is reported by its listed site (anchor not "
+            f"found) and by the census (unlisted claim)")
 
-            def mine():
-                return [x for x in check_prose(root) if x.startswith(f"[{ident}]")]
 
-            (root / rel).write_text(_rewrite(text, hits, [right] * len(hits)))
-            assert not mine(), f"{ident}: the correct sentence was rejected: {mine()}"
-            for k, h in enumerate(hits):
-                sites += 1
-                for g in groups:
-                    wrong = _moved(right[g])
-                    assert _norm(wrong) != right[g], (ident, g, wrong)
-                    values = [right] * len(hits)
-                    values[k] = {**right, g: wrong}
-                    (root / rel).write_text(_rewrite(text, hits, values))
-                    got = mine()
-                    assert len(got) == 1 and repr(wrong) in got[0], (
-                        f"{ident}: {g}={wrong!r} (corpus: {right[g]!r}) at match "
-                        f"{k + 1} of {len(hits)} was not reported exactly once: "
-                        f"{got}")
-                    probes += 1
-            (root / rel).write_text(originals[rel])
-    return (f"each of the {len(PROSE_RULES)} corpus-sentence rules passes at the "
-            f"manifest value and reports a single moved figure at each of its "
-            f"{sites} sentences ({probes} figures probed, one at a time)")
+def case_every_corpus_shaped_claim_is_listed_or_exempt():
+    """CENSUS. A corpus-shaped claim is found by its WORDING, whatever value it
+    carries, and must be a listed site or a documented exemption. Proves the
+    census is not vacuous: a new sentence with a WRONG figure, and a current
+    figure in a new wording, are each reported in each of the three files."""
+    found = check_census(ROOT)
+    assert not found, (
+        f"{len(found)} corpus-shaped claim(s) are neither a listed site nor "
+        f"exempt. Add a SITES entry that derives the figure, or an EXEMPT entry "
+        f"that says what it is:\n  " + "\n  ".join(found))
+    f = corpus_facts(ROOT)
+    n_periods, n_stmts = int(f["e_periods"]) + 2, int(f["e_statements"]) + 3
+    wrong = (
+        f"A later note counts {n_periods} billing periods.",
+        f"It reconciles all {n_stmts} statements.",
+        f"The {n_stmts}-statement corpus is larger.",
+        f"The statement corpus spans {int(f['e_days']) + 47:,} days.",
+        "Statements on file run from March 3, 2021 through April 4, 2022.",
+        "The record covers 2021-03-03..2022-04-04.",
+        "That one is the highest-usage statement in the corpus.",
+    )
+    current = (
+        f"A later note says {f['e_period_last']}.",
+        f"A later note says {f['manifest']['published_statement_span'][1]}.",
+        f"A later note says {f['e_statements']} electric statement.",
+    )
+    benign = ("The 2026 statement arrived late.", "One period ended early.",
+              "The meter recorded 365 days of interval data.")
+    pad = "filler " * 12            # keeps one probe out of the next one's reach
+    reached = probes = 0
+    for rel, text in _texts(ROOT).items():
+        reached += sum(1 for _ in _claims(text, f))
+        last = (text + "\n").count("\n")
+        for batch, reported in ((wrong + current, True), (benign, False)):
+            body = text + "\n" + "".join(pad + p + "\n" for p in batch)
+            got, _stale = census_findings(rel, body, f)
+            lines = sorted(int(re.search(r" line (\d+):", x).group(1)) for x in got)
+            want = [last + 1 + k for k in range(len(batch))] if reported else []
+            assert lines == want, (
+                f"{rel}: each injected sentence must be reported exactly once "
+                f"and no benign one at all; lines {want} expected, got {got}")
+            probes += len(batch) if reported else 0
+    assert reached >= 250, reached
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _copy_tree(tmp)
+        (root / "README.md").write_text(
+            (root / "README.md").read_text() + "\nA note on 99 billing periods.\n")
+        got = check_census(root)
+        assert len(got) == 1 and "README.md" in got[0], got
+    stale = EXEMPT + ((_R, r"no sentence says this about 7 statements", "probe"),)
+    _got, unused = census_findings(_R, _texts(ROOT)[_R], f, exempt=stale)
+    assert unused == [stale[-1][1]], unused
+    return (f"all {reached} corpus-shaped claims in README.md, TECHNICAL.md and "
+            f"index.html (found by wording, and by current value) are one of "
+            f"{len(SITES)} listed sites or {len(EXEMPT)} documented exemptions; "
+            f"{probes} injected sentences, {len(wrong)} of them with a wrong "
+            f"figure, are each reported in each file")
 
 
 def case_every_manifest_extent_is_detected_when_mutated():
@@ -1382,50 +2380,122 @@ def case_every_artifact_extent_is_detected_when_mutated():
             f"{ran} single-value mutations")
 
 
-def case_every_corpus_valued_figure_is_ruled_or_exempt():
-    """CENSUS. See the module docstring. Also proves the census is not vacuous: it
-    must reach the sites the rules cover, and an uncovered copy of a corpus figure
-    in each file must be reported."""
-    found = check_census(ROOT)
-    assert not found, (
-        f"{len(found)} corpus-valued figure(s) have no rule and no exemption. Add a "
-        f"PROSE_RULES entry that derives the figure from the manifest, or a "
-        f"CENSUS_EXEMPT entry that says what it is:\n  " + "\n  ".join(found))
-    f = corpus_facts(ROOT)
-    reached = 0
-    with tempfile.TemporaryDirectory() as tmp:
-        root = _copy_tree(tmp)
-        for rel in ("README.md", "TECHNICAL.md", "index.html"):
-            text = (root / rel).read_text()
-            reached += sum(len(rx.findall(text)) for _, rx in census_patterns(f))
-            probes = (f"A later note says {f['e_statements']} electric statements.",
-                      f"A later note says {int(f['e_days']):,} days.",
-                      f"A later note says {f['e_period_last']}.",
-                      f"A later note says {f['manifest']['published_statement_span'][1]}.")
-            for probe in probes:
-                (root / rel).write_text(text + "\n" + probe + "\n")
-                got = check_census(root)
-                assert len(got) == 1 and rel in got[0], (rel, probe, got)
-            (root / rel).write_text(text)
-        (root / "README.md").write_text(
-            (root / "README.md").read_text().replace("from all", "out of all", 1))
-        got = check_census(root)
-        assert any("README.md" in x and "census:count" in x for x in got), got
-    assert reached >= 60, reached
-    return (f"all {reached} occurrences of a current corpus count, day total or "
-            f"span date in README.md, TECHNICAL.md and index.html sit inside one of "
-            f"{len(PROSE_RULES)} rules or {len(CENSUS_EXEMPT)} documented exemptions")
+def _dotted(doc, path, value=None, write=False):
+    keys = path.split(".")
+    for k in keys[:-1]:
+        doc = doc[int(k)] if isinstance(doc, list) else doc[k]
+    k = int(keys[-1]) if isinstance(doc, list) else keys[-1]
+    if write:
+        doc[k] = value
+    return doc[k]
+
+
+def case_every_artifact_string_claim_reports_each_of_its_mutations():
+    """MUTATION, GENERATED. Every listed artifact string: value, wording, both,
+    removal and duplication are reported under its id. A new wrong claim written
+    into any artifact is reported. A record called the corpus extreme is checked
+    against data/bill_periods_gas.csv."""
+    facts = corpus_facts(ROOT)
+    probes, silent, unprobed = 0, [], []
+    docs = {rel: _json(ROOT, rel) for rel in ARTIFACT_STRING_FILES}
+    for site in ARTIFACT_SITES:
+        ident, rel, _kind, pattern, _groups = site
+        where = [path for path, s, _p in _string_leaves(docs[rel])
+                 if len(_site_hits(pattern, s)) == 1]
+        if len(where) != 1:
+            unprobed.append(ident)
+            continue
+        original = _dotted(docs[rel], where[0])
+        for label, mutant, needle in _site_mutants(site, original, facts):
+            _dotted(docs[rel], where[0], mutant, write=True)
+            got = [x for x in artifact_string_findings(rel, docs[rel], facts)
+                   if x.startswith(f"[{ident}]")]
+            ok = (not got) if needle is None else (
+                len(got) == 1 and needle in got[0])
+            if not ok:
+                silent.append(f"{ident} <- {label}: {got}")
+            probes += 1
+        _dotted(docs[rel], where[0], original, write=True)
+    for ident, rel, key_rx, pattern, derive in ARTIFACT_RECORD_SITES:
+        records = [(path, s, parent) for path, s, parent
+                   in _string_leaves(docs[rel]) if re.fullmatch(key_rx, path)]
+        if not records or any(len(_site_hits(pattern, s)) != 1
+                              for _p, s, _d in records):
+            unprobed.append(ident)
+            continue
+        for path, original, parent in records:
+            own = derive(parent, facts)
+            site = (ident, rel, "corpus", pattern, {g: g for g in own})
+            for label, mutant, needle in _site_mutants(site, original, own):
+                _dotted(docs[rel], path, mutant, write=True)
+                got = [x for x in artifact_string_findings(rel, docs[rel], facts)
+                       if x.startswith(f"[{ident}]") and f"key {path}" in x]
+                ok = (not got) if needle is None else (
+                    len(got) == 1 and needle in got[0])
+                if not ok:
+                    silent.append(f"{ident} at {path} <- {label}: {got}")
+                probes += 1
+            _dotted(docs[rel], path, original, write=True)
+        gone = json.loads(json.dumps(docs[rel]))
+        for path, _s, _d in records:
+            _dotted(gone, path, "", write=True)
+            gone_parent = _dotted(gone, path.rsplit(".", 1)[0])
+            del gone_parent[path.rsplit(".", 1)[1]]
+        got = [x for x in artifact_string_findings(rel, gone, facts)
+               if x.startswith(f"[{ident}]")]
+        assert len(got) == 1 and "ANCHOR NOT FOUND" in got[0], got
+    site = ARTIFACT_SITES[0]
+    doc = json.loads(json.dumps(docs[site[1]]))
+    twin = next(s for _p, s, _d in _string_leaves(doc) if _site_hits(site[3], s))
+    doc["zz_twin"] = twin
+    got = [x for x in artifact_string_findings(site[1], doc, facts)
+           if x.startswith(f"[{site[0]}]")]
+    assert len(got) == 1 and "ANCHOR AMBIGUOUS" in got[0], got
+    assert not unprobed, (
+        f"{len(unprobed)} listed artifact string(s) do not match exactly once in "
+        f"the committed artifact (see the artifact-string case): {unprobed}")
+    assert not silent, "not reported as expected:\n  " + "\n  ".join(silent)
+    injected = 0
+    for rel, doc in docs.items():
+        before = set(artifact_string_findings(rel, doc, facts))
+        doc = json.loads(json.dumps(doc))
+        doc["zz_probe"] = (f"a note that counts all {int(facts['e_periods']) + 2} "
+                           f"billing periods on file")
+        new = set(artifact_string_findings(rel, doc, facts)) - before
+        assert len(new) == 1 and "unlisted-count" in next(iter(new)), (rel, new)
+        injected += 1
+    therms = [float(r["therms"]) for r in facts["gas_rows"]]
+    for word, right, off in (("highest", max(therms), min(therms)),
+                             ("lowest", min(therms), max(therms))):
+        for value, want in ((right, 0), (off, 1)):
+            doc = {"evidence": [{"note": f"the {word}-usage statement in the corpus",
+                                 "therms": value}]}
+            got = [x for x in artifact_string_findings(_AE, doc, facts)
+                   if ":string:extreme]" in x or "unlisted-" in x]
+            assert len(got) == want, (word, value, got)
+    doc = {"note": "a statement well below the corpus maximum"}
+    got = [x for x in artifact_string_findings(_AE, doc, facts) if "unlisted-" in x]
+    assert len(got) == 1 and "unlisted-extreme" in got[0], got
+    return (f"each of the {len(ARTIFACT_SITES)} listed artifact strings and "
+            f"{len(ARTIFACT_RECORD_SITES)} per-record claim(s) reports "
+            f"its mutations ({probes} generated probes); a wrong count injected "
+            f"into each of {injected} artifacts is reported; a record called the "
+            f"corpus extreme is accepted only at the corpus maximum or minimum")
 
 
 def case_a_removed_sentence_or_extent_field_fails_closed():
     """A check that cannot find what it checks must fail, not pass empty."""
+    site = next(s for s in SITES
+                if s[1] == "README.md" and "e_stmt_first" in s[4].values())
     with tempfile.TemporaryDirectory() as tmp:
         root = _copy_tree(tmp)
         readme = root / "README.md"
-        readme.write_text(readme.read_text().replace(
+        text = readme.read_text()
+        assert "The broader bill corpus contains" in text
+        readme.write_text(text.replace(
             "The broader bill corpus contains", "The corpus holds"))
-        got = [x for x in check_prose(root) if x.startswith("[README.md:corpus-sentence]")]
-        assert len(got) == 1 and "no longer in README.md" in got[0], got
+        got = [x for x in check_prose(root) if x.startswith(f"[{site[0]}]")]
+        assert len(got) == 1 and "ANCHOR NOT FOUND in README.md" in got[0], got
 
         p = root / "data/tou_spread.json"
         d = json.loads(p.read_text())
@@ -1438,8 +2508,20 @@ def case_a_removed_sentence_or_extent_field_fails_closed():
         assert all("extent not readable" in x for x in got
                    if x.startswith(("[tou_spread.json:rows]",
                                     "[rate_vintages.csv:span]"))), got
+
+        (root / "data/electric_bill_summary.csv").unlink()
+        audit = {s[0] for s in SITES if "audit_periods" in s[4].values()}
+        got = _ids(check_prose(root))
+        assert audit and audit <= got, sorted(audit - got)
+
+        (root / "data/irreducible_bill.json").write_text("{not json")
+        (root / "data/tou_audit_summary.json").write_text("[1, 2]")
+        got = [x for x in check_artifact_strings(root) if ":string:unreadable]" in x]
+        assert len(got) == 1 and "irreducible_bill.json" in got[0], got
     return ("a reworded corpus sentence, an artifact that dropped its extent "
-            "field, and a missing artifact are each reported under their own id")
+            "field, a missing artifact, a missing audit summary (every "
+            "fixed-audit site then fails, none passes empty) and an artifact "
+            "that is no longer JSON are each reported under their own id")
 
 
 def case_every_bill_corpus_consumer_is_classified():
@@ -1483,13 +2565,16 @@ CASES = [
     case_bill_artifacts_match_the_manifest,
     case_every_whole_corpus_artifact_spans_the_manifest_corpus,
     case_fixed_window_artifacts_stay_inside_the_corpus,
-    case_corpus_sentences_match_the_manifest,
+    case_every_listed_site_states_its_derived_value,
+    case_artifact_strings_state_the_corpus,
+    case_every_corpus_shaped_claim_is_listed_or_exempt,
     case_a_partial_refresh_is_reported_at_every_stale_site,
     case_a_manifest_the_bill_csvs_do_not_match_is_reported,
-    case_each_corpus_sentence_is_accepted_when_right_and_rejected_when_wrong,
+    case_every_listed_site_reports_each_of_its_mutations,
+    case_the_round_three_counterexample_is_reported,
+    case_every_artifact_string_claim_reports_each_of_its_mutations,
     case_every_manifest_extent_is_detected_when_mutated,
     case_every_artifact_extent_is_detected_when_mutated,
-    case_every_corpus_valued_figure_is_ruled_or_exempt,
     case_a_removed_sentence_or_extent_field_fails_closed,
     case_every_bill_corpus_consumer_is_classified,
 ]
