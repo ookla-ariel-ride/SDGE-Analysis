@@ -11735,6 +11735,76 @@ def _gap_share_failures_321(html, blocks=None):
     return failures, sites
 
 
+# THE GAP-EXPLAINED CLASS (issue #321). A sentence says that an analysis
+# explains, accounts for or reconciles the model-to-bill gap. The reprice
+# artifact leaves residual_total of that gap with no cause, so the block that
+# holds such a sentence must print the unresolved amount or state a limit. The
+# sites come from a scan of the page, the template and TECHNICAL.md.
+# The verb takes the gap as its object ("explains part of the gap"), or the gap
+# is its passive subject ("the gap is fully explained"). A sentence that only
+# holds both words ("the price-gap study explains that limit") is not a claim.
+_GAP_EXPLAINS_321 = re.compile(
+    r"\b(?:explains?|explained|accounts? for|accounted for|accounting for|reconciles?|"
+    r"reconciled)(?:\s+\S+){0,6}?\s+gap\b|"
+    r"(?<![\w-])gap(?:\s+\S+){0,3}?\s+(?:explained|accounted for|reconciled)\b", re.I)
+_GAP_PARTIAL_321 = re.compile(
+    r"unresolved|not determined|undetermined|unexplained|not isolated|undecomposed|"
+    r"\bonly part\b|\bpart of (?:the|that|this) (?:\S+ ){0,3}?(?:gap|difference)\b|"
+    r"\blittle of the gap\b|not fully|not a complete|not established", re.I)
+_GAP_DOC_TOPIC_321 = re.compile(
+    r"model-to-bill|model-vs-bill|model-vs-actual|bill analysis|actual bills?\b|billed year|"
+    r"rate[- ]vintage|reprice_by_vintage", re.I)
+_DOC_SENTENCE_BREAK_321 = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(§$−+*`])")
+
+
+def _gap_amount_forms_321():
+    """(forms of the whole gap, forms of the unresolved amount), as printed."""
+    rv = _data_321("reprice_by_vintage.json")
+    gap = rv["native_window_total"] - rv["actual_total_sum"]
+    rest = abs(rv["residual_total"])
+    return ({f"${gap:,.2f}", f"${gap:,.0f}"}, {f"${rest:,.2f}", f"${rest:,.0f}"})
+
+
+def _doc_paragraphs_321(text):
+    return [" ".join(p.split()) for p in re.split(r"\n\s*\n", text) if p.strip()]
+
+
+def _gap_explained_failures_321(index_html, template_html, technical):
+    """(failures, sites). A site is a sentence in which an explaining verb takes
+    the gap as its object. Its block must print the unresolved amount or state
+    a limit."""
+    gap_forms, rest_forms = _gap_amount_forms_321()
+    topic = re.compile(_GAP_DOC_TOPIC_321.pattern + "|"
+                       + "|".join(re.escape(f) for f in sorted(gap_forms)), re.I)
+    blocks = [("index.html", b) for b in _limit_blocks_321(index_html)]
+    blocks += [("report-template.html", b) for b in _limit_blocks_321(template_html)]
+    blocks += [("TECHNICAL.md", b) for b in _doc_paragraphs_321(technical) if topic.search(b)]
+    failures, sites = [], []
+    for where, block in blocks:
+        for sentence in _DOC_SENTENCE_BREAK_321.split(block):
+            if not _GAP_EXPLAINS_321.search(sentence):
+                continue
+            sites.append((where, sentence))
+            if any(form in block for form in rest_forms) or _GAP_PARTIAL_321.search(block):
+                continue
+            failures.append(f"{where}: says an analysis explains the gap, and the block gives "
+                            f"neither the unresolved amount ({sorted(rest_forms)[0]}) nor a "
+                            f"limit: {sentence!r}")
+    # A printed gap or unresolved amount is the artifact's.
+    for where, text in (("index.html", " ".join(_limit_blocks_321(index_html))),
+                        ("TECHNICAL.md", " ".join(_doc_paragraphs_321(technical)))):
+        for m in re.finditer(r"(\$[\d,]+(?:\.\d\d)?) of (?:it|the gap) is unresolved", text):
+            if m.group(1) not in rest_forms:
+                failures.append(f"{where}: {m.group(0)!r}; data/reprice_by_vintage.json "
+                                f"leaves {sorted(rest_forms)}")
+        for m in re.finditer(r"\b[Gg]ap between the actual and modeled totals is "
+                             r"(\$[\d,]+(?:\.\d\d)?)", text):
+            if m.group(1) not in gap_forms:
+                failures.append(f"{where}: {m.group(0)!r}; data/reprice_by_vintage.json "
+                                f"gives a gap of {sorted(gap_forms)}")
+    return failures, sites
+
+
 def case_gap_shares_are_assigned_only_to_isolated_causes():
     terms = _gap_terms_not_isolated_321()
     assert {"generation_tou_window_effect", "generation_clean_tou_effect",
@@ -11776,9 +11846,50 @@ def case_gap_shares_are_assigned_only_to_isolated_causes():
     bare[at] = _GAP_LIMIT_321.sub("settled", blocks[at])
     assert any("with no statement" in f for f in _gap_share_failures_321(HTML, bare)[0]), (
         "the scan passed with the limit removed from the block")
+    # THE GAP-EXPLAINED CLASS: a sentence that says an analysis explains the gap.
+    technical = (ROOT / "TECHNICAL.md").read_text()
+    explained, gap_sites = _gap_explained_failures_321(HTML, TEMPLATE_HTML, technical)
+    assert not explained, "\n  " + "\n  ".join(explained)
+    by_file = {name: sum(1 for where, _ in gap_sites if where == name)
+               for name in ("index.html", "report-template.html", "TECHNICAL.md")}
+    assert by_file["index.html"] >= 4 and by_file["report-template.html"] >= 3, by_file
+    gap_forms, rest_forms = _gap_amount_forms_321()
+    gap_cents, = [f for f in gap_forms if "." in f]
+    rest_cents, = [f for f in rest_forms if "." in f]
+    opening = (f"The gap between the actual and modeled totals is {gap_cents}, and "
+               f"{rest_cents} of it is unresolved.")
+    assert HTML.count(opening) == 1, (
+        f"the opening no longer states the gap and the unresolved amount: {opening!r}")
+    # The defect this check exists for, at both sites it stood at.
+    new = ("accounts for part of the gap between the actual and modeled totals and leaves "
+           "the rest unresolved.")
+    for name, text in (("index.html", HTML), ("report-template.html", TEMPLATE_HTML)):
+        assert text.count(new) == 1, (name, new)
+        old = text.replace(new, "explains the remaining gap.")
+        args = (old, TEMPLATE_HTML) if name == "index.html" else (HTML, old)
+        found = _gap_explained_failures_321(*args, technical)[0]
+        assert any(f.startswith(name) and "explains the gap" in f for f in found), (
+            f"the scan passed with the opening of {name} saying the analysis explains the gap")
+    # A changed amount fails, and so does the same claim in TECHNICAL.md.
+    for form in (gap_cents, rest_cents):
+        moved = form[:-1] + ("0" if form[-1] != "0" else "5")
+        assert _gap_explained_failures_321(HTML.replace(opening, opening.replace(form, moved)),
+                                           TEMPLATE_HTML, technical)[0], (
+            f"the scan passed with {form} changed to {moved} in the opening")
+    claim = technical + "\n\nThe bill analysis reconciles the model-to-bill gap.\n"
+    assert any(f.startswith("TECHNICAL.md")
+               for f in _gap_explained_failures_321(HTML, TEMPLATE_HTML, claim)[0])
+    limited = technical + ("\n\nThe bill analysis accounts for part of the model-to-bill gap; "
+                           "the rest is not determined.\n")
+    assert not _gap_explained_failures_321(HTML, TEMPLATE_HTML, limited)[0]
     return (f"{sites} page sentences print the share of a term the reprice artifact does not "
             f"isolate ({len(terms)} such terms); none assigns it to a cause and each block "
-            "states the limit; an attribution at either site fails")
+            "states the limit; an attribution at either site fails. "
+            f"{len(gap_sites)} sentences say an analysis explains or accounts for the gap "
+            f"({by_file['index.html']} on the page, {by_file['report-template.html']} in the "
+            f"template, {by_file['TECHNICAL.md']} in TECHNICAL.md); each block prints the "
+            f"unresolved {rest_cents} or states a limit; the opening prints the {gap_cents} "
+            "gap and that amount; the earlier opening fails in both files")
 
 
 CASES.append(case_gap_shares_are_assigned_only_to_isolated_causes)
@@ -11892,6 +12003,175 @@ def case_change_date_bounds_hold_under_the_model_they_describe():
 
 
 CASES.append(case_change_date_bounds_hold_under_the_model_they_describe)
+
+
+# ---------------------------------------------------------------------------
+# THE RECENCY CLASS (issue #321). An actual-bill amount belongs to the FIXED
+# audit (a listed set of statements with stated service dates). The corpus
+# holds later statements, so the latest 12 statements give other totals. A
+# sentence that describes a fixed-audit amount with a recency word ("most
+# recent", "latest", "trailing") states the wrong year. Both sets of totals
+# are derived from the bill CSVs; the sites come from a scan of four files.
+# ---------------------------------------------------------------------------
+_RECENCY_321 = re.compile(
+    r"\bmost recent\b|\blatest\b|\blast (?:12|twelve)\b|\bpast (?:12|twelve|year)\b|"
+    r"\btrailing\b|\bthis year\b|\bcurrent (?:year|window)\b|\brolling (?:12|twelve)\b",
+    re.I)
+_RECENCY_DOCS_321 = ("README.md", "TECHNICAL.md", "GLOSSARY.md")
+
+
+def _csv_rows_321(name):
+    with open(ROOT / "data" / name, newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _audit_and_latest_321():
+    """{amount: (fixed-audit value, latest-12-statements value)} and the two
+    service windows, from the bill CSVs. The audit's dates and totals are
+    checked against the artifacts that carry them."""
+    def money(rows, column):
+        return round(sum(float(r[column]) for r in rows), 2)
+
+    def span(rows, fmt):
+        ends = [[dt.datetime.strptime(x.strip(), fmt).date() for x in r["period"].split(" - ")]
+                for r in rows]
+        return min(e[0] for e in ends).isoformat(), max(e[1] for e in ends).isoformat()
+
+    periods = _csv_rows_321("bill_periods_electric.csv")
+    by_period = {r["period"]: r for r in periods}
+    audit = [by_period[r["period"]] for r in _csv_rows_321("electric_bill_summary.csv")]
+    newest = sorted({r["statement_date"] for r in periods})[-12:]
+    latest = [r for r in periods if r["statement_date"] in newest]
+    e_window = span(audit, "%m/%d/%y")
+    floor = _data_321("irreducible_bill.json")["twelve_month_floor"]
+    assert list(e_window) == _data_321("reprice_by_vintage.json")["meta"]["bill_window"], e_window
+    assert sorted({r["statement_date"] for r in audit}) == floor["window_statements"]
+    assert money(audit, "current_charges") == floor["total_current_charges_usd"]
+    assert money(audit, "fixed_charge_total") == floor["strictly_irreducible_usd"]
+
+    amounts = {
+        "electric charges": (money(audit, "current_charges"), money(latest, "current_charges")),
+        "electric fixed charges": (money(audit, "fixed_charge_total"),
+                                   money(latest, "fixed_charge_total")),
+    }
+    windows = {"electric": (e_window, span(latest, "%m/%d/%y"))}
+    endgame = _data_321("all_electric_endgame.json")
+    if not endgame.get("applicable", True):
+        return amounts, windows          # household.has_gas is false: no gas audit
+    gas = _csv_rows_321("bill_periods_gas.csv")
+    by_month = {r["period_end_month"]: r for r in gas}
+    assert len(by_month) == len(gas), "two gas statements end in one month"
+    summary = _csv_rows_321("gas_bill_summary.csv")
+    gas_audit = [by_month[r["file_month"]] for r in summary]
+    gas_latest = sorted(gas, key=lambda r: r["statement_date"])[-12:]
+    assert money(gas_audit, "therms") == money(summary, "therms")
+    assert money(gas_audit, "therms") == endgame["gas_end_use_enumeration"][
+        "independent_bill_cross_check"]["trailing_12_statement_therms"]
+    amounts["gas therms"] = (money(gas_audit, "therms"), money(gas_latest, "therms"))
+    amounts["gas charges"] = (money(gas_audit, "total_gas_service"),
+                              money(gas_latest, "total_gas_service"))
+    windows["gas"] = (span(gas_audit, "%b %d, %Y"), span(gas_latest, "%b %d, %Y"))
+    return amounts, windows
+
+
+def _audit_amount_patterns_321(amounts):
+    """One pattern per amount whose fixed-audit value differs from the
+    latest-12 value. Where the two agree, a recency word is true."""
+    found = {}
+    for name, (fixed, newest) in amounts.items():
+        if fixed == newest:
+            continue
+        if name == "gas therms":
+            n = rf"(?<![\d.,$]){fixed:,.0f}(?:\.0)?"
+            found[name] = re.compile(
+                rf"{n} therms\b|\btherms\b[^.]{{0,40}}?{n}(?!\d|,\d|\.\d)")
+        else:
+            whole = re.escape("$" + f"{fixed:,.2f}".split(".")[0])
+            found[name] = re.compile(rf"{whole}(?![\d]|,\d)")
+    return found
+
+
+def _recency_failures_321(texts, amounts=None):
+    """(failures, sites) over {file: [block, ...]}. A site is a sentence that
+    prints a fixed-audit amount."""
+    if amounts is None:
+        amounts = _audit_and_latest_321()[0]
+    failures, sites = [], 0
+    for where, blocks in texts.items():
+        for block in blocks:
+            for sentence in _DOC_SENTENCE_BREAK_321.split(block):
+                for name, pattern in _audit_amount_patterns_321(amounts).items():
+                    m = pattern.search(sentence)
+                    if not m:
+                        continue
+                    sites += 1
+                    word = _RECENCY_321.search(sentence)
+                    if word:
+                        failures.append(
+                            f"{where}: {m.group(0)!r} is the fixed audit's {name}; the latest "
+                            f"12 statements give {amounts[name][1]:,.2f}. The sentence calls it "
+                            f"{word.group(0)!r}: {sentence[:260]!r}")
+    return failures, sites
+
+
+def _recency_texts_321():
+    texts = {"index.html": _limit_blocks_321(HTML)}
+    for name in _RECENCY_DOCS_321:
+        texts[name] = _doc_paragraphs_321((ROOT / name).read_text())
+    return texts
+
+
+def case_no_fixed_audit_amount_is_described_as_the_latest_year():
+    amounts, windows = _audit_and_latest_321()
+    differing = sorted(n for n, (a, b) in amounts.items() if a != b)
+    if not differing:
+        raise SkipCase("the fixed audit is the latest 12 statements; a recency word is true")
+    texts = _recency_texts_321()
+    failures, sites = _recency_failures_321(texts, amounts)
+    assert not failures, "\n  " + "\n  ".join(failures)
+    assert sites >= 20, f"the scan finds only {sites} sentences that print a fixed-audit amount"
+    # The defects this check exists for, at the sites they stood at.
+    technical = " ".join((ROOT / "TECHNICAL.md").read_text().split())
+    mutants = (
+        ("Over the audit window (service 2025-06-27 to 2026-06-26) the strict floor is",
+         "On the most recent 12-month window the strict floor is", "electric"),
+        ("the printed therms of the 12 gas *statements* in the fixed audit (service "
+         "2025-06-27 to 2026-06-26) sum to",
+         "the trailing 12 real gas *statements'* own printed therms sum to", "gas therms"),
+    )
+    for old, new, name in mutants:
+        if not any(n.startswith(name) for n in differing):
+            continue                     # that fuel's audit is its latest 12 statements
+        assert technical.count(old) == 1, f"mutation site is not unique in TECHNICAL.md: {old!r}"
+        found = _recency_failures_321({"TECHNICAL.md": [technical.replace(old, new)]}, amounts)[0]
+        assert any(name in f for f in found), f"the scan passed with {old!r} changed to {new!r}"
+        # The service dates in the sentence are the audit's own.
+        first, last = windows["gas" if name.startswith("gas") else "electric"][0]
+        assert f"{first} to {last}" in old, (old, first, last)
+    # A page sentence fails too; a latest-12 total called "latest" does not.
+    whole = "$" + f"{amounts['electric charges'][0]:,.2f}".split(".")[0]
+    page = [b for b in texts["index.html"] if whole in b]
+    assert page, f"the page no longer prints {whole}"
+    if "electric charges" in differing:
+        late = [page[0].replace(whole, f"{whole} over the latest 12 statements", 1)]
+        assert _recency_failures_321({"index.html": late}, amounts)[0]
+    newest = f"The latest 12 statements total ${amounts['electric charges'][1]:,.2f}."
+    assert not _recency_failures_321({"TECHNICAL.md": [newest]}, amounts)[0]
+    # With the audit equal to the latest 12, no amount is audit-only.
+    same = {name: (a, a) for name, (a, _b) in amounts.items()}
+    assert not _audit_amount_patterns_321(same)
+    gas = [f"{v:,.0f}" for v in amounts.get("gas therms", ())] or ["no gas", "no gas"]
+    return (f"{sites} sentences in index.html, README.md, TECHNICAL.md and GLOSSARY.md print a "
+            f"fixed-audit amount; none carries a recency word. Fixed audit (service "
+            f"{windows['electric'][0][0]} to {windows['electric'][0][1]}): "
+            f"${amounts['electric charges'][0]:,.2f} electric, "
+            f"${amounts['electric fixed charges'][0]:,.2f} fixed charges, "
+            f"{gas[0]} therms. Latest 12 statements (service to "
+            f"{windows['electric'][1][1]}): ${amounts['electric charges'][1]:,.2f}, "
+            f"${amounts['electric fixed charges'][1]:,.2f}, {gas[1]} therms")
+
+
+CASES.append(case_no_fixed_audit_amount_is_described_as_the_latest_year)
 
 
 def main():

@@ -55,7 +55,7 @@ searches for 29 does not see 31. Now:
                     count that no extent field records.
 
 Generated cases mutate every listed site (value only, wording only, both, sentence
-removed, anchor duplicated) and inject wrong claims into all three files and every
+removed, anchor duplicated) and inject wrong claims into every scanned prose file and every
 artifact; a mutation that is not reported fails the suite.
 
 NO EXEMPTION ACCEPTS A NUMBER IT DOES NOT SPELL OUT (issue #321, round 4). Round 3
@@ -100,7 +100,8 @@ listed or exempt sentence that are not corpus-shaped and that no group captures
 (a dollar amount, a rate, a kWh total). (5) An exempt wording removed in one
 place and added in another: the pinned count is unchanged. (6) Whether an anchor
 is attached to the right fact: that is a reading of the sentence, made once when
-the entry is written. (7) Prose outside the three files, strings in artifacts
+the entry is written. (7) Prose outside PROSE_FILES (README.md, TECHNICAL.md,
+index.html and research/privacy-linkage-review.md), strings in artifacts
 outside ARTIFACT_STRING_FILES, and an artifact string that is one bare token or
 one bare date (a data field; the extent checks own those they name).
 
@@ -236,6 +237,7 @@ ISO = r"\d{4}-\d\d-\d\d"
 # Every entry is checked on its own. No entry can be satisfied by another site.
 # ---------------------------------------------------------------------------
 _T, _I, _R = "TECHNICAL.md", "index.html", "README.md"
+_P = "research/privacy-linkage-review.md"
 SITES = (
     ("README.md:audit_first:bill-audit-covers", _R, "audit+corpus",
      r"bill audit covers (?P<g1>[A-Z][a-z]+ \d{1,2}, "
@@ -250,6 +252,14 @@ SITES = (
     ("README.md:audit_statements:parsed-from-the", _R, "audit",
      r"parsed from the (?P<g1>\d+) detailed electric bills \| \|",
      {"g1": "audit_statements"}),
+    ("README.md:audit_statements:audit-figures", _R, "audit",
+     r"the fixed (?P<g1>\d+)\-statement audit figures \(service "
+     r"(?P<g2>\d{4}-\d\d-\d\d) to (?P<g3>\d{4}-\d\d-\d\d)\), each",
+     {"g1": "audit_statements", "g2": "audit_first_iso", "g3": "audit_last_iso"}),
+    ("README.md:audit_statements:audit-window", _R, "audit",
+     r"over the fixed (?P<g1>\d+)\-statement audit window \(service "
+     r"(?P<g2>\d{4}-\d\d-\d\d) to (?P<g3>\d{4}-\d\d-\d\d)\) \(non",
+     {"g1": "audit_statements", "g2": "audit_first_iso", "g3": "audit_last_iso"}),
     ("README.md:cca_statements:directly-from-all", _R, "corpus",
      r"directly from all (?P<g1>\d+) CCA\-era bill PDFs; the",
      {"g1": "cca_statements"}),
@@ -399,10 +409,37 @@ SITES = (
      r"Across the whole corpus the minimum is the (?P<g2>\d+)\-therm "
      r"statement of (?P<g1>\d{4}-\d\d-\d\d), which",
      {"g1": "gas_min_stmt_iso", "g2": "gas_min_therms"}),
-    ("TECHNICAL.md:gas_audit_statements:the-trailing", _T, "audit",
-     r"to the trailing (?P<g1>\d+) real statements \(the same window "
-     r"`heat_pump_",
-     {"g1": "gas_audit_statements"}),
+    ("TECHNICAL.md:gas_audit_statements:restricted-throughout", _T, "audit",
+     r"throughout to the (?P<g1>\d+) gas statements of the fixed audit "
+     r"\(service (?P<g2>\d{4}-\d\d-\d\d) to (?P<g3>\d{4}-\d\d-\d\d), the same "
+     r"window `heat_pump_",
+     {"g1": "gas_audit_statements", "g2": "gas_audit_first_iso", "g3":
+      "gas_audit_last_iso"}),
+    ("TECHNICAL.md:gas_audit_statements:printed-therms", _T, "audit",
+     r"printed therms of the (?P<g1>\d+) gas \*statements\* in the fixed audit "
+     r"\(service (?P<g2>\d{4}-\d\d-\d\d) to (?P<g3>\d{4}-\d\d-\d\d)\) sum to",
+     {"g1": "gas_audit_statements", "g2": "gas_audit_first_iso", "g3":
+      "gas_audit_last_iso"}),
+    ("TECHNICAL.md:audit_first_iso:package-basis", _T, "audit",
+     r"billed baseline \$3,282 for service (?P<g1>\d{4}-\d\d-\d\d) through "
+     r"(?P<g2>\d{4}-\d\d-\d\d), a different window",
+     {"g1": "audit_first_iso", "g2": "audit_last_iso"}),
+    ("TECHNICAL.md:audit_first_iso:non-comparable-actual", _T, "audit",
+     r"\$3,282 actual \(service (?P<g1>\d{4}-\d\d-\d\d) to "
+     r"(?P<g2>\d{4}-\d\d-\d\d), billed at each",
+     {"g1": "audit_first_iso", "g2": "audit_last_iso"}),
+    ("TECHNICAL.md:audit_statements:fixed-statement-audit", _T, "audit",
+     r"share of the fixed (?P<g1>\d+)\-statement audit of actual bills \(service "
+     r"(?P<g2>\d{4}-\d\d-\d\d) to (?P<g3>\d{4}-\d\d-\d\d)\) and of",
+     {"g1": "audit_statements", "g2": "audit_first_iso", "g3": "audit_last_iso"}),
+    ("TECHNICAL.md:audit_statements:not-the-latest", _T, "audit",
+     r"so it is not the latest (?P<g1>\d+) statements in "
+     r"`data/bill_periods_electric\.csv`",
+     {"g1": "audit_statements"}),
+    ("TECHNICAL.md:audit_first_iso:over-the-audit-window", _T, "audit",
+     r"Over the audit window \(service (?P<g1>\d{4}-\d\d-\d\d) to "
+     r"(?P<g2>\d{4}-\d\d-\d\d)\) the strict floor",
+     {"g1": "audit_first_iso", "g2": "audit_last_iso"}),
     ("TECHNICAL.md:audit_statements:validation-all", _T, "audit",
      r"validation\.\*\* All (?P<g1>\d+) detailed electric bills were",
      {"g1": "audit_statements"}),
@@ -413,8 +450,9 @@ SITES = (
     ("TECHNICAL.md:audit_periods:over-all", _T, "audit",
      r"it over all (?P<g1>\d+) billing periods, against",
      {"g1": "audit_periods"}),
-    ("TECHNICAL.md:audit_first_iso:window+", _T, "audit",
-     r"window \((?P<g1>\d{4}-\d\d-\d\d)\.\.(?P<g2>\d{4}-\d\d-\d\d)\) are not",
+    ("TECHNICAL.md:audit_first_iso:actual-covers-service", _T, "audit",
+     r"actual covers service (?P<g1>\d{4}-\d\d-\d\d) to (?P<g2>\d{4}-\d\d-\d\d), "
+     r"billed at each period's own rates, which",
      {"g1": "audit_first_iso", "g2": "audit_last_iso"}),
     ("TECHNICAL.md:audit_periods:one-these", _T, "audit",
      r"one of these (?P<g1>\d+) periods\. The term is a measured",
@@ -453,11 +491,12 @@ SITES = (
      r"never widened\) on every one of the (?P<g1>\d+) periods; the worst "
      r"observed residual is",
      {"g1": "e_periods"}),
-    ("TECHNICAL.md:audit_statements:bills-reused", _T, "audit",
-     r"bills,\" reused \((?P<g1>\d+) statements;",
-     {"g1": "audit_statements"}),
+    ("TECHNICAL.md:audit_statements:summaries-already-use", _T, "audit",
+     r"already use: service (?P<g1>\d{4}-\d\d-\d\d) to (?P<g2>\d{4}-\d\d-\d\d) "
+     r"\((?P<g3>\d+) statements;",
+     {"g1": "audit_first_iso", "g2": "audit_last_iso", "g3": "audit_statements"}),
     ("TECHNICAL.md:audit_periods:the-window-covers", _T, "audit",
-     r"the window covers (?P<g1>\d+) periods\)\. \*\*One",
+     r"the window covers (?P<g1>\d+) periods\)\. The window is",
      {"g1": "audit_periods"}),
     ("TECHNICAL.md:audit_periods:periods-billed-the", _T, "audit",
      r"of (?P<g1>\d+) periods billed the flat Monthly",
@@ -484,7 +523,7 @@ SITES = (
      {"g1": "audit_days", "g2": "audit_statements", "g3": "audit_periods"}),
     ("index.html:audit_first:bill-audit-covers", _I, "audit",
      r"bill audit covers (?P<g1>[A-Z][a-z]+ \d{1,2}, "
-     r"\d{4})–(?P<g2>[A-Z][a-z]+ \d{1,2}, \d{4}) and uses",
+     r"\d{4})–(?P<g2>[A-Z][a-z]+ \d{1,2}, \d{4}); each period",
      {"g1": "audit_first", "g2": "audit_last"}),
     ("index.html:audit_days:from-complete", _I, "audit",
      r"from a complete (?P<g1>\d+)\-day bill audit, (?P<g2>[A-Z][a-z]+ "
@@ -718,6 +757,18 @@ SITES = (
      r"trailing (?P<g1>\d+) months, (?P<g2>[A-Z][a-z]{2} "
      r"\d{4})–(?P<g3>[A-Z][a-z]{2} \d{4}), battery\-side",
      {"g1": "tesla_months", "g2": "tesla_first_my", "g3": "tesla_last_my"}),
+    ("research/privacy-linkage-review.md:gas_audit_statements:fixed-annual", _P,
+     "audit",
+     r"service periods for the (?P<g1>\d+) fixed annual statements "
+     r"\(`bill_periods_gas\.csv`",
+     {"g1": "gas_audit_statements"}),
+    ("research/privacy-linkage-review.md:e_statements:kwh-per-period-across", _P,
+     "corpus",
+     r"kWh per period, across (?P<g1>\d+) statements \|",
+     {"g1": "e_statements"}),
+    ("research/privacy-linkage-review.md:e_statements:spending", _P, "corpus",
+     r"Every electric and gas bill amount for (?P<g1>\d+) statements, with dates",
+     {"g1": "e_statements"}),
     ("index.html:pair_base_stmt_iso:statement-pair", _I, "pair",
      r"The single (?P<g1>\d{4}-\d\d-\d\d) vs (?P<g2>\d{4}-\d\d-\d\d) statement pair",
      {"g1": "pair_base_stmt_iso", "g2": "pair_current_stmt_iso"}),
@@ -883,6 +934,9 @@ EXEMPT = (
     (_T, r"on two matched periods", 2, _PAIR),
     (_T, r"neither of the two statements", 1, _PAIR),
     (_I, r"on the two anchor statements", 1, _PAIR),
+    (_P, r"\| Two bill periods; annual \| Two statement dates, window dates \|", 1,
+     _PAIR),
+    (_P, r"Consumption change between two periods, EV share", 1, _PAIR),
     # -- one statement that carries two periods ------------------------------
     (_T, r"a two-period statement", 1, _STUB),
     (_T, r"totals across the two periods", 1, _STUB),
@@ -896,8 +950,6 @@ EXEMPT = (
     (_T, r"two bills a few cents apart", 1,
      "wording: two hypothetical plan totals in an explanation of rounding"),
     (_R, r"12 months of detailed bills", 1, _MONTHS),
-    (_T, r"12 months of actual bills", 1, _MONTHS),
-    (_T, r"12 months of bills,\" reused", 1, _MONTHS),
     (_T, r"an arbitrary 12-statement billing window", 1,
      "wording: a hypothetical window, named in order to reject it"),
     (_I, r">10 Bills &amp; gas<", 1,
@@ -1018,6 +1070,9 @@ ARTIFACT_SITES = (
     ("all_electric_endgame.json:string:gas-audit-statements", _AE, "audit",
      r"water heater over the (?P<a>\d+) statements in",
      {"a": "gas_audit_statements"}),
+    ("irreducible_bill.json:string:audit-service-window", _IB, "audit",
+     rf"months of statements, service (?P<a>{ISO}) through (?P<b>{ISO}): every",
+     {"a": "audit_first_iso", "b": "audit_last_iso"}),
     ("behavior_rebuild.json:string:audit-window", _BR, "audit",
      rf"\((?P<a>\d+) bill periods, (?P<b>{ISO}) through (?P<c>{ISO}), not this",
      {"a": "audit_periods", "b": "audit_first_iso", "c": "audit_last_iso"}),
@@ -1080,7 +1135,7 @@ FILES_READ = (tuple("data/" + n for n in BILL_ARTIFACTS) + (
     "data/reprice_by_vintage.json", "data/dsgs_vpp_backtest.json",
     "data/extra_results.json", "data/pvoutput_daily.csv",
     "data/enphase_daily_production.csv", "analysis/rates.py",
-    "README.md", "TECHNICAL.md", "index.html"))
+    "README.md", "TECHNICAL.md", "index.html", _P))
 
 
 # ---------------------------------------------------------------------------
@@ -1263,8 +1318,17 @@ def corpus_facts(root):
     def gas_audit_sample():
         listed = sorted(_module_list(root, "analysis/parse_bills.py",
                                      "SUMMARY_STATEMENTS_GAS"))
+        # The service dates of the fixed gas audit: the printed periods of the
+        # listed statements, read from the gas period rows.
+        bounds = [_gas_bounds(r["period"]) for r in gas
+                  if r["statement_date"] in listed]
+        if len(bounds) != len(listed):
+            raise ValueError(f"{len(bounds)} gas period rows for {len(listed)} "
+                             "listed statements")
         return (str(len(_rows(root, "data/gas_bill_summary.csv"))),
-                listed[0], listed[-1])
+                listed[0], listed[-1],
+                min(b[0] for b in bounds).isoformat(),
+                max(b[1] for b in bounds).isoformat())
 
     def nbc_subset():
         periods = _json(root, "data/nbc_bill_reconciliation.json")["periods"]
@@ -1288,8 +1352,10 @@ def corpus_facts(root):
             "audit_stmt_first_iso", "audit_stmt_last_iso"),
            "data/electric_bill_summary.csv", audit_sample)
     derive(("gas_audit_statements", "gas_audit_stmt_first_iso",
-            "gas_audit_stmt_last_iso"),
-           "data/gas_bill_summary.csv / SUMMARY_STATEMENTS_GAS", gas_audit_sample)
+            "gas_audit_stmt_last_iso", "gas_audit_first_iso",
+            "gas_audit_last_iso"),
+           "data/gas_bill_summary.csv / SUMMARY_STATEMENTS_GAS / "
+           "data/bill_periods_gas.csv", gas_audit_sample)
     derive(("nbc_periods", "nbc_days"), "data/nbc_bill_reconciliation.json",
            nbc_subset)
     derive(("gas_min_stmt_iso", "gas_min_therms", "gas_max_stmt_iso",
@@ -1837,7 +1903,7 @@ def check_fixed_window(root):
 # ---------------------------------------------------------------------------
 _COMPILED = {}
 _HIT_CACHE = {}
-PROSE_FILES = ("README.md", "TECHNICAL.md", "index.html")
+PROSE_FILES = ("README.md", "TECHNICAL.md", "index.html", _P)
 
 
 def _compiled(pattern):
@@ -2118,7 +2184,7 @@ def _unlisted_claims(rel, text, f, sites=None, exempt=None, by_value=True,
 
 
 def check_census(root):
-    """Every corpus-shaped claim in the three files is a SITES entry or an EXEMPT
+    """Every corpus-shaped claim in the PROSE_FILES is a SITES entry or an EXEMPT
     entry, whatever value it carries; every EXEMPT entry matches the exact text,
     in the exact number of places, it was written for."""
     found = []
@@ -2553,8 +2619,8 @@ def case_every_listed_site_states_its_derived_value():
     assert set(kinds) <= SITE_KINDS, kinds
     n = {k: sum(1 for s in SITES if k in s[2].split("+")) for k in SITE_KINDS}
     pins = sum(1 for s in SITES for v in s[4].values() if v.startswith("="))
-    return (f"all {len(SITES)} listed sites in README.md, TECHNICAL.md and "
-            f"index.html are found exactly once and state the derived value "
+    return (f"all {len(SITES)} listed sites in {len(PROSE_FILES)} prose files "
+            f"({', '.join(PROSE_FILES)}) are found exactly once and state the derived value "
             f"({n['corpus']} full-corpus, {n['audit']} fixed-audit-sample, "
             f"{n['subset']} derived-subset, {n['pair']} fixed-pair, "
             f"{n['trueup']} true-up-year, {n['other']} other-dataset; {pins} "
@@ -2784,7 +2850,7 @@ def case_every_corpus_shaped_claim_is_listed_or_exempt():
     """CENSUS. A corpus-shaped claim is found by its WORDING, whatever value it
     carries, and must be a listed site or a documented exemption. Proves the
     census is not vacuous: a new sentence with a WRONG figure, and a current
-    figure in a new wording, are each reported in each of the three files."""
+    figure in a new wording, are each reported in each of the PROSE_FILES."""
     found = check_census(ROOT)
     assert not found, (
         f"{len(found)} corpus-shaped claim(s) are neither a listed site nor "
@@ -2835,8 +2901,8 @@ def case_every_corpus_shaped_claim_is_listed_or_exempt():
     assert unused == [stale[-1][1]], unused
     got = list(exemption_findings(_R, _texts(ROOT)[_R], f, exempt=stale))
     assert len(got) == 1 and "census:stale-exemption" in got[0], got
-    return (f"all {reached} corpus-shaped claims in README.md, TECHNICAL.md and "
-            f"index.html (found by wording, and by current value) are one of "
+    return (f"all {reached} corpus-shaped claims in {len(PROSE_FILES)} prose files "
+            f"({', '.join(PROSE_FILES)}; found by wording, and by current value) are one of "
             f"{len(SITES)} listed sites or {len(EXEMPT)} documented exemptions; "
             f"{probes} injected sentences, {len(wrong)} of them with a wrong "
             f"figure, are each reported in each file")

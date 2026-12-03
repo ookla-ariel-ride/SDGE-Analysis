@@ -476,8 +476,9 @@ computes no new bill: every dollar figure is read from `behavior_rebuild.json` a
 `battery_dispatch_policies.json`, and the site limits are read from
 `data/service_headroom.json`. Its schema:
 
-- `basis` — provenance string (also records the actual 365-day billed baseline $3,282 on
-  2025-vintage tariffs);
+- `basis` — provenance string (also records the modeled baseline's window, 2025-07-24
+  through 2026-07-23, and the actual 365-day billed baseline $3,282 for service 2025-06-27
+  through 2026-06-26, a different window, billed at each period's own rates);
 - `quantity_label`, `settlement_modeled` (false) — every bill figure in the artifact is a
   modeled signed annual balance before settlement, every savings figure is a modeled
   change in that balance, and each payback divides a cost estimate by such a change. None
@@ -1931,7 +1932,9 @@ spelling out a separate NBT-specific generation-credit rate was found. The scrip
 direct statement as the primary assumption (the most specific evidence for what this
 household's account receives) but publishes a Delivery-only alternative alongside
 it (`generation_component_sensitivity` in the artifact) so the reader sees the range this
-ambiguity creates: $2,106.33/yr (primary) vs $2,458.39/yr (Delivery-only). Removing the
+ambiguity creates before settlement: $2,106.33/yr (primary) vs $2,458.39/yr
+(Delivery-only). Each is a difference between two modeled annual totals with no annual
+settlement applied, so neither is a payable-bill difference. Removing the
 Generation credit raises the NBT bill and widens the grandfathering value, so the primary
 figure is the more conservative (lower) of the two. Import side stays gross-billed at
 `rates.allin()` (no monthly netting), the same assumption `extended_findings.py`'s own
@@ -1939,8 +1942,13 @@ figure is the more conservative (lower) of the two. Import side stays gross-bill
 
 **What the published range is, and what it is not.** The artifact labels the quantity
 (`quantity_label`): a pre-settlement scenario value, the difference between two modeled
-annual totals, each the year's gross import charges and fixed charges less the year's
-export credits. `settlement_modeled` is false and `settled_value` is `not_determined`.
+annual totals that use different billing methods. The NBT total charges the year's gross
+imports at the all-in import rate (`rates.allin()`), adds fixed charges and subtracts the
+year's export credits. The NEM 2.0 total (`rates.bill_nem()`) nets imports against exports
+within each month and TOU period and prices each net quantity: a net import at the energy
+rate, a net export at the credit rate. It adds fixed charges and a non-bypassable charge
+on positive interval net imports. `settlement_modeled` is false and `settled_value` is
+`not_determined`.
 `settlement_not_modeled` lists the four mechanics the script does not apply: a credit bank
 carried between months or years, forfeiture of unused credits at true-up, a minimum-bill
 or fixed-charge floor on a credit balance, and net surplus compensation at annual
@@ -4279,15 +4287,19 @@ vintage" term in this decomposition; CEA charged exactly today's rate throughout
 analysis year.
 
 **The sourced-vs-total caveat.** `total_vintage_effect` is **-$72.89, about 4.5% of the
-$1,619.16 gap**, but this is the sourced, measurable portion of rate vintage, not a
-ceiling on the true total. `delivery_vintage_effect` is a clean comparison only over the
+$1,619.16 gap**, but this is the sourced, measurable portion of rate vintage. It is
+neither a ceiling nor a floor on the true total. `delivery_vintage_effect` is a clean
+comparison only over the
 kWh `rates_history.py` can actually source a historical delivery rate for; **1,168.3 kWh
 across 247 days** (the off-peak delivery bucket this household net-exported through for
 most of the analysis year) has no sourced historical rate at all, and that slice's own
 vintage effect (unknown, where generation's is zero by evidence) is folded into
 `residual_total` instead, indistinguishable there from a model-vs-bill mechanics gap (the
-second candidate below). If that unpriced slice's real historical rate differed materially
-from today's, the true total vintage effect could be somewhat larger than 4.5%.
+second candidate below). The script prices those kWh at the current rate on both sides
+(`_delivery_and_pcia_kwh()`, the `unpriced` branch), so their rate difference is omitted
+from the term. The omitted difference can offset or reinforce the sourced -$72.89; its
+sign and size are unknown, so the missing rates prevent a bound on the total vintage
+effect.
 `delivery_vintage_effect` alone is **-$47.39 (about 2.9%)**, still confirming issue #3's
 finding (delivery price level barely moved) at the scale of the whole year, for the
 portion it can measure. `fixed_charge_vintage_effect` is **-$25.50 (about 1.6%)**, an
@@ -4781,8 +4793,9 @@ own intercept.
 isolate_heating_therms()` unmodified: the HDD regression's floor
 (137 therms/yr) and heating slope (205 therms/yr) sum to the annual total by construction
 (a regression's own intercept and slope are complementary components of the same fit). A
-second, independent cross-check was added here: the trailing 12 real gas *statements'* own
-printed therms sum to 341, against the daily meter file's 342, two different meter-read
+second, independent cross-check was added here: the printed therms of the 12 gas
+*statements* in the fixed audit (service 2025-06-27 to 2026-06-26) sum to 341, against the
+daily meter file's 342, two different meter-read
 processes (a monthly statement read vs. a 15-minute-resolution daily export) agreeing to
 0.3%.
 
@@ -4999,7 +5012,8 @@ Two further real-data traps matter in any per-day gas-cost allocation:
   Across the whole corpus the minimum is the 8-therm statement of 2026-08-28, which is
   outside the fixed annual window and enters no saving.
 
-Restricted throughout to the trailing 12 real statements (the same window
+Restricted throughout to the 12 gas statements of the fixed audit (service 2025-06-27 to
+2026-06-26, the same window
 `heat_pump_
 conversion.py`'s own $406.87/yr heating figure resolves to),
 `floor_savings_by_period()` gives **$360.38/yr** (134.2 floor-therms/yr) as the current
@@ -6497,7 +6511,8 @@ check the generated `D` block and prose numbers, then search the HTML for the ol
   annual balance before settlement **at constant 6/1/2026 rates**
   (`data/package_results.json → packages.*.projected_bill_current_rates_yr`): LOW $3,679,
   MID $1,302, HIGH $1,083, against the $4,901 no-change model baseline, never against the
-  $3,282 actual (billed largely on 2025 tariffs), which is noted as non-comparable. These
+  $3,282 actual (service 2025-06-27 to 2026-06-26, billed at each period's own rates),
+  which is noted as non-comparable. These
   are sums of signed monthly balances. The artifact's `quantity_label` states that none is
   a payable bill, that no annual true-up, credit forfeiture or minimum charge is applied,
   and that the settled amount is not determined. The cards must not print a per-month
@@ -6754,14 +6769,20 @@ while its shape rotated hard; §3.27 (`analysis/reprice_by_vintage.py`, issue #3
 periods, against the actual UDC delivery tariff in force each period and the real fixed
 charge, separated from CEA generation. The driver of the gap is not determined.
 
-The result: rate vintage (delivery + fixed charge) explains **-$73 of the sourced gap
-(about 4.5%)**, small, and consistent with issue #3's finding at the scale of the whole
-year, for the portion `rates_history.py` can price. This is a measured floor: 1,168.3 kWh
-across 247 days of off-peak delivery has no sourced historical rate at all and folds into
-the residual below, so the true total vintage effect could be somewhat larger than 4.5%
-(§3.27's sourced-vs-total caveat). A second confound, that the native model's rolling
-window (2025-07-24 minus 365 days) and the bill-aligned window (2025-06-27..2026-06-26)
-are not the same 365 days, explains only -$54 (about 3.3%), once compared on a
+The result: sourced rate-vintage changes (delivery + fixed charge) account for **-$73 of
+the gap (about 4.5%)**, small, and consistent with issue #3's finding at the scale of the
+whole year, for the portion `rates_history.py` can price. Most of the gap stays
+unresolved (the -$1,236 below). The -$72.89 is the sourced
+portion, not a floor: 1,168.3 kWh across 247 days of off-peak delivery has no sourced
+historical rate, and the calculation assigns those kWh the current rate on both sides.
+The omitted rate difference can offset or reinforce the sourced -$72.89. Its sign and size
+are unknown, so the missing rates prevent a bound on the total vintage effect (§3.27's
+sourced-vs-total caveat). The two annual totals also cover different service dates. The
+$4,901.38 model window runs 2025-07-24 to 2026-07-23, priced throughout at 6/1/2026 rates.
+The $3,282.22 actual covers service 2025-06-27 to 2026-06-26, billed at each period's own
+rates, which include the delivery rates effective 2026-06-01. A second confound, that
+these two windows are not the same 365 days, explains only -$54 (about 3.3%), once
+compared on a
 like-for-like modeled basis.
 
 The largest attributed term is neither of those. **generation_tou_window_effect, -$273
@@ -7986,7 +8007,8 @@ Added for issue #7. Every payback the report quotes divides a cost by a change i
 modeled annual balance before settlement. Only one component is owed no matter what the
 household buys or does: a per-day fixed charge (Base Services Charge, or the Monthly
 Service Fee it replaced). This script states that strict floor in dollars, as a share of
-the trailing 12 months of actual bills and of each `package_results.json` package's own
+the fixed 12-statement audit of actual bills (service 2025-06-27 to 2026-06-26) and of
+each `package_results.json` package's own
 modeled balance (`projected_bill_current_rates_yr`). The package denominators are
 pre-settlement balances, so those shares are shares of a modeled balance. They are not
 shares of the bill that the household pays, which is not determined.
@@ -8078,14 +8100,18 @@ Each period's Non-Bypassable Charges / Wildfire Fund Charge / Total Taxes & Fees
 read from its own chunk only.
 
 **The 12-month floor.** `build_floor()` sums `fixed_charge` alone over
-`parse_bills.SUMMARY_STATEMENTS_ELEC`, this repo's own existing definition of "the most
-recent 12 months of bills," reused (12 statements; 2025-10-31 splits into two periods,
-both in-window, so the window covers 13 periods). **One rate vintage per period:** each
+`parse_bills.SUMMARY_STATEMENTS_ELEC`, the fixed audit window that the bill summaries
+already use: service 2025-06-27 to 2026-06-26 (12 statements; 2025-10-31 splits into two
+periods, both in-window, so the window covers 13 periods). The window is a fixed list of
+statements. It does not move when a later statement enters the corpus, so it is not the
+latest 12 statements in `data/bill_periods_electric.csv`. **One rate vintage per period:**
+each
 period's `fixed_charge` is what that period billed, $16.00/month before 2025-10-01 and the
 per-day Base Services Charge from 2025-10-01 (the CPUC Resolution E-5355 transition; see
 `analysis/rates_history.py`); today's rate is never applied backward onto an older period.
-In the current window, 4 of 13 periods billed the flat Monthly Service Fee and 9 billed
-the per-day Base Services Charge. On the most recent 12-month window the strict floor is
+In the audit window, 4 of 13 periods billed the flat Monthly Service Fee and 9 billed
+the per-day Base Services Charge. Over the audit window (service 2025-06-27 to
+2026-06-26) the strict floor is
 `strictly_irreducible_usd` = **$264.10, 8.05%** of that window's $3,282.22 billed total.
 `non_bypassable_usd_historical` is reported alongside it and not summed in: **$479.76,
 14.62%**, real money billed over the same window, but not itself a floor (see below).
