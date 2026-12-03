@@ -510,7 +510,7 @@ _FIGURE_NEEDS_QUALIFIER = {
         # install_cost.note prices an example system larger than this house's.
         ("HEAT_PUMP_INSTALL_COST", "HEAT_PUMP_COST_BASIS"),
         # ... and its water-heater companion, which the artifact's own note
-        # exists to contrast with (issue #132, Codex pass 3).
+        # exists to contrast with (issue #132, review pass 3).
         ("HPWH_INSTALL_COST", "HPWH_COST_BASIS"),
         # The whole-transition payback is not a confirmed meter removal.
         ("ELECTRIFICATION_COMBINED_PAYBACK", "ELECTRIFICATION_METER_REMOVAL_CAVEAT"),
@@ -600,7 +600,7 @@ def case_archived_cooling_cannot_become_measured_appliance_savings():
 
 
 # ---------------------------------------------------------------------------
-# ISSUE #132, CODEX PASS 3. THE PAIR LIST CANNOT BE THE ONLY GUARD.
+# ISSUE #132, REVIEW PASS 3. THE PAIR LIST CANNOT BE THE ONLY GUARD.
 #
 # case_no_figure_reaches_a_blocks_scope_without_its_qualifier below carries
 # hand-listed pairs, and it PASSED while HPWH_INSTALL_COST sat in s10#4's scope
@@ -834,6 +834,55 @@ _QUALIFIER_ACCOUNTED = {
      "matched_june2026_basis.sequenced_step_paybacks", "basis"):
         ("the same basis on the matched price vintage; the same TODO sentence governs "
          "both final-step pairs", "incremental saving"),
+    # --- raised by the per-basis final-step and order tokens (issue #321, review 3)
+    ("s10#4", "all_electric_endgame.json", "sequencing_and_paybacks", "order_basis"):
+        ("says the order is a standalone payback ranking and not by itself an "
+         "installation order; ELECTRIFICATION_SEQUENCE and ENDGAME_FINAL_STEP_STATEMENT "
+         "state the ranking as a ranking and whether the record supports it", None),
+    ("s10#4", "all_electric_endgame.json", "matched_june2026_basis", "order_basis"):
+        ("the same statement on the matched basis; "
+         "ENDGAME_MATCHED_FINAL_STEP_STATEMENT states it", None),
+    ("s10#4", "all_electric_endgame.json",
+     "sequencing_and_paybacks.sequenced_step_paybacks", "chosen_order_basis"):
+        ("the sequenced copy of order_basis; ENDGAME_FINAL_STEP_STATEMENT states the "
+         "ranking and its order_status", None),
+    ("s10#4", "all_electric_endgame.json",
+     "matched_june2026_basis.sequenced_step_paybacks", "chosen_order_basis"):
+        ("the same copy on the matched basis", None),
+    ("s10#4", "all_electric_endgame.json",
+     "sequencing_and_paybacks.complete_transition_payback", "combined_savings_basis"):
+        ("says the joint saving is priced directly from one joint state and one joint "
+         "rebill; the TODO requires that explanation of the combined figure",
+         "one joint physical allocation and rebill"),
+    ("s10#4", "all_electric_endgame.json",
+     "matched_june2026_basis.complete_transition_payback", "combined_savings_basis"):
+        ("the same method on the matched basis; the same TODO sentence governs it",
+         "one joint physical allocation and rebill"),
+    ("s10#4", "all_electric_endgame.json",
+     "sequencing_and_paybacks.share_robustness.marginal_basis", "crossover_note"):
+        ("ELECTRIFICATION_ORDER_OVER_AC renders this crossover share, labels it a payback "
+         "crossover that does not establish an order, and states each scenario's "
+         "order_status", None),
+    ("s5#7", "behavior_rebuild.json", "(root)", "note"):
+        ("qualifies the model's absolute bill levels; the block's scope reads this "
+         "artifact for kWh only, through HIGH_POWER_ONPEAK's high_power_intervals, and "
+         "states no modeled bill level", None),
+    ("s9#2", "extra_results.json", "provenance.ev_fleet_detector_comparison", "note"):
+        ("says the archived ratios were derived from the stored detector figures; "
+         "EV_CHARGER_COMPARISON names that stored run and states that agreement for the "
+         "current detector is not determined", None),
+    ("s9#3", "extra_results.json", "provenance.ev_fleet_detector_comparison", "note"):
+        ("says the archived ratios were derived from the stored detector figures; "
+         "EV_CHARGER_COMPARISON names that stored run and states that agreement for the "
+         "current detector is not determined", None),
+    ("s9#4", "extra_results.json", "provenance.ev_fleet_detector_comparison", "note"):
+        ("says the archived ratios were derived from the stored detector figures; "
+         "EV_CHARGER_COMPARISON names that stored run and states that agreement for the "
+         "current detector is not determined", None),
+    ("s9#5", "extra_results.json", "provenance.ev_fleet_detector_comparison", "note"):
+        ("says the archived ratios were derived from the stored detector figures; "
+         "EV_CHARGER_COMPARISON names that stored run and states that agreement for the "
+         "current detector is not determined", None),
     ("s10#4", "heat_pump_conversion.json", "(root)", "basis"):
         ("states how the furnace therms were isolated and re-billed -- method "
          "provenance, not a condition on the payback", None),
@@ -1438,6 +1487,76 @@ def case_tariff_stress_block_is_classified_data_and_the_page_carries_its_output(
     assert "−$97.01. That is $386.62 below the $289.60 annual fixed charge" in output
     assert output.count("<tr") == 5
     return "s7#11 is the one stress block, data-classified, and index.html carries its exact output"
+
+
+@case
+def case_tariff_stress_block_follows_the_producers_flag_at_the_fixed_charge():
+    """Balances just below, exactly at and just above the fixed charge, which
+    all display as the same cents (issue #321, review 3 finding 13).
+
+    The real charge is 365 x $0.79343 = $289.60195, stored as 289.6. The
+    producer compares at full precision and then rounds:
+      true balance 289.60095  stored 289.6, difference -0.0, flag true
+      true balance 289.60195  stored 289.6, difference  0.0, flag false
+      true balance 289.60295  stored 289.6, difference  0.0, flag false
+    All three print $289.60 beside a $289.60 charge."""
+    assert round(365 * 0.79343, 2) == 289.6
+
+    def scenario(true_balance, true_fixed=289.60195):
+        return {"label": "x", "precedent": "hypothetical", "baseline_delta_usd": 1.0,
+                "behavior_save_delta_usd": 1.0, "battery_marginal_delta_usd": 1.0,
+                "total_package_impact_usd": 3.0,
+                "post_package_signed_balance_usd": round(true_balance, 2),
+                "post_package_balance_minus_fixed_charge_usd": round(true_balance - true_fixed, 2),
+                "post_package_balance_below_fixed_charge": true_balance < true_fixed}
+
+    def doc(**scenarios):
+        d = _stress_doc(**scenarios)
+        d["annual_fixed_charge_usd"] = 289.6
+        return d
+
+    below, at, above = scenario(289.60095), scenario(289.60195), scenario(289.60295)
+    high = scenario(1000.0)
+    assert [s["post_package_signed_balance_usd"] for s in (below, at, above)] == [289.6] * 3
+    assert [s["post_package_balance_below_fixed_charge"] for s in (below, at, above)] == [
+        True, False, False]
+    head = ("<p>Each figure is a change in the signed annual credit balance before settlement. "
+            "None is a payable bill or a payable-bill reduction. ")
+    applied = "The model applies no annual true-up, credit forfeiture or minimum charge."
+    # JUST BELOW: the flag decides, and the sentence does not print "$0.00 below".
+    out = _render_stress(doc(midday_sop_narrowed=below, onpeak_widened=high))
+    assert out.endswith(
+        head + "In the narrowed-midday case, the implied post-package balance is $289.60. "
+        "That is less than one cent below the $289.60 annual fixed charge, so it is not a "
+        "payable bill; the settled amount is not determined. " + applied
+        + " The widened case leaves a balance of $1,000.00, above that charge.</p>"), out
+    assert "$0.00 below" not in out
+    # EXACTLY AT and JUST ABOVE: the same stored record, never described as above.
+    for name, record in (("at", at), ("above", above)):
+        out = _render_stress(doc(onpeak_shifted_later=record, onpeak_widened=high))
+        assert out.endswith(
+            head + "No tested case leaves a post-package balance below the $289.60 annual "
+            "fixed charge. " + applied + " The widened case leaves a balance of $1,000.00, "
+            "above that charge. The later case leaves a balance of $289.60, equal to that "
+            "charge to the cent.</p>"), (name, out[out.index("<p>"):])
+    # One below and one at the charge, with identical display.
+    out = _render_stress(doc(midday_sop_narrowed=below, onpeak_shifted_later=at))
+    assert out.endswith(
+        "That is less than one cent below the $289.60 annual fixed charge, so it is not a "
+        "payable bill; the settled amount is not determined. " + applied + " The later case "
+        "leaves a balance of $289.60, equal to that charge to the cent.</p>"), out
+    assert "above that charge" not in out
+    # A flag the stored cents contradict is still refused, in both directions.
+    refused = 0
+    for cents, flag in ((289.61, True), (289.59, False), (289.6, None), (289.6, "false")):
+        bad = scenario(cents)
+        bad["post_package_balance_below_fixed_charge"] = flag
+        d = doc(midday_sop_narrowed=bad)
+        d["scenarios_with_balance_below_fixed_charge"] = ["midday_sop_narrowed"] if flag else []
+        assert _stress_refuses(d), f"rendered a balance of {cents} with flag {flag!r}"
+        refused += 1
+    return ("balances just below, at and just above the fixed charge render from the "
+            f"producer's flag with identical display, and {refused} contradictory flags are refused")
 
 
 def main():

@@ -4485,7 +4485,7 @@ def _marginal_kw_grandfathering_multiple(ctx):
         raise SystemExit(f"report_tokens: {token} cannot divide the grandfathering bracket "
                          f"by a ${delta:,.2f}/yr added-kW value; the ratio has no reading")
     nem = _json("nem3_grandfathering.json")["grandfathering_value_range_usd_per_yr"]
-    low, high = _amounts(token, "the NEM 2.0 grandfathering at risk",
+    low, high = _amounts(token, "the modeled NEM 2.0 status value",
                          low=nem["low"], high=nem["high"])
     if low > high:
         raise SystemExit(f"report_tokens: {token}: data/nem3_grandfathering.json's bracket "
@@ -4558,7 +4558,7 @@ _tok("PAYBACK_CROSSOVER_DATE", kind="derived",
 def _paid_off(ctx):
     """Whether the crossover has already happened as of the system clock.
     Compares (year, MONTH) -- both numeric -- never (year, season-name):
-    a Codex review caught the previous version comparing season NAMES as
+    a review caught the previous version comparing season NAMES as
     strings when years were equal ("fall" < "summer" is alphabetically TRUE,
     f < s, even though fall comes AFTER summer in the same calendar year),
     which could report a same-year crossover as already paid off before it
@@ -5147,7 +5147,7 @@ def _battery_model_short():
 # the SUBJECT of the derived-from-one-another refusal below, which
 # test_report_tokens pins by string.
 #
-# THE FOURTH ENTRY IS FOR MARKUP, NOT PROSE (issue #147, Codex adversarial
+# THE FOURTH ENTRY IS FOR MARKUP, NOT PROSE (issue #147, adversarial
 # review). Seven tokens were made to render truthfully for a household with
 # no EV while the template AROUND them went on asserting one, so the page
 # stayed false with every token correct -- a <h3> reading "success metrics
@@ -5338,7 +5338,7 @@ def _free_fix_clause(saving, saves, move_noun, sell):
 # ---- section 0's free-win card, both cells -------------------------------
 #
 # THE TEMPLATE USED TO OWN BOTH, and on a household with no EV both were
-# false while the token between them was correct (issue #147, Codex
+# false while the token between them was correct (issue #147, the review
 # adversarial review). The markup read:
 #
 #   <div class="big">{{EV_FIX_SAVINGS_100}}/yr</div>
@@ -6843,7 +6843,7 @@ def _s15_step1_heading(ctx):
     S15_VERDICT that issue #147 had already fixed to say "moving flexible
     house load into the ... window". The heading contradicted the verdict
     under it, and no value any token rendered could reach it, because the
-    words were in the markup (Codex adversarial review).
+    words were in the markup (adversarial review).
 
     So the heading names the move the same way the verdict below it does, off
     the scenario packages.LOW actually prices. It states no saving, so it
@@ -6926,161 +6926,86 @@ _tok("ENV_SOURCES_DETAIL", kind="derived", get=_env_sources_detail,
               "data/carbon_fullyear_results.json:source"])
 
 
-# ---- provenance (REPORT-REQUIREMENTS.md section 11, verbatim-required) ----------------
-# CONFIGURATION, NOT CONSTANTS (issue #135). These three names are published
-# verbatim in section 14, so they are a claim about how a PARTICULAR report was
-# produced. Hard-coding them made every reproduction assert this household's
-# process -- three named tools the reproducer may never have run, and two review
-# passes that may never have happened -- which section 0 forbids and which no
-# fork could express its way out of.
+# ---- provenance (REPORT-REQUIREMENTS.md section 11) ---------------------------
+# FACTS ABOUT WHAT HAPPENED, NOT NAMES (issue #321). The provenance note is one
+# neutral statement. It names no tool, vendor, product or model: the page does
+# not credit software for the work. What it must still never do is claim a
+# review that did not happen, and section 0 forbids that as squarely as an
+# unsupported figure.
 #
-# They now come from private/household.yaml's `provenance` block (public-ok:
-# tool names, no personal data). This repo's own answers there are the same
-# three strings, so index.html is unaffected.
+# So private/household.yaml's `provenance` block holds four true-or-false
+# answers (public-ok: no personal data), and the sentence is built from them:
 #
-# A reproducer who runs analysis/generate_report.py never reaches these: that
-# script overrides all three and rewrites the whole sentence to state that no
-# review of the run has happened. It stays the stricter path, and these fields
-# exist for the MANUAL route, where a human fills report-template.html by hand
-# and nothing else would tell them the sentence is not theirs.
+#   ai_assisted                    whether AI assistance produced the work
+#   independent_review_performed   whether an independent review happened
+#   adversarial_review_performed   whether an adversarial review happened
+#   reworked_after_review          whether the analysis was re-worked to
+#                                  incorporate review findings
 #
-# review_tool_* are required=False and may be null, because "nobody reviewed
-# this" is a true and expected answer. The report's own prose is what must then
-# stop claiming one -- see generate_report.PROVENANCE_SENTENCE_REPLACEMENT.
-_tok("GENERATION_TOOL", kind="derived",
-     get=lambda ctx: _provenance_one("provenance.generation_tool"),
-     sources=["private/household.yaml:provenance.generation_tool"])
-class ProvenanceUnanswered(SystemExit):
-    """A provenance field nobody has answered yet -- null, or absent.
-
-    A SystemExit subclass so resolve_token() keeps refusing loudly for the
-    caller that asked for THIS token: a human filling report-template.html by
-    hand must be told, in that moment, that the sentence they are about to
-    publish claims a review that did not happen.
-
-    But resolve_all() is all-or-nothing, and null review fields are the
-    DOCUMENTED default -- household.example.yaml ships them, CLAUDE.md section
-    11 recommends them, the README step says to leave them. Treating that as a
-    bulk failure lost the household all 218 tokens over a sentence it had
-    answered correctly. This repo has recorded that exact shape twice already
-    ("resolve_all() failed, and the household lost the WHOLE report over one
-    <summary> line"), so resolve_all() now skips these the way it skips a gap.
-
-    Only NOT ANSWERED raises this. A malformed answer -- a boolean, a list,
-    the shipped "REPLACE ME" placeholder -- stays an ordinary SystemExit and
-    still fails the bulk resolve, because those are mistakes to fix rather
-    than a state to render around.
-    """
+# A review clause is written only when its answer is true, and a household
+# with no review publishes "No independent or adversarial review of this
+# report has been performed." All four are required. Anything that is not a
+# YAML boolean is refused: the placeholder household.example.yaml ships, a
+# quoted "true", a tool name left over from the earlier schema, null. A
+# re-work claimed with no review to re-work after is a contradiction and is
+# refused too.
+#
+# A reproducer who runs analysis/generate_report.py never reaches this: that
+# script replaces the statement with its own, which says that no review of the
+# run has been performed.
+_PROVENANCE_FIELDS = ("ai_assisted", "independent_review_performed",
+                      "adversarial_review_performed", "reworked_after_review")
 
 
-# Strings that are somebody declining to answer rather than the name of a tool.
-# Matched casefolded and stripped, on the WHOLE value, so a real product name
-# that merely contains one of these words is unaffected. "REPLACE ME" is the
-# placeholder household.example.yaml ships; a test pins that this set still
-# contains whatever that file currently uses.
-_PROVENANCE_NON_ANSWERS = frozenset({
-    "replace me", "replaceme", "tbd", "todo", "n/a", "na", "none", "null",
-    "nil", "false", "true", "no", "nobody", "unknown", "-", "?", "x",
-})
+def _provenance_fact(field):
+    """One true-or-false provenance answer, through the tiered accessor.
 
-
-def _provenance_one(path, allow_missing=False):
-    """The single value at a provenance path, through the tiered accessor.
-
-    _hh_value returns a LIST (its contract is [values] at a cheatsheet path),
-    and every provenance field is one scalar. Going through it rather than
-    hh.get keeps the runtime privacy gate in the loop -- these paths are tiered
-    public-ok in DATA-SOURCES-CHEATSHEET.md, and a token that read them any
-    other way would bypass that check and would also be invisible to
-    test_report_tokens' poisoned-artifact sweep.
-    """
-    try:
-        found = _hh_value(path)
-    except SystemExit:
-        # _hh_value refuses an absent key before allow_missing is ever
-        # consulted, so "leave the key out" -- which the refusal below
-        # advertises -- used to surface as a broken-config error instead of
-        # the guidance written for it (Codex/review, issue #135).
-        if allow_missing:
-            raise ProvenanceUnanswered(_unanswered_message(path)) from None
-        raise
-    raw = [v for v in found if v is not None]
-    # TYPE-CHECKED, not just truthiness-checked. `review_tool_independent:
-    # false` is a realistic way to write "nobody reviewed it", and YAML parses
-    # it as a boolean; str() would then render the sentence "independently
-    # reviewed with False", which is exactly the false review claim this whole
-    # change exists to stop. Lists and mappings stringify just as readably and
-    # just as wrongly. Only a real name, or nothing, is a usable answer.
-    for v in raw:
-        if not isinstance(v, str):
-            raise SystemExit(
-                f"report_tokens: private/household.yaml has {type(v).__name__} "
-                f"{v!r} at {path!r}, and this value is published as the name of a "
-                "tool. If you mean nobody did this, write null (or leave the key "
-                "out) -- false, 0 and [] all render as words and would publish a "
-                "claim that is not true.")
-    # A string that is not a NAME. Two shapes reach here: the placeholder this
-    # repo itself ships in household.example.yaml, which a reproduction that
-    # copied the file and forgot this field would publish as "generated with
-    # REPLACE ME"; and a no-review answer written as a quoted word, which the
-    # type check above cannot see because "false" really is a string. Both are
-    # someone declining to answer, and neither is a tool.
-    for v in raw:
-        if v.strip().casefold() in _PROVENANCE_NON_ANSWERS:
-            raise SystemExit(
-                f"report_tokens: private/household.yaml has {v!r} at {path!r}, "
-                "which is a placeholder rather than the name of a tool. Put what "
-                "actually ran there. If you mean nobody did this, write null "
-                "unquoted -- a quoted word is published verbatim.")
-    values = [v for v in raw if v.strip()]
-    if not values:
-        if allow_missing:
-            raise ProvenanceUnanswered(_unanswered_message(path))
+    Going through _hh_value keeps the runtime privacy gate in the loop: these
+    paths are tiered public-ok in DATA-SOURCES-CHEATSHEET.md, and a token that
+    read them any other way would bypass that check."""
+    path = f"provenance.{field}"
+    values = _hh_value(path)
+    if len(values) != 1 or not isinstance(values[0], bool):
         raise SystemExit(
-            f"report_tokens: private/household.yaml has no value at {path!r}. "
-            "Set it to whatever actually produced this report -- see the "
-            "provenance block in household.example.yaml.")
+            f"report_tokens: PROVENANCE_STATEMENT needs true or false at {path!r} in "
+            f"private/household.yaml, and the file has {values!r}. The answer decides "
+            "whether the published note claims AI assistance, a review or a re-work, so a "
+            "placeholder, a quoted word, a name or null is not an answer. Write the YAML "
+            "boolean that states what happened -- see the provenance block in "
+            "household.example.yaml.")
     return values[0]
 
 
-def _unanswered_message(path):
-    field = path.split(".")[-1]
-    which = "independently" if "independent" in field else "adversarially"
-    return (
-        f"report_tokens: provenance.{field} in private/household.yaml is not "
-        f"answered, so this report cannot say who {which} reviewed it. That is a "
-        "normal answer -- most reproductions have had no review -- but the sentence "
-        "this fills claims one happened, and there is no value that makes it true. "
-        "Either (a) generate with analysis/generate_report.py, which replaces the "
-        "whole sentence with an explicit 'no independent or adversarial review of "
-        "this specific run has been performed', or (b) if you are filling "
-        "report-template.html by hand, replace that sentence yourself with one that "
-        f"states what really happened. Fill provenance.{field} in only once a real "
-        "review has happened.")
+def _provenance_statement(ctx):
+    ai, independent, adversarial, reworked = (_provenance_fact(f) for f in _PROVENANCE_FIELDS)
+    if reworked and not (independent or adversarial):
+        raise SystemExit(
+            "report_tokens: PROVENANCE_STATEMENT reads provenance.reworked_after_review "
+            "true beside two review answers that are false. A re-work that incorporates "
+            "review findings needs a review; correct private/household.yaml so the three "
+            "answers describe what happened.")
+    made = ("the analysis, report, and supporting documents were produced with AI "
+            "assistance under the owner's direction." if ai else
+            "the analysis, report, and supporting documents were produced under the "
+            "owner's direction, without AI assistance.")
+    if not (independent or adversarial):
+        return f"{made} No independent or adversarial review of this report has been performed."
+    subject = "The data, methods, and conclusions went through"
+    if independent and adversarial:
+        review = f"{subject} independent and adversarial review"
+        if reworked:
+            return f"{made} {review}, and the analysis was re-worked to incorporate the findings."
+        return f"{made} {review}. The analysis has not been re-worked to incorporate the findings."
+    done, missing = (("independent", "adversarial") if independent
+                     else ("adversarial", "independent"))
+    review = f"{subject} {done} review; no {missing} review has been performed."
+    rework = ("The analysis was re-worked to incorporate the findings." if reworked else
+              "The analysis has not been re-worked to incorporate the findings.")
+    return f"{made} {review} {rework}"
 
 
-def _review_tool(field, which):
-    """A review tool name, or a refusal naming what to do instead.
-
-    null is a TRUE and expected answer -- most reproductions have had no
-    independent review -- but the sentence this token feeds asserts that one
-    happened, so rendering null as anything at all publishes a false claim.
-    (Before this failed closed it rendered the string "None", i.e. "the data,
-    methodology, and conclusions were then independently reviewed with None".)
-    There is no honest value to substitute, so it refuses and says what the two
-    honest options are."""
-    # _provenance_one raises ProvenanceUnanswered for null/absent, which is
-    # the gap-like case resolve_all() skips; anything else it raises is a real
-    # mistake and still fails loudly.
-    return _provenance_one(f"provenance.{field}", allow_missing=True)
-
-
-_tok("REVIEW_TOOL_1", kind="derived",
-     get=lambda ctx: _review_tool("review_tool_independent", "independently"),
-     sources=["private/household.yaml:provenance.review_tool_independent"])
-_tok("REVIEW_TOOL_2", kind="derived",
-     get=lambda ctx: _review_tool("review_tool_adversarial", "adversarially"),
-     sources=["private/household.yaml:provenance.review_tool_adversarial"])
+_tok("PROVENANCE_STATEMENT", phrase=True, kind="derived", get=_provenance_statement,
+     sources=[f"private/household.yaml:provenance.{f}" for f in _PROVENANCE_FIELDS])
 
 
 # ---- gas / electrification ------------------------------------------------
@@ -7292,7 +7217,7 @@ def _degradation_naive_range(ctx):
         theil_sen_pct_per_yr=deg["theil_sen_pct_per_yr"])
     lo, hi = min(ols, cagr, theil), max(ols, cagr, theil)
     # NO CHANGE IS ITS OWN ANSWER, tested FIRST and tested on the DIGITS THIS
-    # SENTENCE PRINTS (issue #132, Codex pass 1, finding 2). `hi <= 0` was the
+    # SENTENCE PRINTS (issue #132, review pass 1, finding 2). `hi <= 0` was the
     # first branch, so an array whose three estimators all sat at zero -- a
     # stable array, the outcome an owner most wants to hear -- published as
     # "0.0–0.0%/yr of decline", a direction word attached to a magnitude of
@@ -7348,7 +7273,7 @@ def _degradation_weather_caveat(ctx):
     # its panels cleaned (issue #132, /review finding 2). The geometry half of
     # this sentence stands on its own; the soiling half is simply not available.
     swing_raw = deg.get("single_event_soiling_swing_pct")
-    # THE GEOMETRY CONCLUSION IS COMPUTED, NOT ASSERTED (issue #132, Codex pass
+    # THE GEOMETRY CONCLUSION IS COMPUTED, NOT ASSERTED (issue #132, review pass
     # 1, finding 3). "varies only X%, so geometry cannot explain the Y% spread"
     # was fixed text sitting beside two numbers it never compared, so an
     # artifact whose clear-sky spread equalled or exceeded the observed one
@@ -7784,7 +7709,7 @@ def _sec9_ev_heading(ctx):
     The six tokens above all render behavior_rebuild.py's own "not
     applicable" on a household with no EV, and the heading over them stayed
     the template literal "EV charging report card" -- a report card announced
-    for a car that is not there (issue #147, Codex adversarial review). The
+    for a car that is not there (issue #147, adversarial review). The
     heading is the one line a reader skimming section 9 actually reads, so it
     says which of the two things this subsection is."""
     det, _reason = _ev_detection()
@@ -7835,7 +7760,7 @@ def _wh_conversion():
     return _endgame()["water_heater_conversion"]
 
 
-def _payback_or_never(token, subject, node):
+def _payback_or_never(token, subject, node, saving):
     """A payback_years that may legitimately be null.
 
     heat_pump_conversion.payback_and_npv() returns {"payback_years": None,
@@ -7849,14 +7774,41 @@ def _payback_or_never(token, subject, node):
     pass-2 sweep did not open.
 
     Returns None for "never repays" and a checked float otherwise, so each
-    caller writes the sentence its own reader needs."""
-    if node is None:
+    caller writes the sentence its own reader needs.
+
+    THE NULL IS READ WITH ITS SAVING (issue #321, review 3 finding 8). "Never
+    repays" is a claim that the saving is not positive, and a record whose
+    payback_years key was removed is not that claim: it is a corrupt record
+    beside a saving that may well be positive. So the key must be PRESENT,
+    and the caller passes the annual saving the payback divides:
+
+      explicit null and saving <= 0   never repays (None)
+      a positive number, saving > 0   the payback
+      anything else                   a contradiction, refused by name"""
+    if not isinstance(node, dict):
         raise SystemExit(f"report_tokens: {token} has no payback record to read for "
                           f"{subject}")
-    years = node.get("payback_years")
+    if not _finite(saving):
+        raise SystemExit(f"report_tokens: {token} reads {subject} beside the annual saving "
+                          f"it divides, and the artifact records a saving of {saving!r}")
+    if "payback_years" not in node:
+        raise SystemExit(
+            f"report_tokens: {token} needs payback_years for {subject}, and the record has "
+            f"no such field beside an annual saving of {saving!r}. A missing field is not "
+            "a 'no payback' result; regenerate the artifact with its generator")
+    years = node["payback_years"]
     if years is None:
+        if saving > 0:
+            raise SystemExit(
+                f"report_tokens: {token} reads a null payback for {subject} beside a "
+                f"positive annual saving of {saving!r}; the two contradict each other")
         return None
-    return _quantities(token, subject, payback_years=years)[0]
+    years = _quantities(token, subject, payback_years=years)[0]
+    if saving <= 0 or years <= 0:
+        raise SystemExit(
+            f"report_tokens: {token} reads a payback of {years!r} years for {subject} "
+            f"beside an annual saving of {saving!r}; a payback needs a positive saving")
+    return years
 
 
 def _wh_headline_payback():
@@ -7947,7 +7899,8 @@ def _hpwh_payback_sensitivity(ctx):
                              water_heater_share=s["water_heater_share"])
         years = _payback_or_never("HPWH_PAYBACK_SENSITIVITY",
                                   f"the {key} scenario's payback",
-                                  s["payback"]["central_install"])
+                                  s["payback"]["central_install"],
+                                  s.get("annual_net_savings_usd"))
         rows.append(f"{share * 100:.0f}% share → "
                     + (f"{years:,.1f} yr" if years is not None else "never repays"))
     return " · ".join(rows) + " (illustrative scenarios, not a bound)"
@@ -7982,7 +7935,7 @@ def _hpwh_cost_basis(ctx):
     engineering study the way heat_pump_conversion.py's furnace figure is". A
     reader handed "$4,200 installed" with no note reads household-specific
     pricing; the two costs in this block do not have the same standing, and
-    only the furnace one could be qualified (issue #132, Codex pass 3).
+    only the furnace one could be qualified (issue #132, review pass 3).
 
     The note is RENDERED, not restated, for HEAT_PUMP_COST_BASIS's reason: the
     comparison between the two sources is one the artifact makes and this
@@ -8025,7 +7978,7 @@ def _heat_pump_cost_basis(ctx):
     paraphrased install_cost.note as "priced on an example system larger than
     this household's own sizing" -- a comparison between the study's example
     and this house that this module never made and cannot make (issue #132,
-    Codex pass 1's sweep: a conclusion asserted without checking the condition
+    review pass 1's sweep: a conclusion asserted without checking the condition
     that makes it true). heat_pump_conversion.py states that comparison itself,
     with the tonnages and the "not quantified" it belongs with, so the note is
     rendered rather than restated."""
@@ -8057,9 +8010,12 @@ def _heat_pump_payback(ctx):
     paybacks = _json("heat_pump_conversion.json")["payback"]
     central = _payback_or_never(
         "HEAT_PUMP_PAYBACK", "the furnace payback at the central efficiency assumption",
-        _heat_pump_central_payback()["standalone"])
+        _heat_pump_central_payback()["standalone"],
+        _heat_pump_central_payback().get("annual_net_savings_usd"))
     span = [_payback_or_never("HEAT_PUMP_PAYBACK", f"the {k} scenario's furnace payback",
-                              paybacks[k]["standalone"]) for k in sorted(paybacks)]
+                              paybacks[k]["standalone"],
+                              paybacks[k].get("annual_net_savings_usd"))
+            for k in sorted(paybacks)]
     repaying = [y for y in span if y is not None]
     never = len(span) - len(repaying)
     head = (f"{central:,.1f} yr at the central efficiency assumption" if central is not None
@@ -8107,7 +8063,8 @@ _tok("HPWH_PAYBACK", kind="derived",
                      else "never repays on this basis — no positive annual saving")(
              _payback_or_never("HPWH_PAYBACK",
                                "how long the water heater takes to repay itself",
-                               _wh_headline_payback()["central_install"]))),
+                               _wh_headline_payback()["central_install"],
+                               _wh_headline_payback().get("annual_net_savings_usd")))),
      sources=["data/all_electric_endgame.json:water_heater_conversion.payback"
               "[headline_uef].central_install.payback_years"])
 _tok("HPWH_NET_SAVINGS", dim="$", kind="derived",
@@ -8137,7 +8094,8 @@ def _heat_pump_marginal(field):
         return _usd0(doc["install_cost"]["marginal_over_ac_replacement_usd"])
     node = _heat_pump_central_payback()["marginal_over_ac_replacement"]
     years = _payback_or_never("HEAT_PUMP_MARGINAL_PAYBACK",
-                              "the furnace payback as an upgrade at replacement time", node)
+                              "the furnace payback as an upgrade at replacement time", node,
+                              _heat_pump_central_payback().get("annual_net_savings_usd"))
     return (f"{years:,.1f} yr" if years is not None
             else "never repays even as an upgrade at replacement time")
 
@@ -8190,27 +8148,40 @@ def _electrification_sequence(ctx):
             "data/all_electric_endgame.json:sequencing_and_paybacks.share_robustness, the "
             "check that artifact runs on whether the order survives its own unverified "
             "water-heater-share assumption")
-    crossover, = _quantities(
-        "ELECTRIFICATION_SEQUENCE", "the share at which the order reverses",
-        crossover_water_heater_share=rob["crossover_water_heater_share"])
-    survives = _claim(
-        "ELECTRIFICATION_SEQUENCE", "whether the order survives the share uncertainty",
-        SUPPORTED if rob.get("robust_across_named_scenarios") is True
-        else SUPPORTED_OPPOSITE if rob.get("robust_across_named_scenarios") is False
-        else NOT_DETERMINED,
-        "share_robustness.robust_across_named_scenarios is "
-        f"{rob.get('robust_across_named_scenarios')!r}, neither true nor false")
-    held = ("holds across every illustrative share scenario modelled"
-            if survives else "does NOT hold across the illustrative share scenarios modelled")
-    return (f"{steps} — on an unverified water-heater-share assumption; the order {held}, "
-            f"and reverses below a {crossover * 100:.0f}% water-heater share")
+    status = seq.get("order_status")
+    if (rob.get("crossover_kind") != "standalone_payback_crossover"
+            or rob.get("crossover_establishes_installation_order") is not False
+            or status not in ("supported", "not_determined")):
+        raise SystemExit(
+            "report_tokens: ELECTRIFICATION_SEQUENCE states a standalone payback ranking, "
+            "whether the record supports it as an installation order, and a crossover that "
+            "does not establish one. data/all_electric_endgame.json:sequencing_and_paybacks "
+            f"records order_status {status!r}, crossover_kind {rob.get('crossover_kind')!r} "
+            "and crossover_establishes_installation_order "
+            f"{rob.get('crossover_establishes_installation_order')!r}, which that sentence "
+            "does not describe")
+    crossover = rob.get("crossover_water_heater_share")
+    if crossover is None:
+        crossing = "the two standalone paybacks do not cross at any water-heater share"
+    else:
+        crossover, = _quantities(
+            "ELECTRIFICATION_SEQUENCE", "the share at which the standalone paybacks are equal",
+            crossover_water_heater_share=crossover)
+        crossing = (f"the two standalone paybacks are equal at a {crossover * 100:.1f}% "
+                    "water-heater share, a crossover that does not establish an "
+                    "installation order")
+    supported = ("the record supports it as an installation order at the headline share"
+                 if status == "supported" else
+                 "it is not a determined installation order")
+    return (f"{steps} by standalone simple payback ranking, on an unverified "
+            f"water-heater-share assumption; {supported}, and {crossing}")
 
 
 def _electrification_combined_payback(ctx):
     combined = _endgame()["sequencing_and_paybacks"]["complete_transition_payback"]
     years = _payback_or_never("ELECTRIFICATION_COMBINED_PAYBACK",
                               "how long the whole transition takes to repay itself",
-                              combined)
+                              combined, combined.get("combined_annual_net_savings_usd"))
     cost, = _amounts("ELECTRIFICATION_COMBINED_PAYBACK",
                      "what the whole transition costs to install",
                      combined_install_usd=combined["combined_install_usd"])
@@ -8332,7 +8303,7 @@ def _midday_marginal_value_range(ctx):
     s12#5's caveat used to compare the cadence model's pricing against
     {{SUPER_OFF_PEAK_RATE}} -- rates.allin("S", "sop"), the SUMMER SUPER-OFF-PEAK
     IMPORT rate -- and called it "what a marginal midday kWh earns" (issue #132,
-    Codex pass 2). Three things are wrong with that comparator and only the
+    review pass 2). Three things are wrong with that comparator and only the
     direction of the conclusion survives them:
 
       * recovered midday production that is EXPORTED earns the export credit,
@@ -8512,7 +8483,15 @@ def _battery_on_measured_spread(ctx):
         # The ten-year NPV is present and meaningful in that case and is still
         # reported; only a payback that is neither null nor a finite number is
         # a refusal, and that one comes from _figures below.
-        years = block.get("payback_yr")
+        # The null must be WRITTEN: a record with the field removed is not the
+        # "does not repay" result (issue #321, review 3 finding 8).
+        if "payback_yr" not in block:
+            raise SystemExit(
+                "report_tokens: BATTERY_ON_MEASURED_SPREAD needs payback_yr for the "
+                f"{season} re-run in data/tou_spread.json:battery.per_period, and the "
+                "record has no such field. A missing field is not a 'does not repay' "
+                "result; regenerate it with analysis/tou_spread.py")
+        years = block["payback_yr"]
         if years is None:
             parts.append(f"{season}: does not repay within the model horizon, "
                          f"{_usd0_plus(npv)} over ten years")
@@ -8534,7 +8513,7 @@ _tok("SPREAD_BATTERY_SEED_SAVING", dim="$", kind="derived",
 # ---- the quiet-night floor, decomposed (section 13) ------------------------
 # A year of nights. A leap year's 366 clears it too, which is right: the gate
 # asks whether the corpus covers a year, not whether it is exactly 365 long.
-# BOTH ENDS, and this is the whole point of the pair (issue #132, Codex pass 1,
+# BOTH ENDS, and this is the whole point of the pair (issue #132, review pass 1,
 # finding 1): the first version tested only `nights >= 365`, so a two-year
 # corpus rendered 730 nights of energy as "18,046 kWh/yr" -- an annual unit on
 # roughly double a year, which is a worse error than the short-corpus case it
@@ -8580,7 +8559,7 @@ def _night_floor_coverage():
 
     A COUNT IS NOT A WINDOW. nights_total is only how many dated rows the run
     produced, so on its own it cannot tell one complete year from 365 dates
-    scattered across three (Codex pass 1's second half of finding 1). The
+    scattered across three (review pass 1's second half of finding 1). The
     artifact does carry the window: night_floor.daily_series is one row per
     date, so its first and last give a real span, and comparing that span to
     the row count says whether the record is also gapless.
@@ -10293,10 +10272,37 @@ _tok("ACTUAL_BILL_WINDOW", phrase=True, kind="derived", get=_actual_bill_window,
 #                   and gives the artifact's reason;
 #   not_applicable  no gas service: the artifact's own reason, as every other
 #                   gas token renders it.
-# A state outside those three, or an available block that is not labeled one
-# rate vintage, is a record no sentence here describes, and stays a refusal.
+#
+# THREE RECORDS DECIDE THE STATE, AND THEY MUST AGREE (issue #321, review 3
+# finding 8): the household's applicability marker, the price-basis status,
+# and whether the result fields exist. One of them alone can be corrupt. A
+# gas household whose nested status reads not_applicable beside real matched
+# figures is a contradiction, and "not applicable to this household" would be
+# a false sentence for it. Every combination outside the three rows below is
+# refused by name:
+#
+#   household      price-basis status   result fields      rendering
+#   no gas         not_applicable/none  absent/not_appl.   does not apply
+#   gas            available            present            the figures
+#   gas            unavailable          absent/unavail.    not determined
 _MATCHED_BASIS = "matched_june2026_basis"
 _NO_PAYBACK = "no payback (no positive annual saving)"
+_HP_FILE, _ENDGAME_FILE = "heat_pump_conversion.json", "all_electric_endgame.json"
+_HP_MATCHED_RESULT_KEYS = (f"gas_savings_annual_usd_{_MATCHED_BASIS}",
+                           f"payback_{_MATCHED_BASIS}")
+
+
+def _matched_result_state(file, doc):
+    """What the artifact's RESULT fields say, read apart from its label:
+    "available", "unavailable", "not_applicable", "absent" or "corrupt"."""
+    if file == _ENDGAME_FILE:
+        block = doc.get(_MATCHED_BASIS)
+        if block is None:
+            return "absent"
+        status = block.get("status") if isinstance(block, dict) else None
+        return status if status in ("available", "unavailable", "not_applicable") else "corrupt"
+    held = [doc.get(key) is not None for key in _HP_MATCHED_RESULT_KEYS]
+    return "available" if all(held) else "corrupt" if any(held) else "absent"
 
 
 def _matched_state(token, file):
@@ -10304,25 +10310,26 @@ def _matched_state(token, file):
     phrase) when its matched comparison is unavailable or does not apply."""
     doc = _json(file)
     applies, reason = _applicability(doc)
-    if not applies:
-        return None, _does_not_apply(reason)
     basis = (doc.get("price_basis") or {}).get(_MATCHED_BASIS)
     status = basis.get("status") if isinstance(basis, dict) else None
-    if status == "not_applicable":
-        return None, _does_not_apply(str(basis.get("reason", "")).strip())
-    if status == "unavailable":
+    result = _matched_result_state(file, doc)
+    if not applies and status in (None, "not_applicable") \
+            and result in ("absent", "not_applicable"):
+        return None, _does_not_apply(reason)
+    if applies and status == "unavailable" and result in ("absent", "unavailable"):
         why = str(basis.get("reason", "")).strip()
         return None, "not determined on the matched basis" + (f" — {why}" if why else "")
-    if status != "available":
-        raise SystemExit(
-            f"report_tokens: {token} needs data/{file}:price_basis.{_MATCHED_BASIS}.status "
-            "to be available, unavailable or not_applicable, and the artifact records "
-            f"{status!r}. Regenerate it with its generator")
-    if basis.get("single_rate_vintage") is not True:
-        raise SystemExit(f"report_tokens: {token} is labeled a one-vintage result, and "
-                          f"data/{file}:price_basis.{_MATCHED_BASIS} does not record "
-                          "single_rate_vintage true")
-    return doc, None
+    if applies and status == "available" and result == "available":
+        if basis.get("single_rate_vintage") is not True:
+            raise SystemExit(f"report_tokens: {token} is labeled a one-vintage result, and "
+                              f"data/{file}:price_basis.{_MATCHED_BASIS} does not record "
+                              "single_rate_vintage true")
+        return doc, None
+    raise SystemExit(
+        f"report_tokens: {token} reads three records of data/{file} that must agree: the "
+        f"household applies ({applies!r}), price_basis.{_MATCHED_BASIS}.status "
+        f"({status!r}) and the matched result fields ({result}). They contradict each "
+        "other, and no sentence describes that record. Regenerate it with its generator")
 
 
 def _matched_token(file, fn):
@@ -10343,16 +10350,16 @@ def _matched_money(token, value, unit=""):
     return f"{_usd2_signed(value)}{unit}"
 
 
-def _matched_payback(token, node):
-    """"244.1 years", or the no-payback phrase when the record says that no
-    positive saving exists to repay the cost."""
-    years = _payback_or_never(token, "the matched-basis payback", node)
+def _matched_payback(token, node, saving):
+    """"244.1 years", or the no-payback phrase when the record holds an
+    explicit null payback beside a saving that is not positive."""
+    years = _payback_or_never(token, "the matched-basis payback", node, saving)
     return _NO_PAYBACK if years is None else f"{years:.1f} years"
 
 
 def _hp_matched_case(token, doc, cop):
     cases = doc.get(f"payback_{_MATCHED_BASIS}") or {}
-    if cop not in cases:
+    if not isinstance(cases.get(cop), dict):
         raise SystemExit(f"report_tokens: {token} needs payback_{_MATCHED_BASIS}."
                           f"{cop} in data/heat_pump_conversion.json")
     return cases[cop]
@@ -10362,7 +10369,7 @@ _HP_COPS = (("central_3.5", "3.5"), ("high_4.2", "4.2"), ("low_2.8", "2.8"))
 
 
 def _hp_matched_net_savings(token, doc):
-    parts = [f"{_signed_usd2(token, _hp_matched_case(token, doc, key)['annual_net_savings_usd'])}"
+    parts = [f"{_signed_usd2(token, _hp_matched_case(token, doc, key).get('annual_net_savings_usd'))}"
              f"/yr at COP {label}" for key, label in _HP_COPS]
     return f"{parts[0]}, {parts[1]}, and {parts[2]}"
 
@@ -10383,7 +10390,12 @@ def _hp_matched_sign_change(token, doc):
     return f"The {', '.join(flipped[:-1])} and {flipped[-1]} cases change sign."
 
 
-_HP_FILE, _ENDGAME_FILE = "heat_pump_conversion.json", "all_electric_endgame.json"
+def _hp_matched_payback(basis_key):
+    def fn(token, doc):
+        case = _hp_matched_case(token, doc, "central_3.5")
+        return _matched_payback(token, case.get(basis_key), case.get("annual_net_savings_usd"))
+    return fn
+
 
 for _name, _fn, _source in (
         ("HP_MATCHED_GAS_SAVINGS",
@@ -10394,14 +10406,9 @@ for _name, _fn, _source in (
          "payback_matched_june2026_basis.<cop>.annual_net_savings_usd"),
         ("HP_MATCHED_SIGN_CHANGE", _hp_matched_sign_change,
          "payback_matched_june2026_basis.<cop>.net_savings_sign_changes_vs_published_basis"),
-        ("HP_MATCHED_PAYBACK_STANDALONE",
-         lambda token, doc: _matched_payback(
-             token, _hp_matched_case(token, doc, "central_3.5").get("standalone")),
+        ("HP_MATCHED_PAYBACK_STANDALONE", _hp_matched_payback("standalone"),
          "payback_matched_june2026_basis.central_3.5.standalone.payback_years"),
-        ("HP_MATCHED_PAYBACK_OVER_AC",
-         lambda token, doc: _matched_payback(
-             token, _hp_matched_case(token, doc, "central_3.5").get(
-                 "marginal_over_ac_replacement")),
+        ("HP_MATCHED_PAYBACK_OVER_AC", _hp_matched_payback("marginal_over_ac_replacement"),
          "payback_matched_june2026_basis.central_3.5.marginal_over_ac_replacement."
          "payback_years")):
     # A money token declares its dimension; a sentence or a duration is a phrase.
@@ -10428,13 +10435,19 @@ def _endgame_matched_money(unit, *path):
         token, _dig(_endgame_matched(token, doc), path), unit)
 
 
+def _endgame_matched_payback(token, doc):
+    joint = _endgame_matched(token, doc).get("complete_transition_payback")
+    if not isinstance(joint, dict):
+        raise SystemExit(f"report_tokens: {token} needs data/{_ENDGAME_FILE}:"
+                          f"{_MATCHED_BASIS}.complete_transition_payback")
+    return _matched_payback(token, joint, joint.get("combined_annual_net_savings_usd"))
+
+
 for _name, _fn, _path in (
         ("ENDGAME_MATCHED_SAVINGS", _endgame_matched_money(
             "/yr", "complete_transition_payback", "combined_annual_net_savings_usd"),
          "complete_transition_payback.combined_annual_net_savings_usd"),
-        ("ENDGAME_MATCHED_PAYBACK",
-         lambda token, doc: _matched_payback(
-             token, _endgame_matched(token, doc).get("complete_transition_payback")),
+        ("ENDGAME_MATCHED_PAYBACK", _endgame_matched_payback,
          "complete_transition_payback.payback_years"),
         ("ENDGAME_MATCHED_NAIVE_SUM", _endgame_matched_money(
             "/yr", "complete_transition_payback", "naive_summed_annual_net_savings_usd"),
@@ -10459,77 +10472,336 @@ for _name, _fn, _path in (
 # The last appliance converts a home whose other appliance is already
 # electric. Its saving is the joint saving less the first step's saving, so
 # the two steps add back to the joint result. Its STANDALONE payback (the
-# saving as if it were the only conversion) is a different figure and has its
-# own tokens. data/all_electric_endgame.json states both, on both price bases.
-def _final_step(token, sequenced):
-    """The chosen order's final step, with the two records that make it a
-    final-step figure checked: its saving is incremental, and the two step
-    savings add back to the joint saving."""
+# saving as if it were the only conversion) is a different figure.
+#
+# ONE SENTENCE PER PRICE BASIS, AND EACH READS ONE BLOCK (issue #321, review 3
+# finding 7). Repricing the gas can reverse the standalone payback ranking,
+# so the appliance that goes last on the matched basis need not be the one
+# that goes last on the published basis. A device name taken from one basis
+# and figures taken from the other would give a payback to the wrong
+# appliance. Each token below therefore renders the device, its standalone
+# payback, its incremental saving and its final-step payback together, from
+# its own basis's sequenced_step_paybacks.chosen_order_final_step, and no
+# token renders one of those four alone.
+_STEP_STATUSES = ("payback", "no_payback")
+_ORDER_STATUSES = ("supported", "not_determined")
+
+
+def _step_payback(token, what, record, status_key, years_key, saving):
+    """A step's payback years, or None for an explicit no-payback record.
+    Status, payback and saving are read together and must agree."""
+    status = record.get(status_key)
+    if (status not in _STEP_STATUSES or years_key not in record
+            or not _finite(saving)):
+        raise SystemExit(
+            f"report_tokens: {token} needs {what} as a status (payback or no_payback), an "
+            f"explicit {years_key} and a finite saving. data/{_ENDGAME_FILE} records "
+            f"status {status!r}, {years_key} "
+            f"{record.get(years_key, 'no such field')!r} and a saving of {saving!r}")
+    years = record[years_key]
+    agree = ((status == "payback" and _finite(years) and years > 0 and saving > 0)
+             or (status == "no_payback" and years is None and saving <= 0))
+    if not agree:
+        raise SystemExit(
+            f"report_tokens: {token} reads {what}: status {status!r}, {years_key} "
+            f"{years!r} and a saving of {saving!r} in data/{_ENDGAME_FILE}. A payback "
+            "needs a positive saving, and no payback needs an explicit null beside a "
+            "saving that is not positive; this record contradicts itself")
+    return years
+
+
+def _final_step_record(token, sequenced):
+    """The chosen order's final step for ONE price basis, cross-checked
+    against the by_order record the generator derived it from."""
     if not isinstance(sequenced, dict):
         raise SystemExit(f"report_tokens: {token} needs sequenced_step_paybacks in "
                           f"data/{_ENDGAME_FILE}, and the artifact has none. Regenerate it "
                           "with analysis/all_electric_endgame.py")
-    order = (sequenced.get("by_order") or {}).get(sequenced.get("chosen_order"))
-    step = order.get("final_step") if isinstance(order, dict) else None
-    if not isinstance(step, dict):
-        raise SystemExit(f"report_tokens: {token} needs sequenced_step_paybacks.by_order."
-                          f"{sequenced.get('chosen_order')!r}.final_step in "
+    block = sequenced.get("chosen_order_final_step")
+    chosen = (sequenced.get("by_order") or {}).get(sequenced.get("chosen_order"))
+    comparison = sequenced.get("order_comparison")
+    if not all(isinstance(x, dict) for x in (block, chosen, comparison)):
+        raise SystemExit(
+            f"report_tokens: {token} needs sequenced_step_paybacks.chosen_order_final_step, "
+            f"by_order[{sequenced.get('chosen_order')!r}] and order_comparison in "
+            f"data/{_ENDGAME_FILE}")
+    step, first = block.get("step"), block.get("first_step")
+    final, first_rec = chosen.get("final_step"), chosen.get("first_step")
+    if not isinstance(final, dict) or not isinstance(first_rec, dict):
+        raise SystemExit(f"report_tokens: {token} needs both steps of the chosen order in "
                           f"data/{_ENDGAME_FILE}")
-    years, status = step.get("payback_years"), step.get("status")
-    consistent = ((status == "payback" and _finite(years) and years > 0)
-                  or (status == "no_payback" and years is None))
-    if (step.get("savings_basis") != "incremental"
-            or order.get("step_savings_add_back_to_joint") is not True or not consistent):
+    saving = block.get("annual_incremental_net_savings_usd")
+    joint, first_saving = chosen.get("joint_annual_net_savings_usd"), first_rec.get(
+        "annual_net_savings_usd")
+    same = (step in _ENDGAME_STEP_LABEL and first in _ENDGAME_STEP_LABEL and step != first
+            and block.get("order") == [first, step] == chosen.get("order")
+            and final.get("step") == step and first_rec.get("step") == first
+            and final.get("savings_basis") == "incremental"
+            and chosen.get("step_savings_add_back_to_joint") is True
+            and _finite(saving, joint, first_saving)
+            and final.get("annual_incremental_net_savings_usd") == saving
+            # The two step savings add back to the joint saving, to the cent.
+            and round(first_saving * 100) + round(saving * 100) == round(joint * 100)
+            and final.get("payback_years", "absent") == block.get(
+                "final_step_payback_years", "missing")
+            and final.get("status") == block.get("final_step_status")
+            and final.get("standalone_payback_years", "absent") == block.get(
+                "standalone_payback_years", "missing"))
+    if not same:
         raise SystemExit(
             f"report_tokens: {token} states the final step's incremental saving, which "
-            f"adds back to the joint saving. data/{_ENDGAME_FILE} records savings_basis "
-            f"{step.get('savings_basis')!r}, step_savings_add_back_to_joint "
-            f"{order.get('step_savings_add_back_to_joint')!r}, status {status!r} and "
-            f"payback_years {years!r}, which that sentence does not describe")
-    return step
+            f"adds back to the joint saving. data/{_ENDGAME_FILE}:sequenced_step_paybacks "
+            f"records chosen_order_final_step {block!r} beside the by_order final step "
+            f"{final!r}, first step {first_rec.get('step')!r} saving {first_saving!r} and "
+            f"joint saving {joint!r}, which do not describe one sequenced final step")
+    order_status = block.get("order_status")
+    holds = (comparison.get("dominance_test") == "holds"
+             and comparison.get("chosen_first_step_costs_no_more") is True
+             and comparison.get("chosen_first_step_saves_no_less") is True)
+    fails = (comparison.get("dominance_test") == "does_not_hold"
+             and not (comparison.get("chosen_first_step_costs_no_more") is True
+                      and comparison.get("chosen_first_step_saves_no_less") is True))
+    if (order_status not in _ORDER_STATUSES
+            or comparison.get("order_status") != order_status
+            or (order_status == "supported") != holds
+            or (order_status == "not_determined") != fails):
+        raise SystemExit(
+            f"report_tokens: {token} states whether the standalone payback ranking is a "
+            "supported installation order. That needs the first step to cost no more and "
+            f"save no less. data/{_ENDGAME_FILE} records order_status {order_status!r} "
+            f"beside order_comparison {comparison!r}, which contradict each other")
+    return {
+        "step": step, "first": first, "order_status": order_status, "saving": saving,
+        "final_years": _step_payback(token, "the final-step payback", block,
+                                     "final_step_status", "final_step_payback_years", saving),
+        "standalone_years": _step_payback(
+            token, "the last appliance's standalone payback", block, "standalone_status",
+            "standalone_payback_years", block.get("standalone_annual_net_savings_usd")),
+    }
 
 
-def _final_step_figure(which):
-    def fn(token, sequenced):
-        step = _final_step(token, sequenced)
-        if which == "name":
-            label = _ENDGAME_STEP_LABEL.get(step.get("step"))
-            if label is None:
-                raise SystemExit(f"report_tokens: {token} has no name for the step "
-                                  f"{step.get('step')!r}")
-            return label
-        if which == "savings":
-            return _matched_money(token, step.get("annual_incremental_net_savings_usd"), "/yr")
-        return _NO_PAYBACK if step["status"] == "no_payback" else f"{step['payback_years']:.1f} years"
-    return fn
+def _final_step_sentences(token, sequenced, lead):
+    r = _final_step_record(token, sequenced)
+    step, first = _ENDGAME_STEP_LABEL[r["step"]], _ENDGAME_STEP_LABEL[r["first"]]
+    if r["order_status"] == "supported":
+        order = (f"{lead}, the standalone payback ranking lists {step} last, and the record "
+                 "supports that installation order: the first step costs no more and saves "
+                 "no less.")
+        final_lead = f"As the final step after {first}"
+    else:
+        order = (f"{lead}, the standalone payback ranking lists {step} last. That ranking "
+                 "does not establish an installation order, and the order is not "
+                 "determined.")
+        final_lead = f"If {step} is the final step after {first}"
+    alone = (f"As the only conversion, {step} has a standalone payback of "
+             f"{r['standalone_years']:.1f} years." if r["standalone_years"] is not None
+             else f"As the only conversion, {step} has {_NO_PAYBACK}.")
+    money = _matched_money(token, r["saving"], "/yr").replace("-", "−")
+    last = (f"{final_lead}, its incremental saving is {money}, for a final-step payback of "
+            f"{r['final_years']:.1f} years." if r["final_years"] is not None
+            else f"{final_lead}, its incremental saving is {money}, so it has no "
+                 "final-step payback.")
+    return f"{order} {alone} {last}"
 
 
-_FINAL_STEP_PATH = "sequenced_step_paybacks.by_order[chosen_order].final_step"
+def _endgame_final_step_statement(ctx):
+    token = "ENDGAME_FINAL_STEP_STATEMENT"
+    node, reason = _gas_section(_ENDGAME_FILE, "sequencing_and_paybacks")
+    if node is None:
+        return ("The final conversion step is not applicable to this household"
+                + (f" — {reason.rstrip('.')}." if reason else "."))
+    return _final_step_sentences(token, node.get("sequenced_step_paybacks"),
+                                 "With gas at each statement's own rates")
 
-for _name, _which, _field in (
-        ("ENDGAME_FINAL_STEP_NAME", "name", "step"),
-        ("ENDGAME_FINAL_STEP_SAVINGS", "savings", "annual_incremental_net_savings_usd"),
-        ("ENDGAME_FINAL_STEP_PAYBACK", "payback", "payback_years")):
-    _tok(_name, kind="derived", **({"dim": "$"} if _which == "savings" else {"phrase": True}),
-         get=_gas_or_not_applicable(
-             _ENDGAME_FILE,
-             (lambda name, which: lambda node: _final_step_figure(which)(
-                 name, node.get("sequenced_step_paybacks")))(_name, _which),
-             "sequencing_and_paybacks"),
-         sources=[f"data/{_ENDGAME_FILE}:sequencing_and_paybacks.{_FINAL_STEP_PATH}.{_field}"])
 
-for _name, _which, _field in (
-        ("ENDGAME_MATCHED_FINAL_STEP_SAVINGS", "savings",
-         "annual_incremental_net_savings_usd"),
-        ("ENDGAME_MATCHED_FINAL_STEP_PAYBACK", "payback", "payback_years")):
-    _tok(_name, kind="derived", **({"dim": "$"} if _which == "savings" else {"phrase": True}),
-         get=_matched_token(
-             _ENDGAME_FILE,
-             (lambda which: lambda token, doc: _final_step_figure(which)(
-                 token, _endgame_matched(token, doc).get("sequenced_step_paybacks")))(_which))(
-                     _name),
-         sources=[f"data/{_ENDGAME_FILE}:price_basis.matched_june2026_basis.status",
-                  f"data/{_ENDGAME_FILE}:matched_june2026_basis.{_FINAL_STEP_PATH}.{_field}"])
+def _matched_basis_date(token, doc):
+    """"June 2026": the month of the electricity rate date the matched gas
+    rates were selected for, from the artifact's own selection record."""
+    selection = (doc["price_basis"][_MATCHED_BASIS].get("gas_statement_selection") or {})
+    iso = selection.get("electricity_rate_effective_date")
+    try:
+        when = dt.date.fromisoformat(iso)
+    except (TypeError, ValueError):
+        raise SystemExit(
+            f"report_tokens: {token} names the matched basis by its rate date, and data/"
+            f"{_ENDGAME_FILE}:price_basis.{_MATCHED_BASIS}.gas_statement_selection."
+            f"electricity_rate_effective_date is {iso!r}") from None
+    return f"{when:%B} {when.year}"
+
+
+def _endgame_matched_final_step_statement(ctx):
+    token = "ENDGAME_MATCHED_FINAL_STEP_STATEMENT"
+    doc, phrase = _matched_state(token, _ENDGAME_FILE)
+    if doc is None:
+        state = phrase.replace("not determined on the matched basis", "not determined", 1)
+        return f"The matched-basis final step is {state.rstrip('.')}."
+    return _final_step_sentences(
+        token, _endgame_matched(token, doc).get("sequenced_step_paybacks"),
+        f"On the matched {_matched_basis_date(token, doc)} basis")
+
+
+_FINAL_STEP_PATH = "sequenced_step_paybacks.chosen_order_final_step"
+
+_tok("ENDGAME_FINAL_STEP_STATEMENT", phrase=True, kind="derived",
+     get=_endgame_final_step_statement,
+     sources=[f"data/{_ENDGAME_FILE}:sequencing_and_paybacks.{_FINAL_STEP_PATH}",
+              f"data/{_ENDGAME_FILE}:sequencing_and_paybacks.sequenced_step_paybacks."
+              "order_comparison"])
+_tok("ENDGAME_MATCHED_FINAL_STEP_STATEMENT", phrase=True, kind="derived",
+     get=_endgame_matched_final_step_statement,
+     sources=[f"data/{_ENDGAME_FILE}:price_basis.matched_june2026_basis.status",
+              f"data/{_ENDGAME_FILE}:matched_june2026_basis.{_FINAL_STEP_PATH}",
+              f"data/{_ENDGAME_FILE}:matched_june2026_basis.sequenced_step_paybacks."
+              "order_comparison"])
+
+
+# ---- what the standalone payback crossover does and does not establish ------
+#
+# The share at which the two standalone paybacks are equal RANKS two
+# paybacks. It does not say which appliance to install first: at a share
+# where the cheaper step also saves less, the better order depends on the
+# time between the installations, a discount rate and the objective, and the
+# artifact records that order as not_determined (issue #321, review 3
+# finding 4). These tokens state the crossover as a crossover, and the order
+# per illustrated share exactly as the artifact records it.
+_FIRST_LABEL = {"water_heater": "water-heater-first", "furnace": "furnace-first"}
+_ORDER_MISSING_INPUTS = [
+    "the time between the two installations",
+    "a discount rate for that interval",
+    "the decision objective (for example least cost outstanding, or most saving while "
+    "only one step is done)",
+]
+
+
+def _share_text(share):
+    return f"{round(share * 100, 1):g}%"
+
+
+def _crossover_sentences(token, rob):
+    """The crossover of one cost basis, labeled as a payback crossover."""
+    if (not isinstance(rob, dict)
+            or rob.get("crossover_kind") != "standalone_payback_crossover"
+            or rob.get("crossover_establishes_installation_order") is not False
+            or "crossover_water_heater_share" not in rob):
+        raise SystemExit(
+            f"report_tokens: {token} states a standalone payback crossover that does not "
+            f"establish an installation order. data/{_ENDGAME_FILE}:sequencing_and_paybacks."
+            "share_robustness records crossover_kind "
+            f"{rob.get('crossover_kind') if isinstance(rob, dict) else rob!r} and "
+            "crossover_establishes_installation_order "
+            f"{rob.get('crossover_establishes_installation_order') if isinstance(rob, dict) else None!r}, "
+            "which that sentence does not describe")
+    share = rob["crossover_water_heater_share"]
+    if share is None:
+        return ("the water heater's standalone payback stays longer than the furnace's at "
+                "every share up to 100%, so the two paybacks do not cross.")
+    if not _finite(share) or not 0 < share <= 1:
+        raise SystemExit(f"report_tokens: {token} needs a crossover share above 0 and at "
+                          f"most 1, and data/{_ENDGAME_FILE} records {share!r}")
+    return (f"the two standalone paybacks are equal at a {_share_text(share)} water-heater "
+            "share. That crossover ranks standalone paybacks; it does not establish an "
+            "installation order.")
+
+
+def _order_by_share_sentences(token, rob):
+    """What the record supports at each illustrated share, grouped by answer."""
+    scenarios = rob.get("named_scenarios")
+    if not isinstance(scenarios, dict) or not scenarios:
+        raise SystemExit(f"report_tokens: {token} needs share_robustness.named_scenarios in "
+                          f"data/{_ENDGAME_FILE}")
+    supported, undecided, generic = {}, [], True
+    for key, s in sorted(scenarios.items(),
+                         key=lambda kv: -(kv[1].get("water_heater_share") or 0)):
+        share, status, order = s.get("water_heater_share"), s.get("order_status"), s.get("order")
+        cheaper, saves = s.get("first_step_costs_no_more"), s.get("first_step_saves_no_less")
+        test = s.get("dominance_test")
+        ok = _finite(share) and 0 < share <= 1 and isinstance(cheaper, bool) \
+            and isinstance(saves, bool)
+        if ok and status == "supported":
+            ok = (test == "holds" and cheaper and saves and isinstance(order, list)
+                  and len(order) == 2 and order[0] in _FIRST_LABEL
+                  and order[1] in _FIRST_LABEL and order[0] != order[1])
+        elif ok and status == "not_determined":
+            missing = s.get("not_determined_missing_inputs")
+            # Exactly one of the two conditions fails: the cheaper step saves less.
+            ok = (test == "does_not_hold" and cheaper != saves and order == "not_determined"
+                  and isinstance(missing, list) and bool(missing))
+            generic = generic and ok and missing == _ORDER_MISSING_INPUTS
+        else:
+            ok = False
+        if not ok:
+            raise SystemExit(
+                f"report_tokens: {token} states, per illustrated share, an order the record "
+                "supports (its first step costs no more and saves no less) or an order that "
+                f"is not determined. data/{_ENDGAME_FILE}:share_robustness.named_scenarios."
+                f"{key} records {s!r}, which neither sentence describes")
+        if status == "supported":
+            supported.setdefault(order[0], []).append(_share_text(share))
+        else:
+            undecided.append(_share_text(share))
+    out = []
+    for first, shares in supported.items():
+        noun = "share" if len(shares) == 1 else "shares"
+        out.append(f"The record supports {_FIRST_LABEL[first]} at the illustrated "
+                   f"{_join_and(shares)} {noun}, where the first step costs no more and "
+                   "saves no less.")
+    if undecided:
+        noun = "share" if len(undecided) == 1 else "shares"
+        depends = ("the time between the installations, a discount rate and the decision "
+                   "objective" if generic else "inputs the record lists as missing")
+        out.append(f"At the illustrated {_join_and(undecided)} {noun} the order is not "
+                   f"determined: the lower-cost step also saves less there, so the order "
+                   f"depends on {depends}.")
+    return " ".join(out)
+
+
+def _join_and(items):
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _electrification_order_standalone(ctx):
+    token = "ELECTRIFICATION_ORDER_STANDALONE"
+    node, reason = _gas_section(_ENDGAME_FILE, "sequencing_and_paybacks")
+    if node is None:
+        return ("The conversion order is not applicable to this household"
+                + (f" — {reason.rstrip('.')}." if reason else "."))
+    rob = node.get("share_robustness")
+    cross = _crossover_sentences(token, rob)
+    return (f"On the furnace's standalone install-cost basis, {cross} "
+            f"{_order_by_share_sentences(token, rob)}")
+
+
+def _electrification_order_over_ac(ctx):
+    token = "ELECTRIFICATION_ORDER_OVER_AC"
+    node, reason = _gas_section(_ENDGAME_FILE, "sequencing_and_paybacks")
+    if node is None:
+        return ("The conversion order is not applicable to this household"
+                + (f" — {reason.rstrip('.')}." if reason else "."))
+    rob = (node.get("share_robustness") or {}).get("marginal_basis")
+    cross = _crossover_sentences(token, rob)
+    install, years = rob.get("furnace_install_usd"), rob.get("furnace_payback_years")
+    if (rob.get("furnace_payback_years_basis") != "marginal_over_ac_replacement"
+            or not _finite(install) or install <= 0
+            or not (years is None or (_finite(years) and years > 0))):
+        raise SystemExit(
+            f"report_tokens: {token} states the furnace's extra cost over an AC replacement "
+            f"and its payback. data/{_ENDGAME_FILE}:share_robustness.marginal_basis records "
+            f"basis {rob.get('furnace_payback_years_basis')!r}, install {install!r} and "
+            f"payback {years!r}, which that sentence does not describe")
+    payback = (f"a {years:.1f}-year payback" if years is not None
+               else _NO_PAYBACK)
+    return ("If an AC replacement is already due, the furnace costs its "
+            f"${install:,.0f} extra over that replacement, with {payback} on that cost. On that basis, "
+            f"{cross} {_order_by_share_sentences(token, rob)}")
+
+
+_tok("ELECTRIFICATION_ORDER_STANDALONE", phrase=True, kind="derived",
+     get=_electrification_order_standalone,
+     sources=[f"data/{_ENDGAME_FILE}:sequencing_and_paybacks.share_robustness"])
+_tok("ELECTRIFICATION_ORDER_OVER_AC", phrase=True, kind="derived",
+     get=_electrification_order_over_ac,
+     sources=[f"data/{_ENDGAME_FILE}:sequencing_and_paybacks.share_robustness."
+              "marginal_basis"])
 
 
 # ---- what the shift scenarios assume, and how late they place energy ---------
@@ -10754,6 +11026,383 @@ _tok("FREE_FIX_SCENARIO_LIMIT", phrase=True, kind="derived", get=_free_fix_scena
 
 
 # ---------------------------------------------------------------------------
+# Issue #321, review 3: balances before settlement, where the shifted energy
+# comes from, the high-power exclusion, expansion headroom, the archived
+# charger comparison and the difference between the two billing methods.
+#
+# Each token reads one committed record, checks the fields its sentence
+# depends on against each other, and refuses a record its sentence does not
+# describe. A household with no EV gets the artifact's own stub reason.
+# ---------------------------------------------------------------------------
+def _package_record(token):
+    """data/package_results.json, with the label that makes every bill figure
+    in it a balance before settlement."""
+    doc = _json("package_results.json")
+    label = doc.get("quantity_label")
+    labeled = isinstance(label, str) and bool(label.strip())
+    if doc.get("settlement_modeled") is not False or not labeled:
+        raise SystemExit(
+            f"report_tokens: {token} labels the package totals as modeled balances before "
+            "settlement. data/package_results.json records settlement_modeled "
+            f"{doc.get('settlement_modeled')!r} and {'a' if labeled else 'no'} "
+            "quantity_label, which that label does not describe. Regenerate it with "
+            "analysis/package_results.py")
+    return doc
+
+
+def _package_balance(name):
+    """A package's balance, checked against the baseline less its saving."""
+    def get(ctx):
+        token = f"PACKAGE_{name}_BALANCE"
+        doc = _package_record(token)
+        package = (doc.get("packages") or {}).get(name) or {}
+        baseline, saving, balance = (doc.get("model_baseline_current_rates"),
+                                     package.get("savings_yr"),
+                                     package.get("projected_bill_current_rates_yr"))
+        # One derived from the other: three whole-dollar roundings of one run.
+        if not _finite(baseline, saving, balance) or abs(baseline - saving - balance) > 1.5:
+            raise SystemExit(
+                f"report_tokens: {token} states the {name} package balance, which is the "
+                "no-change balance less the package saving. data/package_results.json "
+                f"records baseline {baseline!r}, saving {saving!r} and balance {balance!r}, "
+                "which do not agree")
+        return _usd0_signed(balance)
+    return get
+
+
+def _package_baseline_balance(ctx):
+    doc = _package_record("PACKAGE_BASELINE_BALANCE")
+    baseline = doc.get("model_baseline_current_rates")
+    if not _finite(baseline):
+        raise SystemExit("report_tokens: PACKAGE_BASELINE_BALANCE needs data/"
+                          "package_results.json:model_baseline_current_rates, and the "
+                          f"artifact records {baseline!r}")
+    return _usd0_signed(baseline)
+
+
+def _package_balance_label(ctx):
+    _package_record("PACKAGE_BALANCE_LABEL")
+    return "Modeled annual balance before settlement"
+
+
+def _package_settlement_limit(ctx):
+    _package_record("PACKAGE_SETTLEMENT_LIMIT")
+    return ("Both figures are signed annual balances before settlement. Neither is a "
+            "payable bill, and the settled amount is not determined.")
+
+
+_tok("PACKAGE_BALANCE_LABEL", phrase=True, kind="derived", get=_package_balance_label,
+     sources=["data/package_results.json:settlement_modeled",
+              "data/package_results.json:quantity_label"])
+_tok("PACKAGE_SETTLEMENT_LIMIT", phrase=True, kind="derived", get=_package_settlement_limit,
+     sources=["data/package_results.json:settlement_modeled",
+              "data/package_results.json:quantity_label"])
+_tok("PACKAGE_BASELINE_BALANCE", dim="$", kind="derived", get=_package_baseline_balance,
+     sources=["data/package_results.json:model_baseline_current_rates"])
+for _name in ("LOW", "MID"):
+    _tok(f"PACKAGE_{_name}_BALANCE", dim="$", kind="derived", get=_package_balance(_name),
+         sources=[f"data/package_results.json:packages.{_name}."
+                  "projected_bill_current_rates_yr",
+                  "data/package_results.json:settlement_modeled"])
+
+
+# ---- where the shifted EV energy comes from, and where it lands --------------
+_SOURCE_BANDS = ("on_peak", "off_peak_9pm_to_midnight", "off_peak_other_hours",
+                 "super_off_peak")
+_DESTINATION_GROUPS = ("super_off_peak_midnight_to_6am", "super_off_peak_6am_to_2pm",
+                       "not_super_off_peak")
+_TENTH_KWH_SUM = 0.15 + 1e-9   # three figures, each rounded to a tenth of a kWh
+
+
+def _stub_sentence(reason):
+    """A whole sentence for a record the artifact publishes as not
+    applicable. It names no subject: on a household with no EV the sentence
+    must not mention one, and the artifact's reason says what is absent."""
+    return "This record is not applicable to this household" + (
+        f" — {reason.rstrip('.')}." if reason else ".")
+
+
+def _ev_shift_band_split(ctx):
+    """The full case's kWh by source band and by destination group, and the
+    statement that no dollar share per band exists."""
+    token = "EV_SHIFT_BAND_SPLIT"
+    split = _json("behavior_rebuild.json").get("ev_shift_band_split")
+    if not isinstance(split, dict):
+        raise SystemExit(f"report_tokens: {token} needs data/behavior_rebuild.json:"
+                          "ev_shift_band_split, and the artifact has none. Regenerate it "
+                          "with analysis/behavior_rebuild.py")
+    applies, reason = _applicability(split)
+    if not applies:
+        return _stub_sentence(reason)
+    case = split.get("a")
+    dollars = (split.get("dollar_attribution") or {}).get("per_band_dollar_share")
+    source = case.get("source_kwh_by_band") if isinstance(case, dict) else None
+    placed = case.get("destination_kwh_by_group") if isinstance(case, dict) else None
+    ok = (dollars == "not_determined" and isinstance(source, dict)
+          and isinstance(placed, dict) and tuple(source) == _SOURCE_BANDS
+          and tuple(placed) == _DESTINATION_GROUPS)
+    if ok:
+        total, placed_total = case.get("source_kwh_total"), case.get("destination_kwh_total")
+        figures = (*source.values(), *placed.values(), total, placed_total,
+                   case.get("kwh_unplaced"))
+        ok = (_finite(*figures) and min(figures) >= 0
+              # The shift moves energy INTO super-off-peak, conserving it.
+              and source["super_off_peak"] == 0 and placed["not_super_off_peak"] == 0
+              and case["kwh_unplaced"] == 0
+              and abs(sum(source.values()) - total) <= _TENTH_KWH_SUM
+              and abs(sum(placed.values()) - placed_total) <= _TENTH_KWH_SUM
+              and total == placed_total)
+    if ok:
+        delay, _phrase = _shift_assumptions(token, "a")
+        moved = ((delay or {}).get("shift_delay") or {}).get("kwh_moved")
+        ok = moved == total
+    if not ok:
+        raise SystemExit(
+            f"report_tokens: {token} states the full case's kWh by source band and by "
+            "destination group, all placed in super-off-peak, with no dollar share per "
+            "band. data/behavior_rebuild.json:ev_shift_band_split records "
+            f"a={case!r} and per_band_dollar_share {dollars!r}, which that sentence does "
+            "not describe")
+    priced = ("The model re-bills the combined shift once. The dollar share of each time "
+              "band is not determined, and kWh shares are not dollar shares.")
+    if total == 0:
+        return f"The full case moves no energy, so it has no band split. {priced}"
+    on, late, other = (source["on_peak"], source["off_peak_9pm_to_midnight"],
+                       source["off_peak_other_hours"])
+    night, day = (placed["super_off_peak_midnight_to_6am"],
+                  placed["super_off_peak_6am_to_2pm"])
+    return (f"The full case takes {on:,.1f} kWh from on-peak, {late:,.1f} kWh from off-peak "
+            f"intervals between 9pm and midnight, and {other:,.1f} kWh from other off-peak "
+            f"hours. Those are {on / total * 100:.1f}%, {late / total * 100:.1f}% and "
+            f"{other / total * 100:.1f}% of the {total:,.1f} kWh it moves. It places "
+            f"{night:,.1f} kWh in super-off-peak intervals between midnight and 6am and "
+            f"{day:,.1f} kWh in super-off-peak intervals between 6am and 2pm. {priced}")
+
+
+_tok("EV_SHIFT_BAND_SPLIT", phrase=True, kind="derived", get=_ev_shift_band_split,
+     sources=["data/behavior_rebuild.json:ev_shift_band_split.a",
+              "data/behavior_rebuild.json:ev_shift_band_split.dollar_attribution",
+              "data/behavior_rebuild.json:scenario_assumptions.a.shift_delay.kwh_moved"])
+
+
+# ---- the battery's high-power exclusion is not the EV session detector -------
+_HIGH_POWER_BANDS = ("on_peak", "off_peak_9pm_to_midnight", "off_peak_other_hours",
+                     "super_off_peak")
+
+
+def _high_power(token):
+    """(threshold kW, {band: record}) or (None, stub sentence)."""
+    block = _json("behavior_rebuild.json").get("high_power_intervals")
+    if not isinstance(block, dict):
+        raise SystemExit(f"report_tokens: {token} needs data/behavior_rebuild.json:"
+                          "high_power_intervals, and the artifact has none. Regenerate it "
+                          "with analysis/behavior_rebuild.py")
+    applies, reason = _applicability(block)
+    if not applies:
+        return None, _stub_sentence(reason)
+    threshold, bands = block.get("threshold_kw"), block.get("by_band")
+    ok = (_finite(threshold) and threshold > 0 and isinstance(bands, dict)
+          and tuple(bands) == _HIGH_POWER_BANDS)
+    for band in (bands.values() if ok else ()):
+        figures = (band.get("import_kwh"), band.get("detected_ev_kwh"),
+                   band.get("import_kwh_not_moved_by_scenario_a"))
+        ok = ok and _finite(*figures) and min(figures) >= 0 and figures[1] <= figures[0] + 0.05
+    if ok:
+        # One derived from the other: outside super-off-peak the full case
+        # moves every detected EV kWh, so what stays is import less detected.
+        for name in _HIGH_POWER_BANDS[:3]:
+            band = bands[name]
+            ok = ok and abs(band["import_kwh"] - band["detected_ev_kwh"]
+                            - band["import_kwh_not_moved_by_scenario_a"]) <= _TENTH_KWH_SUM
+    if not ok:
+        raise SystemExit(
+            f"report_tokens: {token} states, per tariff band, the import in intervals at or "
+            "above the threshold, the part the session detector calls EV charging and the "
+            "part the full case leaves. data/behavior_rebuild.json:high_power_intervals "
+            f"records threshold {threshold!r} and by_band {bands!r}, which that sentence "
+            "does not describe")
+    return threshold, bands
+
+
+def _high_power_exclusion(ctx):
+    token = "HIGH_POWER_EXCLUSION"
+    threshold, bands = _high_power(token)
+    if threshold is None:
+        return bands
+    off = [bands["off_peak_9pm_to_midnight"], bands["off_peak_other_hours"]]
+    total = sum(b["import_kwh"] for b in off)
+    detected = sum(b["detected_ev_kwh"] for b in off)
+    stays = sum(b["import_kwh_not_moved_by_scenario_a"] for b in off)
+    return (f"The battery model withholds service from every interval that imports at "
+            f"{threshold:g} kW or more outside on-peak. That test reads the interval's "
+            "whole import and is separate from the EV session detector. Off-peak intervals "
+            f"at or above the threshold import {total:,.1f} kWh. The detector assigns "
+            f"{detected:,.1f} kWh of that to EV charging, which the full free change moves. "
+            f"The other {stays:,.1f} kWh is not detected EV charging and stays in place.")
+
+
+def _high_power_onpeak(ctx):
+    token = "HIGH_POWER_ONPEAK"
+    threshold, bands = _high_power(token)
+    if threshold is None:
+        return bands
+    on = bands["on_peak"]
+    return (f"Intervals that import at {threshold:g} kW or more hold "
+            f"{on['import_kwh']:,.1f} kWh of on-peak import across the model year. The "
+            f"session detector assigns {on['detected_ev_kwh']:,.1f} kWh of that to EV "
+            f"charging; the other {on['import_kwh_not_moved_by_scenario_a']:,.1f} kWh is not "
+            "detected EV charging. No matched re-bill prices moving this load.")
+
+
+_tok("HIGH_POWER_EXCLUSION", phrase=True, kind="derived", get=_high_power_exclusion,
+     sources=["data/behavior_rebuild.json:high_power_intervals.threshold_kw",
+              "data/behavior_rebuild.json:high_power_intervals.by_band"])
+_tok("HIGH_POWER_ONPEAK", phrase=True, kind="derived", get=_high_power_onpeak,
+     sources=["data/behavior_rebuild.json:high_power_intervals.threshold_kw",
+              "data/behavior_rebuild.json:high_power_intervals.by_band.on_peak"])
+
+
+# ---- remaining rooftop expansion headroom ------------------------------------
+def _expansion_headroom_limit(ctx):
+    token = "EXPANSION_HEADROOM_LIMIT"
+    check = _json("marginal_capacity_value.json").get("verdict_check") or {}
+    fields = ("remaining_expansion_headroom", "added_kw_within_remaining_allowance",
+              "loss_of_existing_tariff_treatment_if_exceeded")
+    kw = check.get("priced_increment_kw")
+    if any(check.get(f) != "not_determined" for f in fields) or not _finite(kw) or kw <= 0:
+        raise SystemExit(
+            f"report_tokens: {token} states that remaining expansion headroom, the fit of "
+            "the priced increment and the effect of exceeding the allowance are not "
+            "determined. data/marginal_capacity_value.json:verdict_check records "
+            f"{ {f: check.get(f) for f in fields} } and priced_increment_kw {kw!r}, which "
+            "that sentence does not describe")
+    return ("Remaining headroom under the tariff's expansion allowance is not determined, "
+            f"and neither is whether the priced {kw:g} kW fits within it. Whether exceeding "
+            "the allowance ends the existing array's tariff treatment is also not "
+            "determined.")
+
+
+_tok("EXPANSION_HEADROOM_LIMIT", phrase=True, kind="derived", get=_expansion_headroom_limit,
+     sources=["data/marginal_capacity_value.json:verdict_check.remaining_expansion_headroom",
+              "data/marginal_capacity_value.json:verdict_check."
+              "added_kw_within_remaining_allowance",
+              "data/marginal_capacity_value.json:verdict_check."
+              "loss_of_existing_tariff_treatment_if_exceeded"])
+
+
+# ---- the archived charger comparison, with the detector it was recorded on ---
+def _ev_charger_comparison(ctx):
+    """The wall-charger check, labeled with the detector run that produced it.
+
+    The comparison is an archived record. extra_results.py states which
+    detector run it was recorded against and whether that run equals the
+    current detector, and this sentence follows that record: it never gives
+    the archived agreement to the current detector."""
+    token = "EV_CHARGER_COMPARISON"
+    doc = _json("extra_results.json")
+    prov = doc.get("provenance") or {}
+    compared = prov.get("ev_fleet_detector_comparison") or {}
+    status = compared.get("status")
+    if status == "not_applicable":
+        return _stub_sentence(str(compared.get("reason", "")).strip())
+    recorded = ((prov.get("keys") or {}).get("ev_fleet") or {}).get("recorded_against_detector")
+    clean = (((doc.get("ev_fleet") or {}).get("wall_charger_daily") or {})
+             .get("clean_window_jul1_20") or {})
+    stored, current = compared.get("stored"), compared.get("current")
+    matches = compared.get("archived_record_matches_current_detector")
+    figures = (clean.get("charger_kwh"), clean.get("detector_kwh"), clean.get("agreement"),
+               clean.get("daily_correlation_r"), clean.get("mean_abs_daily_diff_kwh"))
+    ok = (status in ("available", "unavailable") and isinstance(matches, bool)
+          and isinstance(stored, dict) and isinstance(current, dict) and recorded == stored
+          and _finite(*figures, stored.get("sessions"), current.get("sessions"))
+          and min(figures) > 0
+          # One derived from the other: the record matches only on equal figures.
+          and matches == (stored == current))
+    if not ok:
+        raise SystemExit(
+            f"report_tokens: {token} states the archived charger comparison and the "
+            "detector run it was recorded against. data/extra_results.json records the "
+            f"clean window {clean!r}, recorded_against_detector {recorded!r} and "
+            f"ev_fleet_detector_comparison {compared!r}, which that sentence does not "
+            "describe")
+    charger, detector, agreement, corr, daily = figures
+    head = (f"An archived record compares {charger:,.1f} kWh from the wall charger with "
+            f"{detector:,.1f} kWh from ")
+    tail = (f"{agreement * 100:.1f}% aggregate agreement, with daily correlation r = "
+            f"{corr:g}. Its daily errors average {daily:g} kWh.")
+    # The record's own note on the rows after its clean window. Its presence
+    # is what this sentence reports; its wording stays in the artifact.
+    wall = (doc.get("ev_fleet") or {}).get("wall_charger_daily") or {}
+    if str(wall.get("tail_note", "")).strip():
+        tail += " The record limits this comparison to its clean window and excludes later rows."
+    if matches:
+        return (f"{head}a detector run of {stored['sessions']:,} sessions, the same session "
+                f"count and energy as the current detector: {tail}")
+    return (f"{head}an earlier detector run of {stored['sessions']:,} sessions: {tail} "
+            f"Agreement for the current {current['sessions']:,}-session detector is not "
+            "determined.")
+
+
+_tok("EV_CHARGER_COMPARISON", phrase=True, kind="derived", get=_ev_charger_comparison,
+     sources=["data/extra_results.json:ev_fleet.wall_charger_daily.clean_window_jul1_20",
+              "data/extra_results.json:ev_fleet.wall_charger_daily.tail_note",
+              "data/extra_results.json:provenance.keys.ev_fleet.recorded_against_detector",
+              "data/extra_results.json:provenance.ev_fleet_detector_comparison"])
+
+
+# ---- the two billing methods differ in more than their rates -----------------
+_CROSSCHECK_PREFIX = "canonical_crosscheck_"
+
+
+def _engine_difference(ctx):
+    """The no-battery difference between the table-rate matrix and the
+    bill-derived engine on the one plan both price, with no cause assigned.
+
+    The two methods differ in their rates, in how they treat the import and
+    export channels, and in their NBC basis. No run changes one of those at a
+    time, so the difference has no attributed cause (issue #321, review 3
+    finding 10)."""
+    token = "ENGINE_DIFFERENCE_STATEMENT"
+    matrix = _json("battery_plan_matrix.json")
+    keys = [k for k in matrix if k.startswith(_CROSSCHECK_PREFIX)]
+    plans = matrix.get("plans") or {}
+    slug = keys[0][len(_CROSSCHECK_PREFIX):] if len(keys) == 1 else None
+    plan = [p for p in plans if re.sub(r"[^a-z0-9]+", "_", p.lower()).strip("_") == slug]
+    canonical = _json("behavior_rebuild.json")["baseline"].get("model_bill")
+    cents = plans[plan[0]].get("no_battery_cents") if len(plan) == 1 else None
+    check = matrix[keys[0]].get("no_battery") if len(keys) == 1 else None
+    if (not _finite(canonical, cents, check) or isinstance(cents, bool)
+            # One derived from the other: the cross-check is the same engine's
+            # baseline, rounded to whole dollars.
+            or abs(canonical - check) > 0.5 + 1e-9):
+        raise SystemExit(
+            f"report_tokens: {token} compares the no-battery total of the one plan both "
+            "methods price. data/battery_plan_matrix.json records cross-check keys "
+            f"{keys}, matching plans {plan}, table total {cents!r} cents and cross-check "
+            f"{check!r}; data/behavior_rebuild.json records baseline.model_bill "
+            f"{canonical!r}. Those do not describe one comparison")
+    table = cents / 100
+    methods = ("The two methods differ in more than their rates. The matrix prices import "
+               "and export channels separately at published table rates. The bill-derived "
+               "engine nets energy within each month and TOU period and charges NBC on "
+               "each interval's positive net import.")
+    gap = round(abs(canonical - table), 2)
+    if gap == 0:
+        return (f"{methods} Their no-battery {plan[0]} totals agree to the cent, at "
+                f"{_usd2(table)}.")
+    return (f"{methods} Their no-battery {plan[0]} totals are {_usd2(canonical)} on the "
+            f"bill-derived engine and {_usd2(table)} on the table-rate method, a difference "
+            f"of {_usd2(gap)}. No run changes one input or billing rule at a time, so the "
+            "cause of that difference is not determined.")
+
+
+_tok("ENGINE_DIFFERENCE_STATEMENT", phrase=True, kind="derived", get=_engine_difference,
+     sources=["data/battery_plan_matrix.json:plans.<billed plan>.no_battery_cents",
+              "data/battery_plan_matrix.json:canonical_crosscheck_<billed plan>.no_battery",
+              "data/behavior_rebuild.json:baseline.model_bill"])
+
+
+# ---------------------------------------------------------------------------
 # 3. The resolver.
 # ---------------------------------------------------------------------------
 class _Ctx:
@@ -10836,12 +11485,6 @@ def resolve_token(name, spec=None):
         rendered = FORMATTERS.get(fmt, _raw)(raw)
         _forbid_unearned_annual_unit(name, rendered)
         return rendered
-    except ProvenanceUnanswered:
-        # Re-raised AS ITSELF. Wrapping it in a plain SystemExit below would
-        # erase the type resolve_all() uses to tell "nobody answered this yet"
-        # -- the documented default -- from "this token is broken", and the
-        # bulk resolve would go back to losing every other token over it.
-        raise
     except SystemExit as e:
         msg = str(e)
         if name in msg or kind == "gap":
@@ -10874,12 +11517,6 @@ def resolve_all(include_gaps=False):
             continue
         try:
             out[name] = resolve_token(name, spec)
-        except ProvenanceUnanswered:
-            # Nobody has answered this one, which is the documented default.
-            # Skipped like a gap so the other tokens still resolve -- see
-            # ProvenanceUnanswered for why this is not folded into `failures`.
-            if include_gaps:
-                raise
         except SystemExit as e:
             failures.append(str(e))
     if failures:

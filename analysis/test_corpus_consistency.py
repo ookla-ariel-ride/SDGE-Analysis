@@ -346,8 +346,8 @@ SITES = (
      r"claim: fitting all (?P<g1>\d+) real billed periods' own",
      {"g1": "gas_periods"}),
     ("TECHNICAL.md:gas_min_stmt_iso:statement-the-corpus", _T, "corpus",
-     r"cap removed, the lowest\-usage statement in the corpus "
-     r"\((?P<g1>\d{4}-\d\d-\d\d), (?P<g2>\d+) real billed",
+     r"Across the whole corpus the minimum is the (?P<g2>\d+)\-therm "
+     r"statement of (?P<g1>\d{4}-\d\d-\d\d), which",
      {"g1": "gas_min_stmt_iso", "g2": "gas_min_therms"}),
     ("TECHNICAL.md:gas_audit_statements:the-trailing", _T, "audit",
      r"to the trailing (?P<g1>\d+) real statements \(the same window "
@@ -449,7 +449,7 @@ SITES = (
      {"g1": "cca_periods"}),
     ("index.html:audit_first:bill-for", _I, "audit",
      r"bill for (?P<g1>[A-Z][a-z]+ \d{1,2}, \d{4})–(?P<g2>[A-Z][a-z]+ "
-     r"\d{1,2}, \d{4})\.</p> <p",
+     r"\d{1,2}, \d{4})\. The EV\-TOU\-5 total with a battery",
      {"g1": "audit_first", "g2": "audit_last"}),
     ("index.html:audit_days:complete", _I, "audit",
      r"complete (?P<g1>\d+)\-day audit, (?P<g2>[A-Z][a-z]+ \d{1,2}, "
@@ -698,10 +698,11 @@ EXEMPT = (
     (_T, rf"the \d+ periods ending before {ISO}, and the \d+ periods ending on or "
          r"after", _SUBSET),
     (_I, rf"the nine periods before the {DATE} window change", _SUBSET),
-    (_T, r"real gas corpus has nine periods with a mid-cycle",
-     "the number of gas periods with a mid-cycle Gas Service rate change "
-     "(a property subset counted by the gas repricing study). NOT derived here: "
-     "no committed artifact field records it, so this suite does not verify it"),
+    (_T, r"real gas corpus has \d+ statements with a mid-cycle",
+     "the number of gas statements with a mid-cycle Gas Service rate change "
+     "(statements with more than one gas_service segment in "
+     "data/bill_gas_detail.csv). NOT derived here: no committed artifact field "
+     "records it, so this suite does not verify it"),
     (_T, r"an arbitrary 12-statement billing window",
      "a hypothetical window, named in order to reject it"),
     (_T, r"its first \d+ periods print true-up date", _TRUEUP_YEAR),

@@ -39,7 +39,7 @@ def _expected_month_labels():
     """Independently recomputes generate_report.py's own
     _month_labels_with_partial_marks() from the same two committed artifacts,
     without calling that function -- so a bug in its partial-month logic fails
-    this check too, not just a stale index.html copy (Codex review, issue #36)."""
+    this check too, not just a stale index.html copy (review, issue #36)."""
     bw = BEHAVIOR["window"]
     start = dt.date.fromisoformat(bw["start"].split(" ")[0])
     end = dt.date.fromisoformat(bw["end"].split(" ")[0])
@@ -471,7 +471,7 @@ def case_report_import_and_export_totals_match_the_artifact():
 
 
 def case_cca_cheaper_period_count_matches_the_artifact():
-    """A Codex review pass caught the report claiming the 2026-07-02 statement was
+    """A review pass caught the report claiming the 2026-07-02 statement was
     "the one period in the sample" where CEA read cheaper than bundled -- directly
     falsifiable: the committed artifact has 7 such periods, not 1, and one of the
     other 6 (-$14.31) is MORE extreme than the -$9.87 the report was built around.
@@ -494,7 +494,7 @@ def case_cca_cheaper_period_count_matches_the_artifact():
 
 
 def case_cca_verdict_annualized_figure_matches_the_artifact():
-    """A third Codex review pass caught the section-10 .verdict teaser stating
+    """A third review pass caught the section-10 .verdict teaser stating
     "about $49/yr" after a later fix moved the artifact's own annualized delta to
     $50.10/yr -- the exact-figure grep sweep that updated every other occurrence
     missed this one because it was written as a rounded whole dollar, not the
@@ -602,7 +602,7 @@ def case_sizing_curve_table_matches_the_artifact_row_by_row():
 
 
 def case_sizing_curve_knee_direction_is_not_reversed():
-    """Codex adversarial review caught the §6 prose describing the knee's OWN
+    """adversarial review caught the §6 prose describing the knee's OWN
     marginal kWh as one that 'still pays back... within 10 years' when the
     artifact's knee is, by its own pre-declared rule, the first capacity whose
     marginal kWh FAILS that payback -- the exact opposite claim, which could
@@ -782,7 +782,7 @@ def case_mid_card_dsgs_bullet_keeps_its_non_annual_qualifiers():
     or annual figure is not determined, and must link the full caveats in
     section 6 -- issue #252's dedup moved the long caveat to section 6 and
     adversarial review found the card then read like recurring annual value
-    (Codex, PR #259, pass 1). Scoped to the bullet, not the page."""
+    (review, PR #259, pass 1). Scoped to the bullet, not the page."""
     m = re.search(r"<li><b>\+ DSGS VPP revenue \$97–\$213</b>.*?</li>", HTML, re.S)
     assert m, "the MID card's DSGS VPP revenue bullet was not found in index.html"
     bullet = m.group(0)
@@ -841,11 +841,11 @@ def case_export_netting_definition_is_stated_once():
     failure this case exists to catch."""
     # Every scan in this case runs on comment-masked HTML, offsets preserved:
     # a definition, figure or link inside an HTML comment is invisible to a
-    # reader and must not satisfy any assertion here. Codex adversarial review
+    # reader and must not satisfy any assertion here. adversarial review
     # (PR #261) found this hole twice in one case -- first in the per-site
     # assertions, then in this count -- so the mask is applied once, for all of
     # them, rather than at each site that happened to be reported.
-    # Count in READER-VISIBLE text, per section, not in markup. Codex found the
+    # Count in READER-VISIBLE text, per section, not in markup. the review found the
     # same hole three times in this one case -- a definition hidden in a
     # comment, a figure and link hidden in a comment, then a definition moved
     # into a title attribute -- and inline markup inside a restatement made the
@@ -871,7 +871,7 @@ def case_export_netting_definition_is_stated_once():
                     for m in strays))
 
     # Named passages, not a count: an occurrence count is satisfiable by
-    # unrelated text while an intended site quietly loses its figure (Codex
+    # unrelated text while an intended site quietly loses its figure (review
     # adversarial review, PR #261, pass 1 -- proven by mutating one site's
     # 10.4 to 10.5 and appending an unrelated linked paragraph).
     collapsed = {
@@ -887,7 +887,7 @@ def case_export_netting_definition_is_stated_once():
         block = _enclosing_block(i)
         # Read the block the way a reader does: a figure or a link inside an
         # HTML comment is invisible on the page and must not satisfy either
-        # assertion (Codex adversarial review, PR #261, pass 2 -- proven by
+        # assertion (adversarial review, PR #261, pass 2 -- proven by
         # hiding both in a comment inside the same list item). Same lesson as
         # the seam guard in issue #156.
         uncommented = re.sub(r"<!--.*?-->", "", block, flags=re.S)
@@ -907,7 +907,7 @@ def case_rate_source_inventory_keeps_every_source_across_its_split():
     issue #253 split it under the 800-character prose cap. A split is the easy
     way to lose a line silently, so pin every source the single paragraph
     carried: the two paragraphs together must still name all of them, and the
-    second must follow the first (Codex adversarial review, PR #260, pass 1)."""
+    second must follow the first (adversarial review, PR #260, pass 1)."""
     paras = re.findall(
         r'<p class="small"><b>Rate &amp; tariff sources[^<]*</b>(.*?)</p>', HTML, re.S)
     assert len(paras) == 2, (
@@ -934,7 +934,7 @@ def case_prestaging_paragraph_says_what_is_measured_and_what_is_assumed():
     are measured (this household's load, the real 2025 event calendar) and
     two are assumed (a battery the household does not own, same-day notice).
     The paragraph must say both halves; "nothing measured behind it" denied
-    the measured inputs (Codex adversarial review, PR #259, pass 2)."""
+    the measured inputs (adversarial review, PR #259, pass 2)."""
     para = _dsgs_prestaging_paragraph()
     for phrase in ("The load and event calendar are measured",
                    "the battery and same-day household notice are assumed"):
@@ -946,7 +946,7 @@ def case_dsgs_prestaged_sensitivity_matches_the_artifact():
     """The §6 event-aware pre-staging disclosure is hand-written, not
     templated -- lock every cited number (and the direction of the
     opportunity-cost change) against the live artifact, scoped to this
-    paragraph alone (Codex review, issue #85, pass 2: several of these
+    paragraph alone (review, issue #85, pass 2: several of these
     figures recur elsewhere for the reactive baseline, so an unscoped check
     would pass even on a paragraph that cited none of them), so a
     regeneration can't silently drift them and so a sign error like the one
@@ -1183,13 +1183,17 @@ def case_all_electric_endgame_section_matches_the_artifact():
         f"{last_step['status']!r}, so the sentence needs rewriting")
     assert abs(last_step["install_usd"] / last_step["annual_incremental_net_savings_usd"]
                - last_step["payback_years"]) < 0.05 + 1e-9
-    sentence = (f"adds ${last_step['annual_incremental_net_savings_usd']:,.2f}/yr: the "
-                f"${joint_usd:,.2f} joint saving less the water heater's "
-                f"${first_step['annual_net_savings_usd']:,.2f}. Its final-step payback is "
-                f"{last_step['payback_years']} years.")
+    # The device, its standalone payback, its incremental saving and its
+    # final-step payback, in one sentence group read from this basis only.
+    assert (first_step["step"], last_step["step"]) == ("water_heater", "furnace")
+    sentence = ("As the only conversion, the furnace has a standalone payback of "
+                f"{last_step['standalone_payback_years']} years. As the final step after the "
+                "water heater, its incremental saving is "
+                f"${last_step['annual_incremental_net_savings_usd']:,.2f}/yr, for a final-step "
+                f"payback of {last_step['payback_years']} years.")
     assert sentence in section, f"section 10 does not carry the final-step sentence {sentence!r}"
     for wrong in (f"final-step payback remains its standalone",
-                  f"final-step payback is {final['with_fixed_charge_credit']['payback_years']} years"):
+                  f"final-step payback of {final['with_fixed_charge_credit']['payback_years']} years"):
         assert wrong not in section, f"section 10 calls a standalone payback final-step: {wrong!r}"
 
     gap = round(headline["annual_net_savings_usd"]
@@ -1201,7 +1205,7 @@ def case_all_electric_endgame_section_matches_the_artifact():
 
 
 def case_all_electric_paragraph_furnace_savings_matches_the_artifact():
-    """Issue #109 round 3 (Codex adversarial review, pass 3): the §10
+    """Issue #109 round 3 (adversarial review, pass 3): the §10
     "Going all-electric" paragraph cites the furnace's own annual gas
     savings a SECOND time, independently of the main heat-pump-conversion
     subsection case above -- and that case's own regex deliberately stops
@@ -1209,7 +1213,7 @@ def case_all_electric_paragraph_furnace_savings_matches_the_artifact():
     all-electric"), so a re-based gas_savings_annual_usd drifted there
     silently: three rounds of fixes updated the main subsection's own
     citation but left this second one at the pre-#109 $483/yr for two
-    commits before Codex's third adversarial-review pass caught it. This
+    commits before the third adversarial-review pass caught it. This
     pins the second citation independently so that gap can't reopen.
     Spans the lead paragraph plus the 1 consecutive <p> its split
     produced (issue #255)."""
@@ -1298,7 +1302,7 @@ def case_backup_endurance_table_matches_the_artifact():
         assert len(cells) == 3, f"{label}: expected 3 cells, got {cells}"
         assert cells[0] == label, f"row order drifted: expected {label!r}, found {cells[0]!r}"
         t1, t2 = be[f"{key}|t1"], be[f"{key}|t2"]
-        # issue #112 Codex review: `in` is a bare substring check -- an
+        # issue #112 review: `in` is a bare substring check -- an
         # artifact median of "7 h" would also match a stale cell reading
         # "17 h". Require the duration at a word boundary so a stale digit
         # prefix/suffix can't slip through.
@@ -1309,7 +1313,7 @@ def case_backup_endurance_table_matches_the_artifact():
         assert cells[2] == fmt_hours(t2["median_h"]), (
             f"{label} house-minus-EV cell {cells[2]!r} != {fmt_hours(t2['median_h'])!r}")
         if key == "PW3":
-            # issue #112 Codex review: the percentile annotation was
+            # issue #112 review: the percentile annotation was
             # searched across the whole table, so it could pass even if
             # moved onto a different config's row. Bind it to PW3's own
             # essentials cell specifically.
@@ -1346,7 +1350,7 @@ def case_battery_plan_matrix_table_matches_the_artifact():
         assert cells[2] == _fmt_usd(p["with_battery"]), (plan, "with_battery", cells[2])
         assert cells[3] == f"{_fmt_usd(p['battery_value'])}/yr", (plan, "battery_value", cells[3])
 
-    # issue #112 adversarial review (Codex): the canonical-crosscheck prose
+    # issue #112 adversarial review: the canonical-crosscheck prose
     # sentence lives in the <p class="small"> right AFTER the table, not
     # inside it -- searching the whole HTML document for these bare dollar
     # figures (as an earlier version of this case did) would still pass if
@@ -1576,7 +1580,7 @@ def case_bill_decomposition_finding_matches_the_artifact():
     not templated -- lock its two bill totals and the applied-NEM-credit
     swing that drives them against the live artifact.
 
-    Issue #112 adversarial review (Codex, round 2): an earlier version of
+    Issue #112 adversarial review (round 2): an earlier version of
     this case abs()'d both NEM-credit values and checked their presence
     anywhere in the whole finding block -- it could not tell base_usd from
     current_usd, or a credit from a charge, so REVERSING the row
@@ -1594,7 +1598,7 @@ def case_bill_decomposition_finding_matches_the_artifact():
     end = HTML.index("</div>", start) + len("</div>")
     section = HTML[start:end]
 
-    # issue #112 Codex review: two separate presence checks don't enforce
+    # issue #112 review: two separate presence checks don't enforce
     # DIRECTION -- "$398.56 became $48.25" would satisfy both equally.
     # Joined into the ordered "A $X ... became $Y" claim the report prints.
     assert (f"The early-summer bill rises from {_fmt_usd2(base['current_charges'])} to "
@@ -1643,7 +1647,7 @@ def case_carbon_dispatch_tradeoff_paragraph_matches_the_artifact():
     ratio_c_vs_b = round(C["savings_vs_baseline_usd"] / B["savings_vs_baseline_usd"], 1)
     c_pct_of_a = round(C["savings_vs_baseline_usd"] / A["savings_vs_baseline_usd"] * 100)
 
-    # issue #112 adversarial review, round 3 (Codex): an earlier version of
+    # issue #112 adversarial review, round 3: an earlier version of
     # this case checked each formatted value's presence ANYWHERE in the
     # paragraph -- five of these values share the identical "X kg/yr" shape
     # (policy A's/B's/C's own avoided-CO2 figures, the cost-penalty-of-clean
@@ -2243,13 +2247,13 @@ def case_irreducible_bill_figures_match_the_artifact():
     section = section.replace("<code>", "").replace("</code>", "")
     checks = [
         _fmt_usd2(base["strictly_irreducible_usd"]),
-        f"{round(pf['LOW']['strictly_irreducible_fraction_of_projected_bill'] * 100, 1)}% of LOW's projected bill",
+        f"{round(pf['LOW']['strictly_irreducible_fraction_of_projected_bill'] * 100, 1)}% of LOW's modeled balance before settlement",
         f"{round(pf['MID']['strictly_irreducible_fraction_of_projected_bill'] * 100, 1)}% of MID's",
         f"{round(pf['HIGH']['strictly_irreducible_fraction_of_projected_bill'] * 100, 1)}% of HIGH's",
         f"{_fmt_usd2(pf['LOW']['non_bypassable_usd'])} for LOW",
         f"{_fmt_usd2(pf['MID']['non_bypassable_usd'])} for MID",
         f"{_fmt_usd2(pf['HIGH']['non_bypassable_usd'])} for HIGH",
-        # issue #112 adversarial review, self-swept (same pattern Codex
+        # issue #112 adversarial review, self-swept (same pattern the review
         # found elsewhere in this file): these three bare percentages have
         # no LOW/MID/HIGH label of their own baked into the string, unlike
         # the checks above -- but the report always prints them together,
@@ -2266,7 +2270,7 @@ def case_irreducible_bill_figures_match_the_artifact():
     m2 = re.search(r'<p>The \$[\d,]+ modeled bill already includes.*?</p>', HTML, re.S)
     assert m2, "§7 baseline-floor recap sentence not found in index.html"
     recap = m2.group(0)
-    # issue #112 Codex review round 2: each amount/percentage pair was
+    # issue #112 review round 2: each amount/percentage pair was
     # already internally ordered, but nothing tied the FIXED-charge pair
     # to its own "is the fixed daily charge" label vs the non-bypassable
     # pair's "is non-bypassable charges" label -- swapping which pair gets
@@ -2329,7 +2333,7 @@ def case_nem3_grandfathering_section_matches_the_artifact():
     assert m, "§13 NEM-2.0-grandfathering subsection not found in index.html"
     section = m.group(0)
 
-    # issue #112 Codex review round 3: the <h3> heading itself independently
+    # issue #112 review round 3: the <h3> heading itself independently
     # cites this same primary-to-Delivery-only range ("What NEM 2.0
     # grandfathering is worth: $A-$B/yr") -- a stale/swapped HEADING would
     # go undetected by the paragraph-body checks below, since the body's
@@ -2343,7 +2347,7 @@ def case_nem3_grandfathering_section_matches_the_artifact():
         f"the <h3> heading's own '{expected_heading_range}' range not found -- it may have "
         f"drifted from, or been swapped independently of, the paragraph body's own figures")
 
-    # issue #112 Codex review: bare presence checks don't associate each
+    # issue #112 review: bare presence checks don't associate each
     # total with its own scenario (NEM 2.0 vs NBT) or the two grandfathering
     # values with their own basis (primary vs Delivery-only) -- reversing
     # either pair left every check satisfied. Anchored to the report's own
@@ -2371,7 +2375,7 @@ def case_reprice_by_vintage_note_matches_the_artifact():
     residual, plus the totals they reconcile against, to the live
     artifact.
 
-    Issue #112 adversarial review (Codex): an earlier version of this case
+    Issue #112 adversarial review: an earlier version of this case
     checked each formatted value's presence ANYWHERE in the note, with no
     link to its own label -- two same-shaped values (e.g. the fixed-charge
     and delivery-vintage effects, both small negative dollar figures) could
@@ -5048,7 +5052,7 @@ _FLAT_PROBE_WINDOW = (dt.date(2026, 1, 1), dt.date(2026, 1, 14))      # no trans
 
 
 def case_the_midday_share_weights_each_hour_by_its_real_interval_count():
-    """issue #143 (Codex review): data/hourly_profile.csv's cells are
+    """issue #143 (review): data/hourly_profile.csv's cells are
     per-interval MEANS, and a window spanning a DST Sunday holds unequal
     hour-of-day buckets, so the 10am-2pm share has to weight each mean by the
     number of intervals its own bucket holds. Summing the means as if the
@@ -7818,7 +7822,7 @@ def case_stored_kwh_costs_match_the_dispatch_artifact():
 # REGIONS, not whole files: TECHNICAL.md legitimately reports absent savings
 # for panel cleaning, array upgrades and CCA repricing, so scanning it entire
 # for "no savings" fails this case over prose that has nothing to do with the
-# package, with a message blaming the package (Codex /review, issue #142).
+# package, with a message blaming the package (/review, issue #142).
 def _high_card_regions():
     """{document: the passage that makes the HIGH package's claim}."""
     out = {}
@@ -8734,15 +8738,12 @@ def _issue_321_expectations():
         ("matched joint result",
          "On the matched June 2026 basis the joint saving is "
          f"${joint['combined_annual_net_savings_usd']:,.2f}/yr and the payback "
-         f"{joint['payback_years']} years; the conversion order is unchanged."),
+         f"{joint['payback_years']} years; the standalone payback ranking is unchanged."),
         ("matched naive sum",
          f"On the matched basis the sum is ${eg['water_heater']['annual_net_savings_usd']:,.2f} "
          f"plus ${eg['furnace_central_cop_3_5']['annual_net_savings_usd']:,.2f}, or "
          f"${joint['naive_summed_annual_net_savings_usd']:,.2f}/yr, and the overlap is "
          f"${eg['tier_interaction_overstatement_usd']:,.2f}/yr."),
-        ("matched over-AC payback",
-         f"({matched['central_3.5']['marginal_over_ac_replacement']['payback_years']} years on "
-         "the matched basis)"),
     ]
     assert eg["order_changes_vs_published_basis"] is False
     for basis in (endgame["sequencing_and_paybacks"], eg):
@@ -8859,10 +8860,13 @@ def _issue_321_ledger_production_and_plan_expectations():
     assert compared["archived_record_matches_current_detector"] is False
     assert recorded["sessions"] != compared["current"]["sessions"]
     out.append(("archived charger comparison",
-                f"it reports {clean['charger_kwh']} kWh. An archived record compares that with "
-                f"{clean['detector_kwh']} kWh from an earlier detector run of "
+                f"An archived record compares {clean['charger_kwh']} kWh from the wall charger "
+                f"with {clean['detector_kwh']} kWh from an earlier detector run of "
                 f"{recorded['sessions']} sessions: {clean['agreement'] * 100:.1f}% aggregate "
-                f"agreement, with daily correlation r = {clean['daily_correlation_r']}."))
+                f"agreement, with daily correlation r = {clean['daily_correlation_r']}. Its "
+                f"daily errors average {clean['mean_abs_daily_diff_kwh']} kWh. The record "
+                "limits this comparison to its clean window and excludes later rows."))
+    assert extra["ev_fleet"]["wall_charger_daily"]["tail_note"].strip()
     out.append(("current detector agreement",
                 f"Agreement for the current {compared['current']['sessions']}-session detector "
                 "is not determined."))
@@ -9016,10 +9020,54 @@ def _free_change_limit_failures(html):
     return failures
 
 
+def _final_step_expectations_321(endgame):
+    """[(basis, sentence group)] for the two price bases, built from each
+    basis's own chosen_order_final_step with this file's own formatting.
+
+    Device, standalone payback, incremental saving and final-step payback
+    come from ONE block, so a page that joins one basis's device to the other
+    basis's figures carries neither sentence."""
+    names = {"water_heater": "the water heater", "furnace": "the furnace"}
+    selection = endgame["price_basis"]["matched_june2026_basis"]["gas_statement_selection"]
+    when = dt.date.fromisoformat(selection["electricity_rate_effective_date"])
+    leads = (("published", endgame["sequencing_and_paybacks"],
+              "With gas at each statement's own rates"),
+             ("matched", endgame["matched_june2026_basis"],
+              f"On the matched {calendar.month_name[when.month]} {when.year} basis"))
+    out = []
+    for label, block, lead in leads:
+        ordered = block["sequenced_step_paybacks"]
+        final = ordered["chosen_order_final_step"]
+        chosen = ordered["by_order"][ordered["chosen_order"]]
+        assert chosen["final_step"]["step"] == final["step"], label
+        assert final["final_step_status"] == final["standalone_status"] == "payback", (
+            f"{label}: the page prints both paybacks in years; the artifact records "
+            f"{final['final_step_status']!r} and {final['standalone_status']!r}")
+        step, first = names[final["step"]], names[final["first_step"]]
+        if final["order_status"] == "supported":
+            head = (f"{lead}, the standalone payback ranking lists {step} last, and the record "
+                    "supports that installation order: the first step costs no more and saves "
+                    "no less.")
+            tail_lead = f"As the final step after {first}"
+        else:
+            assert final["order_status"] == "not_determined", final["order_status"]
+            head = (f"{lead}, the standalone payback ranking lists {step} last. That ranking "
+                    "does not establish an installation order, and the order is not "
+                    "determined.")
+            tail_lead = f"If {step} is the final step after {first}"
+        out.append((label, htmlmod.escape(
+            f"{head} As the only conversion, {step} has a standalone payback of "
+            f"{final['standalone_payback_years']} years. {tail_lead}, its incremental saving is "
+            f"${final['annual_incremental_net_savings_usd']:,.2f}/yr, for a final-step payback "
+            f"of {final['final_step_payback_years']} years.")))
+    return out
+
+
 def _final_step_failures(html):
     """Section 10 statements about the last conversion step that the
-    artifact does not support: a missing final-step sentence, or any
-    'final-step payback' whose figure is not the sequenced one."""
+    artifact does not support: a missing per-basis sentence group, step
+    savings that do not add back, or any 'final-step payback' whose figure is
+    not a sequenced one."""
     endgame = _data("all_electric_endgame.json")
     if endgame.get("applicable") is False:
         return []
@@ -9031,23 +9079,16 @@ def _final_step_failures(html):
         ordered = block["sequenced_step_paybacks"]
         chosen = ordered["by_order"][ordered["chosen_order"]]
         first, last = chosen["first_step"], chosen["final_step"]
-        joint = chosen["joint_annual_net_savings_usd"]
         # The two step savings add back to the joint saving, in whole cents.
         if (round(first["annual_net_savings_usd"] * 100)
                 + round(last["annual_incremental_net_savings_usd"] * 100)
-                != round(joint * 100)):
+                != round(chosen["joint_annual_net_savings_usd"] * 100)):
             failures.append(f"{label}: step savings do not add back to the joint saving")
         if last["status"] != "payback" or last["savings_basis"] != "incremental":
             failures.append(f"{label}: the artifact no longer records an incremental payback")
             continue
         allowed.add(str(last["payback_years"]))
-        saving = f"${last['annual_incremental_net_savings_usd']:,.2f}/yr"
-        sentence = (f"adds {saving}: the ${joint:,.2f} joint saving less the water heater's "
-                    f"${first['annual_net_savings_usd']:,.2f}. Its final-step payback is "
-                    f"{last['payback_years']} years."
-                    if label == "published" else
-                    f"On the matched June 2026 basis the final step adds {saving}, for a "
-                    f"final-step payback of {last['payback_years']} years.")
+    for label, sentence in _final_step_expectations_321(endgame):
         if sentence not in section:
             failures.append(f"{label}: missing {sentence!r}")
     for m in re.finditer(r"final-step payback[^.]*?([\d,]+\.\d) years", section):
@@ -9062,15 +9103,400 @@ def _without_first(html, text, span):
     return html[:at] + html[at + len(text):]
 
 
+# ---------------------------------------------------------------------------
+# ROUND 3 EXPECTATIONS (issue #321, third review). Each fragment is built
+# here from its artifact with this file's own formatting.
+# ---------------------------------------------------------------------------
+def _share_321(share):
+    return f"{round(share * 100, 1):g}%"
+
+
+def _and_321(items):
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _order_sentences_321(rob):
+    """What the page must say about one cost basis's crossover and orders."""
+    assert rob["crossover_kind"] == "standalone_payback_crossover"
+    assert rob["crossover_establishes_installation_order"] is False
+    out = [f"the two standalone paybacks are equal at a "
+           f"{_share_321(rob['crossover_water_heater_share'])} water-heater share. That "
+           "crossover ranks standalone paybacks; it does not establish an installation order."]
+    label = {"water_heater": "water-heater-first", "furnace": "furnace-first"}
+    scenarios = sorted(rob["named_scenarios"].values(), key=lambda s: -s["water_heater_share"])
+    supported, undecided = {}, []
+    for s in scenarios:
+        if s["order_status"] == "supported":
+            assert s["first_step_costs_no_more"] and s["first_step_saves_no_less"]
+            supported.setdefault(s["order"][0], []).append(_share_321(s["water_heater_share"]))
+        else:
+            assert s["order"] == "not_determined" and s["dominance_test"] == "does_not_hold"
+            undecided.append(_share_321(s["water_heater_share"]))
+    for first, shares in supported.items():
+        out.append(f"The record supports {label[first]} at the illustrated {_and_321(shares)} "
+                   f"{'share' if len(shares) == 1 else 'shares'}, where the first step costs "
+                   "no more and saves no less.")
+    if undecided:
+        out.append(f"At the illustrated {_and_321(undecided)} "
+                   f"{'share' if len(undecided) == 1 else 'shares'} the order is not determined")
+    return out
+
+
+def _round_3_expectations_321():
+    out = []
+    # -- package balances are balances before settlement (finding 1)
+    pk = _data("package_results.json")
+    assert pk["settlement_modeled"] is False and "before settlement" in pk["quantity_label"]
+    base = pk["model_baseline_current_rates"]
+    # The rate date as analysis/rates.py declares it, read from the source text.
+    y, m, d = map(int, re.search(r"^RATES_EFFECTIVE_DATE = _dt\.date\((\d+), (\d+), (\d+)\)",
+                                 (ROOT / "analysis" / "rates.py").read_text(), re.M).groups())
+    rate_date = dt.date(y, m, d).isoformat()
+    for name in ("LOW", "MID"):
+        balance = pk["packages"][name]["projected_bill_current_rates_yr"]
+        assert abs(base - pk["packages"][name]["savings_yr"] - balance) <= 1
+        out.append((f"{name} package balance",
+                    f"<b>Modeled annual balance before settlement at constant {rate_date} "
+                    f"rates: ${balance:,}/yr</b>, against ${base:,}/yr with no changes. Both "
+                    "figures are signed annual balances before settlement. Neither is a "
+                    "payable bill, and the settled amount is not determined."))
+    # -- where the EV shift takes energy from and puts it (finding 5)
+    br = _data("behavior_rebuild.json")
+    if not br["detection"].get("not_applicable"):
+        split = br["ev_shift_band_split"]
+        assert split["dollar_attribution"]["per_band_dollar_share"] == "not_determined"
+        src, dst = split["a"]["source_kwh_by_band"], split["a"]["destination_kwh_by_group"]
+        on, late, other = (src["on_peak"], src["off_peak_9pm_to_midnight"],
+                           src["off_peak_other_hours"])
+        total = split["a"]["source_kwh_total"]
+        assert src["super_off_peak"] == 0 and dst["not_super_off_peak"] == 0
+        assert abs(on + late + other - total) < 0.16
+        out += [
+            ("EV shift source bands",
+             f"The full case takes {on:,.1f} kWh from on-peak, {late:,.1f} kWh from off-peak "
+             f"intervals between 9pm and midnight, and {other:,.1f} kWh from other off-peak "
+             f"hours. Those are {on / total * 100:.1f}%, {late / total * 100:.1f}% and "
+             f"{other / total * 100:.1f}% of the {total:,.1f} kWh it moves."),
+            ("EV shift destinations",
+             f"It places {dst['super_off_peak_midnight_to_6am']:,.1f} kWh in super-off-peak "
+             "intervals between midnight and 6am and "
+             f"{dst['super_off_peak_6am_to_2pm']:,.1f} kWh in super-off-peak intervals between "
+             "6am and 2pm."),
+            ("EV shift dollar share",
+             "The dollar share of each time band is not determined, and kWh shares are not "
+             "dollar shares."),
+            ("EV shift summary, section 0",
+             f"The full case moves {total:,.0f} kWh: {on:,.0f} kWh from on-peak and "
+             f"{late + other:,.0f} kWh from off-peak hours. The dollar share of each time band "
+             "is not determined."),
+            ("EV shift summary, free package",
+             f"The full case moves {total:,.0f} kWh: {on:,.0f} kWh from on-peak and "
+             f"{late + other:,.0f} kWh from off-peak hours, {late:,.0f} kWh of that between 9pm "
+             "and midnight. The dollar share of each time band is not determined."),
+            ("EV report card off-peak hours",
+             f"It finds {on:,.0f} kWh on-peak and {late + other:,.0f} kWh in off-peak hours, "
+             f"{late:,.0f} kWh of that between 9pm and midnight."),
+            ("EV charging past 6am",
+             f"the detector finds {other:,.1f} kWh of EV charging in off-peak hours other than "
+             "9pm to midnight"),
+        ]
+        hp = br["high_power_intervals"]
+        bands = hp["by_band"]
+        off = [bands["off_peak_9pm_to_midnight"], bands["off_peak_other_hours"]]
+        imported = sum(b["import_kwh"] for b in off)
+        detected = sum(b["detected_ev_kwh"] for b in off)
+        stays = sum(b["import_kwh_not_moved_by_scenario_a"] for b in off)
+        assert abs(imported - detected - stays) < 0.16
+        peak = bands["on_peak"]
+        out += [
+            ("high-power exclusion",
+             htmlmod.escape(
+                 "The battery model withholds service from every interval that imports at "
+                 f"{hp['threshold_kw']:g} kW or more outside on-peak. That test reads the "
+                 "interval's whole import and is separate from the EV session detector. "
+                 f"Off-peak intervals at or above the threshold import {imported:,.1f} kWh. "
+                 f"The detector assigns {detected:,.1f} kWh of that to EV charging, which the "
+                 f"full free change moves. The other {stays:,.1f} kWh is not detected EV "
+                 "charging and stays in place.")),
+            ("high-power on-peak load",
+             f"Intervals that import at {hp['threshold_kw']:g} kW or more hold "
+             f"{peak['import_kwh']:,.1f} kWh of on-peak import across the model year. The "
+             f"session detector assigns {peak['detected_ev_kwh']:,.1f} kWh of that to EV "
+             f"charging; the other {peak['import_kwh_not_moved_by_scenario_a']:,.1f} kWh is "
+             "not detected EV charging. No matched re-bill prices moving this load."),
+        ]
+        # The destination rule has no day limit: the record holds energy placed
+        # more than 24 hours later and energy placed by the backward search.
+        delay = br["scenario_assumptions"]["a"]["shift_delay"]
+        assert delay["kwh_delayed_over_24h"] > 0 and delay["kwh_placed_by_backward_search"] > 0
+        out.append(("destination rule",
+                    "forward from the midnight after the session starts, with no time limit, "
+                    "then backward from the end of the data window."))
+    # -- expansion headroom (finding 3)
+    check = _data("marginal_capacity_value.json")["verdict_check"]
+    for field in ("remaining_expansion_headroom", "added_kw_within_remaining_allowance",
+                  "loss_of_existing_tariff_treatment_if_exceeded"):
+        assert check[field] == "not_determined", (field, check[field])
+    out.append(("expansion headroom", htmlmod.escape(
+        "Remaining headroom under the tariff's expansion allowance is not determined, and "
+        f"neither is whether the priced {check['priced_increment_kw']:g} kW fits within it. "
+        "Whether exceeding the allowance ends the existing array's tariff treatment is also "
+        "not determined.")))
+    out.append(("grandfathering ratio is no amount at risk",
+                "That ratio compares two modeled values; it is not an amount this addition "
+                "puts at risk."))
+    # -- the two billing methods (finding 10)
+    matrix = _data("battery_plan_matrix.json")
+    canonical = br["baseline"]["model_bill"]
+    table = matrix["plans"]["EV-TOU-5"]["no_battery_cents"] / 100
+    assert abs(canonical - matrix["canonical_crosscheck_ev_tou_5"]["no_battery"]) <= 0.5
+    out.append(("engine difference", (
+        f"Their no-battery EV-TOU-5 totals are ${canonical:,.2f} on the bill-derived engine "
+        f"and ${table:,.2f} on the table-rate method, a difference of "
+        f"${abs(round(canonical * 100) - round(table * 100)) / 100:,.2f}. No run changes one "
+        "input or billing rule at a time, so the cause of that difference is not "
+        "determined.")))
+    actual = br["baseline"]["actual_billed"]
+    assert all(p["no_battery"] > actual for p in matrix["plans"].values())
+    below = {name: p["with_battery"] for name, p in matrix["plans"].items()
+             if p["with_battery"] < actual}
+    assert list(below) == ["EV-TOU-5"], f"the page names one with-battery cell below the bill: {below}"
+    out.append(("section 4 levels against the actual bill",
+                f"Its no-battery totals exceed the actual ${actual:,}/yr bill"))
+    out.append(("section 4 cell below the actual bill",
+                f"The EV-TOU-5 total with a battery, ${below['EV-TOU-5']:,}, is below it."))
+    # -- appliance order (finding 4) and the overlap by charge type (finding 2)
+    endgame = _data("all_electric_endgame.json")
+    if endgame.get("applicable") is not False:
+        seq = endgame["sequencing_and_paybacks"]
+        rob = seq["share_robustness"]
+        for what, basis in (("standalone basis", rob), ("over-AC basis", rob["marginal_basis"])):
+            for i, sentence in enumerate(_order_sentences_321(basis)):
+                out.append((f"appliance order, {what} #{i + 1}", sentence))
+        states = seq["gas_states"]
+        by_type = states["interaction_by_charge_type_usd"]
+        flat = round(by_type["gas_energy"] + by_type["other_fees"], 2)
+        assert round(by_type["gas_service"] + flat, 2) == states["interaction_usd"]
+        out.append(("gas overlap by charge type",
+                    f"That overlap is ${states['interaction_usd']:,.2f}/yr: "
+                    f"${by_type['gas_service']:,.2f} in the Gas Service tiers and ${flat:,.2f} "
+                    "in the flat per-therm charges"))
+    # -- provenance: one neutral statement that names no tool (criterion 13)
+    out.append(("provenance statement",
+                '<p class="small"><b>How this report was produced:</b> the analysis, report, '
+                "and supporting documents were produced "))
+    return out
+
+
+# THE LIMIT TABLE (issue #321, third review, finding 12). One declared row
+# per (site, limit): the block that states a figure or an instruction, and
+# the limit sentence that block must carry. The guard walks the table, and
+# the negative case removes each row's limit from that row's block alone and
+# requires that row's name back. A limit the page relies on that has no row
+# here is unguarded, and the row count is reported so a missing row shows.
+#
+# A row's block is found by structure or by its opening words, never by the
+# limit text itself, so removing the limit cannot hide the site.
+def _rx_321(pattern, group=0):
+    return lambda html: _span_321(html, pattern, group)
+
+
+def _payback_site_321(name):
+    def locate(html):
+        spans = _payback_site_spans_321(html)[0].get(name)
+        return None if spans is None else spans[1]
+    return locate
+
+
+def _free_site_321(name):
+    def locate(html):
+        spans = _free_change_site_spans_321(html)[0].get(name)
+        return None if spans is None else spans[1]
+    return locate
+
+
+def _limit_rows_321():
+    """[(name, locate(html) -> span or None, limit text)]."""
+    site_detail = dict(_issue_321_expectations())["site limit detail"]
+    balance = ("Both figures are signed annual balances before settlement. Neither is a "
+               "payable bill, and the settled amount is not determined.")
+    label = "Modeled annual balance before settlement"
+    band = "The dollar share of each time band is not determined"
+    compliance = ("compliance scenarios with no trip deadline or vehicle-availability check; "
+                  "the 80% figure is one seeded draw")
+    low_li = r"<h3>Free schedule change[^<]*</h3>.*?(<li><b>[^<]* at constant [^<]*</b>.*?</li>)"
+    mid_li = r"<h3>Home storage[^<]*</h3>.*?(<li><b>[^<]* at constant [^<]*</b>.*?</li>)"
+    stress = r'<details id="s7-billing">.*?(<table class="evidence">.*?</table>)\s*(<p>.*?</p>)'
+    nem_head = r'(<h3 id="nem-value-answer">.*?</h3>)\s*(<p>.*?</p>)'
+    charger = r"<p>The Wall Connector provides a shorter check.*?</p>\s*(<p>.*?</p>)"
+    headroom = (r"(<p>This home(?:'|&#x27;)s original interconnected capacity.*?</p>)\s*"
+                r"(<p>.*?</p>)")
+    rows = [(f"site limit/{name}", _payback_site_321(name), _SITE_LIMIT_321)
+            for name in ("headline", "payback card", "sizing table", "package summary",
+                         "storage package", "recommendation", "supporting finding")]
+    rows += [(f"free-change limit/{name}", _free_site_321(name), _FREE_LIMIT_321)
+             for name in ("headline", "free-win card", "package summary", "recommendation")]
+    rows += [
+        ("free-change limit/Monday appendix",
+         _rx_321(r'<h2 id="s15">.*?<h3>1 · [^<]*</h3>\s*(<ul>.*?</ul>)', 1), _FREE_LIMIT_321),
+        ("Monday schedule item/saving not determined",
+         _rx_321(r"<li><b>Set weekday charging[^<]*</b>.*?</li>"),
+         "so the saving of this setting is not determined"),
+        ("EV supporting finding/compliance",
+         _rx_321(r"<li><b>Fix EV charging timing\.</b>.*?</li>"), compliance),
+        ("EV supporting finding/band dollars",
+         _rx_321(r"<li><b>Fix EV charging timing\.</b>.*?</li>"), band),
+        ("free package/compliance",
+         _rx_321(r"<li><b>EV charging discipline:.*?</li>"), compliance),
+        ("free package/band dollars",
+         _rx_321(r"<li><b>EV charging discipline:.*?</li>"), band),
+        ("free package/balance label", _rx_321(low_li, 1), label),
+        ("free package/settlement limit", _rx_321(low_li, 1), balance),
+        ("storage package/balance label", _rx_321(mid_li, 1), label),
+        ("storage package/settlement limit", _rx_321(mid_li, 1), balance),
+        ("storage package/site detail", _rx_321(r"<li><b>Site limit\.</b>.*?</li>"), site_detail),
+        ("storage package/evening-only payback",
+         _rx_321(r"<li><b>Battery-alone payback after the free change.*?</li>"),
+         "Its payback after the free change is not determined."),
+        ("storage package/program revenue is not annual",
+         _rx_321(r"<li><b>\+ DSGS VPP revenue.*?</li>"),
+         "a full-season or annual figure is not determined"),
+        ("storage package/program revenue outside payback",
+         _rx_321(r"<li><b>\+ DSGS VPP revenue.*?</li>"), "It stays outside the payback above."),
+        ("battery quote instruction/site limit",
+         _rx_321(r"<li><b>Request a quote for a connection this panel supports\.</b>.*?</li>"),
+         _SITE_LIMIT_321),
+        ("battery quote instruction/site detail",
+         _rx_321(r"<li><b>Request a quote for a connection this panel supports\.</b>.*?</li>"),
+         site_detail),
+        ("fixed-charge share/balance label",
+         _rx_321(r'<p class="small">At June 1, 2026 rates, every package owes.*?</p>'),
+         "modeled balance before settlement"),
+        ("combined-charge share/not a payable bill",
+         _rx_321(r'<p class="small">Together these charges.*?</p>'),
+         "Those balances precede annual settlement, so these are not shares of a payable bill."),
+        ("stress table/column label", _rx_321(stress, 1), "before settlement"),
+        ("stress table/not a payable bill", _rx_321(stress, 2),
+         "None is a payable bill or a payable-bill reduction."),
+        ("stress table/no settlement applied", _rx_321(stress, 2),
+         "The model applies no annual true-up, credit forfeiture or minimum charge."),
+        ("stress headline/balance",
+         _rx_321(r"<p><b>Moving on-peak one hour later.*?</p>"), "the modeled package balance"),
+        ("grandfathering/section 0",
+         _rx_321(r"<li><b>More solar\? Defer the purchase\.</b>.*?</li>"),
+         "a pre-settlement scenario value of"),
+        ("headroom/section 0",
+         _rx_321(r"<li><b>More solar\? Defer the purchase\.</b>.*?</li>"),
+         "remaining conventional rooftop headroom are <b>not determined</b>"),
+        ("grandfathering/section 8",
+         _rx_321(r"<p>At June 1, 2026 rates, the model values this home(?:'|&#x27;)s NEM 2\.0 "
+                 r"status.*?</p>"), "pre-settlement"),
+        ("grandfathering/section 13 heading", _rx_321(nem_head, 1), "before settlement"),
+        ("grandfathering/section 13 value", _rx_321(nem_head, 2),
+         "This is a pre-settlement scenario value"),
+        ("grandfathering/range",
+         _rx_321(r"<p>The alternative excludes SDG&amp;E(?:'|&#x27;)s Generation component.*?</p>"),
+         "so the settled value is not determined"),
+        ("grandfathering/NBT battery reference", _rx_321(r"<p>At 2026 NBT prices.*?</p>"),
+         "That figure is a pre-settlement scenario value; the settled value is not determined."),
+        ("headroom/current inventory", _rx_321(headroom, 1),
+         "The current DC equipment inventory does not establish remaining headroom or unused "
+         "allowance."),
+        ("headroom/remaining allowance", _rx_321(headroom, 2),
+         htmlmod.escape("Remaining headroom under the tariff's expansion allowance is not "
+                        "determined")),
+        ("headroom/existing treatment", _rx_321(headroom, 2),
+         htmlmod.escape("Whether exceeding the allowance ends the existing array's tariff "
+                        "treatment is also not determined.")),
+        ("grandfathering ratio/not at risk",
+         _rx_321(r"<p>One more kW of panels earns about.*?</p>"),
+         "it is not an amount this addition puts at risk"),
+        ("archived charger comparison/archived label", _rx_321(charger, 1),
+         "An archived record compares"),
+        ("archived charger comparison/detector identity", _rx_321(charger, 1),
+         "from an earlier detector run of"),
+        ("archived charger comparison/current detector", _rx_321(charger, 1),
+         "detector is not determined."),
+        ("EV report card/no trip or vehicle check",
+         _rx_321(r"<h3>EV charging report card</h3>.*?<h3"),
+         "it applies no trip deadline and no vehicle-availability check"),
+        ("EV band split/dollar share", _rx_321(r"<p>The full case takes .*?</p>"),
+         "The dollar share of each time band is not determined, and kWh shares are not dollar "
+         "shares."),
+        ("high-power on-peak/no matched re-bill", _rx_321(r"<li><b>Large loads run during.*?</li>"),
+         "No matched re-bill prices moving this load."),
+        ("high-power on-peak/not detected EV", _rx_321(r"<li><b>Large loads run during.*?</li>"),
+         "is not detected EV charging"),
+        ("high-power exclusion/separate from the detector",
+         _rx_321(r"<p>The battery model withholds service.*?</p>"),
+         "is separate from the EV session detector"),
+        ("high-power exclusion/not detected EV",
+         _rx_321(r"<p>The battery model withholds service.*?</p>"),
+         "is not detected EV charging and stays in place"),
+        ("billing methods/cause not determined",
+         _rx_321(r'<p class="small">The two methods differ in more than their rates\..*?</p>'),
+         "the cause of that difference is not determined"),
+        ("plan-matrix scope/cause not determined",
+         _rx_321(r"<li><b>Plan-matrix scope:</b>.*?</li>"),
+         "the cause of that difference is not determined"),
+        ("evening-only saving/after the change",
+         _rx_321(r'<p class="small">The table starts with.*?</p>'),
+         "The evening-only saving after the change is not determined."),
+    ]
+    stress_doc = _data("tou_structure_stress.json")
+    if stress_doc["scenarios_with_balance_below_fixed_charge"]:
+        rows.append(("stress table/settled amount", _rx_321(stress, 2),
+                     "so it is not a payable bill; the settled amount is not determined."))
+    endgame = _data("all_electric_endgame.json")
+    if endgame.get("applicable") is not False:
+        rob = endgame["sequencing_and_paybacks"]["share_robustness"]
+        for what, basis, anchor in (
+                ("standalone", rob,
+                 r"<p>On the furnace(?:'|&#x27;)s standalone install-cost basis,.*?</p>"),
+                ("over-AC", rob["marginal_basis"],
+                 r"<p>If an AC replacement is already due,.*?</p>")):
+            rows.append((f"appliance order, {what}/crossover is no order", _rx_321(anchor),
+                         "it does not establish an installation order"))
+            if any(s["order_status"] == "not_determined"
+                   for s in basis["named_scenarios"].values()):
+                rows.append((f"appliance order, {what}/order not determined", _rx_321(anchor),
+                             "the order is not determined"))
+        rows.append(("matched basis/not a forecast",
+                     _rx_321(r"<p>On the matched June 2026 basis, with .*?</p>"),
+                     "It is not a forecast"))
+    names = [name for name, _locate, _limit in rows]
+    assert len(names) == len(set(names)), "the limit table names a row twice"
+    return rows
+
+
+def _limit_table_failures(html):
+    """Names of the table rows whose block does not carry its limit."""
+    failures = []
+    for name, locate, limit in _limit_rows_321():
+        span = locate(html)
+        if span is None:
+            failures.append(f"{name} (site not found)")
+        elif limit not in html[span[0]:span[1]]:
+            failures.append(name)
+    return failures
+
+
+# Wording that credits a named tool, vendor or model for producing or
+# reviewing the analysis. The page carries one neutral provenance statement
+# and names none of these anywhere.
+_TOOL_CREDIT_321 = re.compile(r"codex|claude|gpt-|fable|cowork|astra|anthropic|openai", re.I)
+
+
 def case_issue_321_limits_and_figures_match_their_artifacts():
-    expectations = _issue_321_expectations()
+    expectations = _issue_321_expectations() + _round_3_expectations_321()
     missing = [(what, text) for what, text in expectations if text not in HTML]
     assert not missing, (
         "the report does not carry these artifact-derived statements:\n"
         + "\n".join(f"  {what}: {text!r}" for what, text in missing))
     for what, failures in (("site limit", _site_limit_failures(HTML)),
                            ("free-change limit", _free_change_limit_failures(HTML)),
-                           ("final-step payback", _final_step_failures(HTML))):
+                           ("final-step payback", _final_step_failures(HTML)),
+                           ("limit table", _limit_table_failures(HTML))):
         assert not failures, f"{what}: {failures}"
     # Retired wording must not return.
     for old in ("within 1% on every overlapping plan", "reconciles exactly",
@@ -9079,11 +9505,27 @@ def case_issue_321_limits_and_figures_match_their_artifacts():
                 "Annual bill change (negative = lower)",
                 "at the full rate, with NBC charged on every imported kWh",
                 "Both favor EV-TOU-5", "final-step payback remains its standalone",
-                "This is the free change behind the", "the install quote"):
+                "This is the free change behind the", "the install quote",
+                "Projected bill", "projected bill", "package bills", "/mo)</b>, vs", "daytime off-peak", "off-peak daytime",
+                "Most of the saving therefore", "Over half the money", "More than half the modeled",
+                "same-day or next-day", "EV spillover", "EV-spillover", "EV-charging spillover",
+                "moves it before 6am", "explain this remaining difference",
+                "The rate basis explains that difference", "It reverses below",
+                "order holds at the illustrated", "the water heater goes first only above",
+                "goes first", "Original analysis", "This revision", "generated with",
+                "reviewed with", "charging on 335 of 365 days", "fits under", "forfeits"):
         assert old not in HTML, f"wording the artifacts do not support is in the report: {old!r}"
-    return (f"{len(expectations)} artifact-derived statements are present; every site of the "
-            "post-change payback carries the site limit, every site of the free-change saving "
-            "carries its scenario limit, and each final-step payback is the sequenced figure")
+    credit = _TOOL_CREDIT_321.search(HTML)
+    assert credit is None, (
+        "the report names a tool, vendor or model; its provenance statement is neutral and "
+        f"no other passage may credit one: {HTML[max(0, credit.start() - 60):credit.end() + 40]!r}")
+    assert HTML.count("How this report was produced:") == 1, "the provenance note must appear once"
+    rows = len(_limit_rows_321())
+    return (f"{len(expectations)} artifact-derived statements are present; all {rows} rows of "
+            "the limit table hold; every site of the post-change payback carries the site "
+            "limit, every site of the free-change saving carries its scenario limit, each "
+            "final-step payback is the sequenced figure of its own price basis, and the page "
+            "names no tool or model")
 
 
 def case_issue_321_limit_guards_fail_when_one_site_loses_its_limit():
@@ -9091,6 +9533,18 @@ def case_issue_321_limit_guards_fail_when_one_site_loses_its_limit():
     only. Every other copy of the sentence stays, so a guard that counted
     copies, or looked anywhere on the page, would still pass."""
     checked = []
+    # Every row of the limit table: remove that row's limit from that row's
+    # block, and require that row's name back.
+    rows = _limit_rows_321()
+    for name, locate, limit in rows:
+        span = locate(HTML)
+        assert span is not None, f"limit table row {name!r} does not find its site"
+        mutant = _without_first(HTML, limit, span)
+        assert mutant.count(limit) == HTML.count(limit) - 1
+        failures = _limit_table_failures(mutant)
+        assert name in failures or f"{name} (site not found)" in failures, (
+            f"the limit table passed with {limit!r} removed from {name}: {failures}")
+        checked.append(f"table/{name}")
     sites, _post = _payback_site_spans_321(HTML)
     for name, spans in sites.items():
         mutant = _without_first(HTML, _SITE_LIMIT_321, spans[1])
@@ -9113,28 +9567,40 @@ def case_issue_321_limit_guards_fail_when_one_site_loses_its_limit():
     assert claimed != HTML
     assert any("schedule item claims" in f for f in _free_change_limit_failures(claimed))
     checked += ["free-change limit/Monday appendix", "Monday schedule claim"]
-    # Final-step pins: the standalone figure in the final-step sentence, and
-    # each final-step sentence removed.
+    # Final-step pins: each basis's sentence group removed, the standalone
+    # figure printed as a final-step payback, and one basis's final-step
+    # figure moved into the other basis's sentence.
     endgame = _data("all_electric_endgame.json")
     if endgame.get("applicable") is not False:
-        seq = endgame["sequencing_and_paybacks"]
-        standalone = seq["final_step_alone_payback"]["with_fixed_charge_credit"]["payback_years"]
-        ordered = seq["sequenced_step_paybacks"]
-        final = ordered["by_order"][ordered["chosen_order"]]["final_step"]["payback_years"]
-        matched = endgame["matched_june2026_basis"]["sequenced_step_paybacks"]
-        matched_final = matched["by_order"][matched["chosen_order"]]["final_step"]["payback_years"]
-        assert len({standalone, final, matched_final}) == 3
-        for old, new in ((f"Its final-step payback is {final} years.",
-                          f"Its final-step payback is {standalone} years."),
-                         (f"Its final-step payback is {final} years.", ""),
-                         (f"for a final-step payback of {matched_final} years.", "."),
-                         (f"for a final-step payback of {matched_final} years.",
-                          f"for a final-step payback of {final} years.")):
-            assert HTML.count(old) == 1, old
-            failures = _final_step_failures(HTML.replace(old, new))
-            assert failures, f"the final-step guard passed with {old!r} changed to {new!r}"
-            checked.append("final-step pin")
-    return f"{len(checked)} single-site mutations each fail their own guard"
+        by_basis = {}
+        for label, block in (("published", endgame["sequencing_and_paybacks"]),
+                             ("matched", endgame["matched_june2026_basis"])):
+            by_basis[label] = block["sequenced_step_paybacks"]["chosen_order_final_step"]
+        figures = {by_basis[b][k] for b in by_basis
+                   for k in ("standalone_payback_years", "final_step_payback_years")}
+        assert len(figures) == 4, f"the four paybacks must differ for these mutations: {figures}"
+        for label, sentence in _final_step_expectations_321(endgame):
+            assert HTML.count(sentence) == 1, sentence
+            assert any(f.startswith(f"{label}: missing")
+                       for f in _final_step_failures(HTML.replace(sentence, ""))), label
+            checked.append(f"final-step sentence removed/{label}")
+        other = {"published": "matched", "matched": "published"}
+        for label, final in by_basis.items():
+            own = f"for a final-step payback of {final['final_step_payback_years']} years."
+            assert HTML.count(own) == 1, own
+            for new in (f"for a final-step payback of {final['standalone_payback_years']} years.",
+                        "for a final-step payback of "
+                        f"{by_basis[other[label]]['final_step_payback_years']} years."):
+                failures = _final_step_failures(HTML.replace(own, new))
+                assert any(f.startswith(f"{label}: missing") for f in failures), (
+                    f"the final-step guard passed with {own!r} changed to {new!r}")
+                checked.append(f"final-step figure swapped/{label}")
+    # A named tool in the provenance note fails the credit check.
+    assert _TOOL_CREDIT_321.search(HTML.replace(
+        "were produced with AI assistance", "were produced with Codex assistance")) is not None
+    checked.append("tool credit")
+    return (f"{len(checked)} single-site mutations each fail their own guard, including all "
+            f"{len(rows)} rows of the limit table")
 
 
 CASES.append(case_issue_321_limits_and_figures_match_their_artifacts)

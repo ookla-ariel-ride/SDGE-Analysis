@@ -1196,44 +1196,52 @@ privacy: public-ok
 
 ## I. Report provenance ✍️ (how YOUR report was produced — asked last, answered after the run)
 
-The report's methodology section ends by naming who produced and reviewed it. Those names are
-published verbatim, so they are a claim about your own process. They live in
-`private/household.yaml`'s `provenance` block and reach the page through the
-`GENERATION_TOOL` / `REVIEW_TOOL_1` / `REVIEW_TOOL_2` tokens.
+The report's methodology section ends with one neutral note on how the report was produced.
+The note names no tool, vendor, product or model. It is built from four true-or-false answers
+in `private/household.yaml`'s `provenance` block, which reach the page through the
+`PROVENANCE_STATEMENT` token.
 
-Answer the review questions **after** the analysis, not during intake — "nobody reviewed it"
-is the normal answer, and is the one this pipeline states.
+Answer these **after** the analysis, not during intake. "No review happened" is the normal
+answer for a reproduction, and the note then says so in plain words.
 
-**Filling both review fields asserts three things**, because that is what the published
-sentence says: an independent review happened, an adversarial review happened, **and the
-analysis was re-worked to incorporate their findings**. If a review happened but you changed
-nothing as a result, the sentence is the wrong one — leave the fields null and write your own,
-rather than claiming a rework that did not occur.
+**Each answer is a claim.** A review clause is published only when its answer is `true`.
+`reworked_after_review` may be `true` only when at least one review answer is `true`. Anything
+that is not a YAML boolean stops the render: the shipped placeholder, a quoted word, a tool
+name, or `null`.
 
 ```yaml
-id: provenance_generation_tool
-question: "What produced this analysis? Name the tool and model you actually ran."
-type: string
+id: provenance_ai_assisted
+question: "Did AI assistance produce the analysis, the report or the supporting documents?"
+type: bool
 required_if: always
-where: "Whatever you ran, e.g. 'Claude Code (Opus 5)'. Not this repo's answer — yours."
+where: "Your own knowledge of how this report was made. true if any AI tool drafted analysis, prose or code for it. Not this repo's answer: yours."
 privacy: public-ok
 ```
 
 ```yaml
-id: provenance_review_tool_independent
-question: "Did anything INDEPENDENTLY review the data, methodology and conclusions? Name it, or leave null."
-type: string_or_null
+id: provenance_independent_review_performed
+question: "Did an INDEPENDENT review of the data, methods and conclusions happen?"
+type: bool
 required_if: always
-where: "null unless a real second pass happened. analysis/generate_report.py then states that no review was performed; it never invents one. Filling report-template.html by hand? Rewrite that sentence yourself."
+where: "true only if a real second pass happened. analysis/generate_report.py does not read this field; it states that no review of its run was performed."
 privacy: public-ok
 ```
 
 ```yaml
-id: provenance_review_tool_adversarial
-question: "Did anything ADVERSARIALLY review it — actively trying to break the findings? Name it, or leave null."
-type: string_or_null
+id: provenance_adversarial_review_performed
+question: "Did an ADVERSARIAL review happen, one that actively tried to break the findings?"
+type: bool
 required_if: always
-where: "null unless it happened. Same rule as the independent review above."
+where: "true only if it happened. Same rule as the independent review above."
+privacy: public-ok
+```
+
+```yaml
+id: provenance_reworked_after_review
+question: "Was the analysis re-worked to incorporate the findings of a review?"
+type: bool
+required_if: always
+where: "true only if a review happened AND you changed the analysis because of it. false if no review happened, or if a review changed nothing."
 privacy: public-ok
 ```
 

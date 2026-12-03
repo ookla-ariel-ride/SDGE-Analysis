@@ -1422,7 +1422,18 @@ def _s7_tariff_stress():
     table says so only while the artifact records settlement_modeled false. A
     post-package balance below the annual fixed charge is not a payable bill;
     each such scenario gets its own sentence, whether there are none, one or
-    several."""
+    several.
+
+    THE PRODUCER'S FLAG DECIDES WHICH SIDE A BALANCE IS ON (issue #321, review
+    3 finding 13). tou_structure_stress.py compares the balance with the fixed
+    charge at full precision and then stores both rounded to cents. A balance
+    a tenth of a cent below the charge is stored equal to it with the flag
+    true, and this renderer cannot repeat the comparison from two-decimal
+    figures. So it reads the flag, and checks only what the stored cents can
+    show: a flagged balance may not be stored ABOVE the charge, and an
+    unflagged one may not be stored BELOW it. At equal cents both flags are
+    valid records, and each gets a sentence that is true for it: "less than
+    one cent below", or "equal to that charge to the cent"."""
     doc = rt._json("tou_structure_stress.json")
     scenarios = doc.get("scenarios")
     if doc.get("settlement_modeled") is not False or not isinstance(scenarios, dict) \
@@ -1444,8 +1455,10 @@ def _s7_tariff_stress():
         balance = _stress_number(sc.get("post_package_signed_balance_usd"),
                                  f"{key}.post_package_signed_balance_usd")
         flagged = sc.get("post_package_balance_below_fixed_charge")
-        # One derived from the other: the flag restates balance < fixed charge.
-        if flagged is not (round(balance, 2) < round(fixed, 2)):
+        cents, fixed_cents = round(balance * 100), round(fixed * 100)
+        # One derived from the other, at the precision the artifact stores.
+        if not isinstance(flagged, bool) or (cents > fixed_cents if flagged
+                                             else cents < fixed_cents):
             raise SystemExit(
                 f"report_blocks: data/tou_structure_stress.json:scenarios.{key} records a "
                 f"post-package balance of {balance!r} against a fixed charge of {fixed!r} "
@@ -1473,26 +1486,35 @@ def _s7_tariff_stress():
         # displayed figures can differ from it by a cent.
         gap = -_stress_number(sc.get("post_package_balance_minus_fixed_charge_usd"),
                               f"{key}.post_package_balance_minus_fixed_charge_usd")
-        if gap <= 0 or abs(gap - (fixed - balance)) > 0.011:
+        if gap < 0 or abs(gap - (fixed - balance)) > 0.011:
             raise SystemExit(
                 f"report_blocks: data/tou_structure_stress.json:scenarios.{key} records a "
                 f"balance {balance!r}, a fixed charge {fixed!r} and a difference of "
                 f"{-gap!r}, which do not agree")
+        shortfall = (f"That is ${gap:,.2f} below" if round(gap * 100) > 0
+                     else "That is less than one cent below")
         parts.append(
             f"In the {_stress_case_name(key, sc)} case, the implied post-package balance is "
-            f"{_stress_balance(balance, 'balance')}. That is ${gap:,.2f} below "
+            f"{_stress_balance(balance, 'balance')}. {shortfall} "
             f"the {fixed_text} annual fixed charge, so it is not a payable bill; the settled "
             "amount is not determined.")
     if not below:
         parts.append(f"No tested case leaves a post-package balance below the {fixed_text} "
                      "annual fixed charge.")
     parts.append("The model applies no annual true-up, credit forfeiture or minimum charge.")
-    if below and above:
-        names = _stress_join([_stress_case_name(k, sc) for k, sc, _b in above])
-        amounts = _stress_join([_stress_balance(b, "balance") for _k, _sc, b in above])
-        noun, verb, what = (("case", "leaves", "a balance") if len(above) == 1
+    # An unflagged balance stored at the same cents as the charge is not
+    # "above" it: the stored figures show equality and nothing more.
+    level = [row for row in above if round(row[2] * 100) == round(fixed * 100)]
+    higher = [row for row in above if row not in level]
+    for group, where in ((higher, "above that charge"),
+                         (level, "equal to that charge to the cent")):
+        if not group or not (below or level):
+            continue
+        names = _stress_join([_stress_case_name(k, sc) for k, sc, _b in group])
+        amounts = _stress_join([_stress_balance(b, "balance") for _k, _sc, b in group])
+        noun, verb, what = (("case", "leaves", "a balance") if len(group) == 1
                             else ("cases", "leave", "balances"))
-        parts.append(f"The {names} {noun} {verb} {what} of {amounts}, above that charge.")
+        parts.append(f"The {names} {noun} {verb} {what} of {amounts}, {where}.")
     head = "".join(f"<th>{h}</th>" for h in _STRESS_HEADINGS)
     return "\n".join((
         '<table class="evidence">',

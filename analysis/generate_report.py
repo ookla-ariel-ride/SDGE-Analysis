@@ -8,8 +8,8 @@ PIPELINE
      classification map covers it exactly (report_blocks.validate_classification).
   2. Resolve every token in report_tokens.TOKENS, separating real values from
      KNOWN_GAPS "gap" tokens report_tokens.py cannot source at all.
-  3. Override three tokens that live in REPORT-REQUIREMENTS.md section 11's provenance
-     sentence -- see PROVENANCE OVERRIDES below. This is the one deliberate
+  3. Override the one token in REPORT-REQUIREMENTS.md section 11's provenance
+     note -- see PROVENANCE OVERRIDE below. This is the one deliberate
      departure from a literal reading of report_tokens.py's own values, and
      it is load-bearing for this module's privacy/honesty guarantees.
   4. For every TODO block, by its report_blocks.CLASSIFICATION:
@@ -59,31 +59,28 @@ PIPELINE
      single-writer promotion battery_plan_matrix.py and friends use for
      data/*.json. index.html is never touched.
 
-PROVENANCE OVERRIDES (REPORT-REQUIREMENTS.md section 11 / issue #39's own explicit design)
-  report_tokens.py's GENERATION_TOOL/REVIEW_TOOL_1/REVIEW_TOOL_2 resolve from
-  private/household.yaml's `provenance` block (issue #135 moved them out of
-  hardcoded cited_constant values, which had made every reproduction publish
-  THIS household's process). They are household data, not repository
-  literals -- which matters for the egress trust model below, where they are
+PROVENANCE OVERRIDE (REPORT-REQUIREMENTS.md section 11 / issue #39's own explicit design)
+  report_tokens.py's PROVENANCE_STATEMENT is built from four true-or-false
+  answers in private/household.yaml's `provenance` block (AI assistance, two
+  reviews, a re-work). They are household data, not repository literals --
+  which matters for the egress trust model below, where the token is
   deliberately NOT labelled household_token.
 
-  This module does not use them at all. resolve_tokens_with_gaps() SKIPS all
-  three rather than resolving them, because a household that recorded no
-  review leaves the fields null and report_tokens.py refuses to render a name
-  that would claim one -- resolving them would turn the documented default
-  into a blocking failure. They are then overridden unconditionally, for this
-  module's output only (report_tokens.py itself is untouched, so index.html's
-  own provenance sentence is unaffected):
-    - GENERATION_TOOL -> "{provider} ({model})", the ACTUAL provider/model
-      this run used.
-    - REVIEW_TOOL_1 and REVIEW_TOOL_2 -> REVIEW_DISCLAIMER, a fixed,
-      digit-free, non-claiming string. This is intentionally NEVER
-      overridable, by --human-answers or anything else: the issue's own
-      text names "the script never emits any review-claim text under any
-      circumstance, full stop" as the simplest correct design, and that is
-      what test_generate_report.py asserts. A human who has genuinely had
-      this report reviewed edits that one sentence by hand afterward; this
-      script will not put words about a review into their mouth.
+  This module does not use those answers at all. resolve_tokens_with_gaps()
+  SKIPS the token rather than resolving it: a run of this script is a new
+  page, and no household answer about an earlier page can describe it. The
+  statement is then written unconditionally, for this module's output only
+  (report_tokens.py itself is untouched, so index.html's own provenance note
+  is unaffected), as GENERATED_PROVENANCE_STATEMENT: a fixed, digit-free
+  sentence that names no provider and no model and says that no independent
+  or adversarial review of this specific run has been performed. It is
+  intentionally NEVER overridable, by --human-answers or anything else: the
+  issue's own text names "the script never emits any review-claim text under
+  any circumstance, full stop" as the simplest correct design, and that is
+  what test_generate_report.py asserts. A human who has had the generated
+  page reviewed records that in household.yaml and fills the template by the
+  manual route. The provider and model of the run stay in the private run
+  manifest, which is not published.
 
 CHART DATA
   report-template.html's <script> block declares `const D = {...}`, whose
@@ -159,9 +156,14 @@ DEFAULT_MANIFEST_PATH = ROOT / "private" / "report_generation_manifest.json"
 PROMPT_VERSION = "generate_report/v1"
 MAX_TOKENS = 700
 
-REVIEW_DISCLAIMER = ("no independent or adversarial review is recorded for this "
-                     "generation run -- confirm and edit this sentence by hand "
-                     "before publishing if a real review has happened")
+# The whole published provenance statement of a generated page. It names no
+# provider and no model (issue #321: the page credits no tool), and it never
+# claims a review.
+GENERATED_PROVENANCE_STATEMENT = (
+    "the analysis, report, and supporting documents were produced with AI assistance, by "
+    "filling this template from the committed data artifacts with "
+    "<code>analysis/generate_report.py</code>. No independent or adversarial review of "
+    "this specific run has been performed.")
 
 # Normal (non-truncated, non-error) finish reasons per vendor's own vocabulary
 # -- anything else is treated the same as a numeral-guard failure: one retry,
@@ -209,9 +211,9 @@ class BlockFailure(Exception):
 # ---------------------------------------------------------------------------
 # Token resolution, with gaps kept visible rather than raising.
 # ---------------------------------------------------------------------------
-# The three tokens apply_provenance_overrides ALWAYS replaces. Named once so the
+# The token apply_provenance_overrides ALWAYS replaces. Named once so the
 # override and the egress label below cannot drift apart.
-PROVENANCE_OVERRIDDEN = ("GENERATION_TOOL", "REVIEW_TOOL_1", "REVIEW_TOOL_2")
+PROVENANCE_OVERRIDDEN = ("PROVENANCE_STATEMENT",)
 
 
 def resolve_tokens_with_gaps():
@@ -231,18 +233,15 @@ def resolve_tokens_with_gaps():
     quietly missing required data."""
     resolved, gaps, resolve_failures = {}, set(), []
     for name, spec in rt.TOKENS.items():
-        # The provenance three are NOT resolved here, because this module
-        # replaces all three a moment later and their household values are
-        # irrelevant to what it publishes. Resolving them anyway made the
-        # DOCUMENTED no-review configuration abort the run: household.example
-        # .yaml leaves both review fields null on purpose, report_tokens.py
-        # refuses to render a name that would claim a review happened, and
-        # those refusals landed in resolve_failures -- which run() folds into
-        # its own failures, so the report never wrote. The overrides that make
-        # the question moot ran afterwards and could not un-record them.
-        # Skipping is the fix rather than swallowing the error: an override is
-        # coming, so there is no question to answer here (issue #135, found by
-        # adversarial review).
+        # The provenance statement is NOT resolved here, because this module
+        # replaces it a moment later and the household's answers describe
+        # another page. Resolving it anyway made an unanswered provenance
+        # block abort the run: report_tokens.py refuses anything but four
+        # booleans, and that refusal landed in resolve_failures -- which
+        # run() folds into its own failures, so the report never wrote.
+        # Skipping is the fix rather than swallowing the error: an override
+        # is coming, so there is no question to answer here (issue #135,
+        # found by adversarial review).
         if name in PROVENANCE_OVERRIDDEN:
             continue
         try:
@@ -256,10 +255,11 @@ def resolve_tokens_with_gaps():
 
 
 def apply_provenance_overrides(resolved, provider, model):
+    """`resolved` with the provenance statement of a generated page. The
+    provider and model are accepted and deliberately not published: the
+    statement names no tool, and the private run manifest records them."""
     out = dict(resolved)
-    out["GENERATION_TOOL"] = f"{provider} ({model})"
-    out["REVIEW_TOOL_1"] = REVIEW_DISCLAIMER
-    out["REVIEW_TOOL_2"] = REVIEW_DISCLAIMER
+    out["PROVENANCE_STATEMENT"] = GENERATED_PROVENANCE_STATEMENT
     return out
 
 
@@ -516,7 +516,7 @@ def _word_number_violations(fragment):
 
 
 # ---------------------------------------------------------------------------
-# HTML-structure validation (Codex review, finding 2): the numeral guard and
+# HTML-structure validation (review, finding 2): the numeral guard and
 # prose_lint.py check invented QUANTITIES and WRITING STYLE only -- neither
 # looks at HTML structure at all, so "<script>alert(1)</script>" or a tag
 # with an onerror= attribute has zero digits and no banned phrase, passes
@@ -702,15 +702,12 @@ def _is_household_sourced(name):
     all rather than being labelled and then withheld -- the question "is this
     household-sourced" stays a fact about the token, and whether it travels
     stays one decision, made upstream."""
-    # The provenance three are household-sourced in report_tokens.py (issue
-    # #135 moved them out of hard-coded constants), but this module overrides
-    # all three before anything leaves it: GENERATION_TOOL becomes the run's
-    # ACTUAL provider/model and the review names become a non-claiming
-    # disclaimer. Labelling them household_token would send the egress guard to
-    # re-resolve them against household.yaml and refuse the override as a
-    # tampered value -- checking the wrong claim. Their in-run value is this
-    # run's own fact, not a household one, so they travel as caller-asserted
-    # literal text, which is exactly what they are.
+    # The provenance statement is household-sourced in report_tokens.py, but
+    # this module overrides it before anything leaves it. Labelling it
+    # household_token would send the egress guard to re-resolve it against
+    # household.yaml and refuse the override as a tampered value -- checking
+    # the wrong claim. Its in-run value is this run's own fixed sentence, so
+    # it travels as caller-asserted literal text, which is what it is.
     if name in PROVENANCE_OVERRIDDEN:
         return False
     spec = rt.TOKENS.get(name, {})
@@ -798,7 +795,7 @@ def load_cache(cache_dir, block_id, key):
 
 def load_and_validate_cache(cache_dir, block_id, key, allowed_tokens):
     """load_cache(), but REVALIDATED against today's rules before being
-    trusted (Codex review, finding 2): a cache entry written before the
+    trusted (review, finding 2): a cache entry written before the
     HTML-structure validator, the word-number patterns, or the per-block
     scope restriction existed -- or one corrupted on disk -- must never be
     spliced into the document just because its hash key still happens to
@@ -954,46 +951,29 @@ def generate_prose_fragment(block, scope_values, provider, model, env, llm_call)
 # Rendering: splice every block's fragment, then one global token pass.
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-# The provenance sentence (Codex review pass 3, finding 1). report-template.
-# html:641 is FIXED prose, shared verbatim with this repo's own hand-
-# authored index.html, and it must never be edited by this PR (verified
-# byte-identical throughout). That sentence's surrounding GRAMMAR --
-# "were then independently reviewed... and adversarially reviewed...", "was
-# subsequently re-worked... to incorporate the findings of both reviews" --
-# independently asserts a review-and-rework process happened, regardless of
-# what REVIEW_TOOL_1/REVIEW_TOOL_2 resolve to. apply_provenance_overrides()
-# swapping those two tokens for REVIEW_DISCLAIMER neutralizes the TOOL NAMES
-# but not the fixed clauses around them -- a generated report's rendered
-# sentence ended up simultaneously naming a disclaimer and asserting (via
-# that fixed grammar) that a review took place, which for a fork's own run
-# it did not. The only fix that doesn't touch the template is to replace the
-# WHOLE fixed sentence, verbatim-matched first so a future template edit
-# fails closed here instead of silently leaving a false claim in place --
-# the same literal-substring-find-and-replace technique fill_chart_data()
-# already uses for the const D placeholders, applied here instead of via
-# {{TOKEN}} substitution because there is no honest way to fill
-# REVIEW_TOOL_1/REVIEW_TOOL_2 that keeps the surrounding clauses true.
+# The provenance slot. report-template.html carries one fixed slot,
+# "How this report was produced: {{PROVENANCE_STATEMENT}}". For a generated
+# page the whole slot is replaced HERE, by literal find-and-replace before the
+# token pass runs, with this module's own statement. Two reasons it is not
+# left to token substitution: the statement carries markup (token values are
+# HTML-escaped), and no placeholder then survives for a sneaked-in answer to
+# fill. The slot is matched verbatim first, so a template edit that moves or
+# rewords it fails closed here instead of publishing whatever the template
+# now says -- the same technique fill_chart_data() uses for const D.
 # ---------------------------------------------------------------------------
 PROVENANCE_SENTENCE_LITERAL = (
-    "<b>How this report was produced:</b> generated with <b>{{GENERATION_TOOL}}</b>; the "
-    "data, methodology, and conclusions were then independently reviewed with "
-    "<b>{{REVIEW_TOOL_1}}</b> and adversarially reviewed with <b>{{REVIEW_TOOL_2}}</b>; the "
-    "analysis was subsequently re-worked in {{GENERATION_TOOL}} to incorporate the findings "
-    "of both reviews.")
+    "<b>How this report was produced:</b> {{PROVENANCE_STATEMENT}}")
 PROVENANCE_SENTENCE_REPLACEMENT = (
-    "<b>How this report was produced:</b> generated with <b>{{GENERATION_TOOL}}</b>, filling "
-    "this template directly from the committed data artifacts via "
-    "<code>analysis/generate_report.py</code>; no independent or adversarial review of this "
-    "specific run has been performed.")
+    "<b>How this report was produced:</b> " + GENERATED_PROVENANCE_STATEMENT)
 
 
 def rewrite_provenance_sentence(html):
-    """Replace report-template.html's fixed REPORT-REQUIREMENTS.md section 11 provenance
-    sentence with an honest one for a generated report -- see the module
+    """Replace report-template.html's REPORT-REQUIREMENTS.md section 11 provenance
+    slot with the statement of a generated report -- see the module
     comment above PROVENANCE_SENTENCE_LITERAL. Fails closed (SystemExit,
-    naming the problem) if the literal sentence is not found verbatim,
-    rather than silently leaving the false review claim in place or
-    guessing at a replacement in the wrong spot."""
+    naming the problem) if the slot is not found verbatim, rather than
+    leaving a household's review answers to describe this run or guessing
+    at a replacement in the wrong spot."""
     if PROVENANCE_SENTENCE_LITERAL not in html:
         raise SystemExit(
             "generate_report: the REPORT-REQUIREMENTS.md section 11 provenance sentence was not found "
@@ -1131,7 +1111,7 @@ def run(*, provider=None, model=None, only=None, resume=False, dry_run=False,
         if not provider:
             raise SystemExit("generate_report: --provider is required for a real run")
         if only:
-            # Codex review (also filed as issue #66): a --only run leaves
+            # review (also filed as issue #66): a --only run leaves
             # every OTHER block's raw <!-- TODO --> comment untouched in the
             # template, and render() splices fragments.get(b.id, b.full_
             # comment) for every block in the FULL document -- an out-of-
@@ -1178,7 +1158,7 @@ def run(*, provider=None, model=None, only=None, resume=False, dry_run=False,
             elif cls == "human":
                 if b.id in human_answers:
                     answer = human_answers[b.id]
-                    # Codex review (pass 2), finding 2: a human-supplied
+                    # review (pass 2), finding 2: a human-supplied
                     # answer is expected and allowed to state real,
                     # researched figures (unlike LLM prose, which is
                     # distrusted specifically for INVENTING numbers) -- so it
