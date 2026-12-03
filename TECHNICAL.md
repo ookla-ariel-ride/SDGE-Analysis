@@ -1237,7 +1237,7 @@ with crossover markers.
    the TOU structure in force when it was produced × (that year's utility average
    residential rate ÷ the current average rate), a published-rate index, never today's
    rates back-cast. The model steps the structure on `TOU_CHANGE_DATE` (2026-03-01, the
-   configured date; the evidence bounds it per scenario, below), inside a calendar
+   configured date; the evidence for each scenario is described below), inside a calendar
    year. That year is valued day by day from the dated daily production in
    `data/pvoutput_daily.csv`: days before the change date at the old-structure value,
    days from it on at the current-structure value (`blend_for()`). The artifact records

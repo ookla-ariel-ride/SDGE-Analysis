@@ -492,9 +492,12 @@ def unseparated_change_dates(audit, march_april_midday, differ=windows_differ):
     quantities exclude it, in either scenario. Latest: the first day from there on
     whose hours the scenario's earlier windows and the current windows assign
     differently. Any change date up to and including that day gives every metered
-    interval the same period, so the printed quantities are the same; a later one
-    leaves that day on the earlier windows, which the audited statement containing
-    it contradicts. Exits when the audit does not support either end."""
+    interval the same period, so the printed quantities are the same. With the
+    March/April window, no later change date is scored against the statements, so
+    that day is the last with identical assignments and not a bill-fit bound.
+    Without the window, that day must equal the last day the audit ties for the
+    best fit, and the audit scores every later date in the statement period.
+    Exits when the audit does not support either end."""
     tied = sorted(dt.date.fromisoformat(d)
                   for d in audit["midday_sop_changeover"]["indistinguishable_days"])
     if audit["rules"]["as_billed"]["buckets_failing"]:
@@ -703,11 +706,16 @@ if __name__ == "__main__":
                         "first later day on which the scenario's earlier windows "
                         "and the current windows put any hour in different TOU "
                         "periods; every change date in that range gives each "
-                        "metered interval the same period. The range is the "
-                        "set of dates with identical interval assignments; no "
-                        "later change date is scored against the statements, so "
-                        "the last day is not an upper bound that the bills "
-                        "establish"),
+                        "metered interval the same period. In the main "
+                        "scenario the range is the set of dates with identical "
+                        "interval assignments; no later change date is scored "
+                        "against the statements, so its last day is not an "
+                        "upper bound that the bills establish. In the scenario "
+                        "without the March and April window the range equals "
+                        "the days the bill audit ties for the best fit; the "
+                        "audit scores every change date in the statement "
+                        "period that spans the changeover, and each later date "
+                        "fits worse"),
                     **{k: {"earliest": v["earliest"], "latest": v["latest"]}
                        for k, v in scenarios.items()},
                 },

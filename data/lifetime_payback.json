@@ -8,7 +8,7 @@
   "production_before_kwh": 2098,
   "production_from_kwh": 7795,
   "unseparated_dates": {
-   "rule": "change dates the committed evidence cannot separate, per scenario: from the earliest day the bill audit leaves tied for the changeover (data/tou_audit_summary.json midday_sop_changeover.indistinguishable_days) to the first later day on which the scenario's earlier windows and the current windows put any hour in different TOU periods; every change date in that range gives each metered interval the same period. The range is the set of dates with identical interval assignments; no later change date is scored against the statements, so the last day is not an upper bound that the bills establish",
+   "rule": "change dates the committed evidence cannot separate, per scenario: from the earliest day the bill audit leaves tied for the changeover (data/tou_audit_summary.json midday_sop_changeover.indistinguishable_days) to the first later day on which the scenario's earlier windows and the current windows put any hour in different TOU periods; every change date in that range gives each metered interval the same period. In the main scenario the range is the set of dates with identical interval assignments; no later change date is scored against the statements, so its last day is not an upper bound that the bills establish. In the scenario without the March and April window the range equals the days the bill audit ties for the best fit; the audit scores every change date in the statement period that spans the changeover, and each later date fits worse",
    "main": {
     "earliest": "2026-02-28",
     "latest": "2026-05-01"
