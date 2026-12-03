@@ -819,7 +819,7 @@ def compute_package_gross_imports():
     # post_behavior.mid/high now use. An earlier version of this function
     # passed no charge_kw at all, silently defaulting to the OLD symmetric
     # 11.5 kW charge behavior for both -- missed entirely by issue #40's
-    # original consumer audit (Codex adversarial review caught it).
+    # original consumer audit.
     mid_imp, mid_exp, mid_served, _ = bdp.run_batt(d, imp_sh, exp_sh, 13.5,
                                              bdp.PUBLISHED_POLICY,
                                              charge_kw=bdp.CHARGE_KW)
@@ -1089,8 +1089,7 @@ def build_package_floor_fractions(floor, gross):
 
 
 def build_baseline_floor_fraction(gross):
-    """Finding 1, issue #7 FOURTH adversarial review (a Codex pass over the
-    already-committed script). §12's report prose compared
+    """Issue #7. §12's report prose compared
     model_baseline_current_rates (data/package_results.json -- a FULLY
     current-rate MODEL of the no-package/baseline scenario: the household's
     own historical interval data, priced at TODAY'S tariff throughout,

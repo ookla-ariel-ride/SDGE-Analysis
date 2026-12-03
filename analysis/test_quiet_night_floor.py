@@ -906,9 +906,8 @@ def case_night_floor_cross_checks_the_published_phantom_figure():
 def case_issue_114_investigation_matches_the_committed_artifact():
     """Issue #114: this module's own docstring and TECHNICAL.md 3.28 cite
     specific EV-absence counts, a July gate-sweep table, and two boundary
-    nights' 1-5am max power -- two rounds of Codex adversarial review each
-    caught a factual error in an earlier, hand-computed version of these
-    same claims (no test existed to catch them). Pins the real, executed
+    nights' 1-5am max power -- a hand-computed version of these
+    claims with no test can carry a factual error. Pins the real, executed
     values -- both against a fresh run AND against the committed artifact,
     so neither can silently drift from the other or from what the prose
     actually says."""
@@ -929,7 +928,7 @@ def case_issue_114_investigation_matches_the_committed_artifact():
     expected_n = {"1-5h": 69, "0-5h": 49, "0-6h": 42, "1-6h": 59, "21-6h(+1d)": 40}
     got_n = {k: v["n"] for k, v in fresh["ev_absence_by_window"].items()}
     assert got_n == expected_n, got_n
-    # Codex review round 3: the wrapped window's own archive-boundary
+    # The wrapped window's own archive-boundary
     # exclusion means its denominator is 364, not the 365 every other
     # window uses -- pin that explicitly so a reader (or future prose edit)
     # can't silently treat "40" as directly comparable to the 365-night
@@ -937,7 +936,7 @@ def case_issue_114_investigation_matches_the_committed_artifact():
     expected_eligible = {"1-5h": 365, "0-5h": 365, "0-6h": 365, "1-6h": 365, "21-6h(+1d)": 364}
     got_eligible = {k: v["n_eligible_nights"] for k, v in fresh["ev_absence_by_window"].items()}
     assert got_eligible == expected_eligible, got_eligible
-    # Codex review round 2's DST-vs-archive-boundary fix is NOT independently
+    # The DST-vs-archive-boundary handling is NOT independently
     # exercised by this pinning check on this household's real data: the two
     # DST-transition nights checked directly (2025-11-01/2026-03-07's own
     # wrapped 21-6h windows, spanning 2025-11-02's fall-back and 2026-03-08's

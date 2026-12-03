@@ -258,7 +258,7 @@ def case_cooking_fuel_evidence_reads_only_the_public_appliance_fuels_field():
     'answered_but_not_interpreted' is a real third state, distinct from
     'not determined' AND from any claim of resolution, since appliance_
     fuels is unstructured free text this script deliberately does not
-    parse (Codex adversarial review, issue #20 -- presence alone used to
+    parse (issue #20 -- presence alone must not
     be conflated with a favorable resolution)."""
     real_path, real_cache = _hh.PATH, _hh._cache
     tmp_dir = tempfile.TemporaryDirectory()
@@ -287,7 +287,7 @@ def case_third_end_use_gap_bracket_arithmetic():
     assert gap["not_priced_here"] is True
     assert gap["possible_dryer_pct_of_floor_range"][0] < gap["possible_dryer_pct_of_floor_range"][1]
     assert "NOT DETERMINED" in gap["gap"]
-    # Finding 2 (Codex adversarial review, issue #20 round 2): the same
+    # Issue #20: the same
     # bracket arithmetic, now also sized for cooking -- consumed by
     # water_heater_share_sensitivity's own benchmark_incompatibility_check.
     lo_c, hi_c = A.COOKING_THERMS_YR_RANGE
@@ -307,7 +307,7 @@ def case_third_end_use_gap_defers_to_appliance_fuels_when_present():
 
 @case
 def case_third_end_use_gap_does_not_claim_resolved_from_mere_presence():
-    """Codex adversarial review, issue #20 (MEDIUM, all_electric_endgame.py):
+    """Issue #20 (all_electric_endgame.py):
     appliance_fuels is UNSTRUCTURED free text, not a fixed enum -- ANY
     non-null answer, even one that literally says 'cooking: gas', used to
     be reported as 'resolved by household.appliance_fuels's own recorded
@@ -343,7 +343,7 @@ def case_gas_end_use_enumeration_sums_to_the_metered_total():
 # ---------------------------------------------------------------------------
 # AC3/AC4 -- _priced_at_top_of_ladder / _floor_capped_days / floor_savings_by_period
 #
-# Codex adversarial review, issue #20 round 1, Finding 1: floor removal must
+# Issue #20: floor removal must
 # be priced at the TOP of the tier ladder (the marginal, most-expensive
 # rung), not the bottom -- a first version got this backwards. The case
 # below reproduces the reviewer's own hand-worked counterexample exactly:
@@ -356,8 +356,7 @@ def case_gas_end_use_enumeration_sums_to_the_metered_total():
 # ---------------------------------------------------------------------------
 @case
 def case_priced_at_top_of_ladder_matches_reviewers_hand_worked_example():
-    """The exact counterexample from Codex adversarial review, issue #20
-    round 1, Finding 1: proves floor removal is priced at the marginal
+    """A hand-worked counterexample (issue #20): proves floor removal is priced at the marginal
     (top) end of the ladder, matching a true whole-bill before/after delta,
     not the bottom end a first, buggy version used."""
     total, allowance, br, nbr, removed = 60.0, 20.0, 2.00, 2.38, 11.0
@@ -572,7 +571,7 @@ def case_build_wh_load_series_conserves_energy_across_distributions():
 
 @case
 def case_build_wh_load_series_scenario_key_is_super_off_peak_not_midday():
-    """Finding 2 (Codex review pass, issue #20 round 3): this scenario
+    """Issue #20: this scenario
     concentrates load into rates.period()'s 'sop' intervals, which on this
     household's EV-TOU-5 tariff run 00:00-06:00 plus weekday 10:00-14:00 and
     weekend 00:00-14:00 -- mostly overnight/early-morning, not clock-time
@@ -728,8 +727,8 @@ def case_service_headroom_check_not_determined_with_enough_spaces_but_no_adjacen
     confidence: 'position map partial'), so the honest verdict is
     'not_determined', not 'pass' -- this test would catch a reimplementation
     that conflated 'enough spaces' with 'a confirmed fit'. ampacity_verdict
-    is ALSO 'not_determined' here, not 'pass' (Codex review, issue #20
-    round 5, Finding 1): plenty of spare amperage remains after the water
+    is ALSO 'not_determined' here, not 'pass' (issue #20): plenty of spare amperage
+    remains after the water
     heater's own fixed code load, but no specific furnace heat-pump model
     is ever selected in this issue's own analysis (heat_pump_conversion.py
     prices a COP bracket, not one nameplate MCA), so the heat pump's own
@@ -771,7 +770,7 @@ def case_service_headroom_check_ampacity_fails_when_code_load_exceeds_conservati
 
 @case
 def case_service_headroom_check_ampacity_never_passes_even_with_abundant_spare():
-    """Codex `review` pass, issue #20 round 5, Finding 1: the cumulative
+    """Issue #20: the cumulative
     service-headroom check never debited the furnace heat pump's OWN
     electrical demand -- it took heat_pump_only's remaining_headroom_a
     (itself a SOLVED-FOR 'largest MCA that fits with nothing else added'
@@ -1600,11 +1599,10 @@ def case_tier_interaction_overstatement_fails_closed_on_missing_nonbaseline_rate
 
 
 # ---------------------------------------------------------------------------
-# Finding 1 (round 2): joint_electric_cost_scenario / electric_interaction_
+# joint_electric_cost_scenario / electric_interaction_
 # overstatement -- the ELECTRIC-side counterpart to tier_interaction_
-# overstatement above. A first version of the Finding-1 fix (issue #20
-# round 1) corrected only the GAS side; Codex adversarial review round 2
-# found the electric side was still summing two independently-rebilled
+# overstatement above (issue #20). Correcting only the GAS side leaves the
+# electric side summing two independently-rebilled
 # scenarios, letting both conversions claim the same exported solar kWh.
 # ---------------------------------------------------------------------------
 def _rebill_with_added_series(d, series):
@@ -1758,7 +1756,7 @@ def case_build_threads_the_capped_daily_shape_into_the_joint_furnace_rebill():
     would raise SystemExit on if the two artifacts were regenerated from
     different private data (see the two negative-test cases immediately
     below, which prove each of build()'s own two guards actually fires --
-    Codex `review`, issue #127 round 2: neither guard had a test proving it
+    Issue #127: neither guard had a test proving it
     could ever trip)."""
     _require_archive()
     out = A.build()
@@ -1831,7 +1829,7 @@ def _staged_hpc_json(td, mutate):
 
 @case
 def case_build_fails_closed_on_a_stale_reconciled_heating_therms():
-    """Issue #127, Codex `review` round 2: the therms-total guard must
+    """Issue #127: the therms-total guard must
     actually fire on a real drift, not merely agree with itself on
     unmodified data (a tautology that proves nothing). Corrupts ONLY
     reconciled_heating_therms_yr in a staged copy of the real artifact by
@@ -1859,7 +1857,7 @@ def case_build_fails_closed_on_a_stale_reconciled_heating_therms():
 
 @case
 def case_build_fails_closed_on_a_stale_furnace_electric_cost_with_matching_therms_total():
-    """Issue #127, Codex `review` round 2 (the harder case): a stale
+    """Issue #127 (the harder case): a stale
     artifact whose reconciled_heating_therms_yr still happens to agree
     (redistributed across different days, same annual total) must still be
     caught -- this is exactly the gap the therms-only guard above cannot
@@ -2141,7 +2139,7 @@ def case_water_heater_share_sensitivity_synthetic_never_reports_a_fourth_scenari
 
 @case
 def case_water_heater_share_sensitivity_reports_three_scenarios():
-    """Finding 1 (Codex `review` pass, issue #20 round 4): exactly THREE
+    """Issue #20: exactly THREE
     live scenarios are reported -- 100%/72.3%/21.2% -- never a fourth
     "0%-share" scenario with its own $0.00/yr payback row. A prior version
     published such a scenario (the dryer's and cooking's own high-end
@@ -3063,8 +3061,8 @@ def case_build_end_to_end_on_the_real_archive():
     seq = out["sequencing_and_paybacks"]
     assert seq["fixed_charge_release_usd"] == 0.0
     hr = out["service_headroom_check"]
-    # ampacity_verdict can never be 'pass' (Codex review, issue #20 round
-    # 5, Finding 1) -- no specific furnace heat-pump model is selected
+    # ampacity_verdict can never be 'pass' (issue #20) -- no specific furnace heat-pump
+    # model is selected
     # anywhere in this issue's own analysis, so a real fit is never
     # knowable from this artifact, only 'fail' or 'not_determined'.
     assert hr["ampacity_verdict"] in ("fail", "not_determined"), hr

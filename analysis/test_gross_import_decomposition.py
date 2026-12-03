@@ -435,8 +435,7 @@ def case_identifiability_robustness_check_reports_an_alternative_shape_honestly(
     # This alternative scenario's own terms must sum to the SAME observed
     # printed NBC-usage change the baseline scenario does -- the back-solve
     # guarantees this by construction, and it is the property that makes
-    # the two scenarios' terms meaningfully comparable in the first place
-    # (Codex's own explicit request after finding 1 of this pass).
+    # the two scenarios' terms meaningfully comparable in the first place.
     observed_delta = decomp["observed_delta_gross_kwh"]
     assert abs(robust["decomposed_sum_kwh_this_scenario"] - observed_delta) < 0.1, (
         f"EV-concentrated scenario's own terms ({robust['consumption_term_kwh_this_scenario']} "

@@ -397,7 +397,7 @@ def case_extract_all_refuses_a_period_the_csv_does_not_expect():
 
 @case
 def case_extract_all_refuses_a_duplicated_period_section():
-    """Third Codex review pass: got_periods used to be a set comprehension over
+    """`got_periods` used to be a set comprehension over
     section periods, which silently collapses a PDF that prints the SAME billing
     period twice -- the missing/extra check (built from set difference) can't see
     a duplicate at all, since set membership doesn't track multiplicity, so a

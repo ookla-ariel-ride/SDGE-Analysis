@@ -124,7 +124,7 @@ def case_cost_model_is_reproducible_from_the_reports_own_anchors():
 
 @case
 def case_cost_anchors_are_only_the_two_same_power_configs():
-    """Codex adversarial review (second pass): fitting all four quoted configs
+    """Fitting all four quoted configs
     together confounds energy cost with power cost, since only the two Tesla
     configs share the energy sweep's own 11.5 kW reference power. The fit must
     use ONLY those two -- the other two are documented context, never anchors."""
@@ -323,7 +323,7 @@ def case_sensitivity_is_energy_not_power_for_this_house():
 
 @case
 def case_sensitivity_elasticity_is_a_local_property_not_a_raw_span():
-    """Codex adversarial review (second pass): a raw top-to-bottom span between
+    """A raw top-to-bottom span between
     two arbitrarily-chosen grid endpoints can flip under a different choice of
     endpoints without any real change in sensitivity. The elasticity computed
     here must instead come from a centered difference AT the shared reference
@@ -343,7 +343,7 @@ def case_sensitivity_elasticity_is_a_local_property_not_a_raw_span():
 
 @case
 def case_elasticity_derivative_is_exact_on_an_asymmetric_quadratic_grid():
-    """Codex adversarial review (third pass): a plain secant between the two
+    """A plain secant between the two
     neighbors estimates the derivative at their MIDPOINT, not at the
     reference, whenever the grid is asymmetric around the reference (true for
     both real grids here). The corrected unequal-spacing 3-point formula must
@@ -412,7 +412,7 @@ def case_shipping_products_payback_matches_index_html_s6_range():
 
 @case
 def case_steady_state_shipping_saves_stay_close_to_the_canonical_single_pass_artifact():
-    """The steady-state correction (Codex adversarial review, third pass)
+    """The steady-state correction
     deliberately makes this artifact's shipping-product savings differ
     slightly from battery_dispatch_policies.json's own pw3/pw3x figures --
     that canonical artifact stays single-pass by design (correcting it is a
@@ -572,7 +572,7 @@ def case_steady_state_run_and_sweep_thread_charge_kw_through_to_run_batt():
 
 @case
 def case_sweep_routes_the_expansion_charge_rate_only_above_the_bare_unit_reference():
-    """issue #40 Finding 1 (Codex adversarial review): an earlier version of
+    """issue #40: an earlier version of
     _sweep() applied CHARGE_KW (the BARE-unit 5 kW rate) uniformly to every
     energy-grid point, including 27 kWh and above -- capacities that require
     at least one expansion pack and so are cited at CHARGE_KW_WITH_EXPANSION
@@ -634,7 +634,7 @@ def case_sweep_routes_the_expansion_charge_rate_only_above_the_bare_unit_referen
 
 @case
 def case_power_sweep_holds_charge_kw_fixed_at_every_point_not_symmetric_with_discharge():
-    """Codex adversarial review, fourth pass: the power sweep is supposed to
+    """The power sweep is supposed to
     isolate discharge power as the SOLE varying dimension. An earlier version
     passed charge_kw=CHARGE_KW only at the one real REF_POWER_KW anchor and
     let every OTHER power-sweep point fall back to charge_kw=None (symmetric
@@ -683,7 +683,7 @@ def case_power_sweep_holds_charge_kw_fixed_at_every_point_not_symmetric_with_dis
 
 @case
 def case_energy_elasticity_charge_held_fixed_diagnostic_is_close_to_the_published_number():
-    """Codex adversarial review, fourth pass: the published energy elasticity's
+    """The published energy elasticity's
     flanking point above the 13.5 kWh reference (15 kWh) correctly uses the
     real with-expansion charge rate (8 kW) while the reference point uses the
     bare-unit rate (5 kW) -- a small second variable in that one derivative.
@@ -778,7 +778,7 @@ def case_committed_sizing_curve_artifact_27kwh_point_matches_the_expansion_rate_
 @case
 def case_committed_artifact_power_sweep_confound_fix_is_reflected():
     """Regression guard on the committed artifact for the power sweep's own
-    charge-power confound fix (Codex adversarial review, fourth pass): pins
+    charge-power confound fix: pins
     power_elasticity to the value produced once charge_kw is held fixed at
     every power-sweep point (0.0023 current-behavior; ~0, not the old
     0.0004, post-behavior -- floating-point noise around a true zero once

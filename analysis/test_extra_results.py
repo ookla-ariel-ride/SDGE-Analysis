@@ -221,7 +221,7 @@ def case_missing_escalation_key_aborts():
 
 @case
 def case_unexpected_new_top_level_key_aborts():
-    """Codex review, issue #34, pass 2: a NEW, unrecognized top-level key
+    """Issue #34: a NEW, unrecognized top-level key
     must not be silently passed through unvalidated -- that would let a
     future addition become an effectively-owned-but-never-investigated
     field, exactly the kind of unowned content this issue was opened to

@@ -100,7 +100,7 @@ P26_END = dt.date(2026, 6, 26)
 
 # The decomposition's own hourly counterfactual (decomposition_block) needs a
 # SECOND, independent fix for the identical day-count issue at the SIMULATION
-# level (Codex review pass 2, finding 1): scaling the real 29-day P26_START..
+# level: scaling the real 29-day P26_START..
 # P26_END hourly vector to hit a 32-day bill total compresses 3 missing days'
 # worth of energy into 29 real hours, distorting the nonlinear
 # max(0, load-production) overlap the whole method depends on -- a real,
@@ -427,7 +427,7 @@ def template_hourly_vectors():
     TEMPLATE_START..TEMPLATE_END (May 25-June 25, 2026 -- 32 real days,
     matching PERIOD_2024's own day count and calendar span exactly). This is
     the shared REAL base both years' back-solves in decomposition_block
-    scale from (Codex review pass 2, finding 1) -- unlike
+    scale from -- unlike
     hourly_reconstruction()'s 29-day P26_START..P26_END window (kept
     unchanged, used for an arithmetic comparison and endpoint calibration),
     no vector here is ever asked to represent a day count it wasn't actually
@@ -495,7 +495,7 @@ def _solve_year_scales(ct_template, prod_template, correction, net_exact, gross_
     the value that makes the simulated corner match THIS year's bill
     exactly.
 
-    Codex review pass 2, finding 1: an earlier draft treated 2026 as
+    An earlier draft treated 2026 as
     automatically "the template, scale=1" and only back-solved 2024,
     implicitly assuming the real 29-day 2026 billed window and a 32-day
     period were the SAME shape -- exactly the compression artifact this
@@ -728,8 +728,8 @@ def identifiability_robustness_check(bill, prod, cons, hourly, decomposition):
     reported split, while still satisfying the exact same bill totals.
 
     This function re-solves BOTH years (the same symmetric construction as
-    decomposition_block's own _solve_year_scales, Codex review pass 2,
-    finding 1) under ONE genuinely different, data-grounded shape
+    decomposition_block's own _solve_year_scales)
+    under ONE genuinely different, data-grounded shape
     assumption -- ALL of a year's consumption difference from the template
     concentrated in EV-charging hours specifically (detect_sessions already
     isolates which hours those are, over the SAME 32-day template window) --

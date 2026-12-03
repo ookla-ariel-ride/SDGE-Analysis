@@ -36,8 +36,8 @@ expansion) charges at 5 kW; a unit WITH UP TO 3 EXPANSION packs (>13.5 kWh
 -- any expansion at all re-rates the charge port) charges at 8 kW. An
 earlier version of this script applied the bare-unit 5 kW figure to EVERY
 energy-grid point, including 27 kWh (one expansion pack) and beyond,
-contradicting the very datasheet split these research notes record (Codex
-adversarial review caught this). The ENERGY sweep holds discharge power at
+contradicting the very datasheet split these research notes record.
+The ENERGY sweep holds discharge power at
 REF_POWER_KW (11.5 kW) at every capacity, so every point on it is genuinely
 this household's real Powerwall-3-family hardware, and now uses the correct
 charge cap PER POINT: 5 kW at and below the bare unit's 13.5 kWh, 8 kW
@@ -52,7 +52,7 @@ hypothetical 5 kW or 15 kW discharge unit has no cited charge rating of its
 own -- but that let charge power drift uncontrolled alongside the swept
 discharge dimension (from 5 kW at the reference to whatever the flanking
 discharge value was), a second variable moving alongside the one the sweep
-is named for and meant to isolate (Codex adversarial review, fourth pass).
+is named for and meant to isolate.
 This household's actual battery never changes its own capacity or charge
 circuitry in this sweep -- only the hypothetical discharge rating varies --
 so holding charge at the one real, known figure genuinely isolates
@@ -74,8 +74,8 @@ report's other two researched configs (IQ 5P $8,500/5 kWh at 3.8 kW, IQ 10C
 $13,000/10 kWh at 7.1 kW) are deliberately EXCLUDED from this fit: their own kW
 differs from the energy sweep's 11.5 kW reference, so blending them in would
 price some of their own lower power capability into a per-kWh rate applied to
-a fixed-11.5kW sweep — confounding energy cost with power cost (Codex
-adversarial review, second pass). An earlier version of this script fit all
+a fixed-11.5kW sweep — confounding energy cost with power cost. An earlier version of
+this script fit all
 four configs together ($512.80/kWh blended), materially higher than the
 same-power pair's $437.04/kWh, because the smaller units' own lower power
 capability was silently priced into the per-kWh rate.
@@ -94,15 +94,14 @@ neighbors in each sweep, normalized to percent-change-in-save per percent-
 change-in-the-dimension. This is a genuinely local derivative property, immune
 to how far either grid happens to extend beyond that neighborhood. An earlier
 version compared raw top-to-bottom dollar spans across the two (differently
-sized, differently ranged) grids instead — Codex adversarial review, second
-pass: that comparison is not apples-to-apples and can flip under an arbitrary
+sized, differently ranged) grids instead:
+that comparison is not apples-to-apples and can flip under an arbitrary
 choice of grid endpoints, so it was replaced. A version after that used a
 plain secant between the reference's two neighbors, which is only centered AT
 the reference when the grid is symmetric around it — not true for either grid
-here — so it was replaced again with the proper unequal-spacing formula
-(Codex adversarial review, third pass).
+here — so it was replaced again with the proper unequal-spacing formula.
 
-Energy elasticity's own confound (Codex adversarial review, fourth pass): the
+Energy elasticity's own confound: the
 published energy elasticity's flanking point ABOVE the 13.5 kWh reference (15
 kWh) correctly uses the with-expansion charge rate (8 kW, real hardware at
 that capacity) while the reference point itself uses the bare-unit rate (5
@@ -217,8 +216,8 @@ def _steady_state_run(d, imp0, gen0, cap, power, policy=None, charge_kw=None):
     behavior, which ends the year near-empty) or un-recovered "stranded"
     ending charge (post-behavior, which can end the year over 90% full),
     contaminating the reported annual savings, marginals, and knee with an
-    arbitrary boundary effect that grows with capacity (Codex adversarial
-    review, third pass). Fixed here by iterating run_batt, feeding each pass's
+    arbitrary boundary effect that grows with capacity. Fixed here by iterating
+    run_batt, feeding each pass's
     ending SOC forward as the next pass's starting SOC, until they converge to
     within STEADY_STATE_TOL_KWH -- a steady annual charge/discharge cycle.
 
@@ -274,8 +273,8 @@ def _sweep(d, imp0, gen0, base_bill, grid, dim, charge_kw=None, charge_kw_with_e
     discharge unit has no cited charge rating of its own. That let charge
     power drift uncontrolled alongside the swept discharge dimension between
     the reference and its neighbors, confounding the power-elasticity
-    derivative specifically with a second moving variable (Codex adversarial
-    review, fourth pass). This household's battery never changes its own
+    derivative specifically with a second moving variable. This household's battery
+    never changes its own
     charge circuitry in this sweep -- only the hypothetical discharge rating
     varies -- so fixing charge at the one real, known figure isolates
     discharge power as the sole varying dimension; charge_kw_with_expansion
@@ -378,7 +377,7 @@ def _local_elasticity(rows, key, ref_value):
     reference's own row and its two immediate neighbors: (% change in save)
     / (% change in the dimension). A local derivative property -- unlike a
     raw top-to-bottom span, it does not depend on how far either grid extends
-    beyond that neighborhood (Codex adversarial review, second pass).
+    beyond that neighborhood.
 
     An earlier version used a plain secant between the two neighbors (hi.save
     - lo.save) / (hi.key - lo.key), which estimates the derivative at the
@@ -389,8 +388,7 @@ def _local_elasticity(rows, key, ref_value):
     (h0 = ref-lo, h1 = hi-ref) reduces to the ordinary centered difference
     when h0 == h1, and is EXACT (not merely a better approximation) for any
     quadratic through the three points -- verified directly in
-    analysis/test_battery_sizing_curve.py against a known f(x) = x^2 (Codex
-    adversarial review, third pass)."""
+    analysis/test_battery_sizing_curve.py against a known f(x) = x^2."""
     idx = next(i for i, r in enumerate(rows) if r[key] == ref_value)
     if idx == 0 or idx == len(rows) - 1:
         raise SystemExit(
@@ -417,7 +415,7 @@ def _lagrange_slope(h0, h1, f0, f1, f2):
 
 def _energy_elasticity_charge_held_fixed(d, imp0, gen0, base_bill, energy_rows):
     """Diagnostic-only counterfactual for the energy elasticity's own small
-    confound (Codex adversarial review, fourth pass): the published energy
+    confound: the published energy
     elasticity's flanking point ABOVE REF_ENERGY_KWH (15 kWh) correctly uses
     CHARGE_KW_WITH_EXPANSION (8 kW, real hardware at that capacity) while the
     reference point (13.5 kWh) uses CHARGE_KW (5 kW) -- a second variable

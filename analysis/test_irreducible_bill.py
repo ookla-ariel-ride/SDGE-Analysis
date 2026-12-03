@@ -1260,7 +1260,7 @@ def case_minimum_bill_annual_trigger_is_the_sum_not_any_single_month():
     year -- one net-negative period, several larger net-positive periods,
     annual sum still positive -- must report annual_net_generator False even
     though a month-level any() check would say True for that one period. This
-    is exactly the scenario Codex identified as silently mishandled by the
+    is exactly the scenario silently mishandled by the
     retired ever_net_generator_in_window == any(...) logic.
 
     Uses group_periods_by_true_up_year() directly with a synthetic
@@ -1764,7 +1764,7 @@ def case_build_stops_on_a_cca_period_with_a_generation_credit_mismatch():
 
 @case
 def case_build_stops_on_an_unconfirmed_nbc_gross_check():
-    """Finding 2's second half (Codex's addition): if build_nbc_gross_check()
+    """If build_nbc_gross_check()
     ever comes back NOT CONFIRMED, build()/main() must refuse rather than
     publish an artifact whose NBC-on-gross proof did not check out."""
     _require_corpus()

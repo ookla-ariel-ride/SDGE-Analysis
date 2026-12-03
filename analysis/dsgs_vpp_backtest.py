@@ -493,7 +493,7 @@ def build_calendar(xlsx_path=RAW_XLSX):
     print(f"hardcoded MONTHLY_RATE_USD_PER_KW:   {MONTHLY_RATE_USD_PER_KW}")
     print(f"derived baseline ratio: {derived_baseline_ratio} "
           f"(hardcoded BASELINE_RATIO: {BASELINE_RATIO})")
-    # FAIL CLOSED on drift (issue #10 third Codex review round): this used to be a
+    # FAIL CLOSED on drift (issue #10): this used to be a
     # printed NOTICE only, so a --build-calendar run against an updated raw workbook
     # could publish a new calendar while every subsequent normal run kept using the
     # now-stale hardcoded MONTHLY_RATE_USD_PER_KW/BASELINE_RATIO constants, silently
@@ -604,7 +604,7 @@ def per_aggregation_sensitivity(d, xlsx_path=RAW_XLSX, reserve_frac=BACKUP_RESER
     and miss rate across all aggregations found, so the union-based headline figure
     (computed elsewhere from the committed calendar) can be reported alongside this
     range rather than as an unqualified point estimate. Also captures each
-    aggregation's OWN prestaged_sensitivity (issue #53, Codex adversarial review):
+    aggregation's OWN prestaged_sensitivity (issue #53):
     backtest(d, cal, ...) derives event_set entirely from the `cal` it is given, so
     calling it once per aggregation here already scopes run_batt_vpp(prestage=True)
     to that single aggregation's own calendar -- the union-calendar prestaged figure
@@ -713,9 +713,9 @@ def per_aggregation_sensitivity(d, xlsx_path=RAW_XLSX, reserve_frac=BACKUP_RESER
 # issue's own framing -- and the calendar's own shape, see below -- is about a
 # SAME-day scheduled test, not a household planning multiple days out).
 #
-# THE NOTICE CHAIN -- WHAT IS AND ISN'T CONFIRMED (Codex adversarial review, issue
-# #53, third pass: an earlier version of this note asserted "scheduled in advance"
-# without citing WHO knows how far ahead; this household's own category is DSGS
+# THE NOTICE CHAIN -- WHAT IS AND ISN'T CONFIRMED (issue #53:
+# "scheduled in advance" must cite WHO knows how far ahead; this household's own
+# category is DSGS
 # Option 3, Storage VPP -- see the module docstring's UDC2/Residential/Stationary/
 # 2-hr filter). CONFIRMED, from the CEC's own published DSGS Option 3 program FAQ
 # (dsgs.olivineinc.com/faq/, checked 2026-08): "VPP aggregators must notify the CEC
@@ -962,7 +962,7 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
     imp0 = d.Consumption.values.astype(float)
     gen0 = d.Generation.values.astype(float)
 
-    # ---- which months are PARTIALLY observed (issue #10 Codex review Finding 2) ----
+    # ---- which months are PARTIALLY observed (issue #10) ----
     # DSGS's own "Monthly DC" is an LMP-weighted average over ALL of that aggregation's
     # event hours in the month (see the CEC's own definition, module docstring). If this
     # household's measured window starts mid-month, some of that month's real event hours
@@ -970,9 +970,9 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
     # pricing the remaining, INCOMPLETE subset at the month's full published $/kW rate
     # would misrepresent a partial-month settlement as a complete one. Computed here,
     # before dispatch, so both the revenue AND the opportunity-cost calculations below can
-    # consistently exclude these months (a second Codex review pass found the opportunity
-    # cost was still being computed from the FULL event set including partial months, so
-    # net_revenue mixed a bill effect from a month whose gross revenue was zeroed out).
+    # consistently exclude these months (an opportunity cost computed
+    # from the FULL event set including partial months would make net_revenue
+    # mix in a bill effect from a month whose gross revenue is zeroed out).
     partial_months = sorted(set(r.date.month for r in outwin.itertuples())
                              & set(r.date.month for r in inwin.itertuples()))
     event_set_priced = {(dt_, h) for (dt_, h) in event_set if dt_.month not in partial_months}
@@ -1143,7 +1143,7 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
         f"${gross_revenue:,.2f} -- same order of magnitude as a partial (not full "
         "6-month) season at the program-terms rate.")
 
-    # Codex review, issue #53: the prestaged delta_vs_reactive note below must not
+    # Issue #53: the prestaged delta_vs_reactive note below must not
     # hardcode a "rises"/"is worth a real amount" narrative -- pre-staging can also
     # sacrifice more arbitrage value than it earns for a given calendar (a real
     # possibility per-aggregation, not just theoretical), so the wording is picked
@@ -1441,8 +1441,8 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
 def per_aggregation_sensitivity_or_preserved(d):
     """The per_aggregation_sensitivity field's value for the artifact: freshly
     computed if the private raw CEC archive is present, otherwise preserved from
-    whatever is already committed at RESULTS_JSON (issue #10 third Codex review
-    round). This script is CI_RUNNABLE (the normal run needs no archive), so a
+    whatever is already committed at RESULTS_JSON (issue #10). This script is
+    CI_RUNNABLE (the normal run needs no archive), so a
     CI/archive-less run MUST NOT overwrite the committed evidence this field
     carries with a placeholder -- an earlier version of this code did exactly
     that on every archive-less run, silently destroying the real 14-aggregation
@@ -1466,7 +1466,7 @@ def per_aggregation_sensitivity_or_preserved(d):
             "NOT COMPUTED: needs the private raw CEC archive, which this checkout "
             "does not have, and the previously committed artifact never computed "
             "this field either.")
-        # issue #53, Codex adversarial review: per_aggregation_sensitivity() now
+        # Issue #53: per_aggregation_sensitivity() now
         # also computes a prestaged_* range, but a PRESERVED dict (this archive-
         # less path) can only carry whatever was last computed WITH the archive --
         # if that was before this field existed, silently shipping the union

@@ -213,8 +213,8 @@ def case_solve_lp_respects_ev_exclusion():
 
 @case
 def case_solve_lp_combined_power_cap_row_is_normalized_not_two_independent_rows():
-    """Issue #40 correction: the combined-throughput row (Codex adversarial
-    review, fourth pass) is generalized to asymmetric charge/discharge rates
+    """Issue #40 correction: the combined-throughput row is generalized to asymmetric
+    charge/discharge rates
     via a NORMALIZED single row -- discharge_i/power_kw +
     (grid_topup_i+solar_absorbed_i)/charge_kw <= 1/4 -- not split into two
     INDEPENDENT rows. A first, WRONG attempt at this generalization used two
@@ -597,7 +597,7 @@ def case_check_conservation_detects_a_corrupted_aggregate():
 
 @case
 def case_check_conservation_allows_real_simultaneous_import_and_export():
-    """Codex adversarial review (third pass): simultaneous gross import AND
+    """Simultaneous gross import AND
     export in the SAME interval is EXPECTED and CORRECT when the real data
     itself has both (~6.3% of real intervals) -- an earlier, stricter check
     would have wrongly rejected exactly the intervals this fix exists to
@@ -616,8 +616,8 @@ def case_check_conservation_allows_real_simultaneous_import_and_export():
 def case_check_conservation_detects_manufactured_export():
     """exp must never exceed the real gen0 -- the battery may only ever
     absorb solar that would have been exported, never manufacture NEW
-    export beyond what the house actually generated (Codex adversarial
-    review, third pass). The fixture must still satisfy the aggregate
+    export beyond what the house actually generated. The fixture must still satisfy the
+    aggregate
     net-flow identity (charge=1, imp=exp=2) so THAT check doesn't fire
     first and mask the one under test."""
     imp0 = np.array([0.0])
@@ -637,8 +637,8 @@ def case_check_conservation_detects_manufactured_export():
 @case
 def case_check_conservation_detects_over_discharge_beyond_gross_import():
     """discharge must never exceed the real imp0 -- the battery may only
-    ever reduce import down to zero, never flip an interval to export
-    (Codex adversarial review, third pass). The fixture must still satisfy
+    ever reduce import down to zero, never flip an interval to export. The fixture must
+    still satisfy
     the aggregate net-flow identity (imp=-1 is not a physically valid
     value on its own, but this hand-crafted case exists purely to isolate
     the over-discharge check from the aggregate and over-export checks
@@ -698,7 +698,7 @@ def case_rolling_day_ahead_first_day_persists_from_the_last_day():
 
 @case
 def case_rolling_day_ahead_perfect_mode_has_zero_forecast_error():
-    """Codex adversarial review, fourth pass: perfect=True must skip the
+    """perfect=True must skip the
     persistence forecast entirely (planning against the REAL same-day data
     directly), so its own reported forecast error is exactly zero and it
     reports zero leaked days (the "leak" concept only applies to the
@@ -773,8 +773,8 @@ def case_day_ahead_perfect_horizon_never_beats_the_true_optimum():
 
 @case
 def case_day_ahead_leak_sensitivity_is_small_relative_to_the_full_gap():
-    """The disclosed leak-sensitivity figure (Codex adversarial review,
-    fourth pass: day 0 and DST-mismatched days use real, not forecast,
+    """The disclosed leak-sensitivity figure (day 0 and DST-mismatched days use real,
+    not forecast,
     same-day data) should be a small fraction of the persistence run's
     total shortfall versus greedy on the real measured year -- confirms the
     disclosed bound is actually small, not just present, on real data."""
@@ -803,7 +803,7 @@ def case_day_ahead_leak_sensitivity_is_small_relative_to_the_full_gap():
 
 @case
 def case_rolling_day_ahead_enforces_the_real_ev_exclusion_at_execution():
-    """Codex adversarial review (third pass): an earlier version handed the
+    """An earlier version handed the
     PLANNING LP the real future EV-spillover mask directly, giving it perfect
     advance knowledge of which intervals would be off-limits -- contradicting
     the whole point of a day-ahead (forecast-only) case. Fixed by forecasting

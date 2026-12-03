@@ -281,7 +281,7 @@ def case_hp_load_series_conserve_energy_across_all_three_distributions():
 
 @case
 def case_afue_below_one_reduces_required_heat_pump_kwh():
-    """Codex adversarial review, issue #1, pass 1: metered gas THERMS are
+    """Issue #1: metered gas THERMS are
     furnace fuel INPUT, not delivered heat -- treating them as 100%
     delivered (AFUE=1.0) overstates the heat pump's required kWh by
     1/FURNACE_AFUE. This proves the module's real constant (0.78) actually
@@ -437,7 +437,7 @@ def case_gas_savings_fails_closed_when_nonbaseline_rate_missing_but_needed():
 
 @case
 def case_sensitivity_table_gas_prices_are_monotonically_ordered_and_vary_payback():
-    """Codex adversarial review, issue #1, pass 1: low/central/high gas
+    """Issue #1: low/central/high gas
     prices must share the same rate basis (all marginal/nonbaseline), so
     low <= central <= high always holds -- and changing install cost must
     actually change the reported payback, not just be echoed unused."""
@@ -617,7 +617,7 @@ def case_gas_savings_never_credits_more_than_a_period_actually_billed():
 
 @case
 def case_gas_savings_reserves_the_non_heating_floor_before_capping():
-    """Codex review, issue #1, pass 2: capping heating attribution at a
+    """Issue #1: capping heating attribution at a
     period's own billed therms alone still lets a shoulder-season statement
     have nearly ALL of its usage counted as furnace load, when this same
     model's own non-heating floor (water heating/cooking) had to run every
@@ -654,8 +654,8 @@ def case_gas_savings_reserves_the_non_heating_floor_before_capping():
 
 @case
 def case_gas_savings_use_the_real_printed_period_dates_not_a_reconstruction():
-    """Codex adversarial review, issue #1, pass 3, using the exact real
-    example it named: the 2025-11-28 statement's own printed period is
+    """Issue #1, using a real
+    example: the 2025-11-28 statement's own printed period is
     "Oct 28, 2025 - Nov 25, 2025". Reconstructing periods from adjacent
     statement_dates instead (an earlier version of this function did this)
     would have bounded that period as roughly Oct 30-Nov 28 -- several real
@@ -683,7 +683,7 @@ def case_gas_savings_use_the_real_printed_period_dates_not_a_reconstruction():
         # 26-30 -- days that straddle the REAL Nov period's boundary
         # (Oct 28 - Nov 25) closely enough that a same-statement-date
         # reconstruction (which would have bounded it roughly Oct 30 -
-        # Nov 28 instead, per Codex's own named example) misattributes
+        # Nov 28 instead) misattributes
         # some of them. Built as one dict (last write wins per date),
         # never pd.concat of overlapping Series, which would duplicate
         # rather than overwrite an index label.
@@ -841,8 +841,7 @@ def case_non_heating_floor_is_reserved_per_segment_not_once_per_period():
 
 @case
 def case_cold_day_cannot_borrow_a_hot_days_unused_capacity_within_one_segment():
-    """Issue #109, round 3 (two independent Codex adversarial-review passes
-    on round 2; closes issue #118). Round 2 reserved the non-heating floor
+    """Issue #109, round 3 (closes issue #118). Round 2 reserved the non-heating floor
     once per charge-type SEGMENT, which can still be several real days
     wide -- so a cold day inside an otherwise-unsplit (single-segment)
     period could still silently borrow a hot day's unused capacity, the
@@ -904,8 +903,7 @@ def case_cold_day_cannot_borrow_a_hot_days_unused_capacity_within_one_segment():
 
 @case
 def case_real_daily_data_overrides_the_uniform_proxy_when_available():
-    """Issue #109, round 4 (plain Codex `review` pass, not adversarial-
-    review). Round 3's per-day capacity ceiling was itself a fabricated
+    """Issue #109, round 4. Round 3's per-day capacity ceiling was itself a fabricated
     uniform proxy -- the period's printed total therms divided evenly
     across its own real days -- even though this module already has real
     per-day meter readings (load_gas_daily()) available elsewhere. This
@@ -2245,7 +2243,7 @@ def case_real_archive_two_isolation_methods_agree_within_ten_percent():
 
 @case
 def case_real_archive_electric_load_and_gas_savings_use_the_same_reconciled_therms():
-    """Codex review, issue #1, pass 3 (P1): the raw HDD-regression annual
+    """Issue #1: the raw HDD-regression annual
     estimate (isolation.annual_heating_therms) is unconstrained, but not all
     of it can be attributed to a specific billed period once each period's
     own non-heating floor is reserved -- sizing the heat pump's electric

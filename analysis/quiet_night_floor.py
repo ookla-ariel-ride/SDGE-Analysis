@@ -126,7 +126,7 @@ Methodology, acceptance-criterion by acceptance-criterion (issue #17):
    use) so the CLAUDE.md section 9 gate applies unchanged.
 
 The 43-vs-44 quiet-night discrepancy (issue #114), investigated -- including a
-correction to this investigation's own first pass (Codex adversarial review):
+correction to this investigation's own first pass:
 that pass checked EV presence only WITHIN the 43 nights this script's own gate
 already selected, which cannot test what an independently-applied EV-free rule
 would select from all 365 nights, and its "would cut the count to 5" claim was
@@ -169,9 +169,8 @@ already accepted by HIGH_DEMAND_GATE_KW.
     as the one month whose median differs (1.04 here vs 1.035 published),
     the missing 44th night -- if there is a single one -- more likely falls
     in July, not May.
-  - A 1-5am gate sweep (Codex adversarial review caught this investigation's
-    own first-pass claim -- "every other July night's max power sits at 12 kW
-    or higher" -- as factually wrong on the committed dataset: 2026-07-09
+  - A 1-5am gate sweep (the claim "every other July night's max power sits at
+    12 kW or higher" is factually wrong on the committed dataset: 2026-07-09
     peaks at 4.40 kW and 2025-07-25 at 6.64 kW, both well under 12).
     Re-run and actually executed, not hand-estimated: raising the gate DOES
     add a 4th July quiet night, but only at >=4.5 kW, where it also grows the
@@ -193,11 +192,9 @@ already accepted by HIGH_DEMAND_GATE_KW.
     reproducible record of.
   Conclusion: the exact night(s) and exact rule responsible for the 44-vs-43
   gap are NOT recoverable from currently available evidence -- honestly
-  stated here rather than guessed, and corrected TWICE from this
-  investigation's own first pass (Codex adversarial review round 1 caught an
-  overclaimed "falsified" verdict from an under-powered test; round 2 caught
-  a factually wrong "12 kW or higher" claim used to rule out a demand-gate
-  explanation). What IS established with evidence: an EV-session-absence
+  stated here rather than guessed (an under-powered test does not support a
+  "falsified" verdict, and the "12 kW or higher" claim cannot rule out a
+  demand-gate explanation). What IS established with evidence: an EV-session-absence
   rule is a live, count-plausible candidate for phantom's "EV-free"
   description (several tested windows land within a few nights of 43/44),
   and EV-absence alone does NOT reproduce phantom's own median/p10 shape on
@@ -440,9 +437,9 @@ def cross_check_night_floor(root, stats):
 
 # Boundary/sweep values quoted in this module's own docstring (issue #114's
 # investigation) and in TECHNICAL.md's 3.28 -- committed here as real code,
-# not hand-typed prose, after two rounds of Codex adversarial review each
-# caught a factual error in a hand-computed claim that had no committed
-# script backing it (CLAUDE.md section 9: "a script per headline number").
+# not hand-typed prose: a hand-computed claim with no committed
+# script backing it can carry a factual error (CLAUDE.md section 9: "a script per
+# headline number").
 EV_ABSENCE_WINDOWS = ((1, 5), (0, 5), (0, 6), (1, 6), (21, 6))
 JULY_GATE_SWEEP_KW = (2.0, 2.5, 3.0, 3.5, 4.0, 4.4, 4.5, 5.0, 6.0, 6.64, 7.0)
 
@@ -451,9 +448,8 @@ def issue_114_investigation(d):
     """Issue #114: reproduces, as real executed code (not prose), every
     number this module's own docstring and TECHNICAL.md 3.28 cite about the
     43-vs-44 quiet-night discrepancy -- so those figures can be pinned by a
-    test and can't silently go stale or be wrong the way this investigation's
-    own first two hand-computed passes each were (both caught by Codex
-    adversarial review, not by any test, because no test existed).
+    test and can't silently go stale or be wrong the way a
+    hand-computed claim with no test can be.
 
     `ev_absence_by_window`: for each (start_h, end_h) in EV_ABSENCE_WINDOWS
     (a window where `start_h > end_h`, e.g. (21, 6), wraps to the next
@@ -494,14 +490,14 @@ def issue_114_investigation(d):
     all_dates = set(d["date"].unique())
 
     def ev_free_count(start_h, end_h):
-        # Codex review round 1: the wrapped (21, 6)-style window's LAST
+        # The wrapped (21, 6)-style window's LAST
         # calendar date in the dataset has no "next day" data to read (the
         # archive ends at midnight on its own final date), so its own window
         # is truncated (observed: 2026-07-23 has 12 intervals, not the full
         # 36) -- counting that as a complete "EV-free night" would be an
         # artifact of where the data happens to end, not a real observation.
         #
-        # Codex review round 2: a FIXED "hours * 4" expected-interval count
+        # A FIXED "hours * 4" expected-interval count
         # is the wrong test for that -- it also rejects genuine, complete
         # DST-transition nights (2025-11-02 fall-back has 20 real intervals
         # in a nominal 4-hour window; 2026-03-08 spring-forward has 12),
@@ -538,7 +534,7 @@ def issue_114_investigation(d):
         wraps = start_h > end_h
         label = f"{start_h}-{end_h}h" + ("(+1d)" if wraps else "")
         free, eligible = ev_free_count(start_h, end_h)
-        # Codex review round 3: the wrapped window's own archive-boundary
+        # The wrapped window's own archive-boundary
         # exclusion (above) means its `n` is drawn from 364 eligible nights,
         # not the full 365 -- reporting `n` alone next to the other windows'
         # 365-night counts would silently compare different denominators.

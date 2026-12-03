@@ -449,7 +449,7 @@ def validation_stats(dates, dst_days, derived, reference):
 # enough that a wrong-year SAM match or a broken hour alignment (which would
 # scramble the day-to-day SHAPE of production, not just its level) does.
 CORRELATION_FLOOR_BELOW_REF = 0.01
-# Correlation is scale-invariant (issue #37 review, Codex pass 2): a
+# Correlation is scale-invariant (issue #37): a
 # derived series that is a CONSTANT multiple of the truth -- 60% of it, or
 # 190% of it, a units mixup or a doubled/halved sum -- still tracks the
 # reference's day-to-day SHAPE perfectly and would sail through the
@@ -464,7 +464,7 @@ CORRELATION_FLOOR_BELOW_REF = 0.01
 # below at 0.10 -- so the actual band on today's data is [0.90, 1.10], not
 # the uncapped 0.205 the multiplier alone would give. Generous enough for
 # ordinary instrument disagreement, tight enough that a 60% or 190% scale
-# error (Codex's own example) is nowhere close, and bounded regardless of
+# error is nowhere close, and bounded regardless of
 # how far a reference that clears check_reference_sanity() might still
 # legitimately drift. RATIO_DEVIATION_FLOOR is a minimum band width so this
 # never gets pathologically tight if the two references happen to agree
@@ -472,7 +472,7 @@ CORRELATION_FLOOR_BELOW_REF = 0.01
 RATIO_DEVIATION_MARGIN_MULTIPLE = 10
 RATIO_DEVIATION_FLOOR = 0.05
 # An ADAPTIVE threshold derived from the references is only sound if the
-# references themselves are trustworthy (Codex pass 3, issue #37 review): if
+# references themselves are trustworthy (issue #37): if
 # pvoutput were accidentally scaled 2x upstream while enphase_meter and
 # meter_derived stayed correct, ref_ratio becomes ~2.0 and the multiplier
 # above would widen the derived-series band to admit almost anything --

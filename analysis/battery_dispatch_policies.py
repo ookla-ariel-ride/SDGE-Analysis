@@ -126,7 +126,7 @@ ETA = np.sqrt(0.90); PWRQ = 11.5 / 4
 # claimed the expansion pack "shares the base unit's inverter" and applied
 # this bare-unit figure to the expansion configuration too, contradicting
 # the very datasheet split research/battery-research-notes.md already
-# recorded -- Codex adversarial review caught this). Used below as the
+# recorded). Used below as the
 # production default for every run_batt() call that models this
 # household's real bare-unit Powerwall 3 hardware; run_batt() itself keeps
 # charge_kw=None as its own general-purpose default so it stays usable as a
@@ -495,7 +495,7 @@ def _recon(priced, rebilled, counterfactual):
     # claim unenforced: a later edit to _span_value or to the reference frame
     # would still regenerate a valid artifact, and no test would notice, because
     # the only consumer compares the COSTS to the prose and both sides move
-    # together (Codex/review, issue #189).
+    # together (issue #189).
     if abs(residual) > 0.01:
         raise SystemExit(
             f"battery_dispatch_policies: {counterfactual} -- priced {priced:.6f} "
@@ -654,7 +654,7 @@ def stored_energy_cost(d, imp0, gen0, cap, policy, charge_kw, charge_ref=None):
                 # every_bucket_priced_at_allin: false beside a census reporting
                 # surplus_credit.kwh: 0.0 -- two fields of one artifact
                 # disagreeing, with no way to tell which is the artifact of
-                # rounding (Codex/review, issue #189).
+                # rounding (issue #189).
                 if at_credit > 1e-12 or abs(nbc_value - q * R.NBC) > 1e-10:
                     grid_is_allin = False
             tot[stream][0] += q
@@ -700,7 +700,7 @@ def stored_energy_cost(d, imp0, gen0, cap, policy, charge_kw, charge_ref=None):
         # kwh*ETA reaches the cells, so calling this "per kWh stored" overstates
         # what the pack holds by 1/ETA (5.4% at 90% round-trip). The name says
         # AC input; cost_per_kwh_delivered below is the figure to quote, and it
-        # carries the full round-trip loss (Codex review, issue #189).
+        # carries the full round-trip loss (issue #189).
         block["cost_per_kwh_ac_input"] = round(value / kwh, 5)
         block["cost_per_kwh_delivered"] = round(value / kwh / rte, 5)
         return block
@@ -746,8 +746,7 @@ def stored_energy_cost(d, imp0, gen0, cap, policy, charge_kw, charge_ref=None):
                 # it: the share of this period's surplus charging that falls in
                 # 10:00-14:00. It is 1.0 here (there is no surplus to store at
                 # 07:00, weekend or not), and a consistency test refuses the
-                # "midday" wording if it ever stops being 1.0 (Codex review,
-                # issue #189).
+                # "midday" wording if it ever stops being 1.0 (issue #189).
                 share_inside_midday_window=round(float(
                     surplus[(per_of == p) & (hour_of >= 10) & (hour_of < 14)].sum()
                     / by_period[p]["kwh"]), 4),

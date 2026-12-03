@@ -134,8 +134,9 @@ saving, labeled `savings_basis: standalone`. `sequenced_step_paybacks` prices ea
 in sequence, for both sequences symmetrically: the first step at its standalone saving, the final step at its
 INCREMENTAL saving (joint saving minus the first step's), so the two add back to the joint
 result. The final step carries the whole interaction. `complete_transition_payback`'s own combined savings
-correct TWO interactions (Codex adversarial review, issue #20 rounds 1 and 2, both a direct
-consequence of the Finding-1 pricing fix): summing each step's own INDEPENDENTLY-computed
+correct TWO interactions (issue #20, both a direct
+consequence of pricing floor removal at the top of the tier ladder): summing each
+step's own INDEPENDENTLY-computed
 marginal GAS savings overstates the true joint savings whenever both reach into the same
 period's nonbaseline tier, since that shared marginal region gets priced twice (`tier_
 interaction_overstatement()`); summing each step's own INDEPENDENTLY-rebilled ELECTRIC cost
@@ -347,7 +348,7 @@ def cooking_fuel_evidence():
     # "answered_but_not_interpreted" is a real third state distinct from
     # both "not determined" and any claim of resolution -- see
     # third_end_use_gap below, which must not collapse this state into
-    # "resolved" either (Codex adversarial review, issue #20).
+    # "resolved" either (issue #20).
     return {
         "appliance_fuels_field_present": appliance_fuels is not None,
         "verdict": ("answered_but_not_interpreted" if appliance_fuels is not None
@@ -380,7 +381,7 @@ DRYER_THERMS_PER_MONTH_RANGE = (3.2, 9.0)
 
 # A second national, uncited-to-this-household benchmark, same "estimated"
 # tier and same evidentiary standard as DRYER_THERMS_PER_MONTH_RANGE above
-# (Finding 2, Codex adversarial review, issue #20 round 2): typical gas
+# (issue #20): typical gas
 # range/cooktop annual usage, used ONLY to size water_heater_share_
 # sensitivity()'s own benchmark_incompatibility_check below, never to
 # assert this household
@@ -421,10 +422,9 @@ def third_end_use_gap(floor_therms_yr, cooking_fuel):
     # third gas end use DOES remain, the opposite of resolved-in-the-
     # favorable-direction. Mere presence must never be reported as
     # "resolved"; only a human reading the field's own recorded text can
-    # settle this (Codex adversarial review, issue #20 -- a prior version of
-    # this branch said "resolved" from presence alone, which would have
-    # silently declared the gap closed on a household whose own answer said
-    # cooking runs on gas).
+    # settle this (issue #20 -- reporting "resolved" from presence alone
+    # would silently declare the gap closed on a household whose own answer
+    # says cooking runs on gas).
     field_answered = cooking_fuel["appliance_fuels_field_present"]
     return {
         "gap": ("NOT DETERMINED whether a third gas end use (cooking, and/or "
@@ -611,8 +611,7 @@ def _floor_capped_days(period_start, period_end, floor_per_day, period_total_the
             for i in range(period_days)]
 
 
-# --- Corrected per Codex adversarial review (round 1 of issue #20's own
-# review loop): floor removal must be priced at the TOP of each Gas Service
+# --- Issue #20: floor removal must be priced at the TOP of each Gas Service
 # segment's tier ladder, not the bottom. ---
 #
 # The dollar SAVINGS from removing any quantity X of usage from a bill is
@@ -851,7 +850,7 @@ def build_wh_load_series(d, ann_wh_kwh):
                  for its own sop-targeting `off_peak` scenario), not for a
                  daytime/solar-timer story -- a real, corrected mismatch
                  between this scenario's own code and index.html's earlier
-                 "midday" prose (Codex review pass, issue #20 round 3).
+                 "midday" prose (issue #20).
       on_peak -- concentrated in each day's own on-peak intervals -- the
                  illustrative high-cost lean, the water-heater-side bracket
                  partner to `super_off_peak`.
@@ -949,8 +948,7 @@ def wh_electric_cost_scenarios(d, floor_therms_yr):
 def joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh):
     """The COMBINED furnace + water-heater added-load series, netted against
     solar and re-billed ONCE -- the correct joint electric-cost delta for
-    `sequencing_and_paybacks`'s own complete-transition scenario (Finding 1,
-    Codex adversarial review, issue #20 round 2).
+    `sequencing_and_paybacks`'s own complete-transition scenario (issue #20).
 
     Independently billed loads can count the same physical export absorption twice.
     That physical overlap does not alone imply a dollar gap: billing remains additive
@@ -1010,8 +1008,7 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
     """How much `complete_transition_payback`'s naive combined savings
     OVERSTATES the true combined savings by summing two INDEPENDENTLY
     rebilled electric-cost increases rather than rebilling the combined
-    added-load series once (Finding 1, Codex adversarial review, issue #20
-    round 2 -- the ELECTRIC-side counterpart to `tier_interaction_
+    added-load series once (issue #20 -- the ELECTRIC-side counterpart to `tier_interaction_
     overstatement()`'s gas-side correction; same CLAUDE.md section 9
     requirement, "one pipeline per package figure").
 
@@ -1042,8 +1039,7 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
     }
 
 
-# Codex adversarial review, issue #20 round 1, Finding 2 (and round 2, which
-# found the round-1 fix still overclaimed): the pure computation above
+# Issue #20: the pure computation above
 # prices the WHOLE non-heating floor as if it were 100% water heater, even
 # though gas_end_use_enumeration's own cooking_fuel_evidence says that
 # composition is NOT DETERMINED. CLAUDE.md section 0 forbids treating an
@@ -1056,7 +1052,7 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
 # dryer needs no such adjustment at all, hence 1.0 remains a real, live
 # possibility, not a straw-man ceiling).
 #
-# Round 2 (Codex adversarial review, Finding 2): index.html's own cooking_
+# Round 2: index.html's own cooking_
 # fuel_evidence section already says gas COOKING might ALSO share this same
 # floor, unresolved by the same missing household.appliance_fuels answer --
 # if cooking is gas, the true water-heater share could sit below the
@@ -1065,7 +1061,7 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
 # benchmark) sizes cooking's own possible claim on the floor the same way
 # the dryer benchmark already sizes the dryer's.
 #
-# Round 4 (Codex `review` pass, issue #20, Finding 1): round 2 published the
+# Round 4 (issue #20): round 2 published the
 # dryer-and-cooking-high-ends-combined RESIDUAL as a fourth live "scenario"
 # (residual_if_dryer_and_cooking_both_present_at_benchmark_high), complete
 # with its own $0.00/yr floor_savings/net_savings and a "no payback" table
@@ -1109,8 +1105,8 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
 
     Reports exactly THREE live scenarios (100%, 72.3%, 21.2%), plus a
     separate, non-scenario `benchmark_incompatibility_check` -- see the
-    module-level comment immediately above this function (Finding 1, Codex
-    `review` pass, issue #20 round 4) for why a fourth "0%-share" scenario
+    module-level comment immediately above this function (issue #20) for why a fourth
+    "0%-share" scenario
     is not published as a live payback outcome."""
     lo_dryer_pct, hi_dryer_pct = dryer_pct_of_floor_range
     lo_cooking_pct, hi_cooking_pct = cooking_pct_of_floor_range
@@ -2895,7 +2891,7 @@ def build():
         gas_states, floor_savings_annual, hpc_data["gas_savings_annual_usd"],
         "the published figures")
 
-    # Finding 1 (Codex adversarial review, issue #20 round 2): the electric
+    # Issue #20: the electric
     # side is non-additive too, exactly mirroring the gas side above. Build
     # the SAME furnace added-load basis heat_pump_conversion.json's own
     # central_3.5 headline used (its own reconciled_heating_therms_yr, not
@@ -2920,8 +2916,8 @@ def build():
     # values and genuinely needs rounding-order slack), there is no
     # legitimate source of disagreement here on matching data, so this
     # compares for exact agreement rather than borrowing that tolerance
-    # (Codex `review`, issue #127 round 2: the borrowed 0.005-per-period
-    # tolerance let a real 0.11-therm injected drift pass silently). Fails
+    # (issue #127: the borrowed 0.005-per-period
+    # tolerance lets a real 0.11-therm injected drift pass silently). Fails
     # closed (matching the missing-artifact check three lines above, not a
     # bare assert an optimized interpreter run could strip) if a private-
     # data refresh regenerates one artifact but not the other.
@@ -2940,7 +2936,7 @@ def build():
     furnace_iso = {**iso, "annual_heating_therms": day_reconciled_check,
                    "capped_heat_by_day": day_heat_therms}
     furnace_cop = HPC.COP_SCENARIOS["central_3.5"]
-    # Codex adversarial review, issue #127: the therms-total check above
+    # Issue #127: the therms-total check above
     # cannot prove the artifact's own DAY-BY-DAY shape still matches -- a
     # stale heat_pump_conversion.json regenerated from OLDER private data
     # could coincidentally reconcile to the same annual total while
@@ -2961,9 +2957,8 @@ def build():
     # the exact float-precision trap issue #119 hit and fixed on a similar
     # comparison (a one-cent gap can evaluate to 0.009999999999990905,
     # slipping a real one-cent drift PAST a naive "< 0.01" bound, the
-    # opposite failure direction from a threshold too tight -- Codex
-    # `review`, issue #127 round 2, confirmed by injecting a one-cent-stale
-    # value).
+    # opposite failure direction from a threshold too tight -- issue #127,
+    # confirmed by injecting a one-cent-stale value).
     if round(verify_furnace_electric, 2) != round(furnace_headline["annual_electric_cost_increase_usd"], 2):
         raise SystemExit(
             "all_electric_endgame.py: recomputed furnace electric cost increase "

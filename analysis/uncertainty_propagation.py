@@ -73,8 +73,8 @@ INPUT DISTRIBUTIONS AND THEIR EVIDENTIAL BASIS
    action ("do it this week"), not something this household has actually
    sustained -- an earlier draft of this docstring wrongly called it "already
    an OBSERVED, completed behavior" to justify a more confident Beta(4,1)
-   prior (mean 0.8), which overstated what evidence actually supports (Codex
-   review pass 3 finding). What IS real, if indirect, evidence: this
+   prior (mean 0.8), which overstated what evidence actually supports. What IS real, if
+   indirect, evidence: this
    household's OWN baseline (unshifted) Green Button record already shows
    most EV charging lands in favorable windows without any intervention --
    only 2,618 of ~13,100 kWh/yr of EV charging is currently mis-timed
@@ -94,8 +94,8 @@ INPUT DISTRIBUTIONS AND THEIR EVIDENTIAL BASIS
    actual, already-soiled measured production; scenario A IS "this year's
    evidence", so gen0 already reflects roughly scenario A's own loss. An
    earlier draft scaled gen0 by scenario A's or B's RAW loss fraction, which
-   subtracted scenario A's already-embedded loss a second time (Codex review
-   pass 2 finding). The distribution's low/mode of 0 represents "soiling
+   subtracted scenario A's already-embedded loss a second time. The distribution's
+   low/mode of 0 represents "soiling
    holds at roughly its current (scenario A) rate" (the observed baseline
    itself); its upper tail represents "soiling worsens further, to scenario
    B's dirtier rate" -- the report's own "split evidence" characterization,
@@ -200,8 +200,8 @@ tool for exactly that question. Its verdict: "not determined" in BOTH
 seasons (battery.per_period.summer/winter). That is a genuine "unknown, not
 zero, not positive" finding for the spread itself, not evidence for either
 a positive OR a zero-floored distribution.
-  AN EARLIER DRAFT OF THIS SECTION GOT THIS WRONG (Codex adversarial
-  review, issue #59, first pass) — it argued per-TOU-cell ABSOLUTE-level
+  AN EARLIER DRAFT OF THIS SECTION GOT THIS WRONG (issue #59) — it argued per-TOU-cell
+  ABSOLUTE-level
   trends (on-peak delivery rates rising, individually, with CIs excluding
   zero) as evidence that keeping the 0% floor was itself evidence-backed.
   That conflates "the price level households pay in each period has risen"
@@ -542,8 +542,7 @@ def reconstruct_gross_production(d, imp0, gen0):
     treated export as if it WERE gross production and could never spill
     into import at all.
 
-    WHAT THE SAM 8760 FILES ACTUALLY ARE (Codex adversarial review, issue
-    #60, first pass -- an earlier draft of this function got this wrong):
+    WHAT THE SAM 8760 FILES ACTUALLY ARE (issue #60):
     _load_sam_hourly()'s own docstring says "whole-home GROSS-LOAD kWh",
     identical to threeway_production_validation.py's load_sam_hourly() --
     the saved export is used as an hourly whole-home LOAD series, NOT PV
@@ -587,9 +586,8 @@ def reconstruct_gross_production(d, imp0, gen0):
     hardcoded 4, so DST days need no special-casing or exclusion, unlike
     threeway_production_validation.py's own stricter validation use of this
     same SAM data, which excludes DST days entirely for a different,
-    higher-precision purpose). NOT a flat pv_hour/N split (Codex
-    adversarial review, issue #60, second pass -- an earlier draft's flat
-    split ignored real intra-hour shape and produced physically-impossible
+    higher-precision purpose). NOT a flat pv_hour/N split (issue #60 -- a flat
+    split ignores real intra-hour shape and produces physically-impossible
     negative loads on 407 intervals): each net-EXPORTING interval within
     the hour gets its own net export as a floor first, and only the
     remaining production is spread evenly across the hour's intervals --
@@ -600,7 +598,7 @@ def reconstruct_gross_production(d, imp0, gen0):
     D (household load) is returned for DIAGNOSTIC purposes ONLY -- a sanity
     check that P is physically plausible (D = P[i] - (gen0[i] - imp0[i])
     must never be negative; see the nonnegative-load test) -- it is NOT an
-    input to scale_production() below (Codex review, issue #60: an earlier
+    input to scale_production() below (issue #60: an earlier
     draft routed the reallocation through D and a frozen or gen_scale-
     scaled "overlap" component derived from it, which handled a
     simultaneous-import-and-export interval -- 2206 of 35040 in this
@@ -609,7 +607,7 @@ def reconstruct_gross_production(d, imp0, gen0):
     scale_production()'s own docstring for the simpler, correct model that
     replaced it).
     """
-    # Issue #60 (Codex adversarial review, third pass): the SAM 8760 export
+    # Issue #60: the SAM 8760 export
     # is a FLAT 24-hours-a-day grid indexed from Jan 1, never adjusted for
     # DST -- this repo's own established, documented fact (service_
     # headroom.py's "DST" section, threeway_production_validation.py's own
@@ -665,7 +663,7 @@ def reconstruct_gross_production(d, imp0, gen0):
             "fully cover the measured window; stage a SAM export for the "
             "missing year(s).")
 
-    # Issue #60 (Codex adversarial review, second pass): a FLAT hour_total/4
+    # Issue #60: a FLAT hour_total/4
     # split (an earlier draft of this function) does not track real
     # intra-hour production shape, and produced 407 intervals (out of
     # 35,040) with a physically-impossible NEGATIVE implied household load
@@ -714,7 +712,7 @@ def reconstruct_gross_production(d, imp0, gen0):
     # D is a DIAGNOSTIC quantity only (the household load P implies, used to
     # verify P itself is physically plausible -- see the nonnegative-load
     # test) -- scale_production() below no longer computes anything from it
-    # (Codex review, issue #60: see scale_production()'s own docstring for
+    # (issue #60: see scale_production()'s own docstring for
     # why D/overlap turned out to be the wrong abstraction for the actual
     # reallocation math).
     D = P - net
@@ -724,7 +722,7 @@ def reconstruct_gross_production(d, imp0, gen0):
 def scale_production(P, gen0, gen_scale, imp_base=None):
     """(import_delta, new_export) at a scaled gross production P*gen_scale.
 
-    THE MODEL (Codex review, issue #60 -- this replaced a D/overlap-based
+    THE MODEL (issue #60 -- this replaced a D/overlap-based
     formula that handled a simultaneous-import-and-export interval (2,206
     of 35,040 in this household's real data) inconsistently: an earlier
     version scaled the "overlap" component down WITH gen_scale, which
@@ -885,8 +883,8 @@ def dispatch_calibration():
     def _steady_state_run(imp_base, gen, eta):
         """run_batt always starts at soc0=cap/2 and runs the year once -- a
         one-time year-1 boundary condition, not a steady annual cycle, whose
-        drift can differ across calibration points (Codex review pass 1,
-        finding 2 -- the identical class of boundary-condition issue
+        drift can differ across calibration points (the identical class of
+        boundary-condition issue
         tou_structure_stress.py's own `_steady_state_battery` fixed for issue
         #14, reimplemented locally here rather than importing that module's
         internal helper across a script boundary, matching this repo's own
@@ -963,8 +961,7 @@ def dispatch_calibration():
         is out of this issue's scope to change, so the committed figures stay
         single-pass; this script's OWN calibration (pre_nominal/mid_nominal
         below) uses the steady-state method throughout for internal
-        consistency across every calibration point, matching Codex review
-        pass 1 finding 2's fix."""
+        consistency across every calibration point."""
         i2, e2, _, _ = bp.run_batt(d, imp_base, gen_base, CAP_KWH, bp.PUBLISHED_POLICY,
                                    charge_kw=bp.CHARGE_KW)
         return float(bp.billed(d, imp_base, gen_base) - bp.billed(d, i2, e2))
@@ -983,7 +980,7 @@ def dispatch_calibration():
     # gen0 already reflects roughly scenario A's own loss, not a hypothetical
     # clean baseline. Scaling gen0 by (1 - lost_A/gen_kwh) as an earlier draft
     # did would subtract scenario A's loss a SECOND time on top of production
-    # that already embeds it (Codex review pass 2 finding). lossA is therefore
+    # that already embeds it. lossA is therefore
     # 0 by construction (the observed baseline already IS the scenario-A
     # state); lossB is the INCREMENTAL further loss to reach scenario B's
     # worse, dirtier state RELATIVE TO that same observed baseline, not
@@ -1474,7 +1471,7 @@ def save1_of(c, rte, loss, prod_noise, pre, mid,
     zero, by construction, since the real surplus point is now used
     directly rather than extrapolated).
 
-    COMBINED BEFORE SELECTING A SIDE (Codex review, issue #89, pass 1):
+    COMBINED BEFORE SELECTING A SIDE (issue #89):
     `loss` and `prod_noise` both perturb the SAME physical quantity (true
     generation relative to nominal) -- a first draft of this piecewise
     design applied them as two INDEPENDENT multiplicative factors, each
@@ -1529,7 +1526,7 @@ def save1_of(c, rte, loss, prod_noise, pre, mid,
     before/after at both RTE and soil calibration points."""
     rte_factor_mid = 1 + rte_slope_mid * (rte - RTE_NOM)
     rte_factor_pre = 1 + rte_slope_pre * (rte - RTE_NOM)
-    # Codex review, issue #89, pass 1: loss and prod_noise both perturb the
+    # Issue #89: loss and prod_noise both perturb the
     # SAME physical quantity (true generation relative to nominal), so they
     # must be combined into ONE shortfall variable before a slope side is
     # selected, not applied as two independent multiplicative factors each
@@ -1711,7 +1708,7 @@ def tornado(pre, mid, rte_slope_mid, rte_slope_pre,
         tor[name] = {"payback_range_yr": [round(rng_lo, 1), round(rng_hi, 1)],
                      "swing_yr": round(rng_hi - rng_lo, 1),
                      # issue #89: the two-sided soil-slope fix (plus the
-                     # Codex-review combined-shortfall correction, pass 1)
+                     # combined-shortfall correction)
                      # moves this lever's swing at full precision
                      # (production_measurement_spread: 0.0680 -> 0.0761 yr)
                      # but not at the published 1dp rounding above -- exposed
@@ -1731,7 +1728,7 @@ def escalation_downside_sensitivity(pre, mid, rte_slope_mid, rte_slope_pre,
                                      soil_slope_loss_mid, soil_slope_loss_pre,
                                      soil_slope_surplus_mid, soil_slope_surplus_pre,
                                      lossA, lossB):
-    """Issue #59 (Codex adversarial review, third pass): documenting the 0%
+    """Issue #59: documenting the 0%
     floor as an unproven, inherited assumption while the Monte Carlo can
     still never SAMPLE a negative escalation draw leaves a reader unable to
     see what a real downside would cost -- labeling the limitation is not
@@ -1856,8 +1853,8 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
     # against a REGENERABLE committed artifact, not an invented value). Uses
     # the SINGLE-PASS recomputation, matching battery_dispatch_policies.py's
     # own (out-of-scope-to-change) method exactly -- comparing the STEADY-
-    # STATE pre/mid (used everywhere else in this module, Codex review pass 1
-    # finding 2) against a single-pass committed figure would show a
+    # STATE pre/mid (used everywhere else in this module) against a single-pass
+    # committed figure would show a
     # spurious ~$1 gap that is really just the two methods' known SOC-
     # boundary difference, not a stale artifact.
     committed_dispatch = _committed("battery_dispatch_policies.json")

@@ -44,8 +44,8 @@ ungrounded scenario hypothetical:
   the 2019 transition already moved (16-21 -> 17-22) -- a real, precedented
   lever, not an invented one, even though the specific magnitude modeled here
   is a bounding choice, not a re-enactment of the 2019 change itself. Labeled
-  "historically motivated" rather than "measured" for exactly that reason
-  (Codex adversarial review, second pass): the DIRECTION and mechanism trace
+  "historically motivated" rather than "measured" for exactly that reason: the
+  DIRECTION and mechanism trace
   to real history, but neither exact scenario was itself ever observed, so
   claiming "measured" would overstate the evidentiary basis of the dollar
   figures that follow from it.
@@ -269,7 +269,7 @@ def _steady_state_battery(d, imp_shifted, gen0, charge_kw=None):
     battery meaningfully more or less full at year's end than another
     scenario would fold un-costed "free" starting charge or un-recovered
     "stranded" ending charge into the very DELTA this script exists to
-    report (Codex adversarial review, third pass -- the identical class of
+    report (the identical class of
     boundary-condition issue battery_sizing_curve.py's `_steady_state_run`
     fixed for issue #12's capacity sweep, reimplemented locally here rather
     than importing that module's underscore-prefixed internal helper

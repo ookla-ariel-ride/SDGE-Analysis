@@ -122,8 +122,8 @@ def sim(cap,pwr,name,eff=0.90,charge_pwr=None):
 # capacity). These are DIFFERENT, separately cited figures -- an earlier
 # version of this constant incorrectly applied the bare-unit rate to the
 # "PW3 + 1 Expansion" config too, contradicting the datasheet split
-# research/battery-research-notes.md already recorded (Codex adversarial
-# review caught this). NOT applied to the Enphase configs: no cited charge
+# research/battery-research-notes.md already recorded.
+# NOT applied to the Enphase configs: no cited charge
 # rating exists in this project for the 5P/10C, so they keep the symmetric
 # charge=discharge default (charge_pwr=None) rather than borrowing an
 # uncited number.

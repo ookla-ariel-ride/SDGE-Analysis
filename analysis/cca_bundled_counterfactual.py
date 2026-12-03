@@ -26,7 +26,7 @@ diagnostic bill_decomposition.py's module docstring documents at length: on a CC
 is SDG&E's bundled-generation (EECC) comparison, printed for reference, not a tariff charged,
 and it is the only place a same-date bundled rate exists for a CCA-billed date).
 
-CONFIDENCE LABEL, AND WHY IT CHANGED (second Codex review, issue #11). An earlier version of
+CONFIDENCE LABEL, AND WHY IT CHANGED (issue #11). An earlier version of
 this script labeled Direction A MEASURED. That overstated it: both multiplicands here are
 real, bill-printed figures -- the household's own MEASURED kWh, and SDG&E's own real,
 same-date PRINTED bundled-generation comparison rate -- but the dollar TOTAL this function
@@ -50,8 +50,8 @@ columns), never at one representative date's rate applied to the whole period: a
 printed bundled comparison table itself changed mid-cycle (a rate revision landed inside a
 billing cycle -- e.g. 1/28/25-2/26/25, four days at the old winter rate and 26 at the new one)
 prints two segments at two different $/kWh, and both are priced at their own rate rather than
-collapsed to one (Codex review, issue #11: the earlier single-representative-date approach
-overstated the bundled comparison by $1.63 across four affected periods).
+collapsed to one (issue #11: a single-representative-date approach
+overstates the bundled comparison by $1.63 across four affected periods).
 
 THIS FIGURE'S SCOPE IS NARROWER THAN "was switching to the CCA a win" -- it is the answer for
 the net-import cells only. A materially larger, genuinely unpriceable net-export effect sits
@@ -66,8 +66,8 @@ Reconstructing the bundled-side counterfactual for that exported energy would me
 the whole NEM annual true-up -- a materially larger undertaking, properly scoped as its own
 follow-up, not attempted here (CLAUDE.md section 0: not determined, not guessed).
 
-MIXED-SIGN CELLS (second Codex review, issue #11, confirmed broader than the single cell first
-cited). A (period, season, TOU) cell's kWh in cca_generation_rates.csv is a PERIOD-TOTAL net
+MIXED-SIGN CELLS (issue #11).
+A (period, season, TOU) cell's kWh in cca_generation_rates.csv is a PERIOD-TOTAL net
 figure, but the underlying printed generation-comparison segments in bill_tou_detail.csv can
 carry BOTH signs within that same period -- part of the period net-exported (SDG&E prints its
 $0.00000/deferred-to-the-true-up sentinel), part net-imported (SDG&E prints a real per-kWh
@@ -560,7 +560,7 @@ def _expected_cells(p):
 
 
 def _require_full_period_coverage(periods, cells_by_period, source_csv, era_label):
-    """Fail closed (Codex review, issue #11, defect 2) if `source_csv` is silently missing
+    """Fail closed (issue #11) if `source_csv` is silently missing
     a whole period, or missing one of the (season, TOU) cells a period is structurally
     expected to carry (see _expected_cells). Both Direction A (cca_cells.get(key, {})) and
     Direction B (an implicit filter-join against bill_tou_detail.csv) read a per-period cell
@@ -645,7 +645,7 @@ def direction_a(cca_cells):
                    "season": season, "tou_period": tou, "kwh": c["kwh"],
                    "cca_rate": c["rate"], "cca_usd": c["usd"]}
 
-            # Second Codex review (issue #11): checked BEFORE the kWh>0 disposition below,
+            # Issue #11: checked BEFORE the kWh>0 disposition below,
             # against the raw segments, regardless of which way this cell's PERIOD-TOTAL
             # kWh nets -- a mixed-sign cell must never reach the summing logic further down,
             # whichever aggregate sign cca_generation_rates.csv happens to report for it (see
@@ -694,7 +694,7 @@ def direction_a(cca_cells):
                         f"{key} {season}/{tou}: billed as a net import (kWh={c['kwh']}) but "
                         "no same-date SDG&E bundled comparison exists -- Direction A has no "
                         "counterfactual for this cell and must not estimate one")
-                # Segment-level pricing (issue #11 Codex review, defect 2): a period whose
+                # Segment-level pricing (issue #11): a period whose
                 # PRINTED bundled comparison table changed mid-cycle carries two segments at
                 # two different rates (data/bill_tou_detail.csv's own segment/segment_days
                 # columns); pricing the whole period's kWh at one representative date's rate
@@ -704,8 +704,8 @@ def direction_a(cca_cells):
                 # numerically IDENTICAL to the old one-rate approach, since there is only one
                 # segment to sum. `segs` was already fetched above (and confirmed NOT
                 # mixed-sign) by the mixed-sign guard before this branch runs, so every
-                # segment reaching this sum agrees in sign -- the second Codex review's
-                # defect (blending an unpriced export segment into this sum) cannot occur here.
+                # segment reaching this sum agrees in sign -- blending
+                # an unpriced export segment into this sum cannot occur here.
                 if not segs:
                     raise SystemExit(
                         f"{key} {season}/{tou}: billed as a net import but "
@@ -755,7 +755,7 @@ def direction_a(cca_cells):
     days = sum(p["days"] for p in periods_by_provider()["CCA"])
     delta = _c(cca_usd - bundled_usd)
 
-    # Codex review (issue #11), defect 1: the priced total above is only the answer for
+    # Issue #11: the priced total above is only the answer for
     # the net-import cells -- a materially larger, genuinely unpriceable net-export effect
     # sits outside it. This sums what CEA actually credited (a real, billed dollar figure,
     # live off the same committed CSV every other Direction-A figure reads, never
@@ -786,7 +786,7 @@ def direction_a(cca_cells):
         "answer to whether switching to the CCA was a win for this household -- it is the "
         "answer for the subset of energy this analysis CAN price; see recommendation.text.")
 
-    # Second Codex review (issue #11): a DIFFERENT excluded category from the net-export
+    # Issue #11: a DIFFERENT excluded category from the net-export
     # bucket above -- a mixed-sign cell is not itself billed as a net export (case 3 below
     # nets to a positive, net-IMPORT kWh for its period), so folding it into
     # excluded_net_export_cca_credit_usd would misrepresent it as the same phenomenon.
@@ -877,7 +877,7 @@ def bundled_generation_cells():
     loader enforces) -- checked again here rather than assumed, since this reads the CSV
     directly rather than through that loader.
 
-    MIXED-SIGN CELLS (second Codex review, issue #11): direction_a()'s analogous segment
+    MIXED-SIGN CELLS (issue #11): direction_a()'s analogous segment
     sum had to guard against a cell whose segments carry BOTH signs (part of the period
     net-exported, part net-imported), because dividing a summed dollar by a summed kWh
     there produces an effective RATE that blends a real price with a genuine non-price.
@@ -921,7 +921,7 @@ def bundled_generation_cells():
             "against this specific corpus shape; refusing to silently proceed rather than "
             "assume the reasoning still holds")
 
-    # Codex review (issue #11), defect 2 sweep: direction_b() has no per-period existence
+    # Issue #11: direction_b() has no per-period existence
     # check of its own on this mapping (unlike Direction A's cca_cells.get(key, {}), this is
     # an implicit filter-join against bill_tou_detail.csv above) -- the same silent-swallow
     # risk applies if a whole bundled period, or one of its expected cells, ever dropped out
@@ -961,8 +961,8 @@ def direction_b(flat_rate):
     days = sum(p["days"] for p in periods_by_provider()["bundled"])
     delta = _c(hyp_usd - actual_usd)
 
-    # The Direction B analogue of Direction A's excluded-export disclosure (issue #11
-    # Codex review, defect 1). Here the ACTUAL bundled-side dollar for these cells really
+    # The Direction B analogue of Direction A's excluded-export disclosure (issue #11).
+    # Here the ACTUAL bundled-side dollar for these cells really
     # is $0 (SDG&E genuinely charged nothing, deferred to the true-up -- not excluded from
     # a comparison that exists, unlike Direction A's CEA-side credit). What is excluded is
     # the MODELED hypothetical_cca_usd: what CEA's flat rate would have credited this

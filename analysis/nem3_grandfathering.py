@@ -50,9 +50,7 @@ GENUINE FINDING, FLAGGED RATHER THAN PAPERED OVER (materially affects AC3's "ran
   same year's Avoided Cost Calculator; NBT00 customers get only THIS year's table
   guaranteed (next year resets to a new, not-yet-published table), while NBT26
   vintage customers get a 9-YEAR SCHEDULE OF ESCALATING RATES locked in at
-  enrollment -- NOT the same 2026 table repeated for 9 years (an earlier version
-  of this note wrongly said "locked... flat for 9 years"; corrected after an
-  adversarial Codex review pulled the raw NBT26 file directly and found its
+  enrollment -- NOT the same 2026 table repeated for 9 years (the raw NBT26 file's
   rates genuinely change year over year, e.g. this household's own "Jan
   Weekend HS0" Generation rate: 0.087115 $/kWh in 2026, 0.090474 in 2027).
   This script prices only NBT26's FIRST year (2026, the same TARIFF_YEAR as
@@ -132,7 +130,7 @@ reconciled with extended_findings.py's nbt_2039 (issue #9 AC6):
   reference figures (3c, 5c, 8c, NEM 2.0) -- the disagreement is stated in
   dollars, never averaged or hidden, per the issue's AC6.
 
-  NOT A 2039 PROJECTION (an adversarial Codex review finding, corrected): this
+  NOT A 2039 PROJECTION : this
   figure -- like the grandfathering value above -- prices the CURRENT (2026)
   published rate schedule, never any future year's rates. The raw NBT26 file
   actually contains a genuinely escalating 20-year schedule (per SDG&E/CPUC
@@ -737,9 +735,8 @@ def main():
             # The AUTHORITATIVE band (issue #9 AC3: "a single figure with an
             # uncertainty band"): spans EVERY combination this script actually
             # computed and cannot yet resolve -- both vintages AND the
-            # generation-component assumption (a Codex review finding: an
-            # earlier version scoped this band to vintage-only, which is
-            # zero-width, silently excluding the $352/yr generation-component
+            # generation-component assumption (a band scoped to
+            # vintage-only is zero-width, silently excluding the $352/yr generation-component
             # ambiguity that is this analysis's real known uncertainty).
             "low": round(min(gf_values + [v["grandfathering_value_usd"]
                                          for v in delivery_only_bills.values()]), 2),

@@ -83,13 +83,13 @@ BLOCK_TAGS = frozenset({
     "h1", "h2", "h3", "h4", "h5", "h6", "div",
     # Semantic flow containers. Bare text directly inside one of these was
     # invisible to every metric, so an ordinary HTML refactor could switch
-    # the gate off for real prose (Codex adversarial review, PR #262).
+    # the gate off for real prose (PR #262).
     "section", "article", "aside", "main", "header", "footer", "details",
     "figure", "address", "hgroup", "fieldset", "form", "dl", "ol", "ul", "body",
     # "details" is here for the same reason and one more: prose written
     # directly under <details id="advanced"> is the advanced tier's own
     # text, and without a block for it the advanced measurement read zero
-    # words (Codex review, PR #262).
+    # words (PR #262).
 })
 SKIP_TAGS = frozenset({
     "script", "style", "nav", "table", "svg", "canvas", "button", "select",
@@ -134,7 +134,7 @@ class Block:
     # Absolute character offset of the opening tag. Tier selection compares
     # this, not `line`: minified or same-line markup puts blocks either side of
     # the advanced marker on one line, and a line comparison then hands a whole
-    # tier to the wrong side (Codex adversarial review, PR #262, pass 2).
+    # tier to the wrong side (PR #262).
     pos: int
     text: str
     chars: int
@@ -205,8 +205,8 @@ class _Extractor(_Positions, HTMLParser):
         it are two visible fragments, not one. Keeping them in one Block joined
         two 500-character fragments into an over-limit block that nothing
         reported, and gave text written after `<details id="advanced">` the
-        parent's pre-boundary position, which put it in the basic tier (Codex
-        review, PR #262). Each fragment is finalized where it really sits.
+        parent's pre-boundary position, which put it in the basic tier (PR #262). Each
+        fragment is finalized where it really sits.
         """
         if frame is None or not frame.is_block:
             return
@@ -290,7 +290,7 @@ class _Extractor(_Positions, HTMLParser):
             # A nested block renders as a box, so the parent's text before
             # it and after it are not one word. Without this separator
             # <section>NEVER<aside>..</aside>AGAIN</section> measured as
-            # NEVERAGAIN and no metric saw either word (Codex review, #262).
+            # NEVERAGAIN and no metric saw either word (issue #262).
             self._flush_fragment(self._current_block())
         line, col = self.getpos()
         self.stack.append(_Frame(tag, starts_skip, is_block, line,
@@ -428,7 +428,7 @@ def select_tier(blocks, split_pos, tier):
     split_pos is a character OFFSET (advanced_offsets), not a line number. A
     line comparison read every block sharing the marker's line as advanced, so
     a minified page handed its whole basic tier to the advanced side and every
-    rate was measured over the wrong words (Codex adversarial review, PR #262).
+    rate was measured over the wrong words (PR #262).
     """
     if tier not in TIERS:
         raise ValueError(f"tier must be one of {TIERS}, not {tier!r}")

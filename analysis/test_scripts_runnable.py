@@ -1718,8 +1718,8 @@ def _literal_bool(cond):
     """A YAML bool, or a bare/`${{ }}`-wrapped "true"/"false" string (any
     internal whitespace around the braces) parsed to the same bool. Returns
     None for anything else -- an expression this checker cannot and should
-    not try to evaluate (issue #102 review, Codex pass 3: the exact-string
-    forms "${{ true }}"/"${{ false }}" missed whitespace variants like
+    not try to evaluate (issue #102: the exact-string
+    forms "${{ true }}"/"${{ false }}" miss whitespace variants like
     "${{true}}")."""
     if isinstance(cond, bool):
         return cond
@@ -1758,7 +1758,7 @@ def _ci_wired_test_files(workflow_src):
     there fails CI".)
 
     DELIBERATELY NOT HANDLED, to keep this a syntactic check rather than a
-    GitHub Actions expression evaluator (issue #102 review, Codex pass 2):
+    GitHub Actions expression evaluator (issue #102):
     `if: failure()`/other status-check functions, a job skipped because a
     dependency named in `needs:` was itself disabled, matrix/environment
     conditions that only sometimes evaluate false, and jobs invoked via a

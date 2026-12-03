@@ -192,7 +192,7 @@ def case_reconciliation_disagrees_by_well_over_20pct_and_does_not_average():
 
 @case
 def case_reconciliation_does_not_overclaim_full_vintage_attribution():
-    """Codex review (issue #11), defect 1: an earlier version of this text asserted, as a
+    """Issue #11: an earlier version of this text asserted, as a
     flat unqualified fact, "The gap is a rate-vintage effect, not a disagreement about the
     provider comparison." That overclaimed a causal attribution the script never actually
     proved -- the $177.09 vintage-effect figure is computed exclusively from Direction A's
@@ -268,7 +268,7 @@ def case_recommendation_headline_is_direction_a_not_an_average():
 
 @case
 def case_direction_a_confidence_is_modeled_not_measured():
-    """Regression guard (issue #11, second Codex review, confirmed). Direction A combines
+    """Regression guard (issue #11). Direction A combines
     this household's own MEASURED per-cell kWh with SDG&E's own real, same-date PRINTED
     bundled-generation comparison rate -- both inputs are genuine bill-sourced figures -- but
     multiplying them produces a COMPUTED dollar total for a bundled arrangement the household
@@ -305,7 +305,7 @@ def case_direction_a_confidence_is_modeled_not_measured():
     assert rec["headline_basis"] != "direction_a (measured)"
     assert "modeled" in rec["headline_basis"].lower()
     # This case's job is the CONFIDENCE LABEL, not the dollar figures -- a later, separate
-    # fix (the mixed-sign-cell fix, issue #11 second Codex review) legitimately changed the
+    # fix (the mixed-sign-cell fix, issue #11) legitimately changed the
     # headline number, so asserting a fixed literal here would go stale every time a real
     # computational fix lands, for a reason unrelated to labeling. Checked for internal
     # consistency (the annualization is still derived correctly from delta_usd/days) instead
@@ -319,7 +319,7 @@ def case_direction_a_confidence_is_modeled_not_measured():
 
 
 # ---------------------------------------------------------------------------
-# (a2) Codex review (issue #11) regression cases -- defect 1 (excluded net-export scope)
+# (a2) Issue #11 regression cases -- defect 1 (excluded net-export scope)
 # and defect 2 (segment-level bundled-comparison pricing)
 # ---------------------------------------------------------------------------
 @case
@@ -450,7 +450,7 @@ def case_segment_level_pricing_fixes_the_real_mid_period_rate_change_period():
 
 
 # ---------------------------------------------------------------------------
-# (a2b) Second Codex review (issue #11) -- the mixed-sign-segment defect: a (period,
+# (a2b) Issue #11 -- the mixed-sign-segment defect: a (period,
 # season, TOU) cell whose printed generation-comparison segments carry BOTH signs must
 # never be summed into one blended dollar/rate, whichever way its own period-total kWh
 # happens to net.
@@ -470,7 +470,7 @@ _MIXED_SIGN_CELLS = [
 
 @case
 def case_mixed_sign_cells_are_found_directly_in_the_raw_corpus():
-    """Reproduces the second Codex review's own verification method: scans every
+    """An independent verification method: scans every
     generation-section row of data/bill_tou_detail.csv directly (not through direction_a's
     disposition logic) and confirms there are EXACTLY 4 (statement, period, season, TOU)
     cells whose segments carry both signs, and that they are the three original cells plus the September 2026 cell -- not a hardcoded count, an independent re-derivation of it."""
@@ -537,8 +537,8 @@ def case_no_priced_cell_ever_has_mixed_sign_segments():
 
 
 @case
-def case_the_codex_named_period_no_longer_produces_a_blended_effective_rate():
-    """The specific cell the second Codex review named (3/28/26 - 4/28/26, winter/off_peak):
+def case_the_named_mixed_sign_period_no_longer_produces_a_blended_effective_rate():
+    """One specific mixed-sign cell (3/28/26 - 4/28/26, winter/off_peak):
     its segments are [-9.0 kWh @ $0.00000 (export, deferred), +27.0 kWh @ $0.14337 (real
     import rate)]. The OLD code priced this as one blended cell: kwh=18 (the period-total),
     bundled_comparison_usd=$3.87 (correct in isolation, since the $0 export segment
@@ -550,7 +550,7 @@ def case_the_codex_named_period_no_longer_produces_a_blended_effective_rate():
     period, season, tou = "3/28/26 - 4/28/26", "winter", "off_peak"
     priced_hit = [r for r in a["priced_detail"]
                   if r["period"] == period and r["season"] == season and r["tou_period"] == tou]
-    assert not priced_hit, f"the Codex-named cell must not be priced: {priced_hit}"
+    assert not priced_hit, f"the named mixed-sign cell must not be priced: {priced_hit}"
     mixed_hit = [r for r in a["excluded_mixed_sign_detail"]
                  if r["period"] == period and r["season"] == season and r["tou_period"] == tou]
     assert len(mixed_hit) == 1, mixed_hit
@@ -572,7 +572,7 @@ def case_the_codex_named_period_no_longer_produces_a_blended_effective_rate():
 
 @case
 def case_bundled_generation_cells_has_no_mixed_sign_cells_today():
-    """Direction B / bundled_generation_cells() sweep (second Codex review, issue #11):
+    """Direction B / bundled_generation_cells() sweep (issue #11):
     the real 7-period bundled-era corpus must not trip the new mixed-sign guard --
     confirms the guard is dormant today (0 mixed-sign bundled cells), matching the
     function's own docstring claim, re-verified here rather than assumed."""
@@ -632,7 +632,7 @@ def case_bundled_generation_cells_fails_closed_on_a_synthetic_mixed_sign_cell():
 
 
 # ---------------------------------------------------------------------------
-# (a3) Codex review (issue #11) regression cases -- defect 2 (a period or cell silently
+# (a3) Issue #11 regression cases -- defect 2 (a period or cell silently
 # missing from the CCA/bundled cell mapping must fail closed, never price as zero rows)
 # ---------------------------------------------------------------------------
 @case

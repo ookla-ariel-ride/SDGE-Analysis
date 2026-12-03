@@ -35,7 +35,7 @@ OUTPUTS (committed, de-identified)
                                     the period has (1 or 2); other_fees_rate (Public
                                     Purpose Programs + State Regulatory Fee combined) is
                                     a THERM-WEIGHTED blend, since that charge type splits
-                                    by therm count, not days (issue #98 Codex review) —
+                                    by therm count, not days (issue #98) —
                                     see bill_gas_detail.csv below for the segment-level
                                     detail these collapse.
     data/bill_tou_detail.csv        long format: per period × section × season × TOU
@@ -47,7 +47,7 @@ OUTPUTS (committed, de-identified)
                                     (flat, untiered, day-based segments), and
                                     "other_fees" (Public Purpose Programs + State
                                     Regulatory Fee combined, flat, untiered, THERM-based
-                                    segments — issue #98 Codex review) rows. The three
+                                    segments — issue #98) rows. The three
                                     charge types have INDEPENDENT segment counts within
                                     the same period (a mid-cycle rate change in one does
                                     not always land in the same bill, or split into the
@@ -775,7 +775,7 @@ def _day_weighted_blend(segs, field):
     return round(num / den, 5) if den else None
 
 
-# Codex review, issue #98, pass 1: baseline_rate + nonbaseline_rate + energy_rate
+# Issue #98: baseline_rate + nonbaseline_rate + energy_rate
 # alone do NOT reproduce total_gas_service -- every real bill also levies "Public
 # Purpose Programs" and a "State Regulatory Fee", two further FLAT, untiered
 # $/therm charges (2025-12-30: $.115410/therm and $.002500/therm respectively, on
@@ -912,8 +912,8 @@ def parse_gas(path):
     nonbaseline = _day_weighted_blend(gs_segs, "rate2")
     energy_rate = _day_weighted_blend(ge_segs, "rate1")
 
-    # Public Purpose Programs + State Regulatory Fee (Codex review, issue #98, pass
-    # 1): a further flat, untiered $/therm charge total_gas_service includes that
+    # Public Purpose Programs + State Regulatory Fee (issue #98): a further flat,
+    # untiered $/therm charge total_gas_service includes that
     # baseline_rate/nonbaseline_rate/energy_rate alone do not reproduce -- see
     # _gas_other_fees's own module-level comment.
     of_segs = _gas_other_fees(txt, path, period, therms)
@@ -2013,7 +2013,7 @@ def main():
         # upcasts a column with any null to float64, reformatting every real day/
         # therm count as "4.0" instead of "4" in the published CSV. Cast to the
         # nullable Int64 dtype (blank stays blank, real counts stay integer-
-        # formatted) -- issue #98, Codex review; this bill corpus never prints a
+        # formatted) -- issue #98; this bill corpus never prints a
         # fractional day or therm count for these fields.
         gas_detail["segment_days"] = gas_detail["segment_days"].astype("Int64")
         gas_detail["segment_therms"] = gas_detail["segment_therms"].astype("Int64")

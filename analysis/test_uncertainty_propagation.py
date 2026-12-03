@@ -183,7 +183,7 @@ def case_spread_trend_is_still_not_determined_so_esc_stays_a_blended_scalar():
 
     # The docstring's own claim -- on-peak is resolved and positive,
     # super-off-peak is unresolved -- verified against the cells directly
-    # (Codex review, issue #87: "the test never verifies it").
+    # (issue #87).
     cells = _committed("tou_spread.json")["delivery_cell_escalation"]
 
     def _excludes_zero(ci):
@@ -192,8 +192,8 @@ def case_spread_trend_is_still_not_determined_so_esc_stays_a_blended_scalar():
     # The docstring quotes exact rates/CIs/r-squared/distinct-levels; pin
     # every one so a moderate (not just sign-flipping) drift in
     # tou_spread.json fails this case too, not just a wholesale reversal
-    # (Codex review, issue #87: "either pin the quoted values or remove
-    # exact figures from the prose").
+    # (issue #87: either pin the quoted values or remove
+    # exact figures from the prose).
     QUOTED = {
         "winter_on_peak": {"escalation_pct_yr": 11.37, "escalation_ci95_pct_yr": [7.75, 15.11], "r2": 0.973},
         "summer_on_peak": {"escalation_pct_yr": 6.27, "escalation_ci95_pct_yr": [1.77, 10.97]},
@@ -580,7 +580,7 @@ def case_save1_of_piecewise_routing_is_correct_on_vectorized_mixed_sign_arrays()
 
 @case
 def case_save1_of_combines_loss_and_prod_noise_before_selecting_a_slope_side():
-    """Codex review, issue #89, pass 1: loss and prod_noise both perturb the
+    """Issue #89: loss and prod_noise both perturb the
     SAME physical quantity (true generation relative to nominal). A first
     draft applied them as two INDEPENDENT multiplicative factors, each
     separately selecting its own slope side by its own sign -- exact while
@@ -607,7 +607,7 @@ def case_save1_of_combines_loss_and_prod_noise_before_selecting_a_slope_side():
         slope = soil_slope_loss if combined_x >= 0 else soil_slope_surplus
         return base_marginal * (1 + slope * combined_x)
 
-    # A near-canceling pair (Codex's own constructed example, scaled to a
+    # A near-canceling pair (a constructed example, scaled to a
     # realistic magnitude): a soiling loss and an opposing production
     # surplus of comparable size should net close to the UNPERTURBED
     # marginal, not show the spurious ~0.5-0.7% deviation the old two-
@@ -670,7 +670,7 @@ def case_scale_production_reallocates_a_loss_against_export_before_import():
     """issue #60 AC2: a production LOSS must first eat into EXPORT, and
     only start increasing IMPORT once export hits zero -- not scale export
     proportionally while import stays frozen (the original bug), and NOT
-    decrease import under a loss either (Codex review, issue #60: an
+    decrease import under a loss either (issue #60: an
     earlier fix attempt let import shrink on a net-exporting overlap
     interval whenever export alone had margin to absorb the loss --
     physically backwards, since a production loss can only leave import
@@ -695,12 +695,12 @@ def case_scale_production_reallocates_a_loss_against_export_before_import():
 
 @case
 def case_scale_production_never_decreases_import_under_a_loss():
-    """issue #60, Codex review (final pass): a production LOSS must never
+    """issue #60: a production LOSS must never
     DECREASE import -- less production available can only require the
     same or MORE grid draw to meet a fixed load, never less. An earlier
     fix attempt (scaling a "simultaneous flow" component down with
     gen_scale) violated this on a net-EXPORTING interval with enough
-    export margin to fully absorb the loss: Codex's own concrete example
+    export margin to fully absorb the loss: a concrete example
     -- P=5, imp0=1, gen0=4, gen_scale=0.8 -- should reduce export from 4
     to 3 while leaving import at 1 exactly (the loss, 1 kWh, is smaller
     than gen0, 4 kWh, so it's fully absorbed by export alone); the earlier
@@ -715,7 +715,7 @@ def case_scale_production_never_decreases_import_under_a_loss():
         f"import must stay exactly at its baseline when export alone "
         f"absorbs the whole loss, got a delta of {import_delta[0]} "
         f"(new import would be {imp0[0] + import_delta[0]}, not {imp0[0]})")
-    return "scale_production never decreases import under a production loss, matching Codex's own worked example"
+    return "scale_production never decreases import under a production loss, matching the worked example"
 
 
 @case
@@ -1000,7 +1000,7 @@ def case_load_sam_hourly_fails_closed_on_a_missing_file():
 # ---------------------------------------------------------------------------
 @case
 def case_reconstructed_production_matches_the_validated_meter_derived_total():
-    """issue #60, Codex adversarial review first pass: an earlier draft
+    """issue #60: an earlier draft
     assigned the SAM 8760 files' raw hourly value directly to P (gross
     production) -- but those files are whole-home GROSS-LOAD kWh (see
     _load_sam_hourly()'s own docstring, identical to threeway_production_
@@ -1048,7 +1048,7 @@ def case_reconstructed_production_matches_the_validated_meter_derived_total():
 
 @case
 def case_reconstructed_load_is_nonnegative_across_the_real_measured_year():
-    """issue #60, Codex adversarial review second pass: a flat pv_hour/N
+    """issue #60: a flat pv_hour/N
     disaggregation (an earlier draft) produced a physically-impossible
     NEGATIVE implied household load (D < 0) on 407 of this household's
     real 35,040 measured intervals. The fixed allocation (each net-
@@ -1078,7 +1078,7 @@ def case_reconstructed_load_is_nonnegative_across_the_real_measured_year():
 
 @case
 def case_dst_dates_are_excluded_from_the_sam_join_not_misaligned_against_it():
-    """issue #60, Codex adversarial review third pass: the SAM 8760 export
+    """issue #60: the SAM 8760 export
     is a FLAT 24-hours-a-day grid (never adjusted for DST -- this repo's
     own documented fact, service_headroom.py's "DST" section and
     threeway_production_validation.py's own dst_dates_in() exclusion),
@@ -1138,8 +1138,8 @@ def case_dispatch_calibration_matches_committed_battery_dispatch_policies():
     # The tie-out against the committed artifact compares the SINGLE-PASS
     # recomputation (matching battery_dispatch_policies.py's own method
     # exactly), not the steady-state pre_nominal/mid_nominal used for
-    # calibration -- Codex review pass 1, finding 2 fixed the calibration to
-    # use a converged SOC boundary, which legitimately differs from the
+    # calibration -- the calibration
+    # uses a converged SOC boundary, which legitimately differs from the
     # committed artifact's single-pass figure by ~$1-2 (see dispatch_
     # calibration()'s _single_pass_marginal docstring).
     assert abs(calib["pre_nominal_single_pass"] - committed_pre) < 1.0, (
@@ -1460,7 +1460,7 @@ def case_save1_of_exactly_reproduces_soil_calibration_points_at_c_endpoints():
     mid/pre BEFORE applying it to the already c-blended base_marginal, so
     at c=1 (pure mid) or c=0 (pure pre) it never exactly reproduced the
     real calibration point on that side -- a $3.53/0.16% gap at this
-    household's real soil-surplus point (Codex review, issue #89, pass 2).
+    household's real soil-surplus point (issue #89).
     Fixed by applying each side's OWN slope to that side's OWN nominal
     value first, then blending by c. soil_slope_loss/surplus are each fit
     from an EXACT 2-point line ({nominal, loss} or {surplus, nominal}), so
@@ -1603,7 +1603,7 @@ def case_mid_pre_slope_unaveraging_fix_is_disclosed_in_the_artifact():
 
 @case
 def case_rte_residual_direction_is_not_uniform_across_mid_and_pre_sides():
-    """Codex review, issue #107, pass 1: an earlier version of this fix's
+    """Issue #107: an earlier version of this fix's
     own documentation claimed the RTE residual "gets worse at RTE_LO,
     better at RTE_HI" -- checked and true ONLY on the mid side; the pre
     side is the OPPOSITE direction, and the docs stated this as if it were
@@ -1746,10 +1746,9 @@ def case_fresh_build_matches_the_committed_artifact_exactly():
 def case_dispatch_adherence_and_escalation_sidedness_are_documented_not_modeled():
     """Issue #59: both scope questions from #15's review resolve to 'no new
     distribution, documented reasoning instead' -- checked here so the
-    documentation can't silently vanish in a future edit. Codex adversarial
-    review, issue #59, second pass: an earlier version of this case called
-    _require_archive() before checking either note, so it SKIPPED (not ran)
-    in any real public checkout/CI and never actually verified the committed
+    documentation can't silently vanish in a future edit. Calling
+    _require_archive() before checking either note would make this case SKIP
+    (not run) in any real public checkout/CI and never verify the committed
     artifact. Reads data/uncertainty_results.json directly instead -- no
     archive needed, matching case_esc_hi_matches_committed_tou_spread_ladder_
     ceiling's own public-data pattern above -- so this genuinely runs in CI.
@@ -1767,7 +1766,7 @@ def case_dispatch_adherence_and_escalation_sidedness_are_documented_not_modeled(
     esc_note = result["escalation_two_sided_evidence_note"]
     assert "0% floor" in esc_note and "kept" in esc_note.lower(), (
         "the escalation note must state the 0% floor decision explicitly")
-    # Codex adversarial review, issue #59, first pass: an earlier draft
+    # Issue #59: an earlier draft
     # claimed per-TOU-cell absolute-level trends (on-peak rising) PROVED the
     # floor correct -- a category error, since `esc` scales the SPREAD-
     # driven saving uniformly, not any one period's own level, and the
@@ -1785,7 +1784,7 @@ def case_dispatch_adherence_and_escalation_sidedness_are_documented_not_modeled(
         f"not one this repo's evidence proves correct: {esc_note!r}")
     # The escalation input's own short evidential_basis must not contradict
     # the fuller note by implying the floor is proven/evidence-backed
-    # outright (Codex adversarial review, issue #59, second pass).
+    # outright (issue #59).
     esc_basis = result["inputs"]["escalation"]["evidential_basis"].lower()
     assert "inherited" in esc_basis and "unproven" in esc_basis, (
         "the escalation input's own evidential_basis must not contradict "
@@ -1882,7 +1881,7 @@ def case_install_cost_basis_does_not_claim_a_site_quote():
 
 @case
 def case_escalation_downside_sensitivity_is_labeled_not_a_probability_and_monotonic():
-    """Codex adversarial review, issue #59, third pass: documenting the 0%
+    """Issue #59: documenting the 0%
     floor as inherited/unproven while the Monte Carlo can never sample a
     negative escalation draw hides the downside's actual consequence from a
     reader. escalation_downside_sensitivity is a plain what-if grid, not a
@@ -1906,7 +1905,7 @@ def case_escalation_downside_sensitivity_is_labeled_not_a_probability_and_monoto
         "payback years must be monotonically WORSE (longer) as the grid "
         f"moves more negative -- got {paybacks} for pcts "
         f"{sorted(up.ESC_DOWNSIDE_GRID_PCT)}")
-    # This household's own real base case (Codex's concrete ask: show what
+    # This household's own real base case (show what
     # the downside actually costs, not just that one exists): at 0% this
     # must match warranty-repaying, and the grid must contain at least one
     # scenario that does NOT, or the grid is too narrow to show a real

@@ -222,7 +222,7 @@ def case_battery_discharge_window_actually_tracks_the_scenario_on_peak_window():
 
 @case
 def case_precedent_labels_are_measured_or_hypothetical_only():
-    """Codex adversarial review, second pass: 'measured' must be reserved for
+    """'measured' must be reserved for
     a scenario that exactly replays an actually-observed structure (in-corpus
     or otherwise); a scenario whose DIRECTION is precedented but whose exact
     magnitude is a bounding choice is 'historically motivated', not
@@ -490,7 +490,7 @@ def case_steady_state_battery_threads_a_distinct_charge_kw_to_run_batt():
 # ---------------------------------------------------------------------------
 @case
 def case_steady_state_battery_converges_for_every_structure():
-    """Codex adversarial review, third pass: run_batt's one-time year-1
+    """run_batt's one-time year-1
     boundary (soc0=cap/2, no cyclic closure) could fold un-costed "free"
     starting charge or un-recovered "stranded" ending charge into the very
     scenario DELTA this script reports, if different structures leave the

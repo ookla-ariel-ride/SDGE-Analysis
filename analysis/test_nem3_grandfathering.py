@@ -256,13 +256,13 @@ def case_committed_json_digest_matches_the_committed_csv():
     """The committed data/nem3_grandfathering.json's rate_table_provenance.sha256
     must match the ACTUAL current data/nbt_export_rates_2026.csv's hash -- if it
     doesn't, the committed JSON was computed from a different (older or newer)
-    rate table than what's currently committed, exactly the staleness a Codex
-    review finding identified (--build-rates and the normal run are separate
+    rate table than what's currently committed, exactly the staleness that can arise because
+    (--build-rates and the normal run are separate
     invocations with no cross-check).
 
-    Deliberately NO _require_archive() call (a second Codex review finding,
-    corrected): both files this case reads are committed and public -- gating
-    this check behind the private archive requirement silently skipped it in
+    Deliberately NO _require_archive() call: both files this case reads are
+    committed and public -- gating this check behind the private archive
+    requirement would silently skip it in
     CI, the one place a staleness regression would actually need to be caught."""
     result = json.loads(NG.RESULTS_JSON.read_text())
     label = result["nem2"]["label"]
@@ -286,7 +286,7 @@ def case_committed_json_digest_matches_the_committed_csv():
 
 @case
 def case_stale_rate_table_is_detectable_via_digest_mismatch():
-    """Failure-injection test (a Codex review finding): simulate exactly the
+    """Failure-injection test: simulate exactly the
     staleness scenario the digest exists to catch -- a rate table that changes
     AFTER a JSON was generated from the old one. Regenerate the JSON against
     the real committed CSV (capturing its digest), then mutate the CSV in

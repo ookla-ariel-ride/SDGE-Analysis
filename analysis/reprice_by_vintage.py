@@ -17,9 +17,8 @@ unexamined confound: the two $4,901-vs-$3,282 figures are computed over
 DIFFERENT 365-day windows in the first place.
 
 THE DECOMPOSITION. Eight quantities, chained so each is "the previous total
-plus one more correction," landing exactly on the actual bills. (A fresh
-Codex adversarial review of this branch flagged the 5-term version's headline
-total_vintage_effect as unsupported: generation_and_fixed_charge_vintage_
+plus one more correction," landing exactly on the actual bills. (The 5-term version's headline
+total_vintage_effect is unsupported: generation_and_fixed_charge_vintage_
 effect's -$281.59 was being counted almost entirely as "vintage," but
 analysis/cca_rate_extraction.py's own committed data/cca_generation_rates.csv
 independently proves CEA's charged per-TOU generation rate never moved once
@@ -29,8 +28,8 @@ that module's docstring (see "GENERATION RATE VINTAGE IS ZERO, BY EVIDENCE"
 below). That -$281.59 is a billed-versus-modeled generation difference; the
 TOU-window-shape confound this script already names as a residual_total
 candidate is one candidate contributor to it, and its share is not
-determined (no run changes only the TOU calendar). A SECOND Codex review pass then found that the
-6-term version's generation_tou_window_effect was still not purely a
+determined (no run changes only the TOU calendar). The
+6-term version's generation_tou_window_effect is also not purely a
 window-shape effect: it silently carried two real, small, unmodeled
 generation-side line items -- CEA's "Clean Impact Plus" (CIP) per-kWh product
 adder and a per-period state surcharge tax -- that have no rates.py
@@ -110,7 +109,7 @@ answers issue #30's question -- "how much of the gap is rate vintage" -- but
 see "THE SOURCED-VS-TOTAL CAVEAT" immediately below before treating it as a
 ceiling.
 
-THE SIGN-MISMATCH GUARD (a Codex review finding, pass 3 of 3: a real latent
+THE SIGN-MISMATCH GUARD (a real latent
 structural gap in the algorithm, verified NOT to occur on this dataset, not a
 false alarm and not something this late-stage fix rewrites away). Within one
 (calendar month, season, TOU) bucket, the current-vintage side above nets ALL
@@ -131,7 +130,7 @@ this guard and by the guard itself running as part of every build(). Any
 future re-run against different usage data that DOES trigger a mismatch will
 fail closed rather than silently publish a contaminated delivery_vintage_effect.
 
-THE SOURCED-VS-TOTAL CAVEAT (a Codex review finding: this is a report-wording
+THE SOURCED-VS-TOTAL CAVEAT (this is a report-wording
 precision issue, not a code bug -- the numbers below were always correct).
 delivery_vintage_effect is a CLEAN comparison, but only over the kWh
 rates_history.py can actually source a historical delivery rate for.
@@ -198,8 +197,8 @@ different bucket is priced differently. The difference is quantified; the
 share of it that the TOU calendar causes is not determined.
 generation_tou_actual_sum (= generation_actual_sum - cip_adder_usd -
 state_surcharge_tax_usd) is the real billed generation dollars with the two
-known, real, non-modeled line items subtracted out FIRST (a second Codex
-review finding: an earlier version of this computation compared the FULL real
+known, real, non-modeled line items subtracted out FIRST (an
+earlier version of this computation compared the FULL real
 generation total, CIP and the surcharge tax included, against the TOU-only
 model, silently folding two real-but-unmodeled line items into a figure
 reported as a pure TOU-window-shape effect). What remains in generation_
@@ -463,7 +462,7 @@ def _check_coverage(available_dates, periods):
 
 def _check_slot_coverage(d_full, start, end):
     """Fail closed on 15-minute SLOT-level gaps within the bill-aligned window,
-    not just calendar-date presence (a Codex review finding: _check_coverage()
+    not just calendar-date presence (_check_coverage()
     above only confirms each date appears at least once in the frame -- a
     badly truncated day, e.g. one interval reading instead of 96, would pass
     that check and silently understate every kWh sum downstream). Delegates to
@@ -603,7 +602,7 @@ def _delivery_and_pcia_kwh(sub, period_label="(unlabeled)"):
                 key = cv.rate
             own_spans[key] = own_spans.get(key, 0.0) + net_day
 
-        # THE SIGN-MISMATCH GUARD (Codex review pass 3): current-vintage above
+        # THE SIGN-MISMATCH GUARD: current-vintage above
         # clamps this bucket's FULL combined net in ONE shot; own-vintage below
         # clamps EACH key (each sourced rate, plus "unpriced") INDEPENDENTLY.
         # max(a,0)+max(b,0) != max(a+b,0) whenever a and b have opposite signs,
@@ -814,8 +813,8 @@ def _verify_cca_generation_rate_flat(periods):
     """Confirm, ON THE DATA, that CEA's own charged per-TOU generation rate is
     flat across every one of these 13 periods AND identical to rates.CEA's
     current table -- the evidence generation_tou_window_effect's construction
-    depends on (a fresh Codex adversarial review flagged the prior version's
-    generation_and_fixed_charge_vintage_effect as an unsupported "vintage"
+    depends on (the prior version's
+    generation_and_fixed_charge_vintage_effect was an unsupported "vintage"
     claim; analysis/cca_rate_extraction.py's own docstring already argues
     CEA's rate never moved across the fixed 13-period audit, but this function
     verifies that claim FRESH, against these specific 13 periods, rather than
@@ -886,7 +885,7 @@ def _verify_and_compute_generation_side_fees(periods):
     """(cip_adder_usd, state_surcharge_tax_usd): two REAL, directly-billed
     generation-side dollar totals data/cca_generation_rates.csv carries that
     bmn.bill()'s current-vintage CEA-table model has NO line for at all
-    (a Codex review finding: an earlier version of this script folded both
+    (an earlier version of this script folded both
     into generation_tou_window_effect, silently mislabeling them as part of
     the TOU-window-shape confound when they are neither modeled, vintage, nor
     window-shape effects -- they are simply real money the model structurally
@@ -1031,7 +1030,7 @@ def _aggregate(per_period, native_window_total,
     # two known, real, non-modeled line items (CIP adder, state surcharge tax)
     # subtracted out FIRST -- what's left is purely the real TOU-cell dollars,
     # the only piece bmn.bill()'s CEA-table model has any counterpart for at
-    # all (a Codex review finding: an earlier version compared the FULL real
+    # all (an earlier version compared the FULL real
     # generation total, CIP and surcharge included, against the TOU-only
     # model, silently folding two real-but-unmodeled line items into what was
     # billed as a pure "TOU-window-shape" effect).

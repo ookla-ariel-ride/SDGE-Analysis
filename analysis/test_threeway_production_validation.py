@@ -131,7 +131,7 @@ def case_window_dates_fails_closed_on_a_gap_in_the_shared_range():
 
 @case
 def case_window_dates_refuses_a_window_smaller_than_the_committed_artifact():
-    """Codex adversarial review pass 3: a truncated re-export of either
+    """A truncated re-export of either
     reference file (a partial 30-day refresh, say) that still happens to
     overlap the other file CONTIGUOUSLY passes the checks above with no
     signal anything shrank -- write_csv() would then silently replace a
@@ -610,7 +610,7 @@ def case_check_validation_fails_closed_on_bad_ratio():
 
 @case
 def case_check_validation_fails_closed_on_a_proportionally_scaled_series():
-    """Codex adversarial review, pass 2: correlation is scale-invariant, so
+    """Correlation is scale-invariant, so
     a series that is a CONSTANT multiple of the truth (60% of it, say) has
     near-perfect correlation with the reference it was scaled from and would
     have passed the OLD flat [0.5, 2.0] ratio band entirely. Both 0.60 and
@@ -637,7 +637,7 @@ def case_check_validation_fails_closed_on_a_proportionally_scaled_series():
 
 @case
 def case_check_validation_refuses_to_be_relaxed_by_a_corrupted_reference():
-    """Codex adversarial review pass 3, the exact scenario named: pvoutput
+    """The scenario: pvoutput
     accidentally scaled 2x upstream while enphase_meter and meter_derived
     stay correct. Without a FIXED, non-adaptive check on the references
     themselves, ref_ratio=2.0 would widen the adaptive band enough to admit

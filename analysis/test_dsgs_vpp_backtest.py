@@ -710,7 +710,7 @@ def case_build_calendar_writes_a_valid_csv_with_the_udc_caveat_comment():
 
 @case
 def case_build_calendar_fails_closed_on_rate_drift():
-    """Regression for a third Codex review round: an updated raw workbook whose
+    """Regression: an updated raw workbook whose
     derived $/kW-month rate no longer matches the hardcoded MONTHLY_RATE_USD_PER_KW
     used to be only a printed NOTICE -- the CSV would still be published successfully,
     and every subsequent normal run would silently combine a fresh event calendar
@@ -747,7 +747,7 @@ def case_build_calendar_fails_closed_on_rate_drift():
 
 @case
 def case_main_preserves_committed_per_aggregation_sensitivity_without_the_archive():
-    """Regression for a third Codex review round: on a checkout without the private
+    """Regression: on a checkout without the private
     raw CEC archive (the NORMAL case for CI and any fresh clone, since this script
     is CI_RUNNABLE), an earlier version of main() overwrote the committed
     per_aggregation_sensitivity field with a "NOT COMPUTED" placeholder string on
@@ -801,11 +801,10 @@ def case_main_preserves_committed_per_aggregation_sensitivity_without_the_archiv
 
 @case
 def case_per_aggregation_prestaged_range_is_computed_from_each_aggregations_own_calendar():
-    """Codex adversarial review, issue #53 -- the core fix, verified WITHOUT any
-    private data at all (Codex `review` pass 1 caught a prior draft of this case
-    that still called br.load() for `d`, so despite monkeypatching
-    build_per_aggregation_calendars() it still SkipCase'd via _require_archive() in
-    any real public checkout and never actually exercised this logic in CI). Both
+    """Issue #53 -- the core fix, verified WITHOUT any
+    private data at all (a case that calls br.load() for `d` still SkipCases
+    via _require_archive() in any real public checkout, despite monkeypatching
+    build_per_aggregation_calendars(), and never exercises this logic in CI). Both
     the calendars AND the dispatch frame `d` are now fully synthetic: two
     single-aggregation calendars with different event dates over a synthetic
     _synthetic_window() frame spanning both dates, and build_per_aggregation_calendars
@@ -853,7 +852,7 @@ def case_per_aggregation_prestaged_range_is_computed_from_each_aggregations_own_
 
 @case
 def case_preserved_per_aggregation_dict_predating_prestaging_is_flagged_not_silent():
-    """Codex adversarial review, issue #53: per_aggregation_sensitivity() now also
+    """Issue #53: per_aggregation_sensitivity() now also
     computes a prestaged_net_usd_min/max range, but a PRESERVED dict (this
     archive-less path) can only carry whatever was last computed WITH the archive.
     If that predates issue #53 (no prestaged_net_usd_min key), silently presenting
@@ -983,7 +982,7 @@ def case_prestaged_sensitivity_is_additive_and_internally_consistent():
 
 @case
 def case_prestaged_delta_note_wording_follows_the_actual_computed_sign():
-    """Codex review, issue #53: an earlier version of delta_vs_reactive's generated
+    """Issue #53: an earlier version of delta_vs_reactive's generated
     note hardcoded a "rises"/"worth a REAL amount" narrative regardless of the actual
     computed net-revenue delta -- wrong whenever pre-staging nets WORSE than reactive
     (a real possibility: it always gives up ordinary arbitrage before the event hour,
@@ -1014,7 +1013,7 @@ def case_prestaged_delta_note_wording_follows_the_actual_computed_sign():
 
 @case
 def case_prestaged_descriptions_never_assert_an_unproven_dollar_bound():
-    """Codex adversarial review, issue #53, third pass: TWO separate earlier
+    """Issue #53: TWO separate earlier
     versions of this artifact's own generated text called the union-calendar
     prestaged net revenue figure an "upper bound"/"over-stated upper bound"
     on foresight benefit -- an unproven claim (pre-staging's net revenue
@@ -1070,7 +1069,7 @@ def case_prestaging_leaves_committed_reactive_figures_untouched():
 
 @case
 def case_partial_calendar_month_contributes_zero_revenue():
-    """Regression for issue #10's Codex review Finding 2: July 2025 has event hours on
+    """Regression for issue #10: July 2025 has event hours on
     BOTH sides of the measured-window boundary (2025-07-22 pre-window, 2025-07-29..31
     in-window) -- confirmed directly against the committed calendar. DSGS's own Monthly
     DC is an LMP-weighted average over ALL of a month's event hours; pricing only the
@@ -1298,7 +1297,7 @@ def case_per_aggregation_sensitivity_reports_a_real_range_not_the_union():
     assert len(pas["per_aggregation"]) == pas["n_aggregations"]
     assert pas["net_usd_min"] <= pas["net_usd_max"]
     assert 0 <= pas["miss_rate_min"] <= pas["miss_rate_max"] <= 1
-    # issue #53, Codex adversarial review: the prestaged sensitivity's own
+    # Issue #53: the prestaged sensitivity's own
     # per-aggregation range must exist too, and be internally sane, exactly
     # like the reactive range above -- this is the realizable counterpart to
     # the union-calendar prestaged_sensitivity headline elsewhere in the

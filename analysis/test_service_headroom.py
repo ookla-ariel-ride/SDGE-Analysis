@@ -133,8 +133,8 @@ def _day(date, import_kwh=1.0, export_kwh=0.0):
 PANEL_YAML_NO_SOCKET = PANEL_YAML.replace(
     "meter_socket_continuous_a: 170", "meter_socket_continuous_a: null")
 # A genuinely surveyed/unasked "nothing backfeeds this panel" has to drop the
-# schedule's own role marker too (issue #83, Codex adversarial review pass
-# 1): pv_backfeed_a: null alongside a row still marked role: pv_backfeed is
+# schedule's own role marker too (issue #83): pv_backfeed_a: null alongside a row still
+# marked role: pv_backfeed is
 # the exact contradiction validate_panel() now refuses, not a well-formed
 # "no backfeed" fixture.
 PANEL_YAML_NO_BACKFEED = PANEL_YAML.replace(
@@ -926,7 +926,7 @@ def case_impossible_panel_values_fail_closed_by_field():
 
 
 def case_non_finite_panel_values_fail_closed():
-    """Codex adversarial review, issue #41: NaN and +/-inf both fail EVERY
+    """Issue #41: NaN and +/-inf both fail EVERY
     `<` and `>` comparison as False, so a bare `not value > 0` check (which
     is what every one of the checks above looked like before this review)
     silently ADMITS them -- neither "positive" nor "negative", the value
@@ -979,7 +979,7 @@ def case_a_nan_backfeed_does_not_produce_a_false_safety_pass():
 
 
 def case_spaces_and_max_circuits_reject_lossy_coercion():
-    """Codex review, issue #41: `int(HH.get("panel.spaces"))` alone silently
+    """Issue #41: `int(HH.get("panel.spaces"))` alone silently
     truncates a fractional YAML value (20.9 -> 20) or coerces a boolean
     (True -> 1) BEFORE validate_panel()'s own positivity check ever runs --
     by then the malformed original is gone and the coerced value looks like
@@ -1006,7 +1006,7 @@ def case_spaces_and_max_circuits_reject_lossy_coercion():
 
 
 def case_panel_float_fields_reject_boolean_coercion():
-    """Codex review, issue #41: the mirror of the spaces/max_circuits fix
+    """Issue #41: the mirror of the spaces/max_circuits fix
     above, for float()-coerced fields. `float(True) == 1.0`, so
     panel.assembly_sccr_ka: true would otherwise pass every downstream
     positive/finite check as a falsely-plausible 1.0 kA rating -- checked
@@ -1153,7 +1153,7 @@ def case_meter_socket_requires_a_meter_main_enclosure():
 
 
 def case_meter_socket_accepts_the_unhyphenated_spelling_too():
-    """Codex adversarial review, issue #41, pass 3: 'meter-main' and
+    """Issue #41: 'meter-main' and
     'meter main' describe the same arrangement -- the hyphen is a spelling
     choice, not a different fact, and a genuine survey answer spelled
     without it must not fail closed over punctuation alone."""
@@ -1187,8 +1187,8 @@ def case_pv_backfeed_must_match_a_schedule_breaker():
 
 
 def case_pv_backfeed_omitted_row_with_unrelated_same_rated_breaker_fails_closed():
-    """issue #83, fixing the gap Codex adversarial review found on issue #41
-    pass 2: the real 50 A "PV backfeed" row is removed from the schedule and
+    """issue #83, closing a gap left by issue #41:
+    the real 50 A "PV backfeed" row is removed from the schedule and
     an UNRELATED 50 A breaker (a second EV charger, nothing to do with
     solar, and critically not marked role: pv_backfeed) is left in its
     place. Before #83 this coincidence silently passed; now, with no row
@@ -1245,7 +1245,7 @@ def case_pv_backfeed_fails_closed_with_the_row_present_but_unmarked():
 
 
 def case_schedule_role_null_fails_closed_not_treated_as_absent():
-    """Codex review, issue #83, pass 2: role has no "surveyed, nothing to
+    """Issue #83: role has no "surveyed, nothing to
     report" meaning the way pv_breaker_position's null does -- the
     cheatsheet says to leave the key out entirely on an ordinary circuit, so
     an explicit `role: null` is a malformed answer someone actually typed,
@@ -1267,7 +1267,7 @@ def case_schedule_role_null_fails_closed_not_treated_as_absent():
 
 
 def case_schedule_role_fails_closed_on_a_non_string_value_without_crashing():
-    """Codex review, issue #83: a role value that is a YAML list or mapping
+    """Issue #83: a role value that is a YAML list or mapping
     is unhashable, and `role not in SCHEDULE_ROW_ROLES` alone would raise an
     uncaught TypeError on it instead of the intended fail-closed
     _panel_domain_error -- this proves it does not crash and reports the
@@ -1294,7 +1294,7 @@ def case_schedule_role_fails_closed_on_a_non_string_value_without_crashing():
 
 
 def case_pv_backfeed_role_rejects_a_tandem_or_quad_row():
-    """Codex adversarial review, issue #83, pass 2: a tandem/quad row's
+    """Issue #83: a tandem/quad row's
     `amps` is a LIST because breaker_geometry() treats it as several
     DISTINCT breakers sharing one physical slot -- role: pv_backfeed names
     ONE breaker and has no per-pole index, so marking a list-valued row is
@@ -1344,7 +1344,7 @@ def case_pv_backfeed_fails_closed_on_two_rows_marked_pv_backfeed():
 
 
 def case_pv_backfeed_null_contradicts_a_marked_schedule_row():
-    """Codex adversarial review, issue #83, pass 1: the cross-check has to
+    """Issue #83: the cross-check has to
     run both ways. A surveyed 'nothing backfeeds this panel' (pv_backfeed_a:
     null) alongside a schedule row still marked role: pv_backfeed is the
     same two-answers-disagree contradiction as the positive-side checks
@@ -1557,7 +1557,7 @@ def case_malformed_schedule_entries_fail_closed():
 
 
 def case_breaker_geometry_rejects_non_finite_or_non_positive_poles():
-    """Codex adversarial review, issue #41: poles/amps went through int()/
+    """Issue #41: poles/amps went through int()/
     float() with no domain check -- a negative pole count or a non-finite
     amp rating passed straight through into panel_occupancy()'s real
     arithmetic, silently corrupting the reported free capacity rather than

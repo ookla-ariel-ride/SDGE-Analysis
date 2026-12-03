@@ -18,13 +18,13 @@ checkable against CLAUDE.md's own rules:
     every interval of its own TOU window -- a plausible concentrated shape,
     not a computed cost extremum; a real schedule concentrated into one
     specific interval within that window could in principle land outside
-    this bracket, Codex review, issue #1, pass 3) plus a UNIFORM-within-day
+    this bracket; issue #1) plus a UNIFORM-within-day
     illustrative midpoint
     (each heating day's own kWh spread evenly across that day's own real
     intervals) for a single reference number to anchor the payback tables
     against. Uniform spreading is itself a real, specific operational
     assumption -- not an absence of one, and not more likely to be true
-    than either bracket end (Codex adversarial review, issue #1, pass 2) --
+    than either bracket end (issue #1) --
     so it is never called a "central estimate" below, and the bracket, not
     the midpoint, is the honest disclosure of what this script actually
     knows.
@@ -128,8 +128,8 @@ KWH_PER_THERM = 29.3   # same conversion extended_findings.py uses (EIA/DOE stan
 # Metered gas THERMS are furnace FUEL INPUT, not delivered heat -- a furnace
 # below 100% AFUE (Annual Fuel Utilization Efficiency) burns more fuel than
 # the heat it actually delivers, and it is the DELIVERED heat a heat pump
-# has to replace, not the raw therms (Codex adversarial review, issue #1,
-# pass 1: treating therms as 100% delivered heat overstates the heat pump's
+# has to replace, not the raw therms (issue #1:
+# treating therms as 100% delivered heat overstates the heat pump's
 # required kWh, and so overstates its electric cost, by 1/AFUE). This
 # household's own furnace nameplate AFUE was never recorded (not in
 # private/household.yaml, not in any committed intake field) -- 0.78 is
@@ -184,7 +184,7 @@ INSTALL_COST_NOTE = (
     "(this household's own CZ7 sizing, Table 4, is 3.0 tons; a smaller "
     "system would likely cost somewhat less, not quantified)")
 INSTALL_COST_STANDALONE_USD = 14529    # Table 8: "AC fails, install new HP & AHU", 2026
-# The TRUE "AC-only" comparator (Codex adversarial review, issue #1, pass 2):
+# The TRUE "AC-only" comparator (issue #1):
 # Table 8's $13,808 "AC fails, install new AC & furnace" line is a
 # SIMULTANEOUS AC-and-furnace replacement, not the AC-only counterfactual
 # this issue's own AC asks for ("marginal cost over an AC replacement that
@@ -315,7 +315,7 @@ def isolate_heating_therms():
             "heating_therms_yr": round(ann_heat_hdd),
             "slope_therms_per_hdd": round(slope_hdd, 4),
         },
-        # Codex review, issue #1: report BOTH disagreements distinctly, never
+        # Issue #1: report BOTH disagreements distinctly, never
         # let one stand in for the other in prose -- floor and heating are
         # different quantities with different (and here, different-looking)
         # agreement percentages.
@@ -446,8 +446,7 @@ def _segment_day_ranges(period_start, period_end, seg_days_list, context):
 def _capacity_capped_days(period_start, period_end, hdd_by_day, total_hdd, ann_heat,
                           heating_capable_per_day, floor_per_day, gas_daily, context):
     """One (day, heating_therms) pair per REAL CALENDAR DAY of the period
-    (issue #109, round 3 -- closing issue #118, two independent Codex
-    adversarial-review passes on round 2): each day's own real HDD share of
+    (issue #109, closing issue #118): each day's own real HDD share of
     the ANNUAL heating estimate, capped at that SAME day's own heating-
     capable ceiling.
 
@@ -456,10 +455,10 @@ def _capacity_capped_days(period_start, period_end, hdd_by_day, total_hdd, ann_h
     cold day could still silently borrow a warm day's unused capacity. That
     gap was real and material on the real archive (round 2's segment-level
     cap credited 166.15 heating-therms/yr; the true day-level cap credits
-    146.79, a 13% overstatement, independently reproduced by two Codex
-    passes and by hand before that fix, not a rounding-noise concern).
+    146.79, a 13% overstatement, reproduced independently and by hand,
+    not a rounding-noise concern).
 
-    ROUND 4 (issue #109, Codex `review` pass, not adversarial-review): round
+    ROUND 4 (issue #109): round
     3's own per-day ceiling was `heating_capable_per_day`, itself only a
     day-PROPORTIONAL estimate (the period's printed total therms divided
     evenly across its own real days) -- a fabricated uniform split, even
@@ -1119,8 +1118,8 @@ def gas_savings_by_period(iso, rate_override=None):
     Where a paragraph below describes placing therms on a segment by the days
     they were burned, that describes the capacity cap, not the price.
 
-    HISTORY (why this exists, Codex adversarial review, issue #1 then #98,
-    several passes). Two real gas bill PDFs for this household's own
+    HISTORY (why this exists, issue #1 then #98). Two real gas bill PDFs for this
+    household's own
     GR-Residential rate were read directly (sdge_gas_2025-07-30.pdf, a
     low-usage summer statement; sdge_gas_2025-12-30.pdf, a 61-therm winter
     statement) to see what a gas bill actually contains: FOUR separate
@@ -1182,15 +1181,14 @@ def gas_savings_by_period(iso, rate_override=None):
     reserving the floor once per multi-day CELL of the finest partition
     every day-based charge type's own segments agreed on.
 
-    ROUND 3 (issue #109, two independent Codex adversarial-review passes;
-    closes issue #118): round 2's cell was still often several real days
+    ROUND 3 (issue #109; closes issue #118): round 2's cell was still often several real days
     wide (whichever charge type split least often set the cell width), so
     a cold day inside one cell could still silently borrow a warm day's
     unused capacity WITHIN that same cell -- the identical bug one
     granularity level down. Quantified before fixing, not assumed: round
     2's cell-level cap credited 166.15 heating-therms/yr on the real
     archive; the true day-level cap credits 146.78, a 19.37-therm (13%)
-    overstatement, reproduced independently by two Codex passes and by
+    overstatement, reproduced independently and by
     hand. Fixed by reserving the floor (and capping heating demand against
     it) once per REAL CALENDAR DAY (_capacity_capped_days()) -- the finest
     granularity this model's own day-proportional-usage proxy can support,
@@ -1214,7 +1212,7 @@ def gas_savings_by_period(iso, rate_override=None):
     shrinks, which is the whole point of reserving the floor per real day
     rather than once per period or once per multi-day segment.
 
-    ROUND 4 (issue #109, plain Codex `review` pass, not adversarial-review):
+    ROUND 4 (issue #109):
     round 3's own per-day ceiling (`heating_capable_per_day`) was itself
     still a fabricated uniform proxy -- the period's printed total therms
     divided evenly across its own real days -- even though this module
@@ -1288,7 +1286,7 @@ def gas_savings_by_period(iso, rate_override=None):
     # Each period's own REAL service dates come straight from the CSV's own
     # "period" column ("Mon DD, YYYY - Mon DD, YYYY", the exact range SDG&E
     # itself prints on the statement) -- NOT reconstructed from adjacent
-    # statement_dates. Codex adversarial review, issue #1, pass 3: an
+    # statement_dates (issue #1). An
     # earlier version of this function assumed "period" was unparseable
     # prose and rebuilt each period as (previous statement_date, this one],
     # which can be off by several real days from the printed range (the
@@ -1407,8 +1405,8 @@ def build_hp_load_series(d, iso, cop):
       off_peak   -- ILLUSTRATIVE low-cost lean: every kWh spread evenly
                     across that day's SUPER-OFF-PEAK intervals only
                     (rates.period()'s "sop" code) -- the genuinely cheapest
-                    tariff period, not "not on-peak" (Codex adversarial
-                    review, issue #1, pass 3: EV-TOU-5 has THREE tiers, not
+                    tariff period, not "not on-peak" (issue #1:
+                    EV-TOU-5 has THREE tiers, not
                     two; a load spread across off-peak AND super-off-peak
                     together is not the cheap lean, since super-off-peak
                     alone prices lower than off-peak). Physically plausible
@@ -1423,7 +1421,7 @@ def build_hp_load_series(d, iso, cop):
     for the single cheapest or costliest interval placement, so a real
     schedule concentrated into one specific interval within that window
     could in principle land outside this bracket in either direction
-    (Codex review, issue #1, pass 3). These are illustrative
+    (issue #1). These are illustrative
     TOU-concentrated distributions, not proven upper/lower bounds.
 
     A day with zero intervals of the required kind (on_peak/super-off-peak)
@@ -1673,13 +1671,13 @@ def sensitivity_table(iso, electric, gas_realized_rate_avg, gas_rows):
     the same per-period `realized_rate_usd_per_therm` figure in
     data/heat_pump_conversion.json's own gas_savings_by_period array),
     never a mix of that true-marginal rate and the period's blended
-    average (issue #98, Codex adversarial review round 1: an earlier
+    average (issue #98: an earlier
     version of this function paired a true-marginal `central` against
     low/high still drawn from the retired total_gas_service/therms blended
     figure -- two different quantities, silently no longer sharing a basis
     once gas_savings_by_period() stopped using the blended average itself.
-    Before that: Codex adversarial review, issue #1, pass 1, caught the
-    same class of bug in the PRIOR design -- an earlier version compared a
+    Before that (issue #1), the PRIOR design had the
+    same class of bug -- an earlier version compared a
     single-tier rate's low/high against an all-in blended-rate central,
     which could and did invert the ordering -- and a still-earlier attempt
     at using the nonbaseline tier rate alone turned out to OMIT two real
@@ -1737,7 +1735,7 @@ def build():
     gas_realized_rate_avg = sum(r["gas_savings_usd"] for r in gas_rows) / \
         sum(r["heating_therms_attributed"] for r in gas_rows if r["heating_therms_attributed"] > 0)
 
-    # Codex review, issue #1, pass 3 (P1): the raw HDD-regression estimate
+    # Issue #1: the raw HDD-regression estimate
     # (iso["annual_heating_therms"]) is an unconstrained annual extrapolation;
     # once each period's own non-heating floor is reserved (above), not all
     # of it can actually be attributed to a specific billed period without

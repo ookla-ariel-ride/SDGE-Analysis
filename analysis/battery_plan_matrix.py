@@ -282,7 +282,7 @@ def _resolve_dispatch_artifact(root):
     of this resolver), the published canonical_crosscheck.basis field must
     say so, or the artifact misstates its own provenance in exactly the
     scenario this resolver was built to handle (a current-run copy diverging
-    from a stale committed one) -- caught in Codex review. The label is
+    from a stale committed one). The label is
     deliberately NOT the resolved absolute path: that would bake this
     machine's own working-directory location into a committed artifact,
     breaking the section 9 byte-identical-regeneration gate the moment two

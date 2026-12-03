@@ -300,7 +300,7 @@ def case_check_coverage_accepts_full_coverage():
 
 @case
 def case_check_slot_coverage_rejects_a_truncated_day_that_passes_the_date_only_check():
-    """A Codex review finding: _check_coverage() only confirms each calendar
+    """_check_coverage() only confirms each calendar
     date appears AT LEAST ONCE -- a day truncated to a single 15-minute
     reading (instead of the full 96) would pass it silently and understate
     every kWh sum downstream. _check_slot_coverage() (added for this finding,
@@ -418,7 +418,7 @@ def case_delivery_and_pcia_kwh_rejects_a_sign_mismatch_between_sourced_and_unpri
     would price 50 kWh at the current-vintage fallback rate on the
     own-vintage side while current-vintage bills only the bucket's true
     combined net of 45 kWh -- a real, structural divergence, not a false
-    alarm; Codex review pass 3's finding)."""
+    alarm)."""
     rows = [
         # 2026-02-10 (unpriced/absent): +50 kWh net import.
         dict(dt=pd.Timestamp("2026-02-10 07:00"), Consumption=50.0, Generation=0.0,
@@ -552,8 +552,8 @@ def case_delivery_pcia_restart_artifact_matches_direct_difference():
 
 # ---------------------------------------------------------------------------
 # (b5) _verify_cca_generation_rate_flat() -- the evidence generation_tou_
-# window_effect's construction depends on (a fresh Codex adversarial review
-# of this branch flagged the prior "generation vintage" claim as unsupported).
+# window_effect's construction depends on (a "generation vintage" claim is unsupported
+# without it).
 # The "passes on the real corpus" case reads the real, committed, PUBLIC
 # data/cca_generation_rates.csv -- no private archive needed. The fail-closed
 # cases patch rbv.CCA_RATES_CSV to fabricated files.
@@ -624,7 +624,7 @@ def case_verify_cca_generation_rate_flat_rejects_a_missing_period():
 
 # ---------------------------------------------------------------------------
 # (b6) _verify_and_compute_generation_side_fees() -- the CIP adder and state
-# surcharge tax separation (a Codex review finding: an earlier version folded
+# surcharge tax separation (an earlier version folded
 # both into generation_tou_window_effect, silently mislabeling real,
 # unmodeled, non-vintage dollars as part of the TOU-window-shape confound).
 # ---------------------------------------------------------------------------
@@ -933,7 +933,7 @@ def case_build_runs_end_to_end_on_the_real_archive_and_the_identity_holds():
         "archive -- this is the exact relationship adversarial review pass 1 found "
         "inverted; check bill_window_all_current_vintage_modeled_total's "
         "construction before trusting this result")
-    # regression guard for the bug a fresh Codex review found: total_vintage_effect
+    # regression guard: total_vintage_effect
     # (delivery + fixed-charge only) must be small relative to
     # generation_tou_window_effect on the real data -- the pre-fix version folded
     # nearly all of generation_tou_window_effect INTO total_vintage_effect,
