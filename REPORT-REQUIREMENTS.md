@@ -166,65 +166,62 @@ with JS disabled.
 ## 11. Production-provenance note (REQUIRED in every regeneration).
 index.html §Methodology's closing small-print paragraphs must end with the provenance note,
 and README.md must carry the equivalent blockquote immediately before the
-report-description paragraph. The note has TWO separately labeled statements. Never merge
-them, and never let one stand in for the other:
+report-description paragraph.
 
-1. **Original analysis** — who generated the original analysis, and which reviews examined
-   that original analysis. Its sentence has this SHAPE:
+THE NOTE IS ONE NEUTRAL STATEMENT. It names NO tool, vendor, product or model. It does not
+credit software for the work, and it has no separate "original analysis" or "this revision"
+credit lines. With every clause true, it reads:
 
-"How this report was produced: generated with {{GENERATION_TOOL}}; the data, methodology, and
-conclusions were then independently reviewed with {{REVIEW_TOOL_1}} and adversarially reviewed
-with {{REVIEW_TOOL_2}}; the analysis was subsequently re-worked in {{GENERATION_TOOL}} to
-incorporate the findings of both reviews."
+"How this report was produced: the analysis, report, and supporting documents were produced
+with AI assistance under the owner's direction. The data, methods, and conclusions went
+through independent and adversarial review, and the analysis was re-worked to incorporate
+the findings."
 
-2. **This revision** — REQUIRED whenever the published page differs from the page the
-   original-analysis statement describes (a later tool revised the report, charts, data or
-   supporting documents). It names who made the revision and, separately, who reviewed the
-   revision. A tool that revised the page is credited here, not as the original generator.
-   A review of the revision is credited here, not in the original-analysis sentence. If the
-   page was never revised after the original analysis, omit this statement.
+EACH CLAUSE IS PUBLISHED ONLY IF IT IS TRUE FOR THAT HOUSEHOLD'S RUN. The statement makes
+up to four claims: AI assistance, an independent review, an adversarial review, and a
+re-work that incorporated the review findings. Publishing a clause for a run where it did
+not happen is a false provenance claim, and §0 forbids it as squarely as it forbids an
+unsupported figure (issue #135).
 
-EVERY REVIEW CLAIM NAMES WHAT IT COVERED, in either statement:
-- the object reviewed: a commit hash, or the report Version build stamp of the page as
-  reviewed (`analysis/stamp_report_version.py`). The stamp is a digest of the page, so the
-  page that carries the claim has a later stamp than the page the review examined; state the
-  reviewed one;
-- the scope: which of data, methodology, implementation (scripts), and report prose the
-  review examined.
-A review of an earlier commit is not a review of the current page. If no review covered the
-page as published, the note says so in plain words ("no review of this revision has been
-performed"). A review claim without its coverage is incomplete and must not be published.
+- No AI assistance: the first sentence says that the work was produced under the owner's
+  direction, without AI assistance.
+- Only one kind of review: the note names that one and says that the other has not been
+  performed.
+- No re-work after a review: the note says that the analysis has not been re-worked to
+  incorporate the findings.
+- NO review at all, the normal case for a reproduction: the note says so plainly, "No
+  independent or adversarial review of this report has been performed." It carries no
+  review clause and no re-work clause.
 
-THE SHAPE IS THE RULE. THE NAMES ARE DATA. The three tokens resolve from
-`private/household.yaml`'s `provenance` block (public-ok). This file states no tool names:
-the names on the page are this household's answer, not part of the requirement, and they
-must equal what the `provenance` block and the commit history record. Anyone reproducing
-this analysis states their own tools. Publishing a name for a run, a revision or a review
-that did not use it is a false provenance claim, and §0 forbids it as squarely as it forbids
-an unsupported figure (issue #135). Never drop the note, and never reword it into something
-that says less about how the document was produced.
+THE FACTS ARE DATA, AND THEY ARE BOOLEANS. The statement is the `PROVENANCE_STATEMENT`
+token. `analysis/report_tokens.py` builds it from four true-or-false answers in the
+`provenance` block of `private/household.yaml` (public-ok): `ai_assisted`,
+`independent_review_performed`, `adversarial_review_performed`, `reworked_after_review`.
+The fields state what happened. They hold no tool name. The render fails closed: it
+refuses any answer that is not a YAML boolean (the shipped placeholder, a quoted word, a
+name, null), and it refuses `reworked_after_review: true` beside two review answers that
+are false. Anyone who reproduces this analysis states their own facts.
 
-The three tokens cover only the original-analysis sentence. The revision statement and the
-coverage of each review have no token; until they do, they are written by hand from the
-commit history, and the same rule applies: state only what a commit or a recorded review
-supports, and write "not determined" for what neither supports.
+`analysis/generate_report.py` does not read those answers. A run of that script is a new
+page, so it writes its own statement, which names no provider and no model and says that
+no independent or adversarial review of this specific run has been performed. It never
+emits review-claim text under any circumstance. Filling report-template.html by hand
+instead? Write the statement yourself from the same four facts, with the wording above.
 
-NOTE WHAT THE ORIGINAL-ANALYSIS SENTENCE ASSERTS: two reviews of the original analysis
-happened AND the analysis was re-worked to incorporate their findings. Fill both review
-fields only when all three are true. If any part is not, the sentence is the wrong one — see
-below.
+Never drop the note. Never reword it into something that says less about how the document
+was produced, and never add a claim of what a review covered (a commit, a build stamp, the
+final page) unless a recorded review supports it. A review during production is not a
+review of every later change to the page.
 
-If NO independent or adversarial review happened — the normal case for a reproduction — leave
-the review fields null. `analysis/generate_report.py` then replaces the whole sentence with "no
-independent or adversarial review of this specific run has been performed", and never emits
-review-claim text under any circumstance. Filling report-template.html by hand instead? Replace
-that sentence yourself with one that states what really happened; `report_tokens.py` refuses to
-render an absent or non-string review name rather than publishing "reviewed with None" or
-"reviewed with False".
+THIS IS A DISCLOSURE RULE, NOT A BAN ON TOOL NAMES. Operating instructions may name a tool
+that they address (CLAUDE.md, AGENTS.md, reusable-prompt.md), and method text may name a
+tool that is its subject (a monitoring vendor, the LLM provider adapters). What may not
+appear in the report, README.md, TECHNICAL.md, GLOSSARY.md or a committed artifact is
+credit of the form "<named tool or model> generated, reviewed, revised or found ...".
 
 ## 12. README structure requirements (keep on every regeneration).
 README.md must retain: (a) a "Companion documents" block immediately after the provenance
-blockquote, linking TECHNICAL.md, GLOSSARY.md, DATA-SOURCES-CHEATSHEET.md, and
+blockquote (§11: the same neutral statement as the report, no tool or model name), linking TECHNICAL.md, GLOSSARY.md, DATA-SOURCES-CHEATSHEET.md, and
 reusable-prompt.md with one-line descriptions; (b) a "Reproduce this for your own home -
 start here" section (blank-slate clone commands, cheatsheet data-gathering, personal
 private/pii-rules.toml setup, AI route vs manual route, the S9 validation gates, then

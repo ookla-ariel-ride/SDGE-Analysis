@@ -134,11 +134,15 @@ rate-escalation ladder (e.g. 3/5/8/12%/yr → payback and 10-yr NPV). Compute th
 marginal saving on the POST-behavior-fix year and state the behavior/battery overlap in
 dollars. Label paybacks by what they measure: package payback ≠ battery-alone payback; report both,
 never credit free behavior savings to hardware.
-**Dispatch policy is the biggest modeling lever; simulate at least three:** evening-only (discharge on-peak only), two-window (+morning house load), and **price-aware** (discharge against every import priced above the battery's stored-energy cost, typically all non-super-off-peak hours; a stored kWh costs only the forgone export credit ÷ RTE, or the super-off-peak rate ÷ RTE). Exclude EV-spillover intervals from battery service (the free schedule fix moves that load; don't double-pay for it). Always charge from solar surplus before grid, and report kWh served and cycles/day per policy. In our run the price-aware policy was worth ~35% more per year than evening-only. Publish it as the basis and show the others as the conservative bracket.
+**Dispatch policy is the biggest modeling lever; simulate at least three:** evening-only (discharge on-peak only), two-window (+morning house load), and **price-aware** (discharge against every import priced above the battery's stored-energy cost, typically all non-super-off-peak hours; a stored kWh costs only the forgone export credit ÷ RTE, or the super-off-peak rate ÷ RTE). Exclude high-power intervals outside on-peak from battery service with a stated whole-interval power test (ours: 2.5 kW), and describe that test as what it is: it also catches loads the EV session detector does not identify, so do not call all of the excluded load EV charging. Always charge from solar surplus before grid, and report kWh served and cycles/day per policy. In our run the price-aware policy modeled $2,464/yr against $1,718/yr for evening-only, 43% more. Publish it as the basis and show the others as the conservative bracket.
 
 **8. Solar expansion / repowering / inverter upgrade.** Value a marginal midday kWh at its
-ACTUAL export credit (often ~10¢ post-2024) vs cost; factor NEM expansion limits (adding
->~1 kW or 10% can forfeit grandfathering). If clipping is suspected, MEASURE it from 5-minute
+ACTUAL export credit (often ~10¢ post-2024) vs cost. Read the NEM expansion limit off the
+current tariff (ours, NEM-ST Special Condition 9(b): the greater of 10% of the ORIGINAL
+interconnected capacity or 1 kW). Remaining headroom depends on the original approved
+capacity and every earlier addition; if I cannot document those, report the headroom and any
+loss of existing tariff treatment as "not determined" and keep the modeled value of an added
+kW separate from that question. If clipping is suspected, MEASURE it from 5-minute
 power vs the AC nameplate before recommending any inverter swap — usually it's trivial and
 replace-on-failure is right.
 
@@ -149,13 +153,12 @@ exports, and the emissions delta of moving mistimed EV charging overnight vs to 
 Cross carbon with tariff — if midday and overnight price the same, the cleaner choice is free.
 
 **9b. Carbon depth & evidence labeling (addendum to 9).** Sample as many real ISO days as the
-fetch channel practically allows; our run used 28 (~2 per calendar month). Interpolate uncovered days with **month-hour means** of the
+fetch channel practically allows; our run covers 364 of the 365 analysis days. Interpolate uncovered days with **month-hour means** of the
 covered days in the same calendar month, commit the per-day hourly intensity table alongside
 the results, and **label the output by coverage** ("estimated · N days sampled" — never
 "measured" unless coverage is near-complete). Sample across the full year: sunny spring
 middays, where CAISO's import-inclusive accounting drives intensity to ~0, pull the
-export-displacement estimate down, and a 4-day seasonal sample misses them (our 28-day
-estimate came out 28% below a 4-day one).
+export-displacement estimate down, and a one-day-per-season sample misses them.
 
 **10. Gas + electrification (if I have gas).** Gas Green Button daily therms + rate
 schedule; split non-heating baseline from space heating; model a heat-pump water heater on a
@@ -195,9 +198,15 @@ closed 12/31/2025). Record closed or ineligible programs explicitly at $0 with t
 save program terms and source URLs in a research note and quote them in the report verbatim.
 State the caveats: whether VPP export requires a **Rule 21** interconnection modification
 (non-export agreements do), and that storage additions don't affect NEM grandfathering.
-Stack only revenue the program explicitly permits alongside TOU arbitrage (DSGS does), and
-show battery payback with and without it. In our run DSGS Option 3 via the Tesla app was the
-one enrollable program (~$150–350/season; payback ~6.2 → ~5.4–5.6 yr).
+Count program revenue only when the program explicitly permits it alongside TOU arbitrage
+(DSGS does), and keep it OUTSIDE the annual battery payback unless BOTH hold: a backtest of
+the program's real event calendar on my measured load covers a full season, and my own
+enrollment is confirmed. A manufacturer's advertised per-season amount is a program-terms
+comparison, not a result. In our run the backtest of the 2025 DSGS calendar gave a modeled
+$97–$213 across 14 aggregation schedules for a partial season (2025-07-24 to 2025-10-30);
+a full-season or annual figure was not determined, the CEC limits 2026 participation to
+aggregators active in October 2025, and acceptance of a new household site was not
+determined. The battery payback therefore carries no program revenue.
 
 **13. Resilience pricing — bound backup value instead of leaving it $0-or-infinite.** Pull
 the utility's **Electric System Reliability Annual Report** (SAIDI/SAIFI, by district where
@@ -328,8 +337,10 @@ in TWO tiers. BASIC tier (always visible — the decision narrative and the majo
 charts): bottom line → data & validation → solar system profile → plan comparison → does-a-
 battery-change-the-plan matrix → usage/behavior findings (the four §5 charts) → battery
 hardware (arbitrage + outage endurance) → three costed packages (Low = behavior-only $0 /
-Mid = +battery / High = +expanded storage; each with annual cost, savings, projected bills
-at constant current rates, asset-alone payback, backup capability) → the "What to do
+Mid = +battery / High = +expanded storage; each with its modeled annual balance before
+annual settlement at constant current rates, the difference from the baseline balance,
+asset-alone payback, backup capability; never present a pre-settlement balance or a
+twelfth of it as the bill I will pay) → the "What to do
 Monday" appendix. ADVANCED tier (§8–§14, the audit trail, wrapped in ONE closed-by-default
 `<details id="advanced">`): expansion/clipping verdict → deep analyses → bill reconciliation
 + gas + electrification → lifetime payback → cleaning & soiling →
@@ -373,20 +384,22 @@ tokens — never hardcode hex), use the semantic palette for TOU-mapped series, 
 pinned with an SRI integrity hash — keep integrity/crossorigin attributes, and recompute the
 sha384 if the Chart.js version ever changes.
 
-**Provenance note (required on every regeneration).** The methodology section's
-closing small-print in `index.html` ends with a "How this report was produced" sentence, and
-`README.md` carries the equivalent blockquote immediately before the report description.
-Keep the structure: *generated with [tool], independently reviewed with [second tool],
-adversarially reviewed with [third tool], then re-worked to incorporate the findings of both
-reviews* — substituting whatever tools/models were actually used. Never drop or reword it
-away when regenerating either file.
+**Provenance note (required on every regeneration; full rule in REPORT-REQUIREMENTS.md §11).**
+The methodology section's closing small-print in `index.html` ends with ONE neutral "How this
+report was produced" statement, and `README.md` carries the equivalent blockquote immediately
+before the report description. It has three clauses, and it names NO tool, vendor, product,
+or model: (1) *the analysis, report, and supporting documents were produced with AI
+assistance under the owner's direction*; (2) *the data, methods, and conclusions went
+through independent and adversarial review*; (3) *the analysis was re-worked to incorporate
+the findings*. Publish a clause only if it is true for THIS run, as recorded in the
+`provenance` block of `private/household.yaml`. Never drop the note when regenerating either
+file.
 
-**If no independent or adversarial review happened, that structure is the WRONG sentence** —
-it asserts two reviews and a rework, and keeping it with substituted names still claims all
-three. Write instead: *generated with [tool], filling this template from the committed data
-artifacts; no independent or adversarial review of this specific run has been performed.*
-`analysis/generate_report.py` does exactly this on its own, and never emits review-claim text
-under any circumstance.
+**If no independent or adversarial review happened, clauses (2) and (3) are FALSE for my
+run** and must not be published. Write instead, in plain words: *no independent or
+adversarial review of this specific run has been performed.* If only one kind of review
+happened, name only that one. `analysis/generate_report.py` writes the no-review statement on
+its own, and never emits review-claim text under any circumstance.
 
 **README.md** — clickable live-report link, GitHub-Pages publish steps, a **"What the report
 covers"** table (section → the question it answers), and a privacy note.
