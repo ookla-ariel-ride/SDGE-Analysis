@@ -666,15 +666,24 @@ def _s6_endurance_rows():
 def _s11_year_rows():
     """One <tr> per year after the first. A year in which the cumulative value
     crosses a cost target says so in its Cumulative cell. A target crossed in
-    the year the data ends in also states the unrounded cumulative value and
+    the year the data ends in also states the cumulative value to the nearest
+    dollar (the precision the artifact stores, per its `rounding` label) and
     its margin when the data ends, because the row's cumulative value is
-    rounded to $100 and cannot show a smaller margin. A target the
-    table never reaches is stated on the last row with its shortfall."""
+    rounded to $100 and cannot show a smaller margin. The table is the
+    configured case: where the artifact's gross_recovery does not establish a
+    recovery date, the gross note says so, because other stored cases give
+    other margins. A target the table never reaches is stated on the last row
+    with its shortfall."""
     lp_data = rt._json("lifetime_payback.json")
     years = lp_data["years"][1:]           # index 0 is already shown in the template
     names = (("net_itc", "ITC-net"), ("gross", "gross"))
     states = {name: rt._crossover_state(name) for name, _ in names}
     through = rt._as_date(lp_data["data_through"])
+    if "nearest dollar" not in str(lp_data.get("rounding")):
+        raise SystemExit("report_blocks: data/lifetime_payback.json no longer labels its "
+                         "dollar figures as rounded to the nearest dollar, which the "
+                         "lifetime table states")
+    one_case = not rt._gross_recovery()["recovery_date_established"]
     out = []
     for y in years:
         partial = y["year"] == through.year and (through.month, through.day) != (12, 31)
@@ -687,7 +696,10 @@ def _s11_year_rows():
                 note = f"crosses the {label} {_usd0(c['target_usd'])}"
                 if y is years[-1] and partial:
                     cumulative, margin, _through = rt._crossover_margin(name)
-                    note += f"; unrounded {_usd0(cumulative)}, {_usd0(margin)} above it"
+                    note += (f"; {_usd0(cumulative)} to the nearest dollar, "
+                             f"{_usd0(margin)} above it")
+                    if name == "gross" and one_case:
+                        note += " in the configured case"
                 notes.append(note)
             elif not c["reached"] and y is years[-1]:
                 notes.append(f"{_usd0(c['shortfall_usd'])} below the {label} "

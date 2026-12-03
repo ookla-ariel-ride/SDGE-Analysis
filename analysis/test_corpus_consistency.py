@@ -857,6 +857,19 @@ _MONTHS = ("wording: a count of MONTHS ('12 months of bills'), the length of "
            "the annual window by definition, not a count of statements or "
            "periods. The statement and period counts beside it have their own "
            "audit sites")
+_LIFETIME_CROSSING = (
+    "pinned: the earliest and latest gross-cost crossing date over the stored "
+    "cases of the lifetime model, gross_recovery.crossing_date_earliest and "
+    "crossing_date_latest in data/lifetime_payback.json. A range of model "
+    "results, not the bill corpus. Source to read: those two fields; "
+    "test_technical_figures.py and test_report_consistency.py bind the text to "
+    "them")
+_LIFETIME_CHANGE = (
+    "pinned: the tariff-change dates the committed evidence cannot separate in "
+    "one scenario of the lifetime model, tou_change.unseparated_dates in "
+    "data/lifetime_payback.json. A range of candidate dates, not the bill "
+    "corpus. Source to read: that block; test_report_consistency.py binds the "
+    "page text to it and test_technical_figures.py the document text")
 EXEMPT = (
     (_T, r"hard-coded \"the two annual settlement statements\"", 1, _TRUE_UP),
     # -- the fixed two-statement comparison ----------------------------------
@@ -913,6 +926,24 @@ EXEMPT = (
      "field, and the Green Button export under private/1-raw-data/"),
     (_T, r"<<model_first_iso>>(?:\.\.| through )<<dsgs_last_iso>>", None, _DSGS),
     (_I, r"<<model_first_iso>>(?:–| through )<<dsgs_last_iso>>", None, _DSGS),
+    # -- the lifetime model's stored cases (data/lifetime_payback.json) -------
+    (_T, r"2026-03-01 to 2026-07-23", 2, _LIFETIME_CROSSING),
+    (_I, r"Mar 1, 2026 to Jul 23, 2026", 2, _LIFETIME_CROSSING),
+    (_T, r"2026-02-28 to 2026-05-01", 3, _LIFETIME_CHANGE),
+    (_I, r"Feb 28, 2026 to May 1, 2026", 1, _LIFETIME_CHANGE),
+    (_T, r"2026-02-28 to 2026-03-02", 1, _LIFETIME_CHANGE),
+    (_I, r"Feb 28, 2026 to Mar 2, 2026", 1, _LIFETIME_CHANGE),
+    (_T, r"2026-02-28 through 2026-04-30", 1,
+     "pinned: the days on which the lifetime model's earlier and current TOU "
+     "windows assign every hour alike in its main scenario; it ends the day "
+     "before tou_change.unseparated_dates.main.latest in "
+     "data/lifetime_payback.json. A range of tariff-change dates, not the bill "
+     "corpus. Source to read: that field and lifetime_payback.windows_differ()"),
+    (_T, r"2024-07-03 to 2024-10-10", 1,
+     "pinned: the dated part of 2024 production, crossover.net_itc.date_bounds "
+     "(dated_from, dated_through) in data/lifetime_payback.json. A span of "
+     "production days, not the bill corpus. Source to read: those two fields, "
+     "which test_technical_figures.py pins"),
 )
 
 # ---------------------------------------------------------------------------

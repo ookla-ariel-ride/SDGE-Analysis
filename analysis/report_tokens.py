@@ -4638,61 +4638,135 @@ def _crossover_margin(which):
     return cumulative, margin, _as_date(c["data_through"])
 
 
-# A crossing is a NEAR-TIE when the margin above the cost at the end of the
-# data is worth less than this many days of the crossing year's average
-# modeled daily value. Inside that band the result turns on a day or two of
-# production, so it states a margin and establishes no recovery date.
-NEAR_TIE_DAYS = 2
-
-
-def _crossover_daily_value(which):
-    """Average modeled value per day of data in the crossing year, from the
-    artifact's own year row, or None where the crossing year is not the year
-    the data ends in (a full earlier year is not a near-tie question)."""
-    c = _crossover_state(which)
-    lp = _json("lifetime_payback.json")
-    _cumulative, _margin, through = _crossover_margin(which)
-    if c["year"] != through.year:
-        return None
-    rows = [y for y in lp["years"] if y["year"] == through.year]
-    if len(rows) != 1:
-        raise SystemExit("report_tokens: data/lifetime_payback.json has no single year row "
-                         f"for {through.year}, the year its data ends in")
-    value = _amounts(f"crossover.{which}", "the value of the year the data ends in",
-                     **{f"years_{through.year}_value_usd": rows[0]["value_usd"]})[0]
-    days = (through - dt.date(through.year, 1, 1)).days + 1
-    if value <= 0:
-        raise SystemExit(f"report_tokens: the {through.year} row of "
-                         "data/lifetime_payback.json carries no positive value")
-    return value / days
-
-
-def _crossover_margin_days(which):
-    """The margin of a reached target in days of average modeled value, or
-    None where _crossover_daily_value has none."""
-    daily = _crossover_daily_value(which)
-    if daily is None:
-        return None
-    return _crossover_margin(which)[1] / daily
-
-
-def _gross_near_tie():
-    """Whether the gross cost is reached by a margin worth less than
-    NEAR_TIE_DAYS days of production."""
-    if not _gross_reached():
-        return False
-    days = _crossover_margin_days("gross")
-    return days is not None and days < NEAR_TIE_DAYS
-
-
 def _days_words(count):
     words = {0: "no", 1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
              7: "seven", 8: "eight", 9: "nine"}
     return f"{words.get(count, count)} day{'' if count == 1 else 's'}"
 
 
+# The gross-cost result is read from the artifact's own comparison of its
+# stored cases (gross_recovery, change_date_cases). The page states a recovery
+# date only where the artifact's recovery_date_established is true; this
+# module applies no margin rule of its own.
+_RECOVERY_SCENARIOS = ("main", "without_march_april_midday")
+_COUNT_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
+                7: "seven", 8: "eight", 9: "nine"}
+
+
+def _count_word(count):
+    return _COUNT_WORDS.get(count, str(count))
+
+
+def _gross_recovery():
+    """data/lifetime_payback.json's gross_recovery, checked against the stored
+    cases it summarizes (change_date_cases) and against crossover.gross.
+
+    Returns the block with `cases` ({scenario: [case, ...]}), `configured`
+    ({scenario: its configured case}), `reaching` (how many stored cases reach
+    the gross cost), `years` (the crossing years of the cases that reach it)
+    and the two crossing dates as dates. A block that is missing, or that
+    disagrees with the cases it was computed from, is refused: the page never
+    states a range or a recovery date the stored cases do not carry."""
+    lp = _json("lifetime_payback.json")
+    token = "gross_recovery"
+
+    def refuse(why):
+        raise SystemExit(f"report_tokens: {token} in data/lifetime_payback.json {why}")
+
+    r, cases = lp.get("gross_recovery"), lp.get("change_date_cases")
+    if not isinstance(r, dict) or not isinstance(cases, dict):
+        refuse("or change_date_cases is missing, so the gross-cost result has no "
+               "comparison of its stored cases")
+    if tuple(cases) != _RECOVERY_SCENARIOS:
+        refuse(f"summarizes scenarios {list(cases)}; this module states "
+               f"{list(_RECOVERY_SCENARIOS)}")
+    for key in ("every_case_reaches_gross_cost", "recovery_date_established",
+                "smallest_margin_is_thin"):
+        if not isinstance(r.get(key), bool):
+            refuse(f"does not state {key} as true or false")
+    flat, configured = [], {}
+    for scenario, group in cases.items():
+        roles = [c.get("role") for c in group] if isinstance(group, list) else []
+        if roles.count("configured") != 1:
+            refuse(f"has no single configured case in scenario {scenario}")
+        for c in group:
+            g = c.get("gross")
+            if not isinstance(g, dict) or not isinstance(g.get("reached"), bool):
+                refuse(f"has a {scenario} case that does not state whether the gross cost "
+                       "was reached")
+            flat.append(g)
+            if c["role"] == "configured":
+                configured[scenario] = c
+    try:
+        # A case that does not reach the cost carries a negative margin, so the
+        # margins are checked as figures; the sentences that print one behind a
+        # "$" are reached only where every stored case reaches the cost.
+        margins = _figures(token, "the margins of the stored gross-cost cases",
+                           **{f"case_{i}_margin_usd": g["margin_usd"]
+                              for i, g in enumerate(flat)})
+        stated = _figures(token, "the range of the stored gross-cost margins",
+                          margin_usd_min=r["margin_usd_min"],
+                          margin_usd_max=r["margin_usd_max"]) + _amounts(
+            token, "the gross cost and the thin-margin threshold",
+            target_usd=r["target_usd"], thin_margin_usd=r["thin_margin_usd"])
+        dates = sorted(_as_date(g["date"]) for g in flat if g["reached"] and g.get("date"))
+        earliest, latest = (None if r[k] is None else _as_date(r[k])
+                            for k in ("crossing_date_earliest", "crossing_date_latest"))
+        through = _as_date(r["data_through"])
+        thin_days = r["thin_margin_days"]
+        off_target = [g for g in flat if g["target_usd"] != r["target_usd"]
+                      or g["data_through"] != r["data_through"]]
+        off_sum = [g for g in flat
+                   if abs(g["cumulative_usd"] - g["target_usd"] - g["margin_usd"]) > 1]
+        years = sorted({g["year"] for g in flat if g["reached"]})
+    except (KeyError, TypeError, ValueError) as e:
+        refuse(f"or a stored case lacks a field or carries a value that is not usable: {e!r}")
+    reaching = sum(g["reached"] for g in flat)
+    every = reaching == len(flat)
+    if (r.get("cases_compared") != len(flat) or r["every_case_reaches_gross_cost"] != every
+            or (stated[0], stated[1]) != (min(margins), max(margins))
+            or (earliest, latest) != ((dates[0], dates[-1]) if dates else (None, None))
+            or off_target):
+        refuse("does not match the stored cases in change_date_cases")
+    if any((g["reached"] and g["margin_usd"] < 0) or (not g["reached"] and g["margin_usd"] >= 0)
+           for g in flat):
+        refuse("has a stored case whose margin contradicts its reached state")
+    if off_sum:
+        refuse("has a stored case whose margin is not its cumulative value less the target")
+    if r["smallest_margin_is_thin"] != (min(margins) < stated[3]):
+        refuse("states smallest_margin_is_thin against its own margins and thin_margin_usd")
+    if not isinstance(thin_days, int) or isinstance(thin_days, bool) or thin_days < 1:
+        refuse(f"states thin_margin_days {thin_days!r}")
+    if r["recovery_date_established"] and (not every or len(dates) != len(flat)
+                                           or r["smallest_margin_is_thin"]):
+        refuse("states an established recovery date while a stored case does not reach "
+               "the gross cost, has no dated crossing, or has a thin margin")
+    if configured["main"]["gross"] != lp["crossover"].get("gross"):
+        refuse("has a configured main case that differs from crossover.gross")
+    if lp["data_through"] != r["data_through"]:
+        refuse("ends on a different day from the production table")
+    return dict(r, cases=cases, configured=configured, reaching=reaching,
+                years=years,
+                earliest=earliest, latest=latest, through=through,
+                margin_min=stated[0], margin_max=stated[1], thin_usd=stated[3])
+
+
 def _gross_reached():
     return _crossover_state("gross")["reached"]
+
+
+def _gross_state():
+    """One of four states, each read from the artifact:
+    "not_reached"  the configured case does not reach the gross cost;
+    "split"        the configured case reaches it and another stored case does not;
+    "open"         every stored case reaches it and no recovery date is established;
+    "established"  every stored case reaches it and the artifact establishes the date."""
+    r = _gross_recovery()
+    if not _gross_reached():
+        return "not_reached"
+    if not r["every_case_reaches_gross_cost"]:
+        return "split"
+    return "established" if r["recovery_date_established"] else "open"
 
 
 def _paid_off(ctx):
@@ -4724,91 +4798,220 @@ def _gross_cost(token):
                     **{"solar.install_invoice_usd": hh1("solar.install_invoice_usd")})[0]
 
 
-def _payback_status_short(ctx):
-    if not _gross_reached():
-        return "Recovery not reached"
-    if _gross_near_tie():
-        return "Near-tie at gross cost"
+def _usd_span(low, high):
+    return f"${low:,.0f}" if low == high else f"${low:,.0f} to ${high:,.0f}"
+
+
+def _date_span(first, last):
+    """"on D" for one day, "between D1 and D2" for two."""
+    if first == last:
+        return f"on {_long_date(first)}"
+    return f"between {_long_date(first)} and {_long_date(last)}"
+
+
+def _during(years):
+    return f" during {years[0]}" if len(years) == 1 else ""
+
+
+def _stored_cases(r):
+    n = r["cases_compared"]
+    return f"{'all' if n > 2 else 'both'} {_count_word(n)} stored cases" if n > 1 else \
+        "the one stored case"
+
+
+def _established_season(token):
+    """(season, year) of an ESTABLISHED gross crossing. The artifact establishes
+    a date only for a dated crossing, so a null date here is a contradiction."""
     season, year, _ = _crossover_season_year("gross")
+    if season is None:
+        raise SystemExit(f"report_tokens: {token}: data/lifetime_payback.json establishes a "
+                         "recovery date for a gross crossing that carries no date")
+    return season, year
+
+
+def _payback_status_short(ctx):
+    state = _gross_state()
+    if state == "not_reached":
+        return "Recovery not reached"
+    if state == "split":
+        return "Gross cost not settled"
+    if state == "open":
+        years = _gross_recovery()["years"]
+        return f"Gross cost reached in {years[0]}" if len(years) == 1 else "Gross cost reached"
+    season, year = _established_season("PAYBACK_STATUS_SHORT")
     if _paid_off(ctx):
         return "Modeled recovery"
-    if season is None:
-        return f"Modeled recovery in {year}"
     return f"Modeled recovery near {season} {year}"
-
-
-def _gross_crossing_day():
-    """(long date of the crossing, words for how long before the data ends)
-    for a DATED gross crossing."""
-    date = _crossover_date("gross")
-    _cumulative, _margin, through = _crossover_margin("gross")
-    before = (through - date).days
-    when = ("the last day of the data" if before == 0
-            else f"{_days_words(before)} before the data ends")
-    return _long_date(date), when
 
 
 def _payback_card_label(ctx):
     cost = _gross_cost("PAYBACK_CARD_LABEL")
-    if not _gross_reached():
+    state, r = _gross_state(), _gross_recovery()
+    if state == "not_reached":
         cumulative, _, through = _crossover_shortfall("gross")
-        return (f"Cumulative value reaches ${cumulative:,.0f} of the ${cost:,.0f} gross "
+        text = (f"Cumulative value reaches ${cumulative:,.0f} of the ${cost:,.0f} gross "
                 f"cost by {through}")
-    season, year, _ = _crossover_season_year("gross")
-    if _gross_near_tie():
-        cumulative, margin, through = _crossover_margin("gross")
-        return (f"Cumulative value reaches ${cumulative:,.0f} by {_long_date(through)}, "
-                f"${margin:,.0f} above the ${cost:,.0f} gross cost; no recovery date is "
-                "established")
-    if season is None:
-        return (f"${cost:,.0f} gross cost reaches modeled recovery during {year}; the date "
-                "is not determined")
-    return f"${cost:,.0f} gross cost reaches modeled recovery ~{season} {year}"
+        if r["reaching"]:
+            text += (f" in the configured case; {r['reaching']} of {r['cases_compared']} "
+                     "stored cases reach it")
+        return text
+    through = _long_date(r["through"])
+    if state == "split":
+        return (f"The model reaches the ${cost:,.0f} gross cost by {through} in "
+                f"{r['reaching']} of {r['cases_compared']} stored cases; whether it is "
+                "reached is not established")
+    if state == "open":
+        return (f"The model reaches the ${cost:,.0f} gross cost{_during(r['years'])} in "
+                f"{_stored_cases(r)}, {_usd_span(r['margin_min'], r['margin_max'])} above it "
+                f"by {through}; no recovery date is established")
+    season, _year = _established_season("PAYBACK_CARD_LABEL")
+    return f"${cost:,.0f} gross cost reaches modeled recovery ~{season} {_year}"
 
 
 def _s11_verdict_short(ctx):
-    if not _gross_reached():
+    state, r = _gross_state(), _gross_recovery()
+    if state == "not_reached":
         _, _, through = _crossover_shortfall("gross")
         return ("the model does not reach recovery of the gross solar installation "
                 f"cost by {through}")
-    season, year, _ = _crossover_season_year("gross")
-    if _gross_near_tie():
-        _cumulative, margin, through = _crossover_margin("gross")
-        return ("the model reaches the gross solar installation cost with a "
-                f"${margin:,.0f} margin by {_long_date(through)}, a near-tie")
+    if state == "split":
+        return ("the model reaches the gross solar installation cost in "
+                f"{r['reaching']} of {r['cases_compared']} stored cases")
+    if state == "open":
+        return (f"the model reaches the gross solar installation cost{_during(r['years'])} "
+                "in every stored case, with no recovery date established")
+    season, year = _established_season("S11_VERDICT_SHORT")
     verb = "estimates" if _paid_off(ctx) else "projects"
-    if season is None:
-        return (f"the model {verb} recovery of the solar installation cost during {year}; "
-                "the date is not determined")
     return f"the model {verb} recovery of the solar installation cost around {season} {year}"
 
 
 def _payback_headline(ctx):
     cost = _gross_cost("PAYBACK_HEADLINE")
-    if not _gross_reached():
+    state, r = _gross_state(), _gross_recovery()
+    if state == "not_reached":
         cumulative, shortfall, through = _crossover_shortfall("gross")
-        return (f"The model does not reach recovery of the ${cost:,.0f} gross cost in "
+        text = (f"The model does not reach recovery of the ${cost:,.0f} gross cost in "
                 f"the data. Modeled value reaches ${cumulative:,.0f} by {through}, "
                 f"${shortfall:,.0f} short.")
-    season, year, _ = _crossover_season_year("gross")
-    if _gross_near_tie():
-        cumulative, margin, through = _crossover_margin("gross")
-        days = round(_crossover_margin_days("gross"))
-        worth = ("less than one day" if days == 0 else f"about {_days_words(days)}")
-        tail = (f"stands ${margin:,.0f} above it on {_long_date(through)}. That margin is "
-                f"{worth} of modeled production value "
-                f"(${_crossover_daily_value('gross'):,.0f} a day in {through.year}): a "
-                "near-tie, not an established recovery date.")
-        if season is None:
-            return f"The model reaches the ${cost:,.0f} gross cost during {year} and {tail}"
-        day, when = _gross_crossing_day()
-        return (f"The model first reaches the ${cost:,.0f} gross cost on {day}, {when}, "
-                f"and {tail}")
+        if r["reaching"]:
+            text += (f" That is the configured case; {r['reaching']} of "
+                     f"{r['cases_compared']} stored cases reach the cost.")
+        return text
+    through = _long_date(r["through"])
+    if state == "split":
+        return (f"The model reaches the ${cost:,.0f} gross cost by {through} in "
+                f"{r['reaching']} of {r['cases_compared']} stored cases. Whether the model "
+                "reaches that cost is not established.")
+    if state == "open":
+        if r["margin_min"] == r["margin_max"]:
+            margin = f"the margin above that cost is ${r['margin_min']:,.0f}"
+        else:
+            margin = ("the margin above that cost ranges from "
+                      f"${r['margin_min']:,.0f} to ${r['margin_max']:,.0f}")
+        if r["earliest"] is None or any(
+                c["gross"]["date"] is None for g in r["cases"].values() for c in g):
+            dates = ". The crossing date is not determined"
+        elif r["earliest"] == r["latest"]:
+            dates = f", and every case crosses on {_long_date(r['earliest'])}"
+        else:
+            dates = (", and the crossing date ranges from "
+                     f"{_long_date(r['earliest'])} to {_long_date(r['latest'])}")
+        text = (f"The model reaches the ${cost:,.0f} gross cost{_during(r['years'])} in "
+                f"{_stored_cases(r)}. On {through}, {margin}{dates}. No recovery date is "
+                "established.")
+        if r["smallest_margin_is_thin"]:
+            # No dollar figure here: the threshold is the artifact's
+            # thin_margin_usd, which the page states beside this sentence.
+            text += (" The smallest margin is below the value of the last "
+                     f"{_days_words(r['thin_margin_days'])} of production.")
+        return text
+    season, year = _established_season("PAYBACK_HEADLINE")
     verb = "estimates" if _paid_off(ctx) else "projects"
-    if season is None:
-        return (f"The model {verb} recovery of the ${cost:,.0f} gross cost during {year}. "
-                "The date within that year is not determined.")
     return f"The model {verb} recovery of the ${cost:,.0f} gross cost around {season} {year}."
+
+
+def _unseparated_dates(scenario):
+    """(earliest, latest) change date the committed evidence cannot separate in
+    one scenario, from tou_change.unseparated_dates, checked against the change
+    dates of that scenario's stored cases."""
+    lp = _json("lifetime_payback.json")
+    r = _gross_recovery()
+    try:
+        span = lp["tou_change"]["unseparated_dates"][scenario]
+        first, last = _as_date(span["earliest"]), _as_date(span["latest"])
+        configured = _as_date(lp["tou_change"]["date"])
+        stored = {c["role"]: _as_date(c["change_date"]) for c in r["cases"][scenario]}
+    except (KeyError, TypeError, ValueError) as e:
+        raise SystemExit("report_tokens: tou_change.unseparated_dates in "
+                         f"data/lifetime_payback.json is not usable for {scenario}: {e!r}")
+    if stored != {"earliest": first, "configured": configured, "latest": last} or not (
+            first <= configured <= last):
+        raise SystemExit("report_tokens: the stored cases of data/lifetime_payback.json do "
+                         f"not sit on the unseparated change dates of {scenario}")
+    return first, last, configured
+
+
+def _scenario_result(r, scenario):
+    """How one scenario's stored cases reach the gross cost: "the model reaches
+    the cost <when>, with a margin of <margins>", or its count where some do not."""
+    group = [c["gross"] for c in r["cases"][scenario]]
+    reached = [g for g in group if g["reached"]]
+    if len(reached) != len(group):
+        return f"{len(reached)} of its {len(group)} stored cases reach the cost"
+    margins = [g["margin_usd"] for g in group]
+    if any(g["date"] is None for g in group):
+        when = f"during {' or '.join(str(y) for y in sorted({g['year'] for g in group}))}"
+    else:
+        dates = sorted(_as_date(g["date"]) for g in group)
+        when = _date_span(dates[0], dates[-1])
+    return (f"the model reaches the cost {when}, with a margin of "
+            f"{_usd_span(min(margins), max(margins))}")
+
+
+def _payback_unsettled_inputs(ctx):
+    """The two inputs the stored cases vary, with what each scenario gives."""
+    r = _gross_recovery()
+    main_first, main_last, configured = _unseparated_dates("main")
+    alt_first, alt_last, _ = _unseparated_dates("without_march_april_midday")
+    if (configured - alt_first).days == (alt_last - configured).days == 1:
+        alt_span = (f"only from {_long_date(alt_first)} to {_long_date(alt_last)}, one day "
+                    "either side of the configured date")
+    elif alt_first == alt_last:
+        alt_span = f"only on {_long_date(alt_first)}"
+    else:
+        alt_span = f"only from {_long_date(alt_first)} to {_long_date(alt_last)}"
+    if main_first == main_last:
+        main_span = (f"The bill audit leaves only {_long_date(main_first)} for the change "
+                     "date in the main scenario")
+    else:
+        main_span = (f"In the main scenario, every change date from {_long_date(main_first)} "
+                     f"to {_long_date(main_last)} gives each metered interval the same TOU "
+                     "period, so the committed evidence cannot separate those dates")
+    lead = ("The stored cases vary two inputs and agree on the recovery date."
+            if r["recovery_date_established"]
+            else "Two inputs that the evidence does not settle set those results.")
+    return (f"{lead} The first is the tariff change date. {main_span}. There, "
+            f"{_scenario_result(r, 'main')}. The second is the assumed March and April "
+            f"weekday midday window. Without it, the bill audit leaves the change date open "
+            f"{alt_span}, and {_scenario_result(r, 'without_march_april_midday')}.")
+
+
+def _payback_configured_case(ctx):
+    """The configured case, stated as one case among the stored ones."""
+    r = _gross_recovery()
+    case = r["configured"]["main"]
+    g = case["gross"]
+    lead = (f"The configured case, a {_long_date(_as_date(case['change_date']))} change with "
+            "that window,")
+    through = _long_date(r["through"])
+    if not g["reached"]:
+        cumulative, shortfall, _through = _crossover_shortfall("gross")
+        return f"{lead} reaches ${cumulative:,.0f} by {through}, ${shortfall:,.0f} short."
+    cumulative, margin, _through = _crossover_margin("gross")
+    date = _crossover_date("gross")
+    when = f"crosses on {_long_date(date)}" if date else f"crosses during {g['year']}"
+    return (f"{lead} {when} and stands ${margin:,.0f} above the cost at "
+            f"${cumulative:,.0f} on {through}.")
 
 
 # The charges the monthly chart's netted energy cost leaves out (report_data.py:
@@ -4820,7 +5023,8 @@ _tok("MONTHLY_COST_EXCLUDED_NBC", kind="data_json", file="irreducible_bill.json"
      path=("baseline_floor", "non_bypassable_usd"), fmt="usd2")
 
 _PAYBACK_SOURCES = ["data/lifetime_payback.json:crossover.gross",
-                    "data/lifetime_payback.json:years (the value of the year the data ends in)",
+                    "data/lifetime_payback.json:gross_recovery",
+                    "data/lifetime_payback.json:change_date_cases",
                     "system clock"]
 _tok("PAYBACK_STATUS_SHORT", kind="derived", get=_payback_status_short,
      sources=_PAYBACK_SOURCES)
@@ -4830,6 +5034,13 @@ _tok("S11_VERDICT_SHORT", phrase=True, kind="derived", get=_s11_verdict_short,
      sources=_PAYBACK_SOURCES)
 _tok("PAYBACK_HEADLINE", phrase=True, kind="derived", get=_payback_headline,
      sources=_PAYBACK_SOURCES + ["private/household.yaml:solar.install_invoice_usd"])
+_tok("PAYBACK_UNSETTLED_INPUTS", phrase=True, kind="derived", get=_payback_unsettled_inputs,
+     sources=["data/lifetime_payback.json:gross_recovery",
+              "data/lifetime_payback.json:change_date_cases",
+              "data/lifetime_payback.json:tou_change.unseparated_dates"])
+_tok("PAYBACK_CONFIGURED_CASE", phrase=True, kind="derived", get=_payback_configured_case,
+     sources=["data/lifetime_payback.json:crossover.gross",
+              "data/lifetime_payback.json:change_date_cases"])
 
 
 def _solar_annual_value(ctx):

@@ -464,34 +464,86 @@ _LIFETIME_NET_ITC_FIXTURE = {
     "reached": True, "target_usd": 21000, "year": 2023, "fraction_through_year": 0.25,
     "date": None, "cumulative_usd": 33000, "margin_usd": 12000,
     "data_through": "2026-07-23"}
-_LIFETIME_REACHED_FIXTURE = {
-    # $30,000 invoice: the gross cost is crossed on a dated day in June 2025,
-    # and the value stands $3,000 above it when the data ends a year later.
-    "invoice_usd": 30000, "data_through": "2026-07-23",
-    "years": [{"year": 2025, "value_usd": 6000}, {"year": 2026, "value_usd": 3060}],
-    "crossover": {"net_itc": _LIFETIME_NET_ITC_FIXTURE,
-                  "gross": {"reached": True, "target_usd": 30000, "year": 2025,
-                            "fraction_through_year": 0.9, "date": "2025-06-15",
-                            "cumulative_usd": 33000, "margin_usd": 3000,
-                            "data_through": "2026-07-23"}}}
-_LIFETIME_NEAR_TIE_FIXTURE = {
-    # The gross cost is crossed two days before the data ends, by $20. The
-    # 2026 row is worth $3,060 over 204 days, $15 a day, so the margin is worth
-    # about 1.3 days of production.
-    "invoice_usd": 30000, "data_through": "2026-07-23",
-    "years": [{"year": 2025, "value_usd": 6000}, {"year": 2026, "value_usd": 3060}],
-    "crossover": {"net_itc": _LIFETIME_NET_ITC_FIXTURE,
-                  "gross": {"reached": True, "target_usd": 30000, "year": 2026,
-                            "fraction_through_year": 0.99, "date": "2026-07-21",
-                            "cumulative_usd": 30020, "margin_usd": 20,
-                            "data_through": "2026-07-23"}}}
-_LIFETIME_UNREACHED_FIXTURE = {
-    # $30,000 invoice, $29,400 of value by the end of the data: $600 short.
-    "invoice_usd": 30000, "data_through": "2026-07-23",
-    "crossover": {"net_itc": _LIFETIME_NET_ITC_FIXTURE,
-                  "gross": {"reached": False, "target_usd": 30000, "cumulative_usd": 29400,
-                            "shortfall_usd": 600, "margin_usd": -600,
-                            "data_through": "2026-07-23"}}}
+
+
+def _lifetime_gross(margin, date=None, year=None, through="2026-07-23"):
+    """One stored gross-cost result against the $30,000 invoice: reached by
+    `margin` (with a crossing date, or a year and a null date), or short by
+    -`margin` when it is negative."""
+    if margin < 0:
+        return {"reached": False, "target_usd": 30000, "cumulative_usd": 30000 + margin,
+                "shortfall_usd": -margin, "margin_usd": margin, "data_through": through}
+    return {"reached": True, "target_usd": 30000,
+            "year": year if year is not None else int(date[:4]),
+            "fraction_through_year": 0.9, "date": date,
+            "cumulative_usd": 30000 + margin, "margin_usd": margin, "data_through": through}
+
+
+def _lifetime_fixture(main, alt, established, thin, thin_usd=105, through="2026-07-23",
+                      main_dates=("2026-02-28", "2026-03-01", "2026-05-01"),
+                      alt_dates=("2026-02-28", "2026-03-01", "2026-03-02")):
+    """A lifetime artifact in the shape the generator writes: three stored cases
+    per scenario (earliest, configured, latest change date), their summary in
+    gross_recovery, and the configured main case as crossover.gross.
+
+    `established` and `thin` are the artifact's own decisions. They are passed
+    in, never derived here, because the tokens must read them and apply no
+    rule of their own."""
+    def group(results, dates):
+        return [{"role": role, "change_date": day, "production_before_kwh": 2000,
+                 "gross": copy.deepcopy(g)}
+                for role, day, g in zip(("earliest", "configured", "latest"), dates, results)]
+
+    def summary(results):
+        dated = sorted(g["date"] for g in results if g["reached"] and g.get("date"))
+        margins = [g["margin_usd"] for g in results]
+        return {"cases_compared": len(results),
+                "every_case_reaches_gross_cost": all(g["reached"] for g in results),
+                "margin_usd_min": min(margins), "margin_usd_max": max(margins),
+                "crossing_date_earliest": dated[0] if dated else None,
+                "crossing_date_latest": dated[-1] if dated else None}
+
+    block = dict(summary(list(main) + list(alt)), target_usd=30000, data_through=through,
+                 thin_margin_days=7, thin_margin_usd=thin_usd,
+                 smallest_margin_is_thin=thin, recovery_date_established=established)
+    return {
+        "invoice_usd": 30000, "data_through": through,
+        "rounding": "every dollar figure is rounded once, to the nearest dollar",
+        "years": [{"year": 2025, "value_usd": 6000, "cumulative_usd": 26940,
+                   "production_kwh": 16000},
+                  {"year": int(through[:4]), "value_usd": 3060, "cumulative_usd": 30020,
+                   "production_kwh": 9000}],
+        "tou_change": {"date": main_dates[1], "unseparated_dates": {
+            "main": {"earliest": main_dates[0], "latest": main_dates[2]},
+            "without_march_april_midday": {"earliest": alt_dates[0], "latest": alt_dates[2]}}},
+        "gross_recovery": block,
+        "change_date_cases": {"main": group(main, main_dates),
+                              "without_march_april_midday": group(alt, alt_dates)},
+        "crossover": {"net_itc": _LIFETIME_NET_ITC_FIXTURE,
+                      "gross": copy.deepcopy(main[1])}}
+
+
+# $30,000 invoice. Every stored case crosses the gross cost on one dated day in
+# June 2025, with a margin of about $3,000 when the data ends a year later: the
+# artifact establishes the recovery date.
+_LIFETIME_REACHED_FIXTURE = _lifetime_fixture(
+    main=[_lifetime_gross(m, "2025-06-15") for m in (2990, 3000, 3010)],
+    alt=[_lifetime_gross(m, "2025-06-15") for m in (3040, 3050, 3060)],
+    established=True, thin=False)
+# Every stored case reaches the gross cost during 2026, by $12 to $2,410, on
+# days from March 1 to July 23. The configured case crosses two days before the
+# data ends, by $20. The artifact establishes no recovery date.
+_LIFETIME_OPEN_FIXTURE = _lifetime_fixture(
+    main=[_lifetime_gross(12, "2026-07-23"), _lifetime_gross(20, "2026-07-21"),
+          _lifetime_gross(400, "2026-06-30")],
+    alt=[_lifetime_gross(m, "2026-03-01") for m in (2390, 2400, 2410)],
+    established=False, thin=True)
+# $30,000 invoice, $29,400 of value by the end of the data in the configured
+# case, and no stored case reaches the cost.
+_LIFETIME_UNREACHED_FIXTURE = _lifetime_fixture(
+    main=[_lifetime_gross(m) for m in (-610, -600, -200)],
+    alt=[_lifetime_gross(m) for m in (-90, -80, -70)],
+    established=False, thin=True)
 
 
 def _payback_tokens_with(fixture, today=(2026, 12)):
@@ -503,6 +555,14 @@ def _payback_tokens_with(fixture, today=(2026, 12)):
          _patched(rt, "hh1", lambda key: 30000), \
          _patched(rt.dt, "date", _frozen_today(*today)):
         return {name: rt.TOKENS[name]["get"](None) for name in names}, rt._paid_off(None)
+
+
+def _payback_case_tokens_with(fixture):
+    real = rt._json
+    stub = lambda name: fixture if name == "lifetime_payback.json" else real(name)  # noqa: E731
+    with _patched(rt, "_json", stub), _patched(rt, "hh1", lambda key: 30000):
+        return {name: rt.TOKENS[name]["get"](None)
+                for name in ("PAYBACK_UNSETTLED_INPUTS", "PAYBACK_CONFIGURED_CASE")}
 
 
 @case
@@ -560,88 +620,189 @@ def case_payback_tokens_date_a_reached_gross_cost():
     assert early["PAYBACK_STATUS_SHORT"] == "Modeled recovery near summer 2025", early
     assert early["PAYBACK_HEADLINE"].startswith("The model projects recovery"), early
     for text in list(got.values()) + list(early.values()):
-        assert "near-tie" not in text.lower(), text
-    return "a reached gross cost is dated, as an estimate once past and a projection before"
+        assert "no recovery date" not in text.lower(), text
+    # The date is the artifact's to establish. The same cases with
+    # recovery_date_established false state no recovery and no season.
+    undecided = copy.deepcopy(_LIFETIME_REACHED_FIXTURE)
+    undecided["gross_recovery"]["recovery_date_established"] = False
+    open_, _ = _payback_tokens_with(undecided)
+    assert open_["PAYBACK_STATUS_SHORT"] == "Gross cost reached in 2025", open_
+    for text in open_.values():
+        assert not re.search(r"\b(estimates|projects) recovery\b|summer", text), text
+    return ("a gross cost the artifact establishes a date for is dated, as an estimate once "
+            "past and a projection before; without that decision it is not")
 
 
 @case
-def case_payback_tokens_state_a_near_tie_as_a_margin_not_a_recovery_date():
-    got, _paid = _payback_tokens_with(_LIFETIME_NEAR_TIE_FIXTURE)
+def case_payback_tokens_state_an_open_gross_result_as_ranges_not_a_recovery_date():
+    got, _paid = _payback_tokens_with(_LIFETIME_OPEN_FIXTURE)
     assert got == {
-        "PAYBACK_STATUS_SHORT": "Near-tie at gross cost",
-        "PAYBACK_CARD_LABEL": ("Cumulative value reaches $30,020 by Jul 23, 2026, $20 above "
-                               "the $30,000 gross cost; no recovery date is established"),
-        "S11_VERDICT_SHORT": ("the model reaches the gross solar installation cost with a "
-                              "$20 margin by Jul 23, 2026, a near-tie"),
-        "PAYBACK_HEADLINE": ("The model first reaches the $30,000 gross cost on Jul 21, 2026, "
-                             "two days before the data ends, and stands $20 above it on "
-                             "Jul 23, 2026. That margin is about one day of modeled production "
-                             "value ($15 a day in 2026): a near-tie, not an established "
-                             "recovery date."),
+        "PAYBACK_STATUS_SHORT": "Gross cost reached in 2026",
+        "PAYBACK_CARD_LABEL": ("The model reaches the $30,000 gross cost during 2026 in all "
+                               "six stored cases, $12 to $2,410 above it by Jul 23, 2026; no "
+                               "recovery date is established"),
+        "S11_VERDICT_SHORT": ("the model reaches the gross solar installation cost during "
+                              "2026 in every stored case, with no recovery date established"),
+        "PAYBACK_HEADLINE": ("The model reaches the $30,000 gross cost during 2026 in all six "
+                             "stored cases. On Jul 23, 2026, the margin above that cost ranges "
+                             "from $12 to $2,410, and the crossing date ranges from "
+                             "Mar 1, 2026 to Jul 23, 2026. No recovery date is established. "
+                             "The smallest margin is below the value of the last seven days "
+                             "of production."),
     }, got
     for text in got.values():
         assert not re.search(r"\b(spring|summer|fall|winter) \d{4}", text), (
-            f"a near-tie was given a season: {text!r}")
-        assert not re.search(r"\b(estimates|projects) recovery\b", text), (
-            f"a near-tie was stated as a recovery: {text!r}")
-    real = rt._json
+            f"an open result was given a season: {text!r}")
+        assert not re.search(r"\b(estimates|projects) recovery\b|near-tie", text), (
+            f"an open result was stated as a recovery or as one margin: {text!r}")
+        # The configured case's own margin and day are one case, not the result.
+        assert "$20" not in text and "Jul 21" not in text, text
+    cases = _payback_case_tokens_with(_LIFETIME_OPEN_FIXTURE)
+    assert cases == {
+        "PAYBACK_UNSETTLED_INPUTS": (
+            "Two inputs that the evidence does not settle set those results. The first is "
+            "the tariff change date. In the main scenario, every change date from "
+            "Feb 28, 2026 to May 1, 2026 gives each metered interval the same TOU period, so "
+            "the committed evidence cannot separate those dates. There, the model reaches "
+            "the cost between Jun 30, 2026 and Jul 23, 2026, with a margin of $12 to $400. "
+            "The second is the assumed March and April weekday midday window. Without it, "
+            "the bill audit leaves the change date open only from Feb 28, 2026 to "
+            "Mar 2, 2026, one day either side of the configured date, and the model reaches "
+            "the cost on Mar 1, 2026, with a margin of $2,390 to $2,410."),
+        "PAYBACK_CONFIGURED_CASE": (
+            "The configured case, a Mar 1, 2026 change with that window, crosses on "
+            "Jul 21, 2026 and stands $20 above the cost at $30,020 on Jul 23, 2026."),
+    }, cases
+    # The one-day bound is stated only for the scenario it holds in.
+    assert cases["PAYBACK_UNSETTLED_INPUTS"].count("one day either side") == 1
+    assert "one day" not in cases["PAYBACK_UNSETTLED_INPUTS"].split("The second is")[0]
 
-    def days_for(fixture):
-        with _patched(rt, "_json", lambda name: (
-                fixture if name == "lifetime_payback.json" else real(name))):
-            return rt._crossover_margin_days("gross"), rt._gross_near_tie()
+    # THE DECISION IS THE ARTIFACT'S. A thin margin with the flag true is dated;
+    # a wide margin with the flag false is not. No margin rule lives here.
+    def flag(established, thin):
+        doc = copy.deepcopy(_LIFETIME_REACHED_FIXTURE)
+        doc["gross_recovery"].update(recovery_date_established=established,
+                                     smallest_margin_is_thin=thin)
+        return doc
 
-    days, near = days_for(_LIFETIME_NEAR_TIE_FIXTURE)
-    assert abs(days - 20 / (3060 / 204)) < 1e-9 and near is True, (days, near)
-    # The band is NEAR_TIE_DAYS of the year's own average daily value: a margin
-    # at the band's edge is no longer a near-tie, and the tokens date it.
-    wide = copy.deepcopy(_LIFETIME_NEAR_TIE_FIXTURE)
-    wide["crossover"]["gross"].update(cumulative_usd=30030, margin_usd=30)
-    days, near = days_for(wide)
-    assert abs(days - rt.NEAR_TIE_DAYS) < 1e-9 and near is False, (days, near)
-    dated, _ = _payback_tokens_with(wide)
-    assert dated["PAYBACK_STATUS_SHORT"] == "Modeled recovery", dated
-    # A crossing in a year before the data ends is not a near-tie question.
-    assert days_for(_LIFETIME_REACHED_FIXTURE) == (None, False)
-    # A margin that does not add up, or a reached target with no margin, is refused.
+    assert _payback_tokens_with(flag(True, False))[0]["PAYBACK_STATUS_SHORT"] == (
+        "Modeled recovery")
+    assert _payback_tokens_with(flag(False, False))[0]["PAYBACK_STATUS_SHORT"] == (
+        "Gross cost reached in 2025")
+
+    # THE YEAR BOUNDARY. The data ends on January 1 of a new year, a day with no
+    # production, and the configured case crossed on December 30 by $20. A rule
+    # that valued the margin in days of the year the data ends in had no
+    # crossing-year row to divide by and fell through to "Modeled recovery" with
+    # the margin unchanged. The state comes from the artifact, so it does not move.
+    boundary = _lifetime_fixture(
+        main=[_lifetime_gross(12, "2026-12-31", through="2027-01-01"),
+              _lifetime_gross(20, "2026-12-30", through="2027-01-01"),
+              _lifetime_gross(400, "2026-12-01", through="2027-01-01")],
+        alt=[_lifetime_gross(m, "2026-03-01", through="2027-01-01")
+             for m in (2390, 2400, 2410)],
+        established=False, thin=True, through="2027-01-01")
+    boundary["years"][-1].update(value_usd=0, production_kwh=0)
+    for today in ((2026, 12), (2027, 1), (2027, 6)):
+        over, _ = _payback_tokens_with(boundary, today=today)
+        assert over["PAYBACK_STATUS_SHORT"] == "Gross cost reached in 2026", (today, over)
+        assert "no recovery date is established" in over["PAYBACK_CARD_LABEL"], over
+        assert "$12 to $2,410" in over["PAYBACK_HEADLINE"], over
+        for text in over.values():
+            assert "Modeled recovery" not in text and not re.search(
+                r"\b(estimates|projects) recovery\b", text), (today, text)
+
+    # A summary that disagrees with the cases it summarizes, or a decision the
+    # cases contradict, is refused.
     for label, edit in (
-            ("a margin that does not add up", lambda c: c.update(margin_usd=500)),
-            ("a negative margin", lambda c: c.update(margin_usd=-20, cumulative_usd=29980)),
-            ("no margin", lambda c: c.pop("margin_usd"))):
-        broken = copy.deepcopy(_LIFETIME_NEAR_TIE_FIXTURE)
-        edit(broken["crossover"]["gross"])
+            ("no gross_recovery block", lambda d: d.pop("gross_recovery")),
+            ("no stored cases", lambda d: d.pop("change_date_cases")),
+            ("a smaller minimum margin than any case",
+             lambda d: d["gross_recovery"].update(margin_usd_min=5)),
+            ("a larger maximum margin than any case",
+             lambda d: d["gross_recovery"].update(margin_usd_max=9999)),
+            ("an earlier crossing date than any case",
+             lambda d: d["gross_recovery"].update(crossing_date_earliest="2026-02-01")),
+            ("a later crossing date than any case",
+             lambda d: d["gross_recovery"].update(crossing_date_latest="2026-07-22")),
+            ("a wrong case count", lambda d: d["gross_recovery"].update(cases_compared=5)),
+            ("every-case-reaches against a case that does not",
+             lambda d: d["change_date_cases"]["main"][0].update(gross=_lifetime_gross(-5))),
+            ("an established date beside a thin margin",
+             lambda d: d["gross_recovery"].update(recovery_date_established=True)),
+            ("an established date beside an undated case",
+             lambda d: (d["gross_recovery"].update(recovery_date_established=True,
+                                                   smallest_margin_is_thin=False,
+                                                   thin_margin_usd=1),
+                        d["change_date_cases"]["main"][2]["gross"].update(date=None),
+                        d["gross_recovery"].update(crossing_date_earliest="2026-03-01"))),
+            ("a decision that is not true or false",
+             lambda d: d["gross_recovery"].update(recovery_date_established="no")),
+            ("a configured case that is not crossover.gross",
+             lambda d: d["crossover"]["gross"].update(margin_usd=21, cumulative_usd=30021)),
+            ("a margin that does not add up",
+             lambda d: (d["crossover"]["gross"].update(margin_usd=500),
+                        d["change_date_cases"]["main"][1]["gross"].update(margin_usd=500),
+                        d["gross_recovery"].update(margin_usd_max=2410))),
+            ("stored cases off the unseparated dates",
+             lambda d: d["tou_change"]["unseparated_dates"]["main"].update(
+                 latest="2026-04-30"))):
+        broken = copy.deepcopy(_LIFETIME_OPEN_FIXTURE)
+        edit(broken)
         try:
             _payback_tokens_with(broken)
+            _payback_case_tokens_with(broken)
         except SystemExit:
             continue
-        raise AssertionError(f"a reached gross target with {label} rendered")
-    return ("a gross cost reached by less than two days of production renders its margin "
-            "and its crossing day as a near-tie, never as a recovery or a season")
+        raise AssertionError(f"a lifetime artifact with {label} rendered")
+    return ("a gross cost every stored case reaches, with no date established, renders the "
+            "ranges of margin and crossing date and the two inputs behind them; the "
+            "decision is read from the artifact, across a year boundary too, and 14 "
+            "contradictory artifacts are refused")
 
 
 @case
 def case_payback_tokens_give_an_undated_crossing_a_year_and_no_season():
-    undated = copy.deepcopy(_LIFETIME_REACHED_FIXTURE)
-    undated["crossover"]["gross"]["date"] = None
+    # No stored case carries a crossing date: the dated series does not cover the
+    # crossing year. The artifact establishes no recovery date for such a result.
+    undated = _lifetime_fixture(
+        main=[_lifetime_gross(m, None, year=2025) for m in (2990, 3000, 3010)],
+        alt=[_lifetime_gross(m, None, year=2025) for m in (3040, 3050, 3060)],
+        established=False, thin=False)
     got, paid = _payback_tokens_with(undated)
     assert paid is True, "a crossing in a finished year was not reported as past"
     assert got == {
-        "PAYBACK_STATUS_SHORT": "Modeled recovery",
-        "PAYBACK_CARD_LABEL": ("$30,000 gross cost reaches modeled recovery during 2025; the "
-                               "date is not determined"),
-        "S11_VERDICT_SHORT": ("the model estimates recovery of the solar installation cost "
-                              "during 2025; the date is not determined"),
-        "PAYBACK_HEADLINE": ("The model estimates recovery of the $30,000 gross cost during "
-                             "2025. The date within that year is not determined."),
+        "PAYBACK_STATUS_SHORT": "Gross cost reached in 2025",
+        "PAYBACK_CARD_LABEL": ("The model reaches the $30,000 gross cost during 2025 in all "
+                               "six stored cases, $2,990 to $3,060 above it by Jul 23, 2026; "
+                               "no recovery date is established"),
+        "S11_VERDICT_SHORT": ("the model reaches the gross solar installation cost during "
+                              "2025 in every stored case, with no recovery date established"),
+        "PAYBACK_HEADLINE": ("The model reaches the $30,000 gross cost during 2025 in all six "
+                             "stored cases. On Jul 23, 2026, the margin above that cost ranges "
+                             "from $2,990 to $3,060. The crossing date is not determined. No "
+                             "recovery date is established."),
     }, got
-    # Within the crossing's own year there is no month to compare: not yet past.
-    early, paid_early = _payback_tokens_with(undated, today=(2025, 12))
-    assert paid_early is False
-    assert early["PAYBACK_STATUS_SHORT"] == "Modeled recovery in 2025", early
-    for text in list(got.values()) + list(early.values()):
+    early, _ = _payback_tokens_with(undated, today=(2025, 12))
+    assert early == got, "an undated crossing reads differently before its year ends"
+    cases = _payback_case_tokens_with(undated)
+    assert cases["PAYBACK_CONFIGURED_CASE"] == (
+        "The configured case, a Mar 1, 2026 change with that window, crosses during 2025 "
+        "and stands $3,000 above the cost at $33,000 on Jul 23, 2026."), cases
+    assert "the model reaches the cost during 2025, with a margin of $2,990 to $3,010" in (
+        cases["PAYBACK_UNSETTLED_INPUTS"]), cases
+    # One undated case among dated ones leaves the date range unstated too.
+    mixed = copy.deepcopy(_LIFETIME_OPEN_FIXTURE)
+    mixed["change_date_cases"]["main"][2]["gross"].update(date=None)
+    mixed["gross_recovery"].update(crossing_date_earliest="2026-03-01")
+    part, _ = _payback_tokens_with(mixed)
+    assert "The crossing date is not determined." in part["PAYBACK_HEADLINE"], part
+    assert "crossing date ranges" not in part["PAYBACK_HEADLINE"], part
+    for text in list(got.values()) + list(cases.values()) + list(part.values()):
         assert not re.search(r"\b(spring|summer|fall|winter)\b", text), (
             f"an undated crossing was given a season: {text!r}")
-    return "an undated crossing renders its year, says the date is not determined, and has no season"
+    return ("an undated crossing renders its year and the margins, says the crossing date is "
+            "not determined, and has no season")
 
 
 @case
@@ -661,6 +822,42 @@ def case_payback_tokens_state_an_unreached_gross_cost_with_its_shortfall():
     for text in got.values():
         assert not re.search(r"\b(spring|summer|fall|winter) \d{4}", text), (
             f"an unreached target was given a date: {text!r}")
+    cases = _payback_case_tokens_with(_LIFETIME_UNREACHED_FIXTURE)
+    assert cases["PAYBACK_CONFIGURED_CASE"] == (
+        "The configured case, a Mar 1, 2026 change with that window, reaches $29,400 by "
+        "Jul 23, 2026, $600 short."), cases
+    assert "0 of its 3 stored cases reach the cost" in cases["PAYBACK_UNSETTLED_INPUTS"], cases
+    # The configured case falls short while other stored cases reach the cost:
+    # the page says so instead of stating the shortfall as the whole result.
+    some = _lifetime_fixture(
+        main=[_lifetime_gross(-610), _lifetime_gross(-600),
+              _lifetime_gross(200, "2026-07-01")],
+        alt=[_lifetime_gross(m, "2026-03-01") for m in (2390, 2400, 2410)],
+        established=False, thin=True)
+    part, paid_part = _payback_tokens_with(some)
+    assert paid_part is False and part["PAYBACK_STATUS_SHORT"] == "Recovery not reached", part
+    assert part["PAYBACK_CARD_LABEL"].endswith(
+        "in the configured case; 4 of 6 stored cases reach it"), part
+    assert part["PAYBACK_HEADLINE"].endswith(
+        "That is the configured case; 4 of 6 stored cases reach the cost."), part
+    # The configured case reaches the cost and another stored case does not.
+    split = _lifetime_fixture(
+        main=[_lifetime_gross(-10), _lifetime_gross(20, "2026-07-21"),
+              _lifetime_gross(400, "2026-06-30")],
+        alt=[_lifetime_gross(m, "2026-03-01") for m in (2390, 2400, 2410)],
+        established=False, thin=True)
+    half, _ = _payback_tokens_with(split)
+    assert half == {
+        "PAYBACK_STATUS_SHORT": "Gross cost not settled",
+        "PAYBACK_CARD_LABEL": ("The model reaches the $30,000 gross cost by Jul 23, 2026 in "
+                               "5 of 6 stored cases; whether it is reached is not "
+                               "established"),
+        "S11_VERDICT_SHORT": ("the model reaches the gross solar installation cost in 5 of 6 "
+                              "stored cases"),
+        "PAYBACK_HEADLINE": ("The model reaches the $30,000 gross cost by Jul 23, 2026 in 5 "
+                             "of 6 stored cases. Whether the model reaches that cost is not "
+                             "established."),
+    }, half
     real = rt._json
     stub = lambda name: (_LIFETIME_UNREACHED_FIXTURE if name == "lifetime_payback.json"  # noqa: E731
                          else real(name))
@@ -678,6 +875,7 @@ def case_payback_tokens_state_an_unreached_gross_cost_with_its_shortfall():
             ("zero shortfall", lambda c: c.update(shortfall_usd=0, cumulative_usd=30000))):
         broken = copy.deepcopy(_LIFETIME_UNREACHED_FIXTURE)
         edit(broken["crossover"]["gross"])
+        edit(broken["change_date_cases"]["main"][1]["gross"])
         try:
             _payback_tokens_with(broken)
         except SystemExit:

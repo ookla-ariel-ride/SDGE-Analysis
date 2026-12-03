@@ -2346,81 +2346,206 @@ def _lifetime_long_date(text):
     return f"{d.strftime('%b')} {d.day}, {d.year}"
 
 
-def _lifetime_margin_days(lp, c):
-    """(margin in days of average modeled value, that daily value) for a target
-    crossed in the year the data ends in; (None, None) for an earlier year."""
-    through = dt.date.fromisoformat(c["data_through"])
-    if c["year"] != through.year:
-        return None, None
-    row, = [y for y in lp["years"] if y["year"] == through.year]
-    daily = row["value_usd"] / ((through - dt.date(through.year, 1, 1)).days + 1)
-    return c["margin_usd"] / daily, daily
+_COUNT_WORDS_LP = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
+                   7: "seven", 8: "eight", 9: "nine"}
+_LP_SCENARIOS = ("main", "without_march_april_midday")
 
 
-_DAY_WORDS = {1: "one day", 2: "two days", 3: "three days"}
+def _lifetime_stored_cases(lp):
+    """The gross-cost result of every stored case, read from change_date_cases
+    itself, with gross_recovery checked against it. The page states ranges, so
+    the ranges are rebuilt here from the cases and never taken on the summary's
+    word. Returns {"flat", "by_scenario", "configured", "margins", "dates",
+    "reaching", "every", "undated"}."""
+    cases, r = lp["change_date_cases"], lp["gross_recovery"]
+    assert tuple(cases) == _LP_SCENARIOS, list(cases)
+    by_scenario = {name: [c["gross"] for c in group] for name, group in cases.items()}
+    flat = [g for group in by_scenario.values() for g in group]
+    configured, = [c for c in cases["main"] if c["role"] == "configured"]
+    assert configured["gross"] == lp["crossover"]["gross"], (
+        "data/lifetime_payback.json: the configured main case is not crossover.gross")
+    margins = [g["margin_usd"] for g in flat]
+    dates = sorted(g["date"] for g in flat if g["reached"] and g.get("date"))
+    reaching = sum(g["reached"] for g in flat)
+    assert (r["cases_compared"], r["every_case_reaches_gross_cost"], r["margin_usd_min"],
+            r["margin_usd_max"], r["crossing_date_earliest"], r["crossing_date_latest"]) == (
+        len(flat), reaching == len(flat), min(margins), max(margins),
+        dates[0] if dates else None, dates[-1] if dates else None), (
+        "data/lifetime_payback.json: gross_recovery does not summarize change_date_cases")
+    return {"flat": flat, "by_scenario": by_scenario, "configured": configured,
+            "margins": margins, "dates": dates, "reaching": reaching,
+            "every": reaching == len(flat),
+            "undated": any(g["reached"] and g.get("date") is None for g in flat)}
+
+
+def _lifetime_usd_span(low, high):
+    return f"${low:,}" if low == high else f"${low:,} to ${high:,}"
+
+
+def _lifetime_scenario_result(group):
+    """One scenario's stored cases as the page states them."""
+    long_date = _lifetime_long_date
+    reached = [g for g in group if g["reached"]]
+    if len(reached) != len(group):
+        return f"{len(reached)} of its {len(group)} stored cases reach the cost"
+    margins = [g["margin_usd"] for g in group]
+    if any(g["date"] is None for g in group):
+        when = "during " + " or ".join(str(y) for y in sorted({g["year"] for g in group}))
+    else:
+        dates = sorted(g["date"] for g in group)
+        when = (f"on {long_date(dates[0])}" if dates[0] == dates[-1]
+                else f"between {long_date(dates[0])} and {long_date(dates[-1])}")
+    return (f"the model reaches the cost {when}, with a margin of "
+            f"{_lifetime_usd_span(min(margins), max(margins))}")
+
+
+def _lifetime_gross_checks(lp, audit):
+    """The gross-cost sentences the §11 box must carry, by the artifact's state.
+
+    The configured case does not reach the cost: its cumulative value and
+    shortfall. Some stored cases reach it: the count, and that the result is
+    not established. Every stored case reaches it and gross_recovery
+    establishes no date: the range of margins and of crossing dates over the
+    stored cases, the two inputs behind them with each scenario's own range of
+    change dates, and the configured case as one case. A recovery date is
+    expected only where recovery_date_established is true.
+
+    Any state of the configured case is handled: a crossing on the last day of
+    the data, any number of days before it, or with no date at all."""
+    long_date = _lifetime_long_date
+    r, gross = lp["gross_recovery"], lp["crossover"]["gross"]
+    stored = _lifetime_stored_cases(lp)
+    through = long_date(r["data_through"])
+    n = r["cases_compared"]
+    if not gross["reached"]:
+        out = [f"does not reach recovery of the ${gross['target_usd']:,} gross cost",
+               f"reaches ${gross['cumulative_usd']:,} by {through}, "
+               f"${gross['shortfall_usd']:,} short"]
+        if stored["reaching"]:
+            out.append(f"{stored['reaching']} of {n} stored cases reach the cost")
+        return out
+    if not stored["every"]:
+        return [f"reaches the ${gross['target_usd']:,} gross cost by {through} in "
+                f"{stored['reaching']} of {n} stored cases",
+                "Whether the model reaches that cost is not established."]
+    if r["recovery_date_established"]:
+        assert gross["date"] is not None, (
+            "data/lifetime_payback.json establishes a recovery date for an undated crossing")
+        month = dt.date.fromisoformat(gross["date"]).month
+        season = ("winter", "spring", "summer", "fall")[(month % 12) // 3]
+        return [f"recovery of the ${gross['target_usd']:,} gross cost around {season} "
+                f"{gross['year']}"]
+    years = sorted({g["year"] for g in stored["flat"]})
+    during = f" during {years[0]}" if len(years) == 1 else ""
+    low, high = min(stored["margins"]), max(stored["margins"])
+    out = [f"reaches the ${gross['target_usd']:,} gross cost{during} in "
+           f"{'all' if n > 2 else 'both'} {_COUNT_WORDS_LP.get(n, n)} stored cases",
+           (f"On {through}, the margin above that cost is ${low:,}" if low == high else
+            f"On {through}, the margin above that cost ranges from ${low:,} to ${high:,}"),
+           "No recovery date is established."]
+    if stored["undated"]:
+        out.append("The crossing date is not determined.")
+    elif stored["dates"][0] == stored["dates"][-1]:
+        out.append(f"every case crosses on {long_date(stored['dates'][0])}")
+    else:
+        out.append(f"the crossing date ranges from {long_date(stored['dates'][0])} to "
+                   f"{long_date(stored['dates'][-1])}")
+    if r["smallest_margin_is_thin"]:
+        days = r["thin_margin_days"]
+        out.append(f"The smallest margin is below ${r['thin_margin_usd']:,}, the value of "
+                   f"the last {_COUNT_WORDS_LP.get(days, days)} day{'' if days == 1 else 's'} "
+                   "of production.")
+    # Each scenario's own range of change dates. The bill audit's tie is the
+    # range only for the scenario whose earlier windows differ from the current
+    # ones on the next day: the one without the March/April window.
+    spans = lp["tou_change"]["unseparated_dates"]
+    fits = sorted(audit["midday_sop_changeover"]["indistinguishable_days"])
+    alt = spans["without_march_april_midday"]
+    assert (alt["earliest"], alt["latest"]) == (fits[0], fits[-1]), (
+        "the scenario without the March/April window no longer leaves exactly the days "
+        "the bill audit ties", alt, fits)
+    assert lp["tou_change"]["date"] == audit["midday_sop_changeover"]["configured"]
+    for name, span in spans.items():
+        if name not in _LP_SCENARIOS:
+            continue
+        roles = {c["role"]: c["change_date"] for c in lp["change_date_cases"][name]}
+        assert roles == {"earliest": span["earliest"], "configured": lp["tou_change"]["date"],
+                         "latest": span["latest"]}, (name, roles, span)
+    main = spans["main"]
+    out.append(f"In the main scenario, every change date from {long_date(main['earliest'])} "
+               f"to {long_date(main['latest'])} gives each metered interval the same TOU "
+               "period, so the committed evidence cannot separate those dates. There, "
+               + _lifetime_scenario_result(stored["by_scenario"]["main"]))
+    configured = dt.date.fromisoformat(lp["tou_change"]["date"])
+    sides = ((configured - dt.date.fromisoformat(alt["earliest"])).days,
+             (dt.date.fromisoformat(alt["latest"]) - configured).days)
+    out.append("Without it, the bill audit leaves the change date open only from "
+               f"{long_date(alt['earliest'])} to {long_date(alt['latest'])}"
+               + (", one day either side of the configured date" if sides == (1, 1) else "")
+               + ", and "
+               + _lifetime_scenario_result(stored["by_scenario"]["without_march_april_midday"]))
+    when = (f"crosses on {long_date(gross['date'])}" if gross["date"] is not None
+            else f"crosses during {gross['year']}")
+    out.append(f"The configured case, a {long_date(lp['tou_change']['date'])} change with "
+               f"that window, {when} and stands ${gross['margin_usd']:,} above the cost at "
+               f"${gross['cumulative_usd']:,} on {through}.")
+    out.append(f"It is one of the {_COUNT_WORDS_LP.get(n, n)} stored cases, not the result.")
+    return out
+
+
+def _lifetime_net_checks(lp):
+    """The net-of-credit sentences: the state of the target, and, for a crossing
+    with a null date, the reason and each scenario's bound from date_bounds."""
+    long_date = _lifetime_long_date
+    c = lp["crossover"]["net_itc"]
+    if not c["reached"]:
+        return [f"does not reach recovery of the ${c['target_usd']:,} net cost",
+                f"reaches ${c['cumulative_usd']:,} by {long_date(c['data_through'])}, "
+                f"${c['shortfall_usd']:,} short"]
+    out = [f"${c['target_usd']:,} net cost"]
+    if c["date"] is not None:
+        return out + [f"on {long_date(c['date'])}"]
+    out += [f"during {c['year']}, {round(c['fraction_through_year'] * 100)}% through "
+            "that year's production", "the calendar date is not determined"]
+    assert f"does not cover {c['year']} from January 1" in c["date_basis"], c["date_basis"]
+    out.append(f"The committed daily production series do not cover {c['year']} from "
+               "January 1")
+    alt = lp["sensitivity_without_march_april_midday"]["crossover"]["net_itc"]
+    for scenario, target in (("In the main scenario", c),
+                             ("In the scenario without the March and April window", alt)):
+        bounds = target.get("date_bounds") or {}
+        if target.get("date") is not None or not target["reached"]:
+            continue
+        if bounds.get("not_before") and bounds.get("not_after"):
+            out.append(f"{scenario}, the dated part of {target['year']} places the crossing "
+                       f"between {long_date(bounds['not_before'])} and "
+                       f"{long_date(bounds['not_after'])}")
+        elif bounds.get("not_before"):
+            assert f"no earlier than {bounds['not_before']}" in target["date_basis"]
+            out.append(f"{scenario}, the dated part of {target['year']} places the crossing "
+                       f"no earlier than {long_date(bounds['not_before'])}")
+        elif bounds.get("not_after"):
+            out.append(f"{scenario}, the dated part of {target['year']} places the crossing "
+                       f"no later than {long_date(bounds['not_after'])}")
+        else:
+            assert "does not bound" in target["date_basis"], target["date_basis"]
+            out.append(f"{scenario}, the dated part gives no bound")
+    return out
 
 
 def _lifetime_payback_box_checks(lp, audit):
-    """The strings the §11 recommendation box must carry, from the artifacts.
-
-    Each cost target is stated in the state the artifact gives it. An unreached
-    target carries the cumulative value, the shortfall and the last production
-    date. A reached one carries its year and the share of that year's
-    production at the crossing; it carries a calendar date only where the
-    artifact dates it, and where the artifact records a null date the box must
-    say that the season is not determined. A gross cost reached by less than
-    two days of the year's average daily value must be called a near-tie, with
-    the margin, the crossing day and the margin in days. The sensitivity
-    without the assumed March/April midday window is stated the same way."""
+    """The strings the §11 recommendation box must carry, from the artifacts:
+    the invoice, the gross cost by the state of the stored cases
+    (_lifetime_gross_checks), the net cost (_lifetime_net_checks), the
+    no-solar counterfactual, the blended values, and the result without the
+    assumed March/April midday window."""
     long_date = _lifetime_long_date
-
-    def target(c, cost_label):
-        if not c["reached"]:
-            return [f"does not reach recovery of the ${c['target_usd']:,} {cost_label}",
-                    f"reaches ${c['cumulative_usd']:,} by {long_date(c['data_through'])}, "
-                    f"${c['shortfall_usd']:,} short"]
-        out = [f"${c['target_usd']:,} {cost_label}"]
-        if c["date"] is None:
-            out += [f"during {c['year']}, {round(c['fraction_through_year'] * 100)}% through "
-                    "that year's production", "the season is not determined"]
-        else:
-            out.append(f"on {long_date(c['date'])}")
-        return out
-
     gross = lp["crossover"]["gross"]
     sens = lp["sensitivity_without_march_april_midday"]
     gross_alt, net_alt = sens["crossover"]["gross"], sens["crossover"]["net_itc"]
     checks = [f"${lp['invoice_usd']:,}"]
-    checks += target(gross, "gross cost")
-    checks += target(lp["crossover"]["net_itc"], "net cost")
-    if gross["reached"]:
-        days, daily = _lifetime_margin_days(lp, gross)
-        if days is not None and days < 2:
-            before = (dt.date.fromisoformat(gross["data_through"])
-                      - dt.date.fromisoformat(gross["date"])).days
-            checks += [
-                (f"{_DAY_WORDS[before]} before the data ends, and stands "
-                 f"${gross['margin_usd']:,} above it on {long_date(gross['data_through'])}"),
-                ("That margin is "
-                 + ("less than one day" if round(days) == 0 else f"about {_DAY_WORDS[round(days)]}")
-                 + f" of modeled production value (${daily:,.0f} a day in {gross['year']}): a "
-                 "near-tie, not an established recovery date."),
-                f"Cumulative modeled value is ${gross['cumulative_usd']:,}.",
-            ]
-            change = lp.get("tou_change")
-            fits = sorted(audit["midday_sop_changeover"]["indistinguishable_days"])
-            if change and change["year"] == gross["year"] and len(fits) > 1:
-                first, last = (dt.date.fromisoformat(d) for d in (fits[0], fits[-1]))
-                assert fits == [str(first + dt.timedelta(n)) for n in range(len(fits))], fits
-                assert change["date"] == audit["midday_sop_changeover"]["configured"]
-                half = (last - first).days / 2
-                assert half == int(half) and str(first + dt.timedelta(int(half))) == change["date"]
-                checks.append(
-                    f"the {long_date(change['date'])} tariff change fits "
-                    + ", ".join(f"{d.strftime('%b')} {d.day}" for d in
-                                (first + dt.timedelta(n) for n in range(len(fits) - 1)))
-                    + f" and {last.strftime('%b')} {last.day} equally well, so the change day "
-                    f"is known only to within {_DAY_WORDS[int(half)]}")
+    checks += _lifetime_gross_checks(lp, audit)
+    checks += _lifetime_net_checks(lp)
     checks += [
         f"${lp['nosolar_bill_usd']:,} without solar",
         (f"or ${lp['blended_new_tou']:.2f} per kWh. Under the pre-2026 TOU structure, "
@@ -2449,11 +2574,125 @@ def _lifetime_payback_box(html):
     return m.group(1)
 
 
+def _lifetime_with_configured(lp, **gross_fields):
+    """`lp` with the configured main case changed, and gross_recovery and
+    crossover.gross rebuilt from the stored cases, as the generator writes them.
+    The two decisions (recovery_date_established, smallest_margin_is_thin) are
+    recomputed by the artifact's stated rule."""
+    doc = json.loads(json.dumps(lp))
+    case, = [c for c in doc["change_date_cases"]["main"] if c["role"] == "configured"]
+    if gross_fields.get("reached") is False:
+        case["gross"] = dict(gross_fields)
+    else:
+        case["gross"].update(gross_fields)
+    doc["crossover"]["gross"] = json.loads(json.dumps(case["gross"]))
+    flat = [c["gross"] for group in doc["change_date_cases"].values() for c in group]
+    margins = [g["margin_usd"] for g in flat]
+    dates = sorted(g["date"] for g in flat if g["reached"] and g.get("date"))
+    every = all(g["reached"] for g in flat)
+    r = doc["gross_recovery"]
+    thin = min(margins) < r["thin_margin_usd"]
+    spread = ((dt.date.fromisoformat(dates[-1]) - dt.date.fromisoformat(dates[0])).days
+              if dates else None)
+    r.update(every_case_reaches_gross_cost=every, margin_usd_min=min(margins),
+             margin_usd_max=max(margins),
+             crossing_date_earliest=dates[0] if dates else None,
+             crossing_date_latest=dates[-1] if dates else None,
+             crossing_date_spread_days=spread, smallest_margin_is_thin=thin,
+             recovery_date_established=bool(every and len(dates) == len(flat)
+                                            and not thin and spread <= 1))
+    return doc
+
+
+# What the page may not say about the gross cost while the artifact establishes
+# no recovery date: a recovery on or near a date, a first crossing day stated as
+# the result, one margin called a near-tie, or a one-day bound on the change day
+# outside the scenario it holds in.
+_LIFETIME_RESULT_CLAIM = re.compile(
+    r"near-tie|first reaches the \$[\d,]+ gross cost|"
+    r"(?:estimates|projects|reaches modeled) recovery|"
+    r"recovery (?:on|around|near|~)\s?(?:[A-Z][a-z]{2} \d|spring|summer|fall|winter)|"
+    r"known only to within|unrounded \$")
+
+
+def _lifetime_page_failures(html, lp):
+    """Every gross-cost statement on the page outside the §11 box: the summary
+    item, the card, the heading and the table row, against the stored cases."""
+    r, gross = lp["gross_recovery"], lp["crossover"]["gross"]
+    stored = _lifetime_stored_cases(lp)
+    long_date = _lifetime_long_date
+    failures = []
+    summary = re.search(r"<li><b>The lifetime model.*?</li>", html, re.S)
+    card = re.search(r'<div class="card"><div class="big">[^<]*</div><div class="lbl">'
+                     r'[^<]*gross cost[^<]*</div></div>', html)
+    heading = re.search(r'<h2 id="s11">.*?</h2>', html, re.S)
+    row = re.search(r"<tr[^>]*><td>[^<]*</td><td>[\d,]+</td><td>[^<]*</td><td>[^<]*"
+                    r"<b>crosses the gross.*?</tr>", html, re.S)
+    sites = {"summary item": summary, "card": card, "§11 heading": heading,
+             "table row": row}
+    for name, m in sites.items():
+        if m is None:
+            failures.append(f"the {name} that states the gross-cost result was not found")
+    if failures:
+        return failures
+    text = {name: m.group(0) for name, m in sites.items()}
+    section = html[html.index('<h2 id="s11">'):html.index('<details class="sec" id="sec12"')]
+    open_ = gross["reached"] and stored["every"] and not r["recovery_date_established"]
+    if not open_:
+        return failures
+    low, high = min(stored["margins"]), max(stored["margins"])
+    span = f"${low:,} to ${high:,}"
+    through = long_date(r["data_through"])
+    years = sorted({g["year"] for g in stored["flat"]})
+    need = {
+        "summary item": ["no recovery date established", f"${gross['target_usd']:,} gross cost",
+                         f"range from {span}"],
+        "card": [f"{span} above it by {through}", "no recovery date is established"],
+        "§11 heading": ["in every stored case", "no recovery date established"],
+        "table row": [f"${gross['cumulative_usd']:,} to the nearest dollar, "
+                      f"${gross['margin_usd']:,} above it in the configured case"],
+    }
+    if len(years) == 1:
+        need["summary item"].append(f"during {years[0]}")
+        need["card"].append(f"during {years[0]}")
+        need["§11 heading"].append(f"during {years[0]}")
+    if not stored["undated"] and stored["dates"][0] != stored["dates"][-1]:
+        need["summary item"].append(f"range from {long_date(stored['dates'][0])} to "
+                                    f"{long_date(stored['dates'][-1])}")
+    for name, phrases in need.items():
+        failures += [f"the {name} does not state {p!r}" for p in phrases if p not in text[name]]
+    for name, body in list(text.items()) + [("§11 section", section)]:
+        m = _LIFETIME_RESULT_CLAIM.search(body)
+        if m:
+            failures.append(f"the {name} states {m.group(0)!r} while "
+                            "data/lifetime_payback.json establishes no recovery date")
+    # The configured case's margin is one case. Outside the table row and the
+    # sentence that names the configured case it is not the result.
+    alone = f"${gross['margin_usd']:,}"
+    if low != high:
+        for name in ("summary item", "card", "§11 heading"):
+            if re.search(re.escape(alone) + r"(?![\d,])", text[name]):
+                failures.append(f"the {name} states the configured case's {alone} margin "
+                                "as the result")
+    # A one-day bound on the change day belongs to the scenario without the window.
+    for sentence in _SENTENCE_BREAK_321.split(re.sub(r"<[^>]+>", "", section)):
+        if re.search(r"one day either side|within one day", sentence) and (
+                "Without it" not in sentence):
+            failures.append("a one-day bound on the change day is stated outside the "
+                            f"scenario without the March/April window: {sentence!r}")
+    return failures
+
+
 def case_lifetime_payback_recovered_figures_match_the_artifact():
     """issue #112: the §11 lifetime-payback recommendation box is
     hand-written, not templated -- lock the invoice cost, each cost target's
     state, the no-solar counterfactual bill, the blended $/kWh figures and
-    the sensitivity without the assumed window against the live artifact."""
+    the sensitivity without the assumed window against the live artifact.
+
+    issue #321: the gross cost is stated from every stored case
+    (gross_recovery, change_date_cases), in the box, the summary, the card,
+    the heading and the table row; a recovery date is stated only where the
+    artifact establishes one."""
     lp_path = ROOT / "data" / "lifetime_payback.json"
     assert lp_path.exists(), f"{lp_path} is committed public data and must exist"
     lp = json.loads(lp_path.read_text())
@@ -2462,6 +2701,8 @@ def case_lifetime_payback_recovered_figures_match_the_artifact():
     box = _lifetime_payback_box(HTML)
     for value in _lifetime_payback_box_checks(lp, audit):
         assert value in box, f"§11 lifetime-payback box: {value!r} not found in it"
+    page_failures = _lifetime_page_failures(HTML, lp)
+    assert not page_failures, "\n  " + "\n  ".join(page_failures)
 
     # No season without a date (issue #321). A target the artifact does not
     # date may not be given a season anywhere in the box, the heading, the
@@ -2485,35 +2726,106 @@ def case_lifetime_payback_recovered_figures_match_the_artifact():
 
     mutants = {}
     gross = lp["crossover"]["gross"]
-    flipped = json.loads(json.dumps(lp))
+    through = dt.date.fromisoformat(lp["data_through"])
     if gross["reached"]:
-        flipped["crossover"]["gross"] = {
+        mutants["a gross cost the configured case does not reach"] = _lifetime_with_configured(
+            lp, reached=False, target_usd=lp["invoice_usd"],
+            cumulative_usd=lp["invoice_usd"] - 232, shortfall_usd=232, margin_usd=-232,
+            data_through=lp["data_through"])
+        mutants["a different margin in the configured case"] = _lifetime_with_configured(
+            lp, margin_usd=gross["margin_usd"] + 1, cumulative_usd=gross["cumulative_usd"] + 1)
+        # Every state of the configured crossing day renders a check and none
+        # raises: the last day of the data, any number of days before it, no date.
+        for label, day in (("on the last day of the data", through),
+                           ("four days before the data ends", through - dt.timedelta(4)),
+                           ("forty days before the data ends", through - dt.timedelta(40)),
+                           ("with no date", None)):
+            if (None if day is None else str(day)) == gross["date"]:
+                continue
+            doc = _lifetime_with_configured(lp, date=None if day is None else str(day))
+            _lifetime_payback_box_checks(doc, audit)      # must not raise
+            mutants[f"a configured crossing {label}"] = doc
+        other = json.loads(json.dumps(lp))
+        edge = other["change_date_cases"]["main"][0]["gross"]
+        edge.update(margin_usd=edge["margin_usd"] + 500,
+                    cumulative_usd=edge["cumulative_usd"] + 500)
+        mutants["a different margin in another stored case"] = _lifetime_with_configured(other)
+        short = json.loads(json.dumps(lp))
+        short["change_date_cases"]["main"][0]["gross"] = {
             "reached": False, "target_usd": lp["invoice_usd"],
-            "cumulative_usd": lp["invoice_usd"] - 232, "shortfall_usd": 232,
-            "margin_usd": -232, "data_through": lp["data_through"]}
-        mutants["a gross cost the artifact does not reach"] = flipped
-        wider = json.loads(json.dumps(lp))
-        wider["crossover"]["gross"].update(margin_usd=gross["margin_usd"] + 1,
-                                           cumulative_usd=gross["cumulative_usd"] + 1)
-        mutants["a different margin"] = wider
-        if gross["date"] is not None:
-            earlier = json.loads(json.dumps(lp))
-            day = dt.date.fromisoformat(gross["date"]) - dt.timedelta(1)
-            earlier["crossover"]["gross"]["date"] = str(day)
-            mutants["a different crossing day"] = earlier
-    else:
-        flipped["crossover"]["gross"] = {
-            "reached": True, "target_usd": lp["invoice_usd"], "year": 2025,
-            "fraction_through_year": 0.73, "date": None,
-            "cumulative_usd": lp["invoice_usd"] + 5000, "margin_usd": 5000,
+            "cumulative_usd": lp["invoice_usd"] - 9, "shortfall_usd": 9, "margin_usd": -9,
             "data_through": lp["data_through"]}
-        mutants["a gross cost the artifact reaches"] = flipped
+        mutants["a stored case that does not reach the gross cost"] = (
+            _lifetime_with_configured(short))
+        span = json.loads(json.dumps(lp))
+        span["tou_change"]["unseparated_dates"]["main"]["latest"] = "2026-04-30"
+        span["change_date_cases"]["main"][-1]["change_date"] = "2026-04-30"
+        mutants["a different range of unseparated change dates"] = span
+        # The same cases with the date established: the box must then state it.
+        settled = json.loads(json.dumps(lp))
+        settled["gross_recovery"].update(recovery_date_established=True,
+                                         smallest_margin_is_thin=False)
+        if not lp["gross_recovery"]["recovery_date_established"]:
+            mutants["an established recovery date"] = settled
+    else:
+        mutants["a gross cost the configured case reaches"] = _lifetime_with_configured(
+            lp, reached=True, year=2025, fraction_through_year=0.73, date=None,
+            cumulative_usd=lp["invoice_usd"] + 5000, margin_usd=5000, shortfall_usd=None)
     net = json.loads(json.dumps(lp))
     net["crossover"]["net_itc"]["fraction_through_year"] = round(
         1 - lp["crossover"]["net_itc"]["fraction_through_year"], 2)
     mutants["a different share of the net-cost year"] = net
+    bounds = lp["crossover"]["net_itc"].get("date_bounds") or {}
+    if lp["crossover"]["net_itc"]["date"] is None and bounds.get("not_before"):
+        later = json.loads(json.dumps(lp))
+        day = str(dt.date.fromisoformat(bounds["not_before"]) + dt.timedelta(31))
+        target = later["crossover"]["net_itc"]
+        target["date_bounds"]["not_before"] = day
+        target["date_basis"] = target["date_basis"].replace(bounds["not_before"], day)
+        mutants["a different bound on the net-cost crossing"] = later
+        unbounded = json.loads(json.dumps(lp))
+        target = unbounded["crossover"]["net_itc"]
+        target["date_bounds"]["not_before"] = None
+        target["date_basis"] = target["date_basis"].replace(
+            f"so it falls no earlier than {bounds['not_before']}",
+            "so the dated part does not bound its day within the year")
+        mutants["no bound on the net-cost crossing"] = unbounded
     for why, doc in mutants.items():
         assert fails(doc), f"the §11 box passed against {why}"
+
+    # The page outside the box. Each replacement is the defect this check exists
+    # for: the configured case, or a bound from another scenario, stated as the
+    # result.
+    if gross["reached"] and not lp["gross_recovery"]["recovery_date_established"]:
+        page_mutants = (
+            ("with no recovery date established</h2>",
+             f"with a ${gross['margin_usd']:,} margin, a near-tie</h2>"),
+            ('<div class="big">Gross cost reached in',
+             '<div class="big">Modeled recovery near summer'),
+            ("; no recovery date is established; modeled value",
+             "; modeled value"),
+            ("to the nearest dollar,", "unrounded "),
+            ("In the main scenario, every change date from",
+             "The change day is known only to within one day. In the main scenario, every "
+             "change date from"),
+            ("gives each metered interval the same TOU period, so the committed evidence "
+             "cannot separate those dates.",
+             "gives each metered interval the same TOU period, one day either side of the "
+             "configured date."),
+            ("The model reaches the $37,845 gross cost during 2026 in all six stored cases. "
+             "On",
+             "The model first reaches the $37,845 gross cost on Jul 22, 2026. On"),
+        )
+        for old, new in page_mutants:
+            assert HTML.count(old) == 1, f"mutation site is not unique on the page: {old!r}"
+            assert _lifetime_page_failures(HTML.replace(old, new), lp), (
+                f"the page check passed with {old!r} changed to {new!r}")
+        low = min(g["margin_usd"] for g in _lifetime_stored_cases(lp)["flat"])
+        moved = _lifetime_with_configured(lp, margin_usd=gross["margin_usd"] + 1,
+                                          cumulative_usd=gross["cumulative_usd"] + 1)
+        assert _lifetime_page_failures(HTML, moved), (
+            "the page check passed against a different configured margin")
+        assert low != gross["margin_usd"], "the configured case holds the smallest margin"
     if undated:
         for old, new in (("places break-even during 2024", "places break-even in fall 2024"),
                          ("reaches modeled break-even during 2024",
@@ -2521,9 +2833,10 @@ def case_lifetime_payback_recovered_figures_match_the_artifact():
             assert HTML.count(old) == 1, f"mutation site is not unique on the page: {old!r}"
             assert seasoned(_figure_text_321(HTML.replace(old, new))), (
                 f"the season guard passed with {old!r} changed to {new!r}")
-    return ("the §11 lifetime-payback recommendation box matches lifetime_payback.json: each "
-            "target in its own state, no season for an undated crossing, and "
-            f"{len(mutants)} other artifact states each fail it")
+    return ("the §11 lifetime-payback recommendation box matches lifetime_payback.json: the "
+            "gross cost from every stored case, each target in its own state, no season for "
+            f"an undated crossing, and {len(mutants)} other artifact states each fail it; the "
+            "summary, card, heading and table row state the same result")
 
 
 def case_nem3_grandfathering_section_matches_the_artifact():
@@ -10236,8 +10549,8 @@ Hypothetical extra-export credit	Hypothetical extra-export credit
 Hypothetical extra-export credit	Hypothetical extra-export credit
 If an AC replacement is already due, the furnace	That crossover ranks standalone paybacks; it does not establish an installation order.
 If an AC replacement is already due, the furnace	The installation order is also not determined at any illustrated share, because the record lacks the installation dates, a discount rate and the decision objective.
-If the 30% federal ITC was claimed, the $26,492 	No dated daily production covers 2024, so the season is not determined.
 If the 30% federal ITC was claimed, the $26,492 	Qualification of 2019 systems does not establish that the household claimed it.
+If the 30% federal ITC was claimed, the $26,492 	The committed daily production series do not cover 2024 from January 1, so the calendar date is not determined.
 Inverters: 30 × Enphase IQ7X microinverters (IQ7	A peak below the nameplate ceiling does not establish annual clipping loss
 Is the service voltage within specification, and	Formal compliance and causal energy or dollar loss remain not determined.
 Keep healthy panels and microinverters unless fa	A proposed addition also needs a clear tariff treatment: the model values the existing NEM 2.0 grandfathering at $2,106 to $2,458/yr before settlement.
@@ -10338,8 +10651,6 @@ The cadence estimates in data/extra_results.json	Their archived dates and dollar
 The charging-source and stress cases use a separ	The NBT sensitivity prices signed balances before settlement.
 The conversion assumes an existing furnace effic	The 78% assumption therefore favors the heat pump.
 The conversion assumes an existing furnace effic	The assumption matches the CZ7 study below and the historical federal minimum.
-The crossing date depends on one assumed window.	No audited statement tests the window, so the gross break-even date is not determined.
-The crossing date depends on one assumed window.	The crossing date depends on one assumed window.
 The district-based exposure estimate is 1–2.5 ou	At an assumed $25–100/h household outage cost, expected resilience value is $25–250/yr: 1 hour at $25 to 2.5 hours at $100.
 The district-based exposure estimate is 1–2.5 ou	These assumptions frame a preference purchase; they do not establish this home's future outages.
 The dryer and cooking benchmark high ends total 	Those assumptions conflict with each other.
@@ -10358,7 +10669,8 @@ The high ends together exceed the entire floor, 	The table therefore gives three
 The hypothetical battery models $97–$213 over th	The hypothetical battery models $97–$213 over the covered partial season, depending on its aggregation schedule.
 The legal evidence explains the qualifying PV ex	Export compensation and future account treatment remain undetermined.
 The lifetime model reaches the gross solar cost 	Future cleaning payback and cadence remain undetermined (§12).
-The lifetime model reaches the gross solar cost 	If the 30% ITC was claimed, the model places break-even during 2024; the season is not determined.
+The lifetime model reaches the gross solar cost 	If the 30% ITC was claimed, the model places break-even during 2024; the calendar date is not determined.
+The lifetime model reaches the gross solar cost 	Two inputs that the evidence does not settle set those ranges: the tariff change date and an assumed March and April midday window.
 The meter's 1am to 5am import floor has a median	The full quiet-night account prices the same assumption a second way and explains the difference.
 The model assumes access to whole-meter load. Ac	New exports receiving NEM credit remain a hypothetical pricing case.
 The model keeps charging sources, losses, standb	Added PV follows the existing production shape; it is not a measured balcony placement.
@@ -10400,6 +10712,7 @@ These simulations start with a full battery and 	The model caps demand at each b
 These studies explain carbon timing, grandfather	Their assumptions differ; the dollar and carbon comparisons do not share one charging schedule automatically.
 This home's original interconnected capacity is 	The current DC equipment inventory does not establish remaining headroom or unused allowance.
 This home's original interconnected capacity is 	This home's original interconnected capacity is not determined.
+Two inputs that the evidence does not settle set	The second is the assumed March and April weekday midday window.
 Two provider effects sit outside this energy-onl	Two provider effects sit outside this energy-only comparison, with full-corpus effects not determined.
 VPP revenue: hypothetical battery on the 2025 ev	VPP revenue: hypothetical battery on the 2025 event calendar modeled
 Was paying for panel cleaning worth it, and what	Dollar recovery and the best cleaning schedule remain undetermined.
@@ -10414,6 +10727,7 @@ Whole-home evening grid imports: summer evenings	The study does not establish th
 With gas at each statement's own rates, the inst	Two illustrative sequences price each appliance as the final step.
 With gas at each statement's own rates, the inst	With gas at each statement's own rates, the installation order is not determined, because the record lacks the installation dates, a discount rate and the decision objective.
 Without extra-export credit, panels alone change	The cost ceilings and high-output equipment cases use this generic study's assumptions.
+Without the March and April weekday midday windo	No audited statement tests the window, so the gross break-even date is not determined.
 data/weather_results.json records archived daily	It is not metered A/C consumption, and it does not establish on-peak cooling energy, hot-year costs, or achievable pre-cooling savings.
 data/weather_results.json records archived daily	data/weather_results.json records archived daily-temperature regression estimates, including about 1,740 kWh/yr attributed to cooling.
 hypothetical	hypothetical
@@ -11064,9 +11378,6 @@ _FIGURE_PINS_321 = {
         f"${_data_321('lifetime_payback.json')['sensitivity_without_march_april_midday']['blended_old_tou']:.2f}")),
     ("s11", "$23"): ("the margin above the gross cost when the data ends", lambda: (
         f"${_data_321('lifetime_payback.json')['crossover']['gross']['margin_usd']:,}")),
-    ("s11", "$16"): ("the average modeled value per day of data in the crossing year", lambda: (
-        lambda lp: f"${_lifetime_margin_days(lp, lp['crossover']['gross'])[1]:,.0f}")(
-            _data_321("lifetime_payback.json"))),
     ("s11", "$37,868"): ("cumulative value at the end of the data", lambda: (
         f"${_data_321('lifetime_payback.json')['crossover']['gross']['cumulative_usd']:,}")),
     ("s11", "$40,191"): ("cumulative value without the March/April window", lambda: (
@@ -11381,6 +11692,9 @@ _GAP_ATTRIBUTION_321 = re.compile(
     r"caused by|driven by|comes? from|traces? to)\b", re.I)
 _GAP_LIMIT_321 = re.compile(r"not isolated|not determined|undetermined", re.I)
 _GAP_BLOCK_321 = re.compile(r"\bthe gap\b|\bthat difference\b|\bmodel-to-bill\b", re.I)
+# A sentence that opens with one of these continues the sentence before it: "It
+# reflects ..." after a sentence that prints a share assigns that share.
+_GAP_CONTINUATION_321 = re.compile(r"(?:It|This|That|These|Those|They|Which|Its)\b")
 
 
 def _gap_terms_not_isolated_321():
@@ -11400,14 +11714,21 @@ def _gap_share_failures_321(html, blocks=None):
     for block in (_limit_blocks_321(html) if blocks is None else blocks):
         if not _GAP_BLOCK_321.search(block):
             continue
-        for sentence in _SENTENCE_BREAK_321.split(block):
+        sentences = _SENTENCE_BREAK_321.split(block)
+        for at, sentence in enumerate(sentences):
+            # The claim about a share runs on through every following sentence
+            # that opens with a word referring back to it.
+            claim, nxt = sentence, at + 1
+            while nxt < len(sentences) and _GAP_CONTINUATION_321.match(sentences[nxt]):
+                claim += " " + sentences[nxt]
+                nxt += 1
             for key, forms in terms.items():
                 if not any(re.search(rf"(?<![\d.]){re.escape(form)}", sentence) for form in forms):
                     continue
                 sites += 1
-                if _GAP_ATTRIBUTION_321.search(sentence):
+                if _GAP_ATTRIBUTION_321.search(claim):
                     failures.append(f"assigns the share of {key}, a term the artifact does not "
-                                    f"isolate, to a cause: {sentence!r}")
+                                    f"isolate, to a cause: {claim!r}")
                 elif not _GAP_LIMIT_321.search(block):
                     failures.append(f"states the share of {key} with no statement that its "
                                     f"cause is not isolated or not determined: {sentence!r}")
@@ -11430,13 +11751,24 @@ def case_gap_shares_are_assigned_only_to_isolated_causes():
          "dollars; its cause is not isolated.",
          "about 16.9% of the gap. It reflects TOU window shape."),
     )
+    # EVERY declared replacement is run through the scan, in the form declared.
+    # The second is two sentences: the share, then "It reflects ...".
+    assert "of the gap. It reflects" in mutants[1][1], mutants[1][1]
     for old, new in mutants:
         assert HTML.count(old) == 1, f"mutation site is not unique on the page: {old!r}"
         assert any(form in old for form in share), (old, share)
-    assert _gap_share_failures_321(HTML.replace(mutants[0][0], mutants[0][1]))[0]
+        found = _gap_share_failures_321(HTML.replace(old, new))[0]
+        assert any("to a cause" in f for f in found), (
+            f"the scan passed with {old!r} changed to {new!r}")
+    # The one-sentence form of the same attribution fails too.
     reflected = HTML.replace("about 16.9% of the gap.",
                              "about 16.9% of the gap, which reflects TOU window shape.")
     assert reflected != HTML and _gap_share_failures_321(reflected)[0]
+    # A following sentence that does not refer back is not part of the claim.
+    apart = HTML.replace(mutants[1][0], "about 16.9% of the gap. Its cause is not isolated. "
+                         "Section 3 explains the plan ranking.")
+    assert apart != HTML and not _gap_share_failures_321(apart)[0], (
+        _gap_share_failures_321(apart)[0])
     # The limit removed from the block fails too.
     blocks = _limit_blocks_321(HTML)
     at, = [i for i, b in enumerate(blocks) if "A further 17% is" in b]
@@ -11450,6 +11782,116 @@ def case_gap_shares_are_assigned_only_to_isolated_causes():
 
 
 CASES.append(case_gap_shares_are_assigned_only_to_isolated_causes)
+
+
+# ---------------------------------------------------------------------------
+# THE CHANGE-DATE CLASS (issue #321). A sentence states an evidence bound that
+# holds under a different assumption than the model it describes: the bill
+# audit ties the midday changeover to three days, and that tie bounds the
+# change date only for windows with no weekday midday period in March. The
+# sites come from a scan of index.html and TECHNICAL.md, not from a list.
+# ---------------------------------------------------------------------------
+_CHANGE_EVENT_321 = (r"\b(?:changed|took effect|became|came into effect|switched|moved|"
+                     r"effective)\b[^.;]{{0,80}}?(?:{dates})")
+_CHANGE_BOUND_321 = re.compile(
+    r"within one day|one day either side|to within (?:one|a|\d+) days?|known to the day|"
+    r"exact changeover day", re.I)
+
+
+def _change_date_forms_321(day):
+    d = dt.date.fromisoformat(day)
+    return {day, f"{d.strftime('%b')} {d.day}, {d.year}", f"{d.strftime('%B')} {d.day}, {d.year}",
+            f"{d.month:02d}-{d.day:02d}"}
+
+
+def _change_date_failures_321(index_html, technical):
+    """(failures, sites) over every paragraph of the page and of TECHNICAL.md.
+
+    A paragraph that says the windows changed on the configured day must name
+    the other days the audit ties with it, or say that the day is configured. A
+    sentence that bounds the change day must name the scenario without the
+    March/April window, the only one the audit's tie bounds."""
+    audit = _data_321("tou_audit_summary.json")["midday_sop_changeover"]
+    configured = audit["configured"]
+    others = [d for d in audit["indistinguishable_days"] if d != configured]
+    assert others, "the bill audit now selects one changeover day; this scan has no class left"
+    event = re.compile(_CHANGE_EVENT_321.format(
+        dates="|".join(re.escape(f) for f in sorted(_change_date_forms_321(configured)
+                                                   - {configured[5:]}))))
+    blocks = [("index.html", b) for b in _limit_blocks_321(index_html)]
+    blocks += [("TECHNICAL.md", " ".join(p.split()))
+               for p in re.split(r"\n\s*\n", technical) if p.strip()]
+    failures, sites = [], 0
+    for where, block in blocks:
+        m = event.search(block)
+        if m:
+            sites += 1
+            tied = all(any(form in block for form in _change_date_forms_321(day))
+                       for day in others)
+            if not tied and "configured" not in block:
+                failures.append(f"{where} states the change on the configured day as a fact "
+                                f"the audit does not select: ...{m.group(0)}...")
+        for sentence in _SENTENCE_BREAK_321.split(block):
+            bound = _CHANGE_BOUND_321.search(sentence)
+            if bound and re.search(r"change|changeover", sentence, re.I):
+                sites += 1
+                if not re.search(r"without", sentence, re.I):
+                    failures.append(f"{where} bounds the change day ({bound.group(0)!r}) outside "
+                                    f"the scenario without the March/April window: {sentence!r}")
+    return failures, sites
+
+
+def case_change_date_bounds_hold_under_the_model_they_describe():
+    technical = (ROOT / "TECHNICAL.md").read_text()
+    failures, sites = _change_date_failures_321(HTML, technical)
+    assert not failures, "\n  " + "\n  ".join(failures)
+    assert sites >= 3, f"the scan finds only {sites} change-date statements"
+    # The defects this check exists for, at the sites they stood at.
+    page_mutants = (
+        ("became super-off-peak at the start of March 2026.",
+         "became super-off-peak on 2026-03-01."),
+    )
+    for old, new in page_mutants:
+        assert HTML.count(old) == 1, f"mutation site is not unique on the page: {old!r}"
+        cut = HTML.replace(old, new)
+        cut = cut.replace("with a changeover on 2026-02-28, 2026-03-01 or 2026-03-02, so it "
+                          "cannot separate those three days", "at that changeover")
+        assert _change_date_failures_321(cut, technical)[0], (
+            f"the scan passed with {old!r} changed to {new!r}")
+    bound = ("In the main scenario, every change date from Feb 28, 2026 to May 1, 2026 gives "
+             "each metered interval the same TOU period")
+    assert HTML.count(bound) == 1
+    for new in ("The audit places the change day to within one day",
+                "The change day is known only to within one day in the main scenario"):
+        assert _change_date_failures_321(HTML.replace(bound, new), technical)[0], (
+            f"the scan passed with the bound stated as {new!r}")
+    doc_mutants = (
+        ("The model steps the TOU structure on a configured date, 2026-03-01, so 2026 is",
+         "The TOU windows changed on a date, 2026-03-01, so 2026 is"),
+        ("independently fits the changeover day for the weekday 10am-2pm window",
+         "independently fits the exact changeover day for the weekday 10am-2pm window"),
+    )
+    for old, new in doc_mutants:
+        flat = " ".join(technical.split())
+        assert flat.count(old) == 1, f"mutation site is not unique in TECHNICAL.md: {old!r}"
+        mutant = re.sub(r"\s+".join(re.escape(w) for w in old.split()), new, technical)
+        if "configured" in old:
+            # Remove the qualifier from that paragraph only.
+            at = mutant.index(new)
+            start = mutant.rfind("\n\n", 0, at)
+            end = mutant.index("\n\n", at)
+            paragraph = mutant[start:end].replace("configured", "central")
+            for day in ("2026-02-28",):
+                paragraph = paragraph.replace(day, "late February")
+            mutant = mutant[:start] + paragraph + mutant[end:]
+        assert mutant != technical and _change_date_failures_321(HTML, mutant)[0], (
+            f"the scan passed with {old!r} changed to {new!r} in TECHNICAL.md")
+    return (f"{sites} statements of the tariff change day or of a bound on it, scanned from "
+            "index.html and TECHNICAL.md, each name the tied days or the configured day, and "
+            "each bound names the scenario it holds in; the earlier wording fails at 5 sites")
+
+
+CASES.append(case_change_date_bounds_hold_under_the_model_they_describe)
 
 
 def main():

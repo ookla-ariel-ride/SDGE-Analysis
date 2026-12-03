@@ -1492,6 +1492,67 @@ def case_tariff_stress_block_refuses_records_its_labels_do_not_describe():
 
 
 @case
+def case_lifetime_rows_state_the_stored_precision_and_the_configured_case():
+    """The last lifetime row prints the crossing year's cumulative value and its
+    margin (issue #321). The artifact stores every dollar figure to the nearest
+    dollar, so the row says that and never "unrounded". The table is the
+    configured case: where gross_recovery establishes no recovery date, the
+    gross margin is labeled as that case's."""
+    import copy
+    lp = rt._json("lifetime_payback.json")
+    gross = lp["crossover"]["gross"]
+    real = rt._json
+
+    def rows_with(doc):
+        rt._json = lambda name: doc if name == "lifetime_payback.json" else real(name)
+        try:
+            return rb._s11_year_rows()
+        finally:
+            rt._json = real
+
+    rows = rb._s11_year_rows()
+    page = (rt.ROOT / "index.html").read_text()
+    assert rows in page, "index.html does not carry the lifetime rows as the builder renders them"
+    assert "unrounded" not in rows, rows
+    note = (f"${gross['cumulative_usd']:,} to the nearest dollar, "
+            f"${gross['margin_usd']:,} above it")
+    assert lp["gross_recovery"]["recovery_date_established"] is False
+    assert rows.count(note + " in the configured case</b>") == 1, rows
+    # The label follows the artifact's decision, not a rule in the builder.
+    settled = copy.deepcopy(lp)
+    settled["gross_recovery"].update(recovery_date_established=True,
+                                     smallest_margin_is_thin=False, thin_margin_usd=1)
+    for group in settled["change_date_cases"].values():
+        for stored in group:
+            stored["gross"] = copy.deepcopy(gross)
+    settled["gross_recovery"].update(
+        margin_usd_min=gross["margin_usd"], margin_usd_max=gross["margin_usd"],
+        crossing_date_earliest=gross["date"], crossing_date_latest=gross["date"])
+    out = rows_with(settled)
+    assert note + "</b>" in out and "in the configured case" not in out, out
+    # A margin the stored cases do not carry, or figures the artifact no longer
+    # labels as whole dollars, stop the row.
+    for label, edit in (
+            ("no rounding label", lambda d: d.pop("rounding")),
+            ("a rounding label for another precision",
+             lambda d: d.update(rounding="every dollar figure is rounded to the cent")),
+            ("no gross_recovery block", lambda d: d.pop("gross_recovery")),
+            ("a configured case that is not the table's",
+             lambda d: d["change_date_cases"]["main"][1]["gross"].update(
+                 margin_usd=gross["margin_usd"] + 1))):
+        broken = copy.deepcopy(lp)
+        edit(broken)
+        try:
+            rows_with(broken)
+        except SystemExit:
+            continue
+        raise AssertionError(f"the lifetime rows rendered with {label}")
+    return ("the lifetime rows state the cumulative value to the nearest dollar, label the "
+            "gross margin as the configured case's while no recovery date is established, "
+            "and refuse 4 artifacts that do not support the row")
+
+
+@case
 def case_tariff_stress_block_is_classified_data_and_the_page_carries_its_output():
     blocks = {b.id: b for b in rb.validate_classification()}
     owners = [bid for bid, b in blocks.items() if "tou_structure_stress.json" in b.text]
