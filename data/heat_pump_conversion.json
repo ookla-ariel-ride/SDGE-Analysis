@@ -75,10 +75,10 @@
    }
   }
  },
- "gas_realized_rate_avg_usd_per_therm": 2.8669,
- "gas_realized_rate_avg_usd_per_therm_matched_june2026_basis": 2.6801,
- "gas_savings_annual_usd": 416.25,
- "gas_savings_annual_usd_matched_june2026_basis": 389.11,
+ "gas_realized_rate_avg_usd_per_therm": 2.8743,
+ "gas_realized_rate_avg_usd_per_therm_matched_june2026_basis": 2.6875,
+ "gas_savings_annual_usd": 417.31,
+ "gas_savings_annual_usd_matched_june2026_basis": 390.19,
  "gas_savings_by_period": [
   {
    "gas_savings_usd": 0.0,
@@ -209,50 +209,50 @@
    "therms": 12.0
   },
   {
-   "gas_savings_usd": 7.22,
+   "gas_savings_usd": 7.43,
    "heating_therms_attributed": 2.66,
    "period_hdd": 45.3,
-   "realized_rate_usd_per_therm": 2.7183,
+   "realized_rate_usd_per_therm": 2.7957,
    "statement_date": "2025-10-29",
    "therms": 14.0
   },
   {
-   "gas_savings_usd": 52.95,
+   "gas_savings_usd": 53.44,
    "heating_therms_attributed": 18.38,
    "period_hdd": 150.0,
-   "realized_rate_usd_per_therm": 2.8811,
+   "realized_rate_usd_per_therm": 2.9078,
    "statement_date": "2025-11-28",
    "therms": 34.0
   },
   {
-   "gas_savings_usd": 101.57,
+   "gas_savings_usd": 101.95,
    "heating_therms_attributed": 35.05,
    "period_hdd": 238.6,
-   "realized_rate_usd_per_therm": 2.8983,
+   "realized_rate_usd_per_therm": 2.9092,
    "statement_date": "2025-12-30",
    "therms": 61.0
   },
   {
-   "gas_savings_usd": 112.34,
+   "gas_savings_usd": 113.43,
    "heating_therms_attributed": 38.14,
    "period_hdd": 239.7,
-   "realized_rate_usd_per_therm": 2.9453,
+   "realized_rate_usd_per_therm": 2.9739,
    "statement_date": "2026-01-29",
    "therms": 72.0
   },
   {
-   "gas_savings_usd": 87.87,
+   "gas_savings_usd": 87.19,
    "heating_therms_attributed": 29.33,
    "period_hdd": 196.7,
-   "realized_rate_usd_per_therm": 2.9961,
+   "realized_rate_usd_per_therm": 2.9728,
    "statement_date": "2026-03-02",
    "therms": 58.0
   },
   {
-   "gas_savings_usd": 16.76,
+   "gas_savings_usd": 16.42,
    "heating_therms_attributed": 6.39,
    "period_hdd": 77.0,
-   "realized_rate_usd_per_therm": 2.6203,
+   "realized_rate_usd_per_therm": 2.5671,
    "statement_date": "2026-03-31",
    "therms": 22.0
   },
@@ -265,10 +265,10 @@
    "therms": 19.0
   },
   {
-   "gas_savings_usd": 15.1,
+   "gas_savings_usd": 15.02,
    "heating_therms_attributed": 5.84,
    "period_hdd": 75.1,
-   "realized_rate_usd_per_therm": 2.5867,
+   "realized_rate_usd_per_therm": 2.5723,
    "statement_date": "2026-06-01",
    "therms": 15.0
   },
@@ -353,118 +353,118 @@
  "payback": {
   "central_3.5": {
    "annual_electric_cost_increase_usd": 329.59,
-   "annual_gas_savings_usd": 416.25,
-   "annual_net_savings_usd": 86.66,
+   "annual_gas_savings_usd": 417.31,
+   "annual_net_savings_usd": 87.72,
    "marginal_over_ac_replacement": {
     "npv": {
-     "4pct": -3134,
-     "5pct": -3198
+     "4pct": -3123,
+     "5pct": -3187
     },
-    "payback_years": 47.3
+    "payback_years": 46.7
    },
    "standalone": {
     "npv": {
-     "4pct": -13565,
-     "5pct": -13629
+     "4pct": -13554,
+     "5pct": -13618
     },
-    "payback_years": 167.7
+    "payback_years": 165.6
    }
   },
   "high_4.2": {
    "annual_electric_cost_increase_usd": 274.63,
-   "annual_gas_savings_usd": 416.25,
-   "annual_net_savings_usd": 141.62,
+   "annual_gas_savings_usd": 417.31,
+   "annual_net_savings_usd": 142.68,
    "marginal_over_ac_replacement": {
     "npv": {
-     "4pct": -2523,
-     "5pct": -2628
+     "4pct": -2512,
+     "5pct": -2617
     },
-    "payback_years": 28.9
+    "payback_years": 28.7
    },
    "standalone": {
     "npv": {
-     "4pct": -12954,
-     "5pct": -13059
+     "4pct": -12943,
+     "5pct": -13048
     },
-    "payback_years": 102.6
+    "payback_years": 101.8
    }
   },
   "low_2.8": {
    "annual_electric_cost_increase_usd": 412.04,
-   "annual_gas_savings_usd": 416.25,
-   "annual_net_savings_usd": 4.21,
+   "annual_gas_savings_usd": 417.31,
+   "annual_net_savings_usd": 5.27,
    "marginal_over_ac_replacement": {
     "npv": {
-     "4pct": -4051,
-     "5pct": -4054
+     "4pct": -4039,
+     "5pct": -4043
     },
-    "payback_years": 973.4
+    "payback_years": 777.6
    },
    "standalone": {
     "npv": {
-     "4pct": -14482,
-     "5pct": -14485
+     "4pct": -14470,
+     "5pct": -14474
     },
-    "payback_years": 3451.1
+    "payback_years": 2756.9
    }
   }
  },
  "payback_matched_june2026_basis": {
   "central_3.5": {
    "annual_electric_cost_increase_usd": 329.59,
-   "annual_gas_savings_usd": 389.11,
-   "annual_net_savings_usd": 59.52,
+   "annual_gas_savings_usd": 390.19,
+   "annual_net_savings_usd": 60.6,
    "marginal_over_ac_replacement": {
     "npv": {
-     "4pct": -3436,
-     "5pct": -3480
+     "4pct": -3424,
+     "5pct": -3469
     },
-    "payback_years": 68.9
+    "payback_years": 67.6
    },
-   "net_savings_change_vs_published_basis_usd": -27.14,
+   "net_savings_change_vs_published_basis_usd": -27.12,
    "net_savings_sign_changes_vs_published_basis": false,
-   "published_basis_annual_net_savings_usd": 86.66,
+   "published_basis_annual_net_savings_usd": 87.72,
    "standalone": {
     "npv": {
-     "4pct": -13867,
-     "5pct": -13911
+     "4pct": -13855,
+     "5pct": -13900
     },
-    "payback_years": 244.1
+    "payback_years": 239.8
    }
   },
   "high_4.2": {
    "annual_electric_cost_increase_usd": 274.63,
-   "annual_gas_savings_usd": 389.11,
-   "annual_net_savings_usd": 114.48,
+   "annual_gas_savings_usd": 390.19,
+   "annual_net_savings_usd": 115.56,
    "marginal_over_ac_replacement": {
     "npv": {
-     "4pct": -2825,
-     "5pct": -2910
+     "4pct": -2813,
+     "5pct": -2899
     },
-    "payback_years": 35.8
+    "payback_years": 35.5
    },
-   "net_savings_change_vs_published_basis_usd": -27.14,
+   "net_savings_change_vs_published_basis_usd": -27.12,
    "net_savings_sign_changes_vs_published_basis": false,
-   "published_basis_annual_net_savings_usd": 141.62,
+   "published_basis_annual_net_savings_usd": 142.68,
    "standalone": {
     "npv": {
-     "4pct": -13256,
-     "5pct": -13341
+     "4pct": -13244,
+     "5pct": -13330
     },
-    "payback_years": 126.9
+    "payback_years": 125.7
    }
   },
   "low_2.8": {
    "annual_electric_cost_increase_usd": 412.04,
-   "annual_gas_savings_usd": 389.11,
-   "annual_net_savings_usd": -22.93,
+   "annual_gas_savings_usd": 390.19,
+   "annual_net_savings_usd": -21.85,
    "marginal_over_ac_replacement": {
     "note": "no positive annual savings on this basis -- no payback",
     "payback_years": null
    },
-   "net_savings_change_vs_published_basis_usd": -27.14,
+   "net_savings_change_vs_published_basis_usd": -27.12,
    "net_savings_sign_changes_vs_published_basis": true,
-   "published_basis_annual_net_savings_usd": 4.21,
+   "published_basis_annual_net_savings_usd": 5.27,
    "standalone": {
     "note": "no positive annual savings on this basis -- no payback",
     "payback_years": null
@@ -474,7 +474,7 @@
  "price_basis": {
   "matched_june2026_basis": {
    "electricity": "rates.bill_nem() at the frozen June 2026 tariff constants in analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective 2026-06-01), applied to every interval of the measured year",
-   "gas": "the rates in force on the last day of the 2026-06-30 gas statement's billing period (the last chronological segment of each charge type in data/bill_gas_detail.csv), applied to the same heating therms, periods and tier positions as the published result",
+   "gas": "the rates in force on 2026-06-01, the electricity rate effective date: for each charge type, the rate segment of the 2026-06-30 gas statement whose service days include that date (data/bill_gas_detail.csv), applied to the same heating therms, periods and tier positions as the published result",
    "gas_rate_source": "data/bill_gas_detail.csv",
    "gas_rate_source_rows": [
     {
@@ -484,6 +484,8 @@
       "nonbaseline_rate"
      ],
      "segment": 0,
+     "segment_service_end": "2026-06-26",
+     "segment_service_start": "2026-05-29",
      "statement_date": "2026-06-30"
     },
     {
@@ -492,6 +494,8 @@
       "energy_rate"
      ],
      "segment": 1,
+     "segment_service_end": "2026-06-26",
+     "segment_service_start": "2026-06-01",
      "statement_date": "2026-06-30"
     },
     {
@@ -500,6 +504,8 @@
       "other_fees_rate"
      ],
      "segment": 0,
+     "segment_service_end": "2026-06-26",
+     "segment_service_start": "2026-05-29",
      "statement_date": "2026-06-30"
     }
    ],
@@ -510,11 +516,10 @@
     "other_fees_rate": 0.15104
    },
    "gas_statement_selection": {
-    "days_from_service_period_end_to_rate_date": 0,
-    "electricity_rate_date_source": "analysis/rates.py module docstring, the 'effective M/D/YYYY' provenance line",
+    "electricity_rate_date_source": "analysis/rates.py RATES_EFFECTIVE_DATE",
     "electricity_rate_effective_date": "2026-06-01",
     "matched_by": "service_period_contains_rate_date",
-    "rule": "the gas statement whose printed service period contains the electricity rate effective date; if none contains it, the latest statement whose service period ends before that date, but only when the date falls within one further cycle of that statement's own length, that is, when the containing statement would be the next one and is not in the corpus; the statement issue date is not used",
+    "rule": "the gas statement whose printed service period contains the electricity rate effective date and, inside it, for each charge type the rate segment whose own service days include that date; when no statement in the corpus contains the date the matched basis is unavailable, because an earlier statement's rates belong to a different service period; the statement issue date is not used",
     "service_period_end": "2026-06-26",
     "service_period_start": "2026-05-29",
     "statement_date": "2026-06-30"
@@ -570,27 +575,27 @@
   },
   {
    "annual_heating_kwh": 1185,
-   "annual_net_savings_usd": 4.21,
+   "annual_net_savings_usd": 5.28,
    "cop": "low_2.8",
    "electric_cost_increase_usd": 412.04,
    "gas_price": "central",
-   "gas_price_usd_per_therm": 2.8669,
-   "gas_savings_usd": 416.25,
+   "gas_price_usd_per_therm": 2.8743,
+   "gas_savings_usd": 417.32,
    "install_cost": "low",
    "install_cost_usd": 10000,
-   "payback_years": 2375.3
+   "payback_years": 1893.9
   },
   {
    "annual_heating_kwh": 1185,
-   "annual_net_savings_usd": 22.96,
+   "annual_net_savings_usd": 19.74,
    "cop": "low_2.8",
    "electric_cost_increase_usd": 412.04,
    "gas_price": "high",
-   "gas_price_usd_per_therm": 2.9961,
-   "gas_savings_usd": 435.0,
+   "gas_price_usd_per_therm": 2.9739,
+   "gas_savings_usd": 431.78,
    "install_cost": "low",
    "install_cost_usd": 10000,
-   "payback_years": 435.5
+   "payback_years": 506.6
   },
   {
    "annual_heating_kwh": 1185,
@@ -606,27 +611,27 @@
   },
   {
    "annual_heating_kwh": 1185,
-   "annual_net_savings_usd": 4.21,
+   "annual_net_savings_usd": 5.28,
    "cop": "low_2.8",
    "electric_cost_increase_usd": 412.04,
    "gas_price": "central",
-   "gas_price_usd_per_therm": 2.8669,
-   "gas_savings_usd": 416.25,
+   "gas_price_usd_per_therm": 2.8743,
+   "gas_savings_usd": 417.32,
    "install_cost": "central",
    "install_cost_usd": 14529,
-   "payback_years": 3451.1
+   "payback_years": 2751.7
   },
   {
    "annual_heating_kwh": 1185,
-   "annual_net_savings_usd": 22.96,
+   "annual_net_savings_usd": 19.74,
    "cop": "low_2.8",
    "electric_cost_increase_usd": 412.04,
    "gas_price": "high",
-   "gas_price_usd_per_therm": 2.9961,
-   "gas_savings_usd": 435.0,
+   "gas_price_usd_per_therm": 2.9739,
+   "gas_savings_usd": 431.78,
    "install_cost": "central",
    "install_cost_usd": 14529,
-   "payback_years": 632.7
+   "payback_years": 736.0
   },
   {
    "annual_heating_kwh": 1185,
@@ -642,27 +647,27 @@
   },
   {
    "annual_heating_kwh": 1185,
-   "annual_net_savings_usd": 4.21,
+   "annual_net_savings_usd": 5.28,
    "cop": "low_2.8",
    "electric_cost_increase_usd": 412.04,
    "gas_price": "central",
-   "gas_price_usd_per_therm": 2.8669,
-   "gas_savings_usd": 416.25,
+   "gas_price_usd_per_therm": 2.8743,
+   "gas_savings_usd": 417.32,
    "install_cost": "high",
    "install_cost_usd": 20000,
-   "payback_years": 4750.6
+   "payback_years": 3787.9
   },
   {
    "annual_heating_kwh": 1185,
-   "annual_net_savings_usd": 22.96,
+   "annual_net_savings_usd": 19.74,
    "cop": "low_2.8",
    "electric_cost_increase_usd": 412.04,
    "gas_price": "high",
-   "gas_price_usd_per_therm": 2.9961,
-   "gas_savings_usd": 435.0,
+   "gas_price_usd_per_therm": 2.9739,
+   "gas_savings_usd": 431.78,
    "install_cost": "high",
    "install_cost_usd": 20000,
-   "payback_years": 870.9
+   "payback_years": 1013.1
   },
   {
    "annual_heating_kwh": 948,
@@ -678,27 +683,27 @@
   },
   {
    "annual_heating_kwh": 948,
-   "annual_net_savings_usd": 86.66,
+   "annual_net_savings_usd": 87.73,
    "cop": "central_3.5",
    "electric_cost_increase_usd": 329.59,
    "gas_price": "central",
-   "gas_price_usd_per_therm": 2.8669,
-   "gas_savings_usd": 416.25,
+   "gas_price_usd_per_therm": 2.8743,
+   "gas_savings_usd": 417.32,
    "install_cost": "low",
    "install_cost_usd": 10000,
-   "payback_years": 115.4
+   "payback_years": 114.0
   },
   {
    "annual_heating_kwh": 948,
-   "annual_net_savings_usd": 105.41,
+   "annual_net_savings_usd": 102.19,
    "cop": "central_3.5",
    "electric_cost_increase_usd": 329.59,
    "gas_price": "high",
-   "gas_price_usd_per_therm": 2.9961,
-   "gas_savings_usd": 435.0,
+   "gas_price_usd_per_therm": 2.9739,
+   "gas_savings_usd": 431.78,
    "install_cost": "low",
    "install_cost_usd": 10000,
-   "payback_years": 94.9
+   "payback_years": 97.9
   },
   {
    "annual_heating_kwh": 948,
@@ -714,27 +719,27 @@
   },
   {
    "annual_heating_kwh": 948,
-   "annual_net_savings_usd": 86.66,
+   "annual_net_savings_usd": 87.73,
    "cop": "central_3.5",
    "electric_cost_increase_usd": 329.59,
    "gas_price": "central",
-   "gas_price_usd_per_therm": 2.8669,
-   "gas_savings_usd": 416.25,
+   "gas_price_usd_per_therm": 2.8743,
+   "gas_savings_usd": 417.32,
    "install_cost": "central",
    "install_cost_usd": 14529,
-   "payback_years": 167.7
+   "payback_years": 165.6
   },
   {
    "annual_heating_kwh": 948,
-   "annual_net_savings_usd": 105.41,
+   "annual_net_savings_usd": 102.19,
    "cop": "central_3.5",
    "electric_cost_increase_usd": 329.59,
    "gas_price": "high",
-   "gas_price_usd_per_therm": 2.9961,
-   "gas_savings_usd": 435.0,
+   "gas_price_usd_per_therm": 2.9739,
+   "gas_savings_usd": 431.78,
    "install_cost": "central",
    "install_cost_usd": 14529,
-   "payback_years": 137.8
+   "payback_years": 142.2
   },
   {
    "annual_heating_kwh": 948,
@@ -750,27 +755,27 @@
   },
   {
    "annual_heating_kwh": 948,
-   "annual_net_savings_usd": 86.66,
+   "annual_net_savings_usd": 87.73,
    "cop": "central_3.5",
    "electric_cost_increase_usd": 329.59,
    "gas_price": "central",
-   "gas_price_usd_per_therm": 2.8669,
-   "gas_savings_usd": 416.25,
+   "gas_price_usd_per_therm": 2.8743,
+   "gas_savings_usd": 417.32,
    "install_cost": "high",
    "install_cost_usd": 20000,
-   "payback_years": 230.8
+   "payback_years": 228.0
   },
   {
    "annual_heating_kwh": 948,
-   "annual_net_savings_usd": 105.41,
+   "annual_net_savings_usd": 102.19,
    "cop": "central_3.5",
    "electric_cost_increase_usd": 329.59,
    "gas_price": "high",
-   "gas_price_usd_per_therm": 2.9961,
-   "gas_savings_usd": 435.0,
+   "gas_price_usd_per_therm": 2.9739,
+   "gas_savings_usd": 431.78,
    "install_cost": "high",
    "install_cost_usd": 20000,
-   "payback_years": 189.7
+   "payback_years": 195.7
   },
   {
    "annual_heating_kwh": 790,
@@ -786,27 +791,27 @@
   },
   {
    "annual_heating_kwh": 790,
-   "annual_net_savings_usd": 141.62,
+   "annual_net_savings_usd": 142.69,
    "cop": "high_4.2",
    "electric_cost_increase_usd": 274.63,
    "gas_price": "central",
-   "gas_price_usd_per_therm": 2.8669,
-   "gas_savings_usd": 416.25,
+   "gas_price_usd_per_therm": 2.8743,
+   "gas_savings_usd": 417.32,
    "install_cost": "low",
    "install_cost_usd": 10000,
-   "payback_years": 70.6
+   "payback_years": 70.1
   },
   {
    "annual_heating_kwh": 790,
-   "annual_net_savings_usd": 160.37,
+   "annual_net_savings_usd": 157.15,
    "cop": "high_4.2",
    "electric_cost_increase_usd": 274.63,
    "gas_price": "high",
-   "gas_price_usd_per_therm": 2.9961,
-   "gas_savings_usd": 435.0,
+   "gas_price_usd_per_therm": 2.9739,
+   "gas_savings_usd": 431.78,
    "install_cost": "low",
    "install_cost_usd": 10000,
-   "payback_years": 62.4
+   "payback_years": 63.6
   },
   {
    "annual_heating_kwh": 790,
@@ -822,27 +827,27 @@
   },
   {
    "annual_heating_kwh": 790,
-   "annual_net_savings_usd": 141.62,
+   "annual_net_savings_usd": 142.69,
    "cop": "high_4.2",
    "electric_cost_increase_usd": 274.63,
    "gas_price": "central",
-   "gas_price_usd_per_therm": 2.8669,
-   "gas_savings_usd": 416.25,
+   "gas_price_usd_per_therm": 2.8743,
+   "gas_savings_usd": 417.32,
    "install_cost": "central",
    "install_cost_usd": 14529,
-   "payback_years": 102.6
+   "payback_years": 101.8
   },
   {
    "annual_heating_kwh": 790,
-   "annual_net_savings_usd": 160.37,
+   "annual_net_savings_usd": 157.15,
    "cop": "high_4.2",
    "electric_cost_increase_usd": 274.63,
    "gas_price": "high",
-   "gas_price_usd_per_therm": 2.9961,
-   "gas_savings_usd": 435.0,
+   "gas_price_usd_per_therm": 2.9739,
+   "gas_savings_usd": 431.78,
    "install_cost": "central",
    "install_cost_usd": 14529,
-   "payback_years": 90.6
+   "payback_years": 92.5
   },
   {
    "annual_heating_kwh": 790,
@@ -858,27 +863,27 @@
   },
   {
    "annual_heating_kwh": 790,
-   "annual_net_savings_usd": 141.62,
+   "annual_net_savings_usd": 142.69,
    "cop": "high_4.2",
    "electric_cost_increase_usd": 274.63,
    "gas_price": "central",
-   "gas_price_usd_per_therm": 2.8669,
-   "gas_savings_usd": 416.25,
+   "gas_price_usd_per_therm": 2.8743,
+   "gas_savings_usd": 417.32,
    "install_cost": "high",
    "install_cost_usd": 20000,
-   "payback_years": 141.2
+   "payback_years": 140.2
   },
   {
    "annual_heating_kwh": 790,
-   "annual_net_savings_usd": 160.37,
+   "annual_net_savings_usd": 157.15,
    "cop": "high_4.2",
    "electric_cost_increase_usd": 274.63,
    "gas_price": "high",
-   "gas_price_usd_per_therm": 2.9961,
-   "gas_savings_usd": 435.0,
+   "gas_price_usd_per_therm": 2.9739,
+   "gas_savings_usd": 431.78,
    "install_cost": "high",
    "install_cost_usd": 20000,
-   "payback_years": 124.7
+   "payback_years": 127.3
   }
  ]
 }

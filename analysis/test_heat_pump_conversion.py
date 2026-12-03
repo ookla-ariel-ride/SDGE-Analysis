@@ -25,12 +25,13 @@ import suite_runner  # noqa: E402
 import household as _hh
 _HH_DIR = tempfile.TemporaryDirectory()
 _hh.PATH = pathlib.Path(_HH_DIR.name) / "household.yaml"
-_hh.PATH.write_text(
+_HH_YAML = (
     "household:\n  pto_date: 2019-12-01\n  has_ev: true\n  has_gas: true\n"
     "location:\n  lat: 33.0\n"
     "solar:\n  install_invoice_usd: 30000\n  install_paid_date: 2019-12-01\n"
     "charger:\n  kw: 11.5\ncleaning_history: []\n"
     "misc:\n  miles_per_year: 12000\n  supercharge_kwh_yr: 500\n")
+_hh.PATH.write_text(_HH_YAML)
 _hh._cache = None
 
 import rates as R                        # noqa: E402
@@ -1212,13 +1213,11 @@ def case_capacity_cap_does_not_fail_closed_on_a_zero_demand_day_missing_from_gas
 @case
 def case_segment_total_therms_does_not_fail_closed_on_a_zero_heat_segment_missing_coverage():
     """Issue #109 round 5 (test-coverage gap found in /review, PR #120):
-    the mirror-image case of _segment_real_or_proxy_therms()'s own
-    fail-closed check, gated on `heat_s > 1e-9`. A Gas Service segment
-    whose own attributed heating share is zero (the SAME shape as the
-    capacity-cap case above, one level up) can't be mispriced by an
-    unreliable t_s, since t_s multiplies through to zero cost whenever
-    heat_s is zero -- so a gas_daily coverage gap on that one zero-heat
-    segment must fall through to the proxy, not raise.
+    a Gas Service segment whose own attributed heating share is zero (the
+    SAME shape as the capacity-cap case above, one level up) is the same in
+    both priced states, so a gas_daily coverage gap on that one zero-heat
+    segment must not raise. Segment totals come from the statement's day-count
+    proration and never from gas_daily.
 
     Two Gas Service segments (5 days, 25 days); all heating HDD
     concentrated in the SECOND segment via hdd_by_day construction, so the
@@ -1248,7 +1247,7 @@ def case_segment_total_therms_does_not_fail_closed_on_a_zero_heat_segment_missin
               "gas_daily": gas_daily}
         rows, _, _, _ = hpc.gas_savings_by_period(iso)
     assert rows[0]["heating_therms_attributed"] == 25.0, rows[0]
-    return "a gas_daily coverage gap inside a zero-heat segment falls through to the proxy without raising, since t_s can't misprice a zero heat_s"
+    return "a gas_daily coverage gap inside a zero-heat segment does not raise: the segment is identical in both priced states"
 
 
 @case
@@ -1290,40 +1289,123 @@ def case_other_fees_borrows_gas_service_day_ranges_when_only_that_count_matches(
 
 
 @case
-def case_segment_total_therms_use_real_daily_data_not_the_uniform_proxy():
-    """Issue #109 round 5 (Codex `review` pass 2, verified independently
-    before this test was written, not trusted on Codex's own say-so).
-    Round 4 fixed heat_s (a Gas Service segment's own HEATING therms) to
-    come from real gas.csv data; it left t_s (that SAME segment's own TOTAL
-    therms, used only to place heat_s in the right tariff tier) still
-    fabricated by day-proportion. Verified directly against this
-    household's own real archive: the real 2026-01-29 period's Gas Service
-    segment 0 (Dec 27-31, 2025, 5 of the period's 32 days):
-        proxy (day-proportion): 72 x 5/32 = 11.25 therms
-        real (this household's own gas.csv, re-derived here from the
-            committed archive): 3.045 + 4.060 + 4.060 + 3.045 + 2.030
-            = 16.24 therms
-    A 44% gap -- material, not rounding noise. _segment_real_or_proxy_therms()
-    must return the real 16.24, not the proxy's 11.25; reverting it to
-    ignore gas_daily (as round 4 left it) would make this fail (manually
-    verified while writing this test: mutating the function to always
-    return the day-proportional branch reproduces exactly 11.25 here, and
-    the assertion below catches it)."""
+def case_segment_totals_are_the_statement_proration_not_the_daily_meter_sum():
+    """Issue #321 round 3. The 2026-01-29 statement bills 72 therms over 32
+    days and changes rate after 5 days. Day-count share of the first segment:
+    72 x 5/32 = 11.25 therms. The committed bill detail prints the same
+    statement's Public Purpose Programs split as 11 and 61 therms (whole
+    therms), so the statement itself prorates by days. The daily meter
+    readings of those five days sum to 3.045 + 4.060 + 4.060 + 3.045 + 2.030
+    = 16.24 therms, five therms off what was billed. The one series every
+    state is priced on is the proration."""
+    billed = hpc._segment_billed_therms(5, 72.0, 32)
+    assert abs(billed - 11.25) < 1e-9, billed
+    assert abs(hpc._segment_billed_therms(27, 72.0, 32) - 60.75) < 1e-9
+    detail = pd.read_csv(ROOT / "data" / "bill_gas_detail.csv")
+    printed = detail[(detail.statement_date == "2026-01-29")
+                     & (detail.charge_type == "other_fees")].sort_values("segment")
+    assert [int(x) for x in printed.segment_therms] == [11, 61], printed
+    assert abs(billed - 11) <= 0.5 and abs(60.75 - 61) <= 0.5
     _require_archive()
-    iso = hpc.isolate_heating_therms()
-    gas_daily = iso["gas_daily"]
-    start, end = dt.date(2025, 12, 27), dt.date(2025, 12, 31)
-    proxy = 72.0 * 5 / 32
-    assert abs(proxy - 11.25) < 1e-9, proxy   # sanity on the fixture's own arithmetic
-    t_s = hpc._segment_real_or_proxy_therms(
-        start, end, therms=72.0, period_days=32, gas_daily=gas_daily,
-        heat_s=1.0, context="test")
-    assert abs(t_s - 16.24) < 0.005, t_s
-    assert t_s > proxy * 1.3, (t_s, proxy, "expected a large (>30%) real-vs-proxy "
-                              "gap on this household's own real 2026-01-29 period")
-    return (f"Gas Service segment total_therms priced from real gas.csv data "
-           f"({t_s} therms), not the {proxy}-therm day-proportional proxy "
-           f"round 4 would still have used")
+    measured = float(sum(hpc.load_gas_daily().loc[dt.date(2025, 12, d)] for d in range(27, 32)))
+    assert abs(measured - 16.24) < 0.005, measured
+    assert abs(measured - 11) > 5, measured
+    return ("the 5-day segment is priced at its 11.25-therm day-count share (the "
+            "statement prints 11), not the 16.24 therms the daily readings sum to")
+
+
+@case
+def case_tier_position_follows_the_billed_segment_total_not_the_daily_readings():
+    """Issue #321 round 3, the reviewer's ladder by hand. One 10-day period
+    bills 11 therms against a 10-therm allowance at $1 baseline / $2
+    nonbaseline; no other charge. The daily readings are 1.6 therms a day,
+    16 in all, so the measured total sits five therms further up the ladder
+    than the billed one. Heating is 4 therms (0.4 a day, well under each
+    day's 1.6-therm capacity).
+
+    On the BILLED total the top 4 of 11 therms are 1 nonbaseline + 3
+    baseline: 1 x 2 + 3 x 1 = $5.00. On the measured total the top 4 of 16
+    would all be nonbaseline: 4 x 2 = $8.00. The bill charged 10 x 1 + 1 x 2
+    = $12; with heating removed it charges 7 x 1 = $7; the saving is $5."""
+    period = "Jan 1, 2026 - Jan 10, 2026"
+    periods = pd.DataFrame({
+        "statement_date": ["2026-01-12"], "period": [period], "therms": [11.0],
+        "total_gas_service": [12.0], "baseline_rate": [1.0], "nonbaseline_rate": [2.0],
+        "baseline_allowance_therms": [10.0], "gas_energy_charge_rate": [0.0],
+        "other_fees_rate": [0.0],
+    })
+    detail = _single_segment_detail("2026-01-12", period, 10, 11.0, 1.0, 2.0, 0.0, 0.0)
+    days = [dt.date(2026, 1, d) for d in range(1, 11)]
+    hdd_by_day = pd.Series({d: 10.0 for d in days})
+    iso = {"hdd_by_day": hdd_by_day, "total_hdd": 100.0, "annual_heating_therms": 4.0,
+           "floor_therms_per_day": 0.0, "gas_daily": pd.Series({d: 1.6 for d in days})}
+    with _GasFixture(periods, detail):
+        rows, total, _, _ = hpc.gas_savings_by_period(iso)
+    assert abs(rows[0]["heating_therms_attributed"] - 4.0) < 1e-9, rows[0]
+    assert total == 5.0, total
+    assert total != 8.0
+    return "4 heating therms off an 11-therm bill save $5.00 (1 x $2 + 3 x $1), not the $8.00 a 16-therm measured total implies"
+
+
+@case
+def case_period_gas_charges_price_a_state_and_floor_it_at_zero_therms():
+    """Hand calculation on one 10-day period, 20 therms billed, 12-therm
+    allowance, Gas Service 1.00 / 2.00 in two 5-day segments (so each segment
+    bills 10 therms against a 6-therm allowance), energy 0.50, fees 0.10.
+      as billed:    each segment 6 x 1 + 4 x 2 = 14 -> 28.00
+                    energy 20 x 0.5 = 10.00; fees 20 x 0.1 = 2.00 -> 40.00
+      remove 12 therms on day 1 (segment 0 holds only 10):
+                    segment 0 left 0 -> 0.00, 2 therms beyond what it billed
+                    segment 1 untouched -> 14.00
+                    energy (one 10-day segment, 20 billed) 8 x 0.5 = 4.00
+                    fees 8 x 0.1 = 0.80 -> 18.80"""
+    start, end = dt.date(2026, 1, 1), dt.date(2026, 1, 10)
+    gs = [dict(segment=0, segment_days=5, baseline_rate=1.0, nonbaseline_rate=2.0),
+          dict(segment=1, segment_days=5, baseline_rate=1.0, nonbaseline_rate=2.0)]
+    ge = [dict(segment=0, segment_days=10, energy_rate=0.5)]
+    of = [dict(segment=0, segment_therms=20.0, other_fees_rate=0.1)]
+    state = (start, end, 20.0, 12.0, gs, ge, of)
+    billed = hpc.period_gas_charges(*state, [], "t")
+    assert abs(billed["gas_service_usd"] - 28.0) < 1e-9, billed
+    assert abs(billed["total_usd"] - 40.0) < 1e-9, billed
+    removed = hpc.period_gas_charges(*state, [(start, 12.0)], "t")
+    assert abs(removed["gas_service_usd"] - 14.0) < 1e-9, removed
+    assert abs(removed["total_usd"] - 18.8) < 1e-9, removed
+    assert removed["removed_beyond_billed_therms"] == {
+        "gas_service": 2.0, "gas_energy": 0.0, "other_fees": 0.0}, removed
+    assert abs(hpc.period_gas_saving(state, [], [(start, 12.0)], "t") - 21.2) < 1e-9
+    return "a state is priced on billed day-count shares; 12 therms off a 10-therm segment leave it at zero, not below"
+
+
+@case
+def case_a_missing_nonbaseline_rate_blocks_only_the_saving_that_needs_it():
+    """A segment that prints no nonbaseline rate. Half a therm over the
+    allowance share is whole-therm rounding and is priced at the baseline
+    rate (2.5 billed, 2.0 allowed, $2: 2.5 x 2 = $5.00, nothing unpriced). At
+    2.6 billed the 0.6 therms above the allowance have no rate: 2.0 x 2 =
+    $4.00 priced and 0.6 therms returned unpriced, never priced at zero.
+    A removal that reaches those therms fails closed; one that does not touch
+    the segment is unaffected."""
+    assert hpc._gas_service_charge(2.5, 2.5, 2.0, 2.0, np.nan) == (5.0, 0.0)
+    usd, unpriced = hpc._gas_service_charge(2.6, 2.6, 2.0, 2.0, np.nan)
+    assert abs(usd - 4.0) < 1e-9 and abs(unpriced - 0.6) < 1e-9, (usd, unpriced)
+    usd, unpriced = hpc._gas_service_charge(2.6, 2.6, 2.0, 2.0, 3.0)
+    assert abs(usd - 5.8) < 1e-9 and unpriced == 0.0, (usd, unpriced)   # 2 x 2 + 0.6 x 3
+    start, end = dt.date(2026, 1, 1), dt.date(2026, 1, 10)
+    gs = [dict(segment=0, segment_days=5, baseline_rate=2.0, nonbaseline_rate=np.nan),
+          dict(segment=1, segment_days=5, baseline_rate=2.0, nonbaseline_rate=3.0)]
+    ge = [dict(segment=0, segment_days=10, energy_rate=0.0)]
+    of = [dict(segment=0, segment_therms=5.2, other_fees_rate=0.0)]
+    state = (start, end, 5.2, 4.0, gs, ge, of)   # each segment: 2.6 billed, 2.0 allowed
+    # one therm off segment 1 (day 6): top therm is 0.6 at $3 + 0.4 at $2 = 2.60
+    assert abs(hpc.period_gas_saving(state, [], [(dt.date(2026, 1, 6), 1.0)], "t") - 2.6) < 1e-9
+    try:
+        hpc.period_gas_saving(state, [], [(start, 1.0)], "t")
+    except SystemExit as exc:
+        assert "no nonbaseline_rate" in str(exc) and "segment 0" in str(exc), exc
+    else:
+        raise AssertionError("a removal reaching unrated nonbaseline therms was priced")
+    return "an exact half-therm overflow prices at baseline; larger unrated therms block only a saving that reaches them"
 
 
 @case
@@ -1488,20 +1570,61 @@ def _d(text):
 
 
 @case
-def case_electricity_rate_date_is_read_from_the_rates_module():
-    """rates.py states 'effective 6/1/2026': month 6, day 1, year 2026."""
-    assert hpc.electricity_rate_effective_date("x (effective 6/1/2026) y") == _JUNE_1
-    assert hpc.electricity_rate_effective_date("effective 11/15/2027") == dt.date(2027, 11, 15)
+def case_electricity_rate_date_is_the_typed_rates_constant():
+    """The date is rates.RATES_EFFECTIVE_DATE, a datetime.date, June 1 2026.
+    A string, a datetime or a missing value is not a date and aborts."""
     assert hpc.ELECTRICITY_RATE_EFFECTIVE_DATE == _JUNE_1, hpc.ELECTRICITY_RATE_EFFECTIVE_DATE
+    assert hpc.electricity_rate_effective_date() == _JUNE_1
+    assert hpc.electricity_rate_effective_date(dt.date(2027, 11, 15)) == dt.date(2027, 11, 15)
     assert "effective 2026-06-01" in hpc.ELECTRICITY_PRICE_BASIS
-    for doc in ("no date here", "effective 6/1/2026 then effective 9/1/2026", ""):
+    assert "docstring" not in hpc.ELECTRICITY_RATE_DATE_SOURCE, hpc.ELECTRICITY_RATE_DATE_SOURCE
+    for bad in ("2026-06-01", "effective 6/1/2026", dt.datetime(2026, 6, 1), 20260601):
         try:
-            hpc.electricity_rate_effective_date(doc)
+            hpc.electricity_rate_effective_date(bad)
         except SystemExit as exc:
-            assert "exactly one" in str(exc), exc
+            assert "not a datetime.date" in str(exc), exc
         else:
-            raise AssertionError(f"{doc!r} yielded a rate date")
-    return "the rate date comes from rates.py's provenance line; zero or two dates abort"
+            raise AssertionError(f"{bad!r} was accepted as a rate date")
+    real = R.RATES_EFFECTIVE_DATE
+    del R.RATES_EFFECTIVE_DATE
+    try:
+        try:
+            hpc.electricity_rate_effective_date()
+        except SystemExit as exc:
+            assert "RATES_EFFECTIVE_DATE" in str(exc), exc
+        else:
+            raise AssertionError("a missing constant yielded a rate date")
+    finally:
+        R.RATES_EFFECTIVE_DATE = real
+    return "the rate date is the typed rates constant; a string, a datetime or no value aborts"
+
+
+@case
+def case_matched_selection_runs_with_docstrings_stripped():
+    """`python -OO` removes every docstring. The module must still import and
+    select: June 1 2026 lies in May 29 - Jun 26 (issued 2026-06-30), not in
+    Apr 29 - May 28 (issued 2026-06-01)."""
+    import subprocess
+    code = (
+        "import pathlib, sys, tempfile\n"
+        f"sys.path.insert(0, {str(pathlib.Path(__file__).resolve().parent)!r})\n"
+        "import household as hh\n"
+        "td = tempfile.TemporaryDirectory()\n"
+        "hh.PATH = pathlib.Path(td.name) / 'household.yaml'\n"
+        f"hh.PATH.write_text({_HH_YAML!r})\n"
+        "hh._cache = None\n"
+        "import datetime as dt, rates, heat_pump_conversion as h\n"
+        "assert rates.__doc__ is None and h.__doc__ is None\n"
+        "d = dt.date.fromisoformat\n"
+        "got = h.select_matched_gas_statement({\n"
+        "    '2026-06-01': (d('2026-04-29'), d('2026-05-28')),\n"
+        "    '2026-06-30': (d('2026-05-29'), d('2026-06-26'))}, h.ELECTRICITY_RATE_EFFECTIVE_DATE)\n"
+        "print(h.ELECTRICITY_RATE_EFFECTIVE_DATE.isoformat(), got['statement_date'])\n")
+    done = subprocess.run([sys.executable, "-OO", "-c", code], capture_output=True, text=True,
+                          cwd=str(ROOT))
+    assert done.returncode == 0, done.stderr[-800:]
+    assert done.stdout.split() == ["2026-06-01", "2026-06-30"], done.stdout
+    return "under python -OO the rate date is 2026-06-01 and the selection still returns 2026-06-30"
 
 
 @case
@@ -1518,7 +1641,6 @@ def case_matched_statement_is_selected_by_service_coverage_not_issue_date():
     assert got["matched_by"] == "service_period_contains_rate_date", got
     assert (got["service_period_start"], got["service_period_end"]) == (
         "2026-05-29", "2026-06-26"), got
-    assert got["days_from_service_period_end_to_rate_date"] == 0, got
     assert got["electricity_rate_effective_date"] == "2026-06-01" and "reason" not in got, got
     return "June 1 selects the statement serving May 29 - Jun 26, not the one issued June 1"
 
@@ -1541,23 +1663,24 @@ def case_matched_statement_selection_follows_a_shifted_billing_cycle():
 
 
 @case
-def case_matched_statement_falls_back_only_to_the_adjacent_cycle():
-    """Corpus ends with Apr 21 - May 20 (30 days). June 1 is 12 days after
-    May 20: within one further 30-day cycle, so that statement is used and
-    the 12-day gap is recorded. A lone January statement (31 days) ended
-    Jan 31, 121 days before June 1 (28 + 31 + 30 + 31 + 1): not adjacent,
-    so nothing qualifies."""
+def case_matched_statement_never_falls_back_to_an_earlier_cycle():
+    """Issue #321 round 3. The corpus ends with Apr 21 - May 20. June 1 is 12
+    days after May 20, inside no service period. The May statement's rates
+    are May's: nothing is selected, and the reason names the statement it
+    refused. The household's own shape is the same defect: a corpus cut at
+    the statement ISSUED June 1 (service Apr 29 - May 28) has no period
+    containing June 1."""
     near = {"2026-04-22": (_d("2026-03-22"), _d("2026-04-20")),
             "2026-05-22": (_d("2026-04-21"), _d("2026-05-20"))}
     got = hpc.select_matched_gas_statement(near, _JUNE_1)
-    assert got["statement_date"] == "2026-05-22", got
-    assert got["matched_by"] == "latest_service_period_ending_before_rate_date", got
-    assert got["days_from_service_period_end_to_rate_date"] == 12, got
-    far = hpc.select_matched_gas_statement(
-        {"2026-01-31": (_d("2026-01-01"), _d("2026-01-31"))}, _JUNE_1)
-    assert far["statement_date"] is None, far
-    assert "121 days" in far["reason"] and "31-day" in far["reason"], far
-    return "a 12-day gap uses the adjacent cycle; a 121-day gap qualifies no statement"
+    assert got["statement_date"] is None and "matched_by" not in got, got
+    assert "2026-05-22" in got["reason"] and "2026-05-20" in got["reason"], got
+    assert "not used" in got["reason"], got
+    cut = hpc.select_matched_gas_statement(
+        {"2026-04-30": (_d("2026-03-31"), _d("2026-04-28")),
+         "2026-06-01": (_d("2026-04-29"), _d("2026-05-28"))}, _JUNE_1)
+    assert cut["statement_date"] is None and "2026-05-28" in cut["reason"], cut
+    return "a statement that ended May 20 or May 28 is not selected for June 1, however close"
 
 
 @case
@@ -1566,7 +1689,9 @@ def case_matched_statement_selection_reports_no_qualifying_statement():
     it: neither case yields a statement."""
     later = hpc.select_matched_gas_statement(
         {"2026-07-08": (_d("2026-06-05"), _d("2026-07-04"))}, _JUNE_1)
-    assert later["statement_date"] is None and "contains, or ends before" in later["reason"], later
+    assert later["statement_date"] is None, later
+    assert later["reason"] == ("no gas statement's service period contains the "
+                               "electricity rate effective date 2026-06-01"), later
     none = hpc.select_matched_gas_statement({}, _JUNE_1)
     assert none["statement_date"] is None and none["reason"], none
     overlap = hpc.select_matched_gas_statement(
@@ -1577,10 +1702,58 @@ def case_matched_statement_selection_reports_no_qualifying_statement():
 
 
 @case
-def case_matched_gas_rate_basis_reads_the_last_segment_of_the_reference_statement():
-    """The selected statement's Gas Energy Charge splits 3 days at 0.15 then
-    26 days at 0.27. The rate in force on the period's last day is the SECOND
-    segment's, and an earlier statement's rates must not leak in."""
+def case_matched_gas_rate_basis_takes_the_segment_covering_the_rate_date():
+    """Issue #321 round 3. A statement for May 20 - Jun 18 (30 days) whose
+    Gas Energy Charge is 0.15 for its first 15 days (May 20 - Jun 3) and 0.99
+    for its last 15 (Jun 4 - Jun 18). June 1 is day 13: the rate in force is
+    the FIRST segment's 0.15. The last segment's 0.99 took effect June 4.
+    Gas Service changes after 5 days (May 20 - 24 at 9.0/9.9, then 2.0/2.4
+    from May 25): June 1 is in its SECOND segment."""
+    periods, detail, _ = _january_tier_fixture()
+    detail = detail + _gas_detail_rows(
+        "2026-06-20", "May 20, 2026 - Jun 18, 2026",
+        gas_service=[(5, 9.0, 9.9), (25, 2.0, 2.4)],
+        gas_energy=[(15, 0.15), (15, 0.99)],
+        other_fees=[(12, 0.15)])
+    with _GasFixture(periods, detail):
+        got = hpc.matched_gas_rate_basis()
+    assert got["status"] == "available", got
+    assert got["rates_usd_per_therm"] == {"baseline_rate": 2.0, "nonbaseline_rate": 2.4,
+                                          "energy_rate": 0.15, "other_fees_rate": 0.15}, got
+    rows = {r["charge_type"]: r for r in got["source_rows"]}
+    assert rows["gas_energy"]["segment"] == 0, rows
+    assert (rows["gas_energy"]["segment_service_start"],
+            rows["gas_energy"]["segment_service_end"]) == ("2026-05-20", "2026-06-03"), rows
+    assert rows["gas_service"]["segment"] == 1, rows
+    assert (rows["gas_service"]["segment_service_start"],
+            rows["gas_service"]["segment_service_end"]) == ("2026-05-25", "2026-06-18"), rows
+    assert (rows["other_fees"]["segment_service_start"],
+            rows["other_fees"]["segment_service_end"]) == ("2026-05-20", "2026-06-18"), rows
+    return "June 1 takes the energy rate of the May 20 - Jun 3 segment (0.15), not the last segment's 0.99"
+
+
+@case
+def case_matched_gas_rate_basis_is_unavailable_when_day_counts_do_not_locate_the_date():
+    """The selected statement's Gas Energy Charge day counts sum to 20, not
+    the period's 29 days, so which segment holds June 1 is not determined.
+    The matched block is unavailable; the generator does not abort."""
+    periods, detail, _ = _january_tier_fixture()
+    detail = detail + _gas_detail_rows(
+        "2026-06-30", "May 29, 2026 - Jun 26, 2026",
+        gas_service=[(29, 2.0, 2.4)], gas_energy=[(3, 0.15), (17, 0.27)],
+        other_fees=[(12, 0.15)])
+    with _GasFixture(periods, detail):
+        got = hpc.matched_gas_rate_basis()
+    assert got["status"] == "unavailable" and "rates_usd_per_therm" not in got, got
+    assert "do not locate 2026-06-01" in got["reason"], got
+    return "segment day counts that do not sum to the period leave the matched basis unavailable"
+
+
+@case
+def case_matched_gas_rate_basis_reads_the_household_shaped_statement():
+    """The selected statement's Gas Energy Charge splits 3 days at 0.15 (May
+    29 - 31) then 26 days at 0.27 (Jun 1 - 26). June 1 is the first day of
+    the SECOND segment, and an earlier statement's rates must not leak in."""
     periods, detail, _ = _january_tier_fixture()
     detail = detail + _gas_detail_rows(
         "2026-06-30", "May 29, 2026 - Jun 26, 2026",
@@ -1596,7 +1769,10 @@ def case_matched_gas_rate_basis_reads_the_last_segment_of_the_reference_statemen
     assert {r["statement_date"] for r in got["source_rows"]} == {"2026-06-30"}, got
     assert got["statement_selection"]["statement_date"] == "2026-06-30", got
     assert got["statement_selection"]["matched_by"] == "service_period_contains_rate_date", got
-    return "the matched basis takes each charge type's last segment from the 2026-06-30 statement"
+    energy = [r for r in got["source_rows"] if r["charge_type"] == "gas_energy"][0]
+    assert (energy["segment_service_start"], energy["segment_service_end"]) == (
+        "2026-06-01", "2026-06-26"), energy
+    return "the matched basis takes the Jun 1 - 26 energy segment of the 2026-06-30 statement"
 
 
 @case
@@ -1619,14 +1795,15 @@ def case_matched_gas_rate_basis_prices_a_shifted_cycle_statement():
 
 @case
 def case_matched_gas_rate_basis_is_unavailable_without_a_qualifying_statement():
-    """Only a January statement exists. Its rates (1.8 / 2.3 / 0.5 / 0.0) are
-    four months older than the electric rates and must not be used."""
+    """Only a January statement exists (service Jan 1 - 31). Its rates (1.8 /
+    2.3 / 0.5 / 0.0) are four months older than the electric rates and must
+    not be used."""
     periods, detail, _ = _january_tier_fixture()
     with _GasFixture(periods, detail):
         got = hpc.matched_gas_rate_basis()
     assert got["status"] == "unavailable", got
     assert "rates_usd_per_therm" not in got and "source_rows" not in got, got
-    assert "2026-01-31" in got["reason"] and "121 days" in got["reason"], got
+    assert "2026-01-31" in got["reason"] and "not used" in got["reason"], got
     assert got["statement_selection"]["statement_date"] is None, got
     return "no qualifying statement means status unavailable, not another statement's rates"
 
