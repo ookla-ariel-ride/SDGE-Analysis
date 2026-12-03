@@ -879,6 +879,11 @@ _QUALIFIER_ACCOUNTED = {
         ("ELECTRIFICATION_ORDER_OVER_AC renders this crossover share, labels it a payback "
          "crossover that does not establish an order, and states each scenario's "
          "order_status", None),
+    ("s5#6", "irreducible_bill.json", "(root)", "caveat"):
+        ("raised because the monthly chart's caption, live in section 5, names the two "
+         "charges its netted energy cost leaves out; the caveat separates the fixed charge "
+         "(the only unconditional floor) from the non-bypassable charges, and the caption "
+         "states them as two separate excluded amounts and makes no floor claim", None),
     ("s5#6", "behavior_rebuild.json", "(root)", "note"):
         ("qualifies the model's absolute bill levels; the block's scope reads this "
          "artifact for kWh only, through HIGH_POWER_ONPEAK's high_power_intervals, and "

@@ -4526,22 +4526,42 @@ _tok("FIRST_YEAR_VALUE", kind="derived",
      sources=["data/lifetime_payback.json:years[0].value_usd"], fmt="usd0_tilde")
 
 
+def _crossover_state(which):
+    """lifetime_payback.json's crossover[which], with its state checked.
+
+    The generator writes every target with an explicit state: reached (a year
+    and the fraction of that year's value at the crossing) or not reached
+    inside the production table (the cumulative value, the shortfall and the
+    last production date). Anything else is refused here, so a missing or
+    half-written crossing cannot print as a date."""
+    token = f"crossover.{which}"
+    c = _json("lifetime_payback.json")["crossover"].get(which)
+    if not isinstance(c, dict) or not isinstance(c.get("reached"), bool):
+        raise SystemExit(f"report_tokens: {token} in data/lifetime_payback.json "
+                         "does not state whether the target was reached")
+    return c
+
+
 def _crossover_season_year(which):
-    """(season_label, year, month) for lifetime_payback.json's crossover[which].
+    """(season_label, year, month) for a REACHED crossover[which].
     month is the numeric calendar month (1-12) _fraction_to_month() already
     computes on the way to the season label -- returned alongside it (not
     just the label) so callers needing to compare crossover timing against
     "today" can do it chronologically instead of by comparing season NAMES,
-    which sort alphabetically, not by calendar order (see _paid_off)."""
-    c = _json("lifetime_payback.json")["crossover"][which]
-    # Checked HERE, once, because four tokens read this one helper --
-    # PAYBACK_CROSSOVER_DATE, PAYBACK_HEADLINE, PAYBACK_STATUS_SHORT and
-    # S11_VERDICT_SHORT -- and every one of them prints the year into a
-    # sentence about when the array pays for itself. A nan year published
-    # "on pace to pay for itself by fall nan" from all four (issue #131
-    # review round 5, part B's sweep). _paid_off also COMPARES it against
-    # today, and a nan loses every comparison silently.
+    which sort alphabetically, not by calendar order (see _paid_off).
+
+    A target the model does not reach has no season and no year: this refuses
+    it, and every caller branches on _crossover_state first."""
+    c = _crossover_state(which)
     token = f"crossover.{which}"
+    if not c["reached"]:
+        raise SystemExit(f"report_tokens: {token} is not reached in "
+                         "data/lifetime_payback.json, so it has no date")
+    # Checked HERE, once, because every payback token reads this one helper
+    # and prints the year into a sentence about when the array pays for
+    # itself. A nan year published "on pace to pay for itself by fall nan";
+    # _paid_off also COMPARES it against today, and a nan loses every
+    # comparison silently.
     year, fraction = _figures(
         token, "when the array's cumulative value crosses its cost",
         **{f"crossover_{which}_year": c["year"],
@@ -4550,14 +4570,31 @@ def _crossover_season_year(which):
     return _season_for_month(month), year, month
 
 
-_tok("PAYBACK_CROSSOVER_DATE", kind="derived",
-     get=lambda ctx: (lambda s, y, m: f"{s} {y}")(*_crossover_season_year("gross")),
-     sources=["data/lifetime_payback.json:crossover.gross"])
+def _crossover_shortfall(which):
+    """(cumulative_usd, shortfall_usd, long date) for an UNREACHED target."""
+    c = _crossover_state(which)
+    token = f"crossover.{which}"
+    if c["reached"]:
+        raise SystemExit(f"report_tokens: {token} is reached; it has no shortfall")
+    cumulative, shortfall, target = _amounts(
+        token, "how far the array's cumulative value is from its cost",
+        **{f"crossover_{which}_cumulative_usd": c["cumulative_usd"],
+           f"crossover_{which}_shortfall_usd": c["shortfall_usd"],
+           f"crossover_{which}_target_usd": c["target_usd"]})
+    if shortfall <= 0 or abs(target - cumulative - shortfall) > 1:
+        raise SystemExit(f"report_tokens: {token} states a shortfall of {shortfall} "
+                         f"with {cumulative} against {target}")
+    return cumulative, shortfall, _long_date(_as_date(c["data_through"]))
+
+
+def _gross_reached():
+    return _crossover_state("gross")["reached"]
 
 
 def _paid_off(ctx):
     """Whether the crossover has already happened as of the system clock.
-    Compares (year, MONTH) -- both numeric -- never (year, season-name):
+    A target the model does not reach has not happened. For a reached one,
+    compares (year, MONTH) -- both numeric -- never (year, season-name):
     a review caught the previous version comparing season NAMES as
     strings when years were equal ("fall" < "summer" is alphabetically TRUE,
     f < s, even though fall comes AFTER summer in the same calendar year),
@@ -4568,33 +4605,76 @@ def _paid_off(ctx):
     whether the crossover fell before or after "today", and CLAUDE.md
     section 0 records an event only after it has definitely happened, never
     on the strength of "sometime this month, probably.\""""
+    if not _gross_reached():
+        return False
     season, year, month = _crossover_season_year("gross")
     today = dt.date.today()
     return (year, month) < (today.year, today.month)
 
 
-_tok("PAYBACK_STATUS_SHORT", kind="derived",
-     get=lambda ctx: "Modeled recovery" if _paid_off(ctx) else
-     f"Modeled recovery near {_crossover_season_year('gross')[0]} "
-     f"{_crossover_season_year('gross')[1]}",
-     sources=["data/lifetime_payback.json:crossover.gross", "system clock"])
-_tok("S11_VERDICT_SHORT", phrase=True, kind="derived",
-     get=lambda ctx: (lambda s, y, m: (
-         f"the model estimates recovery of the solar installation cost around {s} {y}"
-         if _paid_off(ctx) else
-         f"the model projects recovery of the solar installation cost around {s} {y}"))(
-             *_crossover_season_year("gross")),
-     sources=["data/lifetime_payback.json:crossover.gross", "system clock"])
-_tok("PAYBACK_HEADLINE", phrase=True, kind="derived",
-     get=lambda ctx: (lambda s, y, m, cost: (
-         f"The model estimates recovery of the ${cost:,.0f} gross cost around {s} {y}."
-         if _paid_off(ctx) else
-         f"The model projects recovery of the ${cost:,.0f} gross cost around {s} {y}."))(
-         *_crossover_season_year("gross"),
-         *_amounts("PAYBACK_HEADLINE", "what the array cost to install",
-                   **{"solar.install_invoice_usd": hh1("solar.install_invoice_usd")})),
-     sources=["data/lifetime_payback.json:crossover.gross",
-              "private/household.yaml:solar.install_invoice_usd"])
+def _gross_cost(token):
+    return _amounts(token, "what the array cost to install",
+                    **{"solar.install_invoice_usd": hh1("solar.install_invoice_usd")})[0]
+
+
+def _payback_status_short(ctx):
+    if not _gross_reached():
+        return "Recovery not reached"
+    if _paid_off(ctx):
+        return "Modeled recovery"
+    season, year, _ = _crossover_season_year("gross")
+    return f"Modeled recovery near {season} {year}"
+
+
+def _payback_card_label(ctx):
+    cost = _gross_cost("PAYBACK_CARD_LABEL")
+    if not _gross_reached():
+        cumulative, _, through = _crossover_shortfall("gross")
+        return (f"Cumulative value reaches ${cumulative:,.0f} of the ${cost:,.0f} gross "
+                f"cost by {through}")
+    season, year, _ = _crossover_season_year("gross")
+    return f"${cost:,.0f} gross cost reaches modeled recovery ~{season} {year}"
+
+
+def _s11_verdict_short(ctx):
+    if not _gross_reached():
+        _, _, through = _crossover_shortfall("gross")
+        return ("the model does not reach recovery of the gross solar installation "
+                f"cost by {through}")
+    season, year, _ = _crossover_season_year("gross")
+    verb = "estimates" if _paid_off(ctx) else "projects"
+    return f"the model {verb} recovery of the solar installation cost around {season} {year}"
+
+
+def _payback_headline(ctx):
+    cost = _gross_cost("PAYBACK_HEADLINE")
+    if not _gross_reached():
+        cumulative, shortfall, through = _crossover_shortfall("gross")
+        return (f"The model does not reach recovery of the ${cost:,.0f} gross cost in "
+                f"the data. Modeled value reaches ${cumulative:,.0f} by {through}, "
+                f"${shortfall:,.0f} short.")
+    season, year, _ = _crossover_season_year("gross")
+    verb = "estimates" if _paid_off(ctx) else "projects"
+    return f"The model {verb} recovery of the ${cost:,.0f} gross cost around {season} {year}."
+
+
+# The charges the monthly chart's netted energy cost leaves out (report_data.py:
+# the monthly series excludes the daily fixed charge and the non-bypassable
+# charges), from the no-purchase floor on the same year and rates.
+_tok("MONTHLY_COST_EXCLUDED_FIXED", kind="data_json", file="irreducible_bill.json",
+     path=("baseline_floor", "strictly_irreducible_usd"), fmt="usd2")
+_tok("MONTHLY_COST_EXCLUDED_NBC", kind="data_json", file="irreducible_bill.json",
+     path=("baseline_floor", "non_bypassable_usd"), fmt="usd2")
+
+_PAYBACK_SOURCES = ["data/lifetime_payback.json:crossover.gross", "system clock"]
+_tok("PAYBACK_STATUS_SHORT", kind="derived", get=_payback_status_short,
+     sources=_PAYBACK_SOURCES)
+_tok("PAYBACK_CARD_LABEL", phrase=True, kind="derived", get=_payback_card_label,
+     sources=_PAYBACK_SOURCES + ["private/household.yaml:solar.install_invoice_usd"])
+_tok("S11_VERDICT_SHORT", phrase=True, kind="derived", get=_s11_verdict_short,
+     sources=_PAYBACK_SOURCES)
+_tok("PAYBACK_HEADLINE", phrase=True, kind="derived", get=_payback_headline,
+     sources=_PAYBACK_SOURCES + ["private/household.yaml:solar.install_invoice_usd"])
 
 
 def _solar_annual_value(ctx):

@@ -398,6 +398,7 @@ def _frozen_today(year, month, day=15):
 def _paid_off_for(crossover_year, crossover_month, today_year, today_month):
     fake_crossover = lambda which: ("fake-season", crossover_year, crossover_month)  # noqa: E731
     with _patched(rt, "_crossover_season_year", fake_crossover), \
+         _patched(rt, "_gross_reached", lambda: True), \
          _patched(rt.dt, "date", _frozen_today(today_year, today_month)):
         return rt._paid_off(None)
 
@@ -456,14 +457,110 @@ def case_paid_off_is_false_for_a_crossover_in_a_future_year():
     return "a crossover in a later year is not yet paid off regardless of season/month"
 
 
+_LIFETIME_REACHED_FIXTURE = {
+    # $30,000 invoice: the $21,000 net cost is crossed 25% through 2023, the
+    # gross cost 50% through 2025 (fraction 0.50 -> month 6 -> summer).
+    "invoice_usd": 30000, "data_through": "2026-07-23",
+    "crossover": {"net_itc": {"reached": True, "target_usd": 21000, "year": 2023,
+                              "fraction_through_year": 0.25},
+                  "gross": {"reached": True, "target_usd": 30000, "year": 2025,
+                            "fraction_through_year": 0.5}}}
+_LIFETIME_UNREACHED_FIXTURE = {
+    # $30,000 invoice, $29,400 of value by the end of the data: $600 short.
+    "invoice_usd": 30000, "data_through": "2026-07-23",
+    "crossover": {"net_itc": {"reached": True, "target_usd": 21000, "year": 2023,
+                              "fraction_through_year": 0.25},
+                  "gross": {"reached": False, "target_usd": 30000, "cumulative_usd": 29400,
+                            "shortfall_usd": 600, "data_through": "2026-07-23"}}}
+
+
+def _payback_tokens_with(fixture, today=(2026, 12)):
+    names = ("PAYBACK_STATUS_SHORT", "PAYBACK_CARD_LABEL", "S11_VERDICT_SHORT",
+             "PAYBACK_HEADLINE")
+    real = rt._json
+    stub = lambda name: fixture if name == "lifetime_payback.json" else real(name)  # noqa: E731
+    with _patched(rt, "_json", stub), \
+         _patched(rt, "hh1", lambda key: 30000), \
+         _patched(rt.dt, "date", _frozen_today(*today)):
+        return {name: rt.TOKENS[name]["get"](None) for name in names}, rt._paid_off(None)
+
+
 @case
 def case_crossover_season_year_returns_a_three_tuple_with_a_numeric_month():
-    result = rt._crossover_season_year("gross")
-    assert len(result) == 3, result
+    real = rt._json
+    stub = lambda name: (_LIFETIME_REACHED_FIXTURE if name == "lifetime_payback.json"  # noqa: E731
+                         else real(name))
+    with _patched(rt, "_json", stub):
+        result = rt._crossover_season_year("gross")
+        net = rt._crossover_season_year("net_itc")
+    assert result == ("summer", 2025, 6), result
+    assert net == ("spring", 2023, 3), net
     season, year, month = result
-    assert isinstance(month, int) and 1 <= month <= 12, result
-    assert rt._season_for_month(month) == season, result
+    assert isinstance(month, int) and rt._season_for_month(month) == season, result
     return f"_crossover_season_year returns (season, year, month) = {result}"
+
+
+@case
+def case_payback_tokens_date_a_reached_gross_cost():
+    got, paid = _payback_tokens_with(_LIFETIME_REACHED_FIXTURE)
+    assert paid is True
+    assert got == {
+        "PAYBACK_STATUS_SHORT": "Modeled recovery",
+        "PAYBACK_CARD_LABEL": "$30,000 gross cost reaches modeled recovery ~summer 2025",
+        "S11_VERDICT_SHORT": ("the model estimates recovery of the solar installation cost "
+                              "around summer 2025"),
+        "PAYBACK_HEADLINE": ("The model estimates recovery of the $30,000 gross cost around "
+                             "summer 2025."),
+    }, got
+    # the same crossing, read before it happens, is a projection
+    early, paid_early = _payback_tokens_with(_LIFETIME_REACHED_FIXTURE, today=(2025, 3))
+    assert paid_early is False
+    assert early["PAYBACK_STATUS_SHORT"] == "Modeled recovery near summer 2025", early
+    assert early["PAYBACK_HEADLINE"].startswith("The model projects recovery"), early
+    return "a reached gross cost is dated, as an estimate once past and a projection before"
+
+
+@case
+def case_payback_tokens_state_an_unreached_gross_cost_with_its_shortfall():
+    got, paid = _payback_tokens_with(_LIFETIME_UNREACHED_FIXTURE)
+    assert paid is False, "an unreached cost target was reported as paid off"
+    assert got == {
+        "PAYBACK_STATUS_SHORT": "Recovery not reached",
+        "PAYBACK_CARD_LABEL": ("Cumulative value reaches $29,400 of the $30,000 gross cost "
+                               "by Jul 23, 2026"),
+        "S11_VERDICT_SHORT": ("the model does not reach recovery of the gross solar "
+                              "installation cost by Jul 23, 2026"),
+        "PAYBACK_HEADLINE": ("The model does not reach recovery of the $30,000 gross cost in "
+                             "the data. Modeled value reaches $29,400 by Jul 23, 2026, $600 "
+                             "short."),
+    }, got
+    for text in got.values():
+        assert not re.search(r"\b(spring|summer|fall|winter) \d{4}", text), (
+            f"an unreached target was given a date: {text!r}")
+    real = rt._json
+    stub = lambda name: (_LIFETIME_UNREACHED_FIXTURE if name == "lifetime_payback.json"  # noqa: E731
+                         else real(name))
+    with _patched(rt, "_json", stub):
+        try:
+            rt._crossover_season_year("gross")
+        except SystemExit as e:
+            assert "not reached" in str(e), e
+        else:
+            raise AssertionError("an unreached target returned a season and a year")
+    # a crossing with no stated state, or a shortfall that does not add up, is refused
+    for label, edit in (
+            ("no state", lambda c: c.pop("reached")),
+            ("shortfall that does not add up", lambda c: c.update(shortfall_usd=6000)),
+            ("zero shortfall", lambda c: c.update(shortfall_usd=0, cumulative_usd=30000))):
+        broken = copy.deepcopy(_LIFETIME_UNREACHED_FIXTURE)
+        edit(broken["crossover"]["gross"])
+        try:
+            _payback_tokens_with(broken)
+        except SystemExit:
+            continue
+        raise AssertionError(f"a gross target with {label} rendered")
+    return ("an unreached gross cost renders its cumulative value, shortfall and data date, "
+            "never a season, and a malformed state is refused")
 
 
 @case

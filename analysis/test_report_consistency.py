@@ -2330,30 +2330,70 @@ def case_irreducible_bill_figures_match_the_artifact():
     return "the §7 irreducible-bill-floor paragraphs match irreducible_bill.json"
 
 
+def _lifetime_payback_box_checks(lp):
+    """The strings the §11 recommendation box must carry, from the artifact.
+
+    Each cost target is stated in the state the artifact gives it: a reached
+    target with its year and fraction, an unreached one with the cumulative
+    value, the shortfall and the last production date. The sensitivity without
+    the assumed March/April midday window is stated the same way."""
+    def long_date(text):
+        d = dt.date.fromisoformat(text)
+        return f"{d.strftime('%b')} {d.day}, {d.year}"
+
+    def target(c, cost_label):
+        if c["reached"]:
+            return [f"${c['target_usd']:,} {cost_label}", str(c["year"]),
+                    f"{round(c['fraction_through_year'] * 100)}% through that year's production"]
+        return [f"does not reach recovery of the ${c['target_usd']:,} {cost_label}",
+                f"reaches ${c['cumulative_usd']:,} by {long_date(c['data_through'])}, "
+                f"${c['shortfall_usd']:,} short"]
+
+    sens = lp["sensitivity_without_march_april_midday"]
+    gross_alt = sens["crossover"]["gross"]
+    checks = [f"${lp['invoice_usd']:,}"]
+    checks += target(lp["crossover"]["gross"], "gross cost")
+    checks += target(lp["crossover"]["net_itc"], "net cost")
+    checks += [
+        f"${lp['nosolar_bill_usd']:,} without solar",
+        (f"or ${lp['blended_new_tou']:.2f} per kWh. Under the pre-2026 TOU structure, "
+         f"blended value is about ${lp['blended_old_tou']:.2f} per kWh"),
+        (f"the pre-2026 blended value is ${sens['blended_old_tou']:.2f} per kWh and "
+         f"cumulative value reaches ${sens['cumulative_usd']:,} by "
+         f"{long_date(lp['data_through'])}"),
+        (f"That case crosses the gross cost during {gross_alt['year']}" if gross_alt["reached"]
+         else "That case does not reach the gross cost either"),
+    ]
+    if gross_alt["reached"] != lp["crossover"]["gross"]["reached"]:
+        checks.append("the gross break-even date is not determined")
+    return checks
+
+
 def case_lifetime_payback_recovered_figures_match_the_artifact():
     """issue #112: the §11 lifetime-payback recommendation box is
-    hand-written, not templated -- lock the invoice cost, the crossover
-    dates, the no-solar counterfactual bill, and the blended $/kWh figures
-    against the live artifact."""
+    hand-written, not templated -- lock the invoice cost, each cost target's
+    state, the no-solar counterfactual bill, the blended $/kWh figures and
+    the sensitivity without the assumed window against the live artifact."""
     lp_path = ROOT / "data" / "lifetime_payback.json"
     assert lp_path.exists(), f"{lp_path} is committed public data and must exist"
     lp = json.loads(lp_path.read_text())
 
-    m = re.search(r'<div class="rec"><p>The model estimates recovery of the \$37,845 gross.*?</div>', HTML, re.S)
+    m = re.search(r'<div class="rec"><p>The model (?:does not reach|estimates|projects) '
+                  r'recovery of the \$[\d,]+ gross.*?</div>', HTML, re.S)
     assert m, "§11 lifetime-payback recommendation box not found in index.html"
     box = m.group(0)
-
-    checks = [
-        f"${lp['invoice_usd']:,}",
-        (f"{lp['crossover']['gross']['year']}, "
-         f"{round(lp['crossover']['gross']['fraction_through_year'] * 100)}% through that year's production"),
-        str(lp["crossover"]["net_itc"]["year"]),
-        f"${lp['nosolar_bill_usd']:,} without solar",
-        (f"or ${lp['blended_new_tou']:.2f} per kWh. Under the pre-2026 TOU structure, "
-         f"blended value is about ${lp['blended_old_tou']:.2f} per kWh"),
-    ]
-    for value in checks:
+    for value in _lifetime_payback_box_checks(lp):
         assert value in box, f"§11 lifetime-payback box: {value!r} not found in it"
+
+    # The guard follows the artifact's state: a box that still dates a target
+    # the artifact does not reach must fail, and so must one that keeps the
+    # old shortfall after the artifact reaches the target.
+    flipped = json.loads(json.dumps(lp))
+    flipped["crossover"]["gross"] = {"reached": True, "target_usd": lp["invoice_usd"],
+                                     "year": 2025, "fraction_through_year": 0.73}
+    if not lp["crossover"]["gross"]["reached"]:
+        assert any(v not in box for v in _lifetime_payback_box_checks(flipped)), (
+            "the box passed against an artifact that reaches the gross cost")
     return "the §11 lifetime-payback recommendation box matches lifetime_payback.json"
 
 
@@ -10132,6 +10172,7 @@ Supporting costs: assumed complete prices and ad	Supporting costs: assumed compl
 Supporting operation: controls, output ratings a	Supporting operation: controls, output ratings and connection assumptions
 Supporting prices: component sources and assumed	Supporting prices: component sources and assumed US premiums
 Tesla Powerwall 3 (PW3): 11.5 kW discharge capac	The assumed cost difference is roughly −$1,500; the −$270/yr savings difference belongs to the on-peak-only table above.
+The $135.97 interval-based saving is $69.03/yr b	The split of the gap between those differences is not determined.
 The $4,901 modeled annual balance before settlem	It is not a payable bill, and the settled amount is not determined.
 The $4,901 modeled annual balance before settlem	The $4,901 modeled annual balance before settlement already includes $289.60 of fixed daily charges, 5.9% of that balance.
 The 2024 statement applies $128.39 of NEM genera	Its cause is not established.
@@ -10172,14 +10213,16 @@ The free-change saving is an unrestricted compli	Installed payback is not determ
 The free-change saving is an unrestricted compli	The free-change saving is an unrestricted compliance scenario: the model applies no trip deadline and no vehicle-availability check.
 The free-change saving is an unrestricted compli	The saving from a specific charging schedule with actual departures is not determined.
 The full case takes 911.0 kWh from on-peak, 312.	The dollar share of each time band is not determined, and kWh shares are not dollar shares.
+The gross result depends on one assumed window. 	No audited statement tests the window, so the gross break-even date is not determined.
+The gross result depends on one assumed window. 	The gross result depends on one assumed window.
 The heating-degree-day regression assigns up to 	Its actual share is not determined. modeled · HDD regression modeled
 The high ends together exceed the entire floor, 	The table therefore gives three illustrative water-heater shares at central UEF 3.88 with uniform electricity timing.
 The hypothetical battery models $97–$213 over th	The hypothetical battery models $97–$213 over the covered partial season, depending on its aggregation schedule.
 The legal evidence explains the qualifying PV ex	Export compensation and future account treatment remain undetermined.
-The lifetime model places solar break-even in th	Future cleaning payback and cadence remain undetermined (§12).
+The lifetime model stops $232 short of gross sol	Future cleaning payback and cadence remain undetermined (§12).
 The meter's 1am to 5am import floor has a median	The full quiet-night account prices the same assumption a second way and explains the difference.
 The model assumes access to whole-meter load. Ac	New exports receiving NEM credit remain a hypothetical pricing case.
-The model estimates recovery of the $37,845 gros	Qualification of 2019 systems does not establish that the household claimed it. measured · 5/2024–6/2026
+The model does not reach recovery of the $37,845	Qualification of 2019 systems does not establish that the household claimed it. measured · 5/2024–6/2026
 The model keeps charging sources, losses, standb	Added PV follows the existing production shape; it is not a measured balcony placement.
 The model values NEM 2.0 grandfathering at $2,10	This is a pre-settlement scenario value: the difference between two modeled annual totals.
 The modeled policy captures 96.9% of the maximum	The modeled policy captures 96.9% of the maximum under these assumptions.
@@ -10198,6 +10241,7 @@ The principal case combines SDG&E Delivery and G	This assumption has sources, bu
 The remaining −$1,236.21, about 76.3% of the gap	That alignment does not establish its cause.
 The remaining −$1,236.21, about 76.3% of the gap	The remaining −$1,236.21, about 76.3% of the gap, is not determined.
 The saved SAM8760 load series totals 29,857 kWh,	The export does not establish where its sensor sits or whether it uses an independent instrument.
+The separate flat-price midday-timer calculation	No run changes one of these at a time, so the split of the gap is not determined.
 The shared-cap comparison uses the same post-fre	A quoted product must support its assumed load access and schedule.
 The study also prices unchanged physical flows u	The study also prices unchanged physical flows under current NBT assumptions.
 The summer battery chart combines a hypothetical	The summer battery chart combines a hypothetical price-aware battery with the measured grid profile.
@@ -10415,9 +10459,624 @@ CASES.append(case_issue_321_limits_and_figures_match_their_artifacts)
 CASES.append(case_issue_321_limit_guards_fail_when_one_site_loses_its_limit)
 
 
+# ---------------------------------------------------------------------------
+# Every figure in page prose is accounted for (issue #321).
+#
+# The rule: a dollar, cent, kWh/MWh, percent or year figure in the page's
+# prose has a source that a machine can name. Two hand-typed figures drifted
+# from their artifacts with every pin in this file green, because the pins
+# are a hand list and nobody had listed those sentences. This check takes
+# its inventory from a SCAN of the page instead: every figure the scan finds
+# must be accounted for, in this order:
+#
+#   pin       _FIGURE_PINS_321 computes the expected figure from artifacts
+#             for that section, and the page must print exactly that;
+#   token     a report_tokens token renders the same figure;
+#   block     a report_blocks data builder renders the same figure;
+#   artifact  an artifact the figure's own section cites (or one named for
+#             that section in _FIGURE_SECTION_SOURCES_321, with a reason)
+#             carries a number that rounds to the figure as printed;
+#   repeat    in a summary section, the same figure is accounted for in a
+#             detail section;
+#   allowed   _FIGURE_ALLOW_321 names the figure for that section and says
+#             why no artifact carries it.
+#
+# What each class proves. A pin proves the figure. Token, block, artifact and
+# repeat prove that the value exists where the section says it comes from;
+# they do not prove that the sentence quotes the right key. A figure with no
+# such value anywhere it could come from fails, which is the drift this check
+# exists for. An entry in the pin or allow tables that the scan no longer
+# finds, or that another class already covers, fails too, so the tables
+# cannot outlive the sentences they describe.
+#
+# Out of scope, by construction: figures in scripts and chart data (token and
+# chart checks own those), kW/W, therms, kg, hours, days and bare numbers.
+# ---------------------------------------------------------------------------
+_FIGURE_UNIT_321 = r"(?:%|¢| ?(?:kWh|MWh)\b|[ -]?(?:yr|years?)\b)"
+_FIGURE_NUM_321 = r"\d[\d,]*(?:\.\d+)?"
+_FIGURE_RANGE_321 = r"(?:[–-]|\s+to\s+[+−-]?)"
+_FIGURE_RX_321 = re.compile(
+    rf"(?<![\w.,$])(?:\$(?P<usd>{_FIGURE_NUM_321})(?:[–-](?P<usd2>{_FIGURE_NUM_321})(?![\d%¢]))?"
+    rf"|(?P<num>{_FIGURE_NUM_321})(?:{_FIGURE_RANGE_321}(?:{_FIGURE_NUM_321}))?"
+    rf"(?P<unit>{_FIGURE_UNIT_321}))")
+_FIGURE_SUMMARY_SECTIONS_321 = ("pre", "s0", "s15", "s14")
+
+
+def _figures_in_321(text):
+    """The figures in one block of text, each normalised to "$1,234.56",
+    "12.5¢", "78%", "874kWh", "6.6MWh" or "6.1yr". Both ends of a range that
+    shares one unit ("5.0–6.6 yr", "1.68 to 21.00%", "$68–348") are figures."""
+    found = []
+    for m in _FIGURE_RX_321.finditer(text):
+        if m.group("usd"):
+            found.append("$" + m.group("usd").rstrip(","))
+            if m.group("usd2"):
+                found.append("$" + m.group("usd2").rstrip(","))
+            continue
+        unit = m.group("unit").strip(" -")
+        unit = "yr" if unit in ("yr", "year", "years") else unit
+        numbers = re.findall(_FIGURE_NUM_321, m.group(0))
+        for number in numbers:
+            found.append(number.rstrip(",") + unit)
+    return found
+
+
+def _figure_text_321(fragment):
+    """Tags to spaces (so adjacent table cells do not run together), entities
+    decoded, whitespace collapsed."""
+    return re.sub(r"\s+", " ", htmlmod.unescape(re.sub(r"<[^>]+>", " ", fragment))).strip()
+
+
+def _page_figures_321(html):
+    """[(section id, figure, block opening)] for every figure in page prose."""
+    body = _NOT_TEXT_321.sub(" ", html[html.index("<body"):])
+    found = []
+    for part in re.split(r'(?=<h2 id=")', body):
+        head = re.match(r'<h2 id="([^"]+)"', part)
+        section = head.group(1) if head else "pre"
+        for chunk in _BLOCK_BREAK_321.split(part):
+            text = _figure_text_321(chunk)
+            for figure in _figures_in_321(text):
+                found.append((section, figure, text[:_LIMIT_BLOCK_OPENING_CHARS_321]))
+    return found
+
+
+def _section_citations_321(html):
+    """{section id: {artifact file names its own text cites}}."""
+    body = _NOT_TEXT_321.sub(" ", html[html.index("<body"):])
+    cited = {}
+    for part in re.split(r'(?=<h2 id=")', body):
+        head = re.match(r'<h2 id="([^"]+)"', part)
+        cited[head.group(1) if head else "pre"] = set(
+            re.findall(r"data/([\w.-]+\.(?:json|csv))", part))
+    return cited
+
+
+_FIGURE_ARTIFACT_NUMBERS_321 = {}
+
+
+def _artifact_numbers_321(name):
+    """Every number an artifact carries, as sorted absolute values: JSON
+    numbers, numbers inside JSON strings, and numeric CSV cells."""
+    if name in _FIGURE_ARTIFACT_NUMBERS_321:
+        return _FIGURE_ARTIFACT_NUMBERS_321[name]
+    path = ROOT / "data" / name
+    assert path.is_file(), f"the page cites data/{name}, which is not committed"
+    values = []
+
+    def add(value):
+        if isinstance(value, bool):
+            return
+        if isinstance(value, (int, float)) and value == value and abs(value) != float("inf"):
+            values.append(abs(float(value)))
+
+    def walk(node):
+        if isinstance(node, dict):
+            for child in node.values():
+                walk(child)
+        elif isinstance(node, list):
+            for child in node:
+                walk(child)
+        elif isinstance(node, str):
+            for m in re.finditer(r"(?<![\w.])\d[\d,]*(?:\.\d+)?", node):
+                add(float(m.group(0).replace(",", "").rstrip(".")))
+        else:
+            add(node)
+
+    if name.endswith(".json"):
+        walk(json.loads(path.read_text()))
+    else:
+        with open(path, newline="") as fh:
+            for row in csv.reader(fh):
+                for cell in row:
+                    try:
+                        add(float(cell))
+                    except ValueError:
+                        pass
+    values.sort()
+    _FIGURE_ARTIFACT_NUMBERS_321[name] = values
+    return values
+
+
+def _figure_value_321(figure):
+    """(value, half a unit in the last printed place, unit) for a figure."""
+    m = re.fullmatch(r"(\$?)([\d,]+(?:\.(\d+))?)(%|¢|kWh|MWh|yr)?", figure)
+    assert m, f"not a figure: {figure!r}"
+    value = float(m.group(2).replace(",", ""))
+    return value, 0.5 * 10 ** -len(m.group(3) or ""), m.group(4) or "$"
+
+
+def _artifact_carries_321(figure, names):
+    """The first artifact in `names` with a number that rounds to the figure
+    as printed. A percent or a cent figure also matches the same quantity
+    stored as a fraction or in dollars; an MWh figure matches kWh."""
+    import bisect
+    value, half, unit = _figure_value_321(figure)
+    places = max(0, round(-__import__("math").log10(2 * half)))
+    scales = {"%": (1, 100), "¢": (1, 100), "MWh": (1, 0.001)}.get(unit, (1,))
+    for name in sorted(names):
+        numbers = _artifact_numbers_321(name)
+        for scale in scales:
+            lo, hi = (value - half) / scale, (value + half) / scale
+            at = bisect.bisect_left(numbers, lo - 1e-9)
+            while at < len(numbers) and numbers[at] <= hi + 1e-9:
+                # inside the half-unit band, or at its edge and printing as the
+                # figure does (7.85 prints as 7.8: the float sits below the tie)
+                if (lo <= numbers[at] < hi
+                        or f"{numbers[at] * scale:.{places}f}" == f"{value:.{places}f}"):
+                    return name
+                at += 1
+    return None
+
+
+def _rendered_figures_321():
+    """({figure rendered by a token}, {figure rendered by a data block}).
+
+    Needs private/household.yaml, which some tokens read: without it the
+    token class cannot be built and the case is skipped, named, never passed."""
+    import report_tokens as rt
+    import report_blocks as rb
+    if not rt.hh.PATH.is_file():
+        raise SkipCase("needs private/household.yaml to resolve the household tokens")
+    tokens = rt.resolve_all()
+    by_token = set()
+    for value in tokens.values():
+        by_token.update(_figures_in_321(_figure_text_321(str(value))))
+    by_block = set()
+    for build in rb.DATA_BUILDERS.values():
+        rendered = re.sub(r"\{\{(\w+)\}\}", lambda m: str(tokens.get(m.group(1), "")), build())
+        by_block.update(_figures_in_321(_figure_text_321(rendered)))
+    return by_token, by_block
+
+
+def _data_321(name):
+    return json.loads((ROOT / "data" / name).read_text())
+
+
+# Artifacts a section draws on without citing them in its own text. Each entry
+# says why the section reads that artifact.
+_FIGURE_SECTION_SOURCES_321 = {
+    "s1": {"report_data.json": "the meter's import and export totals for the window",
+           "tou_audit_summary.json": "the audit totals behind the cited tou_audit.csv"},
+    "s3": {"cca_bundled_counterfactual.json": "the same-date CCA comparison the section quotes"},
+    "s7": {"package_results.json": "the package savings, costs and marginal figures",
+           "behavior_rebuild.json": "the free-change scenarios the packages start from",
+           "battery_dispatch_policies.json": "the integrated shift-then-battery runs",
+           "perfect_foresight_dispatch.json": "the dispatch-policy difference",
+           "dsgs_vpp_backtest.json": "the program-revenue range"},
+    "s8": {"marginal_capacity_value.json": "the per-added-kW production and value",
+           "nem3_grandfathering.json": "the NEM 2.0 status value range"},
+    "s12": {"lifetime_payback.json": "the current blended value per kWh"},
+    "s13": {"uncertainty_results.json": "the Monte Carlo's installed-price range",
+            "extra_results.json": "the archived true-up ledger and price map"},
+}
+
+
+def _rates_321():
+    import rates
+    return rates
+
+
+def _cents_321(value, places=1):
+    return f"{value * 100:.{places}f}¢"
+
+
+def _flow_share_321(key, period):
+    split = _data_321("report_data.json")["period_split"]
+    return 100 * sum(c[key] for c in split if c["p"] == period) / sum(c[key] for c in split)
+
+
+def _onpeak_cut_321(config):
+    dp = _data_321("battery_dispatch_policies.json")
+    before = dp["inputs"]["onpeak_import_kwh"]
+    return f"{round((before - dp[config]['onpeak_after_published']) / before * 100)}%"
+
+
+def _production_kwh_321():
+    import report_tokens as rt
+    return int(rt.resolve_token("ANNUAL_PRODUCTION_KWH").replace(",", ""))
+
+
+def _vintage_share_321(key):
+    rp = _data_321("reprice_by_vintage.json")
+    gap = rp["native_window_total"] - rp["actual_total_sum"]
+    return abs(rp[key]) / gap * 100
+
+
+def _months_321(key, months):
+    monthly = _data_321("report_data.json")["monthly"]
+    return sum(v for label, v in zip(monthly["labels"], monthly[key]) if label in months)
+
+
+def _cca_period_deltas_321():
+    """Provider delta per priced billing period in the same-date CCA comparison."""
+    detail = _data_321("cca_bundled_counterfactual.json")[
+        "direction_a_cca_repriced_at_bundled"]["priced_detail"]
+    periods = {}
+    for cell in detail:
+        key = (cell["statement_date"], cell["period"])
+        periods[key] = periods.get(key, 0.0) + cell["provider_delta_usd"]
+    return [round(v, 2) for v in periods.values()]
+
+
+_NOV_TO_MAR_321 = ("2025-11", "2025-12", "2026-01", "2026-02", "2026-03")
+
+
+def _spread_post_break_321(season):
+    return _data_321("tou_spread.json")["delivery_spread"][season]["post_break"]
+
+
+# (section, figure) -> (what it is, expected figure computed from artifacts).
+_FIGURE_PINS_321 = {
+    # §5 and the Monday appendix: on-peak imports with a battery
+    ("s5", "874kWh"): ("on-peak imports with one battery", lambda: (
+        f"{_data_321('battery_dispatch_policies.json')['pw3']['onpeak_after_published']:,}kWh")),
+    ("s5", "330kWh"): ("on-peak imports with the expansion", lambda: (
+        f"{_data_321('battery_dispatch_policies.json')['pw3x']['onpeak_after_published']:,}kWh")),
+    ("s5", "78%"): ("the on-peak import cut with one battery", lambda: _onpeak_cut_321("pw3")),
+    ("s5", "92%"): ("the on-peak import cut with the expansion", lambda: _onpeak_cut_321("pw3x")),
+    ("s15", "874kWh"): ("on-peak imports with one battery", lambda: (
+        f"{_data_321('battery_dispatch_policies.json')['pw3']['onpeak_after_published']:,}kWh")),
+    # §9: the weekend shift
+    ("s9", "$415"): ("the half-shift weekend saving", lambda: (
+        f"${_data_321('extended_results.json')['weekend_sop']['value_if_half_shifts_yr']:,}")),
+    ("s9", "$829"): ("the full-shift weekend saving", lambda: (
+        f"${_data_321('extended_results.json')['weekend_sop']['value_if_all_shifts_yr']:,}")),
+    ("s9", "1,532kWh"): ("weekend house load outside super-off-peak", lambda: (
+        f"{_data_321('extended_results.json')['weekend_sop']['weekend_house_kwh_outside_sop']:,}kWh")),
+    ("s9", "1,740kWh"): ("the archived cooling estimate, to the nearest 10 kWh", lambda: (
+        f"{round(_data_321('weather_results.json')['annual_cooling_kwh'], -1):,}kWh")),
+    ("s9", "480kWh"): ("the mean of the two cases' consumption terms, to the nearest 10 kWh",
+                       lambda: (lambda g: f"{round((g['decomposition']['consumption_term_kwh'] + g['decomposition_identifiability_robustness_check']['consumption_term_kwh_this_scenario']) / 2, -1):.0f}kWh")(
+                           _data_321("gross_import_decomposition.json"))),
+    # shares of the measured flows (report_data.json period_split)
+    ("s3", "64%"): ("super-off-peak share of imports", lambda: f"{_flow_share_321('imp', 'sop'):.0f}%"),
+    ("s5", "64%"): ("super-off-peak share of imports", lambda: f"{_flow_share_321('imp', 'sop'):.0f}%"),
+    # §8's export split is the hour-of-day profiles split by rates.period(),
+    # the derivation case_s8_export_period_split_matches_the_profiles owns
+    ("s8", "64.6%"): ("super-off-peak share of exports",
+                      lambda: f"{_export_period_shares()[0]['sop'] * 100:.1f}%"),
+    ("s8", "29.5%"): ("off-peak share of exports",
+                      lambda: f"{_export_period_shares()[0]['off'] * 100:.1f}%"),
+    ("s8", "5.9%"): ("on-peak share of exports",
+                     lambda: f"{_export_period_shares()[0]['on'] * 100:.1f}%"),
+    # rates.py, the canonical rate module
+    ("s3", "2.1¢"): ("the non-bypassable charge", lambda: _cents_321(_rates_321().NBC)),
+    ("s0", "10.4¢"): ("the summer super-off-peak netted rate",
+                      lambda: _cents_321(_rates_321().energy("S", "sop"))),
+    ("s5", "10.4¢"): ("the summer super-off-peak netted rate",
+                      lambda: _cents_321(_rates_321().energy("S", "sop"))),
+    ("s15", "10.4¢"): ("the summer super-off-peak netted rate",
+                       lambda: _cents_321(_rates_321().energy("S", "sop"))),
+    ("s8", "10.4¢"): ("the summer super-off-peak netted rate",
+                      lambda: _cents_321(_rates_321().energy("S", "sop"))),
+    ("s8", "10.6¢"): ("the winter super-off-peak netted rate",
+                      lambda: _cents_321(_rates_321().energy("W", "sop"))),
+    ("s8", "46¢"): ("the lowest off-peak export value (summer credit)",
+                    lambda: _cents_321(_rates_321().credit("S", "off"), 0)),
+    ("s8", "50¢"): ("the highest off-peak export value (winter netted rate)",
+                    lambda: _cents_321(_rates_321().energy("W", "off"), 0)),
+    ("s8", "56¢"): ("the lowest on-peak export value (winter credit)",
+                    lambda: _cents_321(_rates_321().credit("W", "on"), 0)),
+    ("s8", "85¢"): ("the highest on-peak export value (summer netted rate)",
+                    lambda: _cents_321(_rates_321().energy("S", "on"), 0)),
+    ("s6", "10.6¢"): ("the forgone export value per stored solar kWh", lambda: _cents_321(
+        _data_321("battery_dispatch_policies.json")["stored_kwh_cost"]["solar_surplus"][
+            "cost_per_kwh_ac_input"])),
+    ("s6", "46.2¢"): ("the lowest off-peak export value (summer credit)",
+                      lambda: _cents_321(_rates_321().credit("S", "off"))),
+    ("s6", "49.8¢"): ("the highest off-peak export value (winter netted rate)",
+                      lambda: _cents_321(_rates_321().energy("W", "off"))),
+    ("s6", "51.3¢"): ("the lowest off-peak export value after round-trip loss",
+                      lambda: _cents_321(_rates_321().credit("S", "off") / _data_321(
+                          "battery_dispatch_policies.json")["stored_kwh_cost"]["config"][
+                              "round_trip"])),
+    ("s6", "55.3¢"): ("the highest off-peak export value after round-trip loss",
+                      lambda: _cents_321(_rates_321().energy("W", "off") / _data_321(
+                          "battery_dispatch_policies.json")["stored_kwh_cost"]["config"][
+                              "round_trip"])),
+    ("s6", "51.1¢"): ("the summer off-peak all-in import rate",
+                      lambda: _cents_321(_rates_321().allin("S", "off"))),
+    ("s6", "51.9¢"): ("the winter off-peak all-in import rate",
+                      lambda: _cents_321(_rates_321().allin("W", "off"))),
+    # §6: dispatch comparisons
+    ("s6", "48.4%"): ("the day-ahead shortfall as a share of its own saving", lambda: (
+        lambda ps: f"{ps['remaining_gap_day_ahead_to_perfect_usd'] / ps['day_ahead_save_usd'] * 100:.1f}%")(
+            _data_321("perfect_foresight_dispatch.json")["purchasing_statement"])),
+    ("s6", "96.9%"): ("the published policy's share of the optimum", lambda: (
+        lambda ps: f"{ps['published_save_usd'] / ps['perfect_foresight_save_usd'] * 100:.1f}%")(
+            _data_321("perfect_foresight_dispatch.json")["purchasing_statement"])),
+    ("s6", "$18.43"): ("the opportunity-cost change with pre-staging", lambda: (
+        lambda d: f"${d['prestaged_sensitivity']['opportunity_cost_usd'] - d['revenue']['reserve_20pct']['opportunity_cost_usd']:.2f}")(
+            _data_321("dsgs_vpp_backtest.json"))),
+    # packages
+    ("s7", "$5,900"): ("the expansion's added cost", lambda: (
+        lambda pk: f"${pk['HIGH']['cost'] - pk['MID']['cost']:,}")(
+            _data_321("package_results.json")["packages"])),
+    ("s7", "27yr"): ("the expansion's marginal payback", lambda: (
+        lambda pk: f"{(pk['HIGH']['cost'] - pk['MID']['cost']) / pk['HIGH']['marginal_vs_mid_yr']:.0f}yr")(
+            _data_321("package_results.json")["packages"])),
+    ("s0", "27yr"): ("the expansion's marginal payback", lambda: (
+        lambda pk: f"{(pk['HIGH']['cost'] - pk['MID']['cost']) / pk['HIGH']['marginal_vs_mid_yr']:.0f}yr")(
+            _data_321("package_results.json")["packages"])),
+    # §1 and §2: the energy balance
+    ("s1", "29,914kWh"): ("imports plus production minus exports", lambda: (
+        lambda t: f"{t['imp'] + _production_kwh_321() - t['exp']:,}kWh")(
+            _data_321("report_data.json")["totals"])),
+    ("s2", "29,914kWh"): ("imports plus production minus exports", lambda: (
+        lambda t: f"{t['imp'] + _production_kwh_321() - t['exp']:,}kWh")(
+            _data_321("report_data.json")["totals"])),
+    ("s1", "13,800kWh"): ("detected EV charging, to the nearest 100 kWh", lambda: (
+        f"{round(_data_321('behavior_rebuild.json')['detection']['ev_kwh_total'], -2):,.0f}kWh")),
+    ("s2", "6.5MWh"): ("production less exports", lambda: (
+        f"{(_production_kwh_321() - _data_321('report_data.json')['totals']['exp']) / 1000:.1f}MWh")),
+    ("s2", "10.0MWh"): ("exports", lambda: (
+        f"{_data_321('report_data.json')['totals']['exp'] / 1000:.1f}MWh")),
+    # §3 and §4: plan comparison
+    ("s3", "$300"): ("the bundled-generation difference, to the nearest $100", lambda: (
+        lambda rt: f"${round(int(rt.resolve_token('BEST_PLAN_ANNUAL_CCA').strip('$').replace(',', '')) - int(rt.resolve_token('BEST_PLAN_ANNUAL_BUNDLED').strip('$').replace(',', '')), -2):,}")(
+            __import__("report_tokens"))),
+    ("s4", "$2,884"): ("EV-TOU-5's lead over TOU-ELEC with the battery", lambda: (
+        lambda pl: f"${pl['TOU-ELEC']['with_battery'] - pl['EV-TOU-5']['with_battery']:,}")(
+            _data_321("battery_plan_matrix.json")["plans"])),
+    ("s4", "4.5%"): ("the rate-date share of the model gap",
+                     lambda: f"{_vintage_share_321('total_vintage_effect'):.1f}%"),
+    ("s4", "17%"): ("the generation time-window share of the model gap",
+                    lambda: f"{_vintage_share_321('generation_tou_window_effect'):.0f}%"),
+    ("s4", "3%"): ("the pricing-window share of the model gap",
+                   lambda: f"{_vintage_share_321('window_effect'):.0f}%"),
+    # §10
+    ("s10", "$1,619.16"): ("the modeled total less the billed total", lambda: (
+        lambda rp: f"${rp['native_window_total'] - rp['actual_total_sum']:,.2f}")(
+            _data_321("reprice_by_vintage.json"))),
+    ("s10", "$4,204"): ("the rounded electric and gas totals added", lambda: (
+        f"${round(_data_321('reprice_by_vintage.json')['actual_total_sum']) + round(_data_321('all_electric_endgame.json')['reconciliation']['printed_charges_less_modeled_joint_saving']['printed_charges_usd']):,}")),
+    ("s10", "$2.70"): ("printed gas charges per statement therm", lambda: (
+        lambda e: f"${e['reconciliation']['printed_charges_less_modeled_joint_saving']['printed_charges_usd'] / e['gas_end_use_enumeration']['independent_bill_cross_check']['trailing_12_statement_therms']:.2f}")(
+            _data_321("all_electric_endgame.json"))),
+    ("s10", "$8.15"): ("the adopted monthly fixed charge less the $16 fee it replaces", lambda: (
+        f"${_data_321('extended_results.json')['ab205']['bsc_adopted_monthly'] - 16:.2f}")),
+    ("s10", "8,708kWh"): ("November to March imports",
+                          lambda: f"{_months_321('imp', _NOV_TO_MAR_321):,.0f}kWh"),
+    ("s10", "3,645kWh"): ("November to March exports",
+                          lambda: f"{_months_321('exp', _NOV_TO_MAR_321):,.0f}kWh"),
+    ("s10", "$288.03"): ("the water-heater gas saving less the timed electricity increase", lambda: (
+        lambda w: f"${w['floor_savings_annual_usd'] - w['electric_cost_by_scenario']['central_3.88']['super_off_peak']['electric_cost_increase_usd']:.2f}")(
+            _data_321("all_electric_endgame.json")["water_heater_conversion"])),
+    ("s10", "$69.03"): ("the interval saving's gap to the flat estimate", lambda: (
+        f"${abs(_data_321('all_electric_endgame.json')['reconciliation']['water_heater_vs_extended_results_gas_decomposition']['gap_usd']):.2f}")),
+    ("s10", "$205"): ("the flat midday-timer water-heater estimate", lambda: (
+        f"${_data_321('extended_results.json')['gas_decomposition']['hpwh_saving_yr']:,}")),
+    ("s10", "$24.18"): ("the largest per-period CEA advantage", lambda: (
+        f"${max(-v for v in _cca_period_deltas_321() if v < 0):.2f}")),
+    ("s10", "$1.36"): ("the smallest per-period CEA advantage", lambda: (
+        f"${min(-v for v in _cca_period_deltas_321() if v < 0):.2f}")),
+    # §11 and §12
+    ("s11", "$4,950"): ("the no-solar balance less the baseline, to the nearest $50", lambda: (
+        f"${round((_data_321('lifetime_payback.json')['nosolar_bill_usd'] - _data_321('package_results.json')['model_baseline_current_rates']) / 50) * 50:,}")),
+    ("s11", "$0.42"): ("the pre-2026 blended value per kWh",
+                       lambda: f"${_data_321('lifetime_payback.json')['blended_old_tou']:.2f}"),
+    ("s11", "$0.45"): ("the pre-2026 blended value without the March/April window", lambda: (
+        f"${_data_321('lifetime_payback.json')['sensitivity_without_march_april_midday']['blended_old_tou']:.2f}")),
+    ("s11", "$232"): ("the gross-cost shortfall", lambda: (
+        f"${_data_321('lifetime_payback.json')['crossover']['gross']['shortfall_usd']:,}")),
+    ("s11", "$37,613"): ("cumulative value at the end of the data", lambda: (
+        f"${_data_321('lifetime_payback.json')['crossover']['gross']['cumulative_usd']:,}")),
+    ("s11", "$39,878"): ("cumulative value without the March/April window", lambda: (
+        f"${_data_321('lifetime_payback.json')['sensitivity_without_march_april_midday']['cumulative_usd']:,}")),
+    ("s11", "$26,492"): ("the cost net of the 30% credit", lambda: (
+        f"${_data_321('lifetime_payback.json')['crossover']['net_itc']['target_usd']:,}")),
+    ("s11", "77%"): ("how far through the year the net cost is crossed", lambda: (
+        f"{_data_321('lifetime_payback.json')['crossover']['net_itc']['fraction_through_year'] * 100:.0f}%")),
+    ("s12", "$0.315"): ("the blended value the soiling study prices lost kWh at", lambda: (
+        "$0.315" if "annual_lost_usd_at_0.315" in json.dumps(_data_321("soiling_results.json"))
+        else "a different value")),
+    # §13: the post-break summer and winter spread fits
+    ("s13", "0.48%"): ("summer's post-break growth rate",
+                       lambda: f"{abs(_spread_post_break_321('summer')['escalation_pct_yr']):.2f}%"),
+    ("s13", "4.73%"): ("summer's post-break interval, lower end", lambda: (
+        f"{abs(_spread_post_break_321('summer')['escalation_ci95_pct_yr'][0]):.2f}%")),
+    ("s13", "3.95%"): ("summer's post-break interval, upper end", lambda: (
+        f"{abs(_spread_post_break_321('summer')['escalation_ci95_pct_yr'][1]):.2f}%")),
+    ("s13", "10.01%"): ("summer's selection-adjusted interval, lower end", lambda: (
+        f"{abs(_spread_post_break_321('summer')['escalation_ci95_pct_yr_selection_adjusted'][0]):.2f}%")),
+    ("s13", "10.05%"): ("summer's selection-adjusted interval, upper end", lambda: (
+        f"{abs(_spread_post_break_321('summer')['escalation_ci95_pct_yr_selection_adjusted'][1]):.2f}%")),
+    ("s13", "10.92%"): ("winter's post-break growth rate",
+                        lambda: f"{abs(_spread_post_break_321('winter')['escalation_pct_yr']):.2f}%"),
+    ("s13", "1.68%"): ("winter's post-break interval, lower end", lambda: (
+        f"{abs(_spread_post_break_321('winter')['escalation_ci95_pct_yr'][0]):.2f}%")),
+    ("s13", "21.00%"): ("winter's post-break interval, upper end", lambda: (
+        f"{abs(_spread_post_break_321('winter')['escalation_ci95_pct_yr'][1]):.2f}%")),
+    ("s13", "7.27%"): ("winter's selection-adjusted interval, lower end", lambda: (
+        f"{abs(_spread_post_break_321('winter')['escalation_ci95_pct_yr_selection_adjusted'][0]):.2f}%")),
+    ("s13", "32.68%"): ("winter's selection-adjusted interval, upper end", lambda: (
+        f"{abs(_spread_post_break_321('winter')['escalation_ci95_pct_yr_selection_adjusted'][1]):.2f}%")),
+    ("s13", "21.4%"): ("summer's break as a share of the prior level", lambda: (
+        f"{_spread_post_break_321('summer')['break_jump_pct_of_prior_level']:.1f}%")),
+}
+
+# (section, figure) -> the text research/rates-reference.md must carry for it.
+# The reference file is the committed record of the published tariff sheets.
+_FIGURE_REFERENCE_321 = {
+    ("s3", "$0.10663"): "−$0.10663/kWh",
+    ("s3", "130%"): "130% baseline credit",
+    ("s3", "9.0kWh"): "| **Coastal (this home)** | **9.0** | **9.2** |",
+    ("s3", "$1.16"): "$1.16/kWh",
+    ("s9", "$1.16"): "$1.16/kWh",
+    ("s3", "4.1¢"): "| EV-TOU-5 | both | 0.31711 | 0.31711 | 0.04114 |",
+    ("s3", "16.3¢"): "| EV-TOU-2 | both | 0.30372 | 0.30372 | 0.16275 |",
+    ("s3", "32.9¢"): "| TOU-DR1 / TOU-DR-P | both | 0.32948 | 0.32948 | 0.32948 |",
+    ("s3", "$0.79"): "$0.79343/day",
+    ("s14", "$0.00591"): "WF-NBC + DWR-BC: 0.00591",
+}
+
+# (section, figure) -> why no committed artifact carries it.
+_FIGURE_ALLOW_321 = {
+    ("s3", "$4,519.65"): "read from the utility's own plan-comparison tool; an external capture",
+    ("s3", "$5,464.92"): "read from the utility's own plan-comparison tool; an external capture",
+    ("s3", "$6,373.78"): "read from the utility's own plan-comparison tool; an external capture",
+    ("s3", "$6,621.44"): "read from the utility's own plan-comparison tool; an external capture",
+    ("s3", "$6,098"): "read from the utility's own plan-comparison tool; an external capture",
+    ("s3", "$6,491"): "read from the utility's own plan-comparison tool; an external capture",
+    ("s3", "$0.001"): "the CCA product's adder as printed on the bills; a tariff fact, not a result",
+    ("s3", "3.871¢"): "a relief-credit rate named as absent from the bills; a tariff fact",
+    ("s10", "3.871¢"): "a relief-credit rate named as absent from the bills; a tariff fact",
+    ("s10", "$13,808"): "a figure quoted from the cited external cost table",
+    ("s8", "100kWh"): "an EV pack size; a product fact, not a result",
+    ("s8", "60kWh"): "an EV pack size; a product fact, not a result",
+    ("s6", "$115"): "a program's stated monthly fee; an external quote, not a result",
+    ("s2", "20yr"): "the NEM 2.0 grandfathering term; a tariff rule",
+    ("s6", "$0.000001"): "the reproduction tolerance the optimizer check states",
+    ("s1", "29,857kWh"): ("the saved private load series total; the committed artifacts carry "
+                          "it only to within 1 kWh (lifetime_payback.json's production plus "
+                          "report_data.json's imports less exports gives 29,856)"),
+}
+
+# (section, figure) -> what is known. These have NO source this check can
+# name: no token, block, cited artifact or computation reproduces them. They
+# are listed, not excused: each is an open item until a script owns it.
+_FIGURE_UNTRACED_321 = {
+    ("s10", "97.8%"): "the blended $/kWh rise; TECHNICAL.md states it, no artifact carries it",
+    ("s6", "$250"): ("the resilience-value range; no artifact carries the outage exposure, the "
+                     "outage cost or their product, and 1 h x $25 does not give the $40 lower end"),
+}
+
+
+def _figure_accounting_321(html, rendered=None):
+    """({(section, figure): class}, [failure]) for the page."""
+    by_token, by_block = rendered or _rendered_figures_321()
+    cited = _section_citations_321(html)
+    for section, extra in _FIGURE_SECTION_SOURCES_321.items():
+        assert section in cited, f"_FIGURE_SECTION_SOURCES_321 names no page section: {section}"
+        for name, reason in extra.items():
+            assert reason.strip(), f"no reason for reading data/{name} in §{section}"
+            cited[section].add(name)
+    page = sorted({(section, figure) for section, figure, _ in _page_figures_321(html)})
+    where = {}
+    for section, figure, opening in _page_figures_321(html):
+        where.setdefault((section, figure), opening)
+    classes, failures = {}, []
+    for key in page:
+        section, figure = key
+        if key in _FIGURE_PINS_321:
+            what, expected = _FIGURE_PINS_321[key]
+            want = expected()
+            if want == figure:
+                classes[key] = "pin"
+            else:
+                failures.append(f"§{section}: the page prints {figure} for {what}; "
+                                f"the artifacts give {want}")
+        elif key in _FIGURE_REFERENCE_321:
+            needle = _FIGURE_REFERENCE_321[key]
+            if needle in (ROOT / "research" / "rates-reference.md").read_text():
+                classes[key] = "reference"
+            else:
+                failures.append(f"§{section}: the page prints {figure} from the rate "
+                                f"reference, which no longer carries {needle!r}")
+        elif figure in by_token:
+            classes[key] = "token"
+        elif figure in by_block:
+            classes[key] = "block"
+        elif _artifact_carries_321(figure, cited[section]):
+            classes[key] = "artifact"
+    detail = {figure for (section, figure), _ in classes.items()
+              if section not in _FIGURE_SUMMARY_SECTIONS_321}
+    for key in page:
+        section, figure = key
+        if key in classes or any(f.startswith(f"§{section}: the page prints {figure} ")
+                                 for f in failures):
+            continue
+        if section in _FIGURE_SUMMARY_SECTIONS_321 and figure in detail:
+            classes[key] = "repeat"
+        elif key in _FIGURE_ALLOW_321:
+            assert _FIGURE_ALLOW_321[key].strip(), f"no reason for allowing {key}"
+            classes[key] = "allowed"
+        elif key in _FIGURE_UNTRACED_321:
+            classes[key] = "untraced"
+        else:
+            failures.append(f"§{section}: no token, block, cited artifact, pin or allow-list "
+                            f"entry accounts for {figure} in the block that opens "
+                            f"{where[key]!r}")
+    for key in sorted((set(_FIGURE_PINS_321) | set(_FIGURE_REFERENCE_321)) - set(page)):
+        failures.append(f"pinned figure is no longer on the page: {key}")
+    for table, cls in ((_FIGURE_ALLOW_321, "allowed"), (_FIGURE_UNTRACED_321, "untraced")):
+        for key in sorted(table):
+            if key not in page:
+                failures.append(f"{cls} figure is no longer on the page: {key}")
+            elif classes.get(key) != cls:
+                failures.append(f"{cls} figure {key} is already accounted for as "
+                                f"{classes.get(key)}; remove the entry")
+    return classes, failures
+
+
+def _figure_inventory_text_321(html):
+    classes, failures = _figure_accounting_321(html)
+    lines = [f"{cls}\t§{section}\t{figure}" for (section, figure), cls in sorted(classes.items())]
+    return "\n".join(lines + [f"FAIL\t{f}" for f in failures])
+
+
+def case_every_prose_figure_has_a_named_source():
+    rendered = _rendered_figures_321()
+    classes, failures = _figure_accounting_321(HTML, rendered)
+    assert not failures, "\n  " + "\n  ".join(failures)
+
+    # The check fails on the drift it exists for. Each mutant changes one
+    # hand-typed figure to a value its artifacts do not carry.
+    mutants = (
+        ("874 kWh/yr) and", "870 kWh/yr) and", "870kWh"),
+        ("moving all saves $829.", "moving all saves $821.", "$821"),
+        ("<b>about $415/yr</b>", "<b>about $411/yr</b>", "$411"),
+        ("(→ 330 kWh/yr)", "(→ 329 kWh/yr)", "329kWh"),
+        ("fall <b>78% with one Powerwall 3</b>", "fall <b>79% with one Powerwall 3</b>", "79%"),
+    )
+    for old, new, figure in mutants:
+        assert HTML.count(old) == 1, f"mutation site is not unique on the page: {old!r}"
+        _, mutant_failures = _figure_accounting_321(HTML.replace(old, new), rendered)
+        assert any(f" {figure} " in f for f in mutant_failures), (
+            f"the figure scan passed with {old!r} changed to {new!r}")
+    # A figure nothing accounts for fails, wherever it is typed.
+    probe = HTML.replace("<h2 id=\"s9\">", "<p>It saves $98,765.43 a year.</p><h2 id=\"s9\">", 1)
+    assert any("$98,765.43" in f for f in _figure_accounting_321(probe, rendered)[1])
+
+    counts = {}
+    for cls in classes.values():
+        counts[cls] = counts.get(cls, 0) + 1
+    order = ("pin", "reference", "token", "block", "artifact", "repeat", "allowed", "untraced")
+    return (f"{len(classes)} distinct section figures scanned from the page prose are each "
+            "accounted for: " + ", ".join(f"{counts.get(c, 0)} {c}" for c in order)
+            + f"; {len(mutants)} stale-figure mutants and one unsourced figure fail")
+
+
+CASES.append(case_every_prose_figure_has_a_named_source)
+
+
 def main():
     if "--limit-inventory" in sys.argv[1:]:
         print(_limit_inventory_text_321(HTML))
+        return 0
+    if "--figure-inventory" in sys.argv[1:]:
+        print(_figure_inventory_text_321(HTML))
         return 0
     ran = skipped = failures = 0
     skipped_names = []

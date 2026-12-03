@@ -664,17 +664,33 @@ def _s6_endurance_rows():
 
 
 def _s11_year_rows():
+    """One <tr> per year after the first. A year in which the cumulative value
+    crosses a cost target says so in its Cumulative cell; a target the table
+    never reaches is stated on the last row with its shortfall."""
     lp_data = rt._json("lifetime_payback.json")
     years = lp_data["years"][1:]           # index 0 is already shown in the template
-    crossover_years = {lp_data["crossover"]["gross"]["year"],
-                       lp_data["crossover"]["net_itc"]["year"]}
+    names = (("net_itc", "ITC-net"), ("gross", "gross"))
+    states = {name: rt._crossover_state(name) for name, _ in names}
+    through = rt._as_date(lp_data["data_through"])
     out = []
     for y in years:
-        cls = ' class="win"' if y["year"] in crossover_years else ""
+        partial = y["year"] == through.year and (through.month, through.day) != (12, 31)
+        year_label = (f"{y['year']} (thru {rt._long_date(through).split(',')[0]})"
+                      if partial else str(y["year"]))
+        notes = []
+        for name, label in names:
+            c = states[name]
+            if c["reached"] and c["year"] == y["year"]:
+                notes.append(f"crosses the {label} {_usd0(c['target_usd'])}")
+            elif not c["reached"] and y is years[-1]:
+                notes.append(f"{_usd0(c['shortfall_usd'])} below the {label} "
+                             f"{_usd0(c['target_usd'])}")
+        cls = ' class="win"' if any(n.startswith("crosses") for n in notes) else ""
         val_rounded = round(y["value_usd"] / 100) * 100
         cum_rounded = round(y["cumulative_usd"] / 100) * 100
-        out.append(f"<tr{cls}><td>{y['year']}</td><td>{y['production_kwh']:,}</td>"
-                   f"<td>~{_usd0(val_rounded)}</td><td>{_usd0(cum_rounded)}</td></tr>")
+        note = f" — <b>{'; '.join(notes)}</b>" if notes else ""
+        out.append(f"<tr{cls}><td>{year_label}</td><td>{y['production_kwh']:,}</td>"
+                   f"<td>~{_usd0(val_rounded)}</td><td>{_usd0(cum_rounded)}{note}</td></tr>")
     return "\n".join(out)
 
 

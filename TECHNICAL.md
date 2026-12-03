@@ -996,7 +996,7 @@ every query variant, so no satellite irradiance exists and normalization is dete
    (this year's evidence) 217 kWh ≈ $68/yr; scenario B (2024-cleaning evidence) 1,106 kWh ≈
    $348/yr, both at the script's $0.315/kWh blended value (an earlier blended estimate,
    retained in the committed artifact; `lifetime_payback.py` §3.12 later refined the
-   current-TOU blended value to $0.3009/kWh, immaterial to the order-of-magnitude verdict).
+   current-TOU blended value to $0.3011/kWh, immaterial to the order-of-magnitude verdict).
 
 **Output `data/soiling_results.json`.** Keys: `meta` (window, sources, thresholds);
 `production_crosscheck`; `pvoutput` / `enphase` (each with `n_days_used`, `n_clear_days`,
@@ -1110,8 +1110,9 @@ an in-session computation; now reproduced by the committed `analysis/lifetime_pa
 year's actual production × a blended $/kWh value from the recent load/value profile,
 using the TOU structure in force that year,
 scaled by the utility's rate history (a rate index, not today's rates back-cast over
-history). The curve crosses $37,845 in **~fall 2025** (gross), or **~early 2024** if the 30%
-federal ITC was claimed (net cost $26,492). Current-year model value of solar: **$4,952/yr**: a
+history). The curve does **not reach $37,845** (gross) inside the production table: it
+stands at $37,613 on 2026-07-23, $232 short. It crosses the net cost of $26,492 in
+**~fall 2024** if the 30% federal ITC was claimed. Current-year model value of solar: **$4,952/yr**: a
 no-solar counterfactual re-billed on the validated netting model (NBC on positive physical interval net) costs
 $9,853/yr vs the modeled $4,901/yr baseline. Caveat: the rate-index scaling of historical
 value is approximate and does not reconstruct historical household use. The model does
@@ -1210,8 +1211,14 @@ with crossover markers.
 1. **Blended $/kWh today** = (no-solar counterfactual bill − with-solar bill) ÷ annual
    production, both computed with the §3.6 netting model (`billing_model_nem.bill`) at
    current rates, computed under both TOU structures: the pre-2026 windows (sop
-   midnight–6 am, plus 10 am–2 pm in Mar/Apr only) for historical years, and the current
-   windows for the present year. The no-solar load series is the hourly whole-home
+   midnight–6 am on weekdays, plus 10 am–2 pm in Mar/Apr; midnight–2 pm on weekends and
+   the eight tariff holidays, through `rates.off_peak_day`) for historical years, and the
+   current windows for the present year. The weekend and holiday window is the one
+   `tou_audit.py`'s `as_billed` rule reproduces from the audited statements before
+   2026-03-01; earlier years have no interval data, so the same windows are assumed for
+   them. The Mar/Apr weekday midday window is assumed: no audited statement before
+   2026-03-01 covers a March or April. The artifact carries the result without it
+   (`sensitivity_without_march_april_midday`). The no-solar load series is the hourly whole-home
    consumption (monitoring consumption meter) re-billed as if all imported.
 2. **Each historical year's value** = that year's actual metered production × the
    old-structure blended $/kWh × (that year's utility average residential rate ÷ the current
@@ -1228,13 +1235,17 @@ is a literal in the script.
 
 **Constants at the top of the file** (edit for your system): `ITC` 0.30 (a public tariff
 rate, not a household fact), `PROD` {2020–2026 actual kWh; 2026 partial}, `RATE_IDX` {approx.
-SDG&E average residential ¢/kWh by year, 32→48}, `FALLBACK_OLD` **0.4869** $/kWh (pre-2026
-TOU structure at current rates), `FALLBACK_NEW` **0.3009** $/kWh (current TOU structure). Both are
+SDG&E average residential ¢/kWh by year, 32→48}, `FALLBACK_OLD` **0.4224** $/kWh (pre-2026
+TOU structure at current rates), `FALLBACK_NEW` **0.3011** $/kWh (current TOU structure). Both are
 fallbacks only; when the raw inputs are present both blended values and the production
 denominator are derived from the data and written to `data/lifetime_payback.json`.
 
-**Results.** Gross crossover **~fall 2025** (~Sep–Oct, 73% through the year); net-of-ITC
-crossover **~early 2024** (~Mar). Headline values live in
+**Results.** Gross cost **not reached** by 2026-07-23 ($37,613 of $37,845, $232 short);
+net-of-ITC crossover **~fall 2024** (77% through the year). Without the assumed Mar/Apr
+weekday midday window the old-structure blended value is $0.4500/kWh instead of $0.4224,
+cumulative value is $39,878, and the gross cost is crossed during 2026, so the gross
+break-even date is not determined. Every target carries an explicit `reached` state in
+`crossover`. Headline values live in
 `data/lifetime_payback.json` (script-owned, §9-gated). Caveat printed with the results: the rate
 index is approximate and historical production uses the recent load/value profile. The
 model does not calculate an uncertainty interval for crossover dates.
@@ -3124,8 +3135,8 @@ MIDDAY_SOP_START` (2026-03-01, ambiguous only within the enclosing
 super-off-peak. That is exactly the shape of the "midday super-off-peak narrowed"
 scenario, so that scenario reverts to the pre-2026-03-01 structure directly: measured,
 in-corpus precedent. `lifetime_payback.py` separately hardcodes a third, older window
-shape (`_per_old`: midday SOP only in March/April, pre-2026) for its multi-year valuation,
-but unlike the 2026-03-01 change, no `tou_audit.py` function scores it against a bill, and
+shape (`_per_old`: weekday midday SOP only in March/April, pre-2026) for its multi-year valuation,
+but unlike the 2026-03-01 change, no `tou_audit.py` function scores that March/April window against a bill, and
 the bill corpus here only starts 2024-05-25. It is noted as a lead for a future audit and
 is not treated as measured precedent.
 
