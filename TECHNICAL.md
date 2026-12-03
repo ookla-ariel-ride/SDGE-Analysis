@@ -3453,23 +3453,23 @@ a fixed-seed RNG has no sampling variance left to be close about.
 `install_cost`, `dispatch_policy` (a discrete design choice among the four policies,
 not an uncertain physical input), `post_behavior` (a 2-point sensitivity: G vs G_POST),
 and `escalation_5yr_avg` (an average-uplift approximation over a narrower 0-8% band). This
-script's own ranking, most-to-least swing on the real measured year: **install_cost** and
-**escalation** (1.6 yr each, over $12.5-17k and 0-12% respectively), **degradation** and
-**round_trip_efficiency** (0.3 yr each), **ev_persistence** (0.2 yr), **soiling** and
-**production_measurement_spread** (0.1 yr each at published precision, this order matching
-the artifact's own `tornado.ranked_by_swing`; both round to the same 0.1 yr on the rounded
+script's own ranking, most-to-least swing on the real measured year: **install_cost**
+(1.5 yr, over $12.5-17k), **escalation** (1.4 yr, over 0-12%), **round_trip_efficiency**
+(0.3 yr), **degradation** and **ev_persistence** (0.2 yr each), **soiling** and
+**production_measurement_spread** (0.0 yr each at published precision, this order matching
+the artifact's own `tornado.ranked_by_swing`; both round to the same 0.0 yr on the rounded
 `swing_yr` the script actually ranks by, so the tie is broken by insertion order, not by
-the full-precision values; both route through the same calibrated generation-sensitivity,
-see below, which shrinks their realistic-range effect below a tenth of a year at full
-precision (0.055 and 0.079 yr respectively, issue #116) even though both round up to 0.1
-at the published 1dp). Reconciliation: `install_cost` (the one directly shared lever, same
-band) matches closely (old 2.1 yr vs new 1.6 yr; both root in the same
+the full-precision values; both route through the same generation-sensitivity,
+see below, which holds their realistic-range effect below a tenth of a year at full
+precision (0.033 and 0.046 yr respectively, `swing_yr_precise`)). Reconciliation:
+`install_cost` (the one directly shared lever, same
+band) matches closely (old 2.0 yr vs new 1.5 yr; both root in the same
 `post_behavior.mid.battery_marginal`-derived base case); `escalation`'s larger swing here
-(1.6 yr vs the old model's 0.9 yr) is an expected reordering, not a disagreement, since
+(1.4 yr vs the old model's 0.9 yr) is an expected reordering, not a disagreement, since
 the old sweep used a narrower 0-8% band with an average-uplift approximation and this one
 sweeps the full 0-12% ladder-bound range directly; `ev_persistence` generalizes the old
 `post_behavior` 2-point lever into a continuous Beta(2,1) blend across the same two
-endpoints and lands on a swing of the same order (0.2 yr vs 0.3 yr); `dispatch_policy`
+endpoints and lands on a swing of the same order (0.2 yr vs 0.2 yr); `dispatch_policy`
 (the old model's largest lever, 2.5 yr) has no counterpart here because it is a design
 choice the household makes, not an uncertain input to propagate, and this Monte Carlo
 holds it fixed at the published policy throughout, matching the old model's own base case; `soiling`,

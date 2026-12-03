@@ -266,7 +266,7 @@
     },
     "behavior_rebuild.json": {
      "read_from": "data/behavior_rebuild.json",
-     "sha256": "6d9691748da96ec74ebcc57f008224e2115ad0d3f0ecc2d09accbae12b86635d",
+     "sha256": "8a2a4a4692b659fbd082ea8b15ed3893d6115ed4e9a98b6727694360bb199390",
      "matches_committed_copy": true,
      "written_by": "behavior_rebuild.py"
     }

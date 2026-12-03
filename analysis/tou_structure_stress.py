@@ -195,10 +195,9 @@ SCENARIOS = {
             "7 hours (14-21) matches that historical WIDTH, not its exact "
             "clock hours (11-18) -- the DIRECTION and rough magnitude are real "
             "precedent, but this specific scenario was never itself observed, "
-            "so it is labeled 'historically motivated', not 'measured' (Codex "
-            "adversarial review: an earlier version labeled this 'measured', "
-            "overstating how directly this exact scenario traces to the cited "
-            "history). Sources: KPBS \"SDG&E's New Time-Of-Use Plan "
+            "so it is labeled 'historically motivated', not 'measured': the "
+            "cited history supports the direction and the width, not this "
+            "exact window. Sources: KPBS \"SDG&E's New Time-Of-Use Plan "
             "Explained\" (Jul 2019), Utility Dive \"California utilities prep "
             "nation's biggest time-of-use rate roll-out\"."),
     ),
@@ -218,9 +217,8 @@ SCENARIOS = {
             "lever, not an invented one -- but this exact magnitude (17-22) "
             "was never itself observed (the 2019 transition landed at 16-21 "
             "and stopped there), so it is labeled 'historically motivated', "
-            "not 'measured' (Codex adversarial review: an earlier version "
-            "labeled this 'measured', overstating how directly this exact "
-            "scenario traces to the cited history)."),
+            "not 'measured': the cited history supports the direction of the "
+            "shift, not this exact window."),
     ),
     "midday_sop_narrowed": dict(
         label="Midday super-off-peak narrowed (weekday 10-14 reverts to off-peak)",

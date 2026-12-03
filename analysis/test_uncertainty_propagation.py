@@ -17,6 +17,7 @@ import glob
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 
@@ -1276,7 +1277,7 @@ def case_soil_slope_two_sided_fix_is_disclosed_and_matches_the_live_check():
     result = _committed("uncertainty_results.json")
     calib = result["calibration"]
     note = calib["soil_slope_two_sided_fix"]
-    assert "issue #89" in note.lower(), note
+    assert "soil_slope_surplus" in note and "third dispatch rerun" in note.lower(), note
     fix = calib["production_reconstruction"]["surplus_slope_fix"]
     assert f"${fix['discrepancy_usd']:,.2f}" in note, (
         "the resolution note must cite the actual regenerated discrepancy "
@@ -1430,10 +1431,11 @@ def case_mid_pre_slope_unaveraging_fix_is_disclosed_in_the_artifact():
                 f"remain (a separate least-squares-fit artifact, not this "
                 f"fix's target) -- an exact match here would be suspicious: "
                 f"{point}")
-    assert "issue #107" in fix["method"] or "107" in str(result["calibration"].get(
-        "soil_slope_two_sided_fix", "")), (
-        "the artifact must attribute this fix to issue #107 somewhere in "
-        "the calibration section")
+    method = fix["method"]
+    assert "c*(mid*factor_mid) + (1-c)*(pre*factor_pre)" in method, (
+        "the method note must state the own-side blend save1_of() applies")
+    assert "old_averaged_slope_prediction" in method and "averaged" in method, (
+        "the method note must say what the averaged-slope fields compare against")
     return "the mid/pre-averaging fix is disclosed in the artifact with a live, verified quantification on both sides"
 
 
@@ -1596,13 +1598,11 @@ def case_dispatch_adherence_and_escalation_sidedness_are_documented_not_modeled(
     retracted per-cell-alone claim a first adversarial-review pass caught."""
     result = _committed("uncertainty_results.json")
     dispatch_note = result["dispatch_policy_adherence_note"]
-    assert "issue #59" in dispatch_note.lower()
     assert "not modeled" in dispatch_note.lower(), (
         "the dispatch-adherence note must say this is NOT modeled -- if a "
         "future edit actually implements a distribution, this note (and "
         "this assertion) need to be updated together, not silently")
     esc_note = result["escalation_two_sided_evidence_note"]
-    assert "issue #59" in esc_note.lower()
     assert "0% floor" in esc_note and "kept" in esc_note.lower(), (
         "the escalation note must state the 0% floor decision explicitly")
     # Codex adversarial review, issue #59, first pass: an earlier draft
@@ -1635,6 +1635,87 @@ def case_dispatch_adherence_and_escalation_sidedness_are_documented_not_modeled(
         "issue #59 kept the existing escalation band; ESC_LO/ESC_HI must "
         f"not have drifted, got ({up.ESC_LO}, {up.ESC_HI})")
     return "dispatch-adherence and escalation-sidedness are both documented as checked-and-not-modeled, per issue #59, verified from the public committed artifact"
+
+
+# Process narrative has no place in a published data artifact (CLAUDE.md
+# section 9): a string field states the current fact and its evidence, never
+# what an earlier version said, who reviewed it, or which issue changed it.
+# Each pattern is a narrative SHAPE; none matches a present-tense use this
+# artifact legitimately makes ("a fixed seed", "holds it fixed",
+# "legacy_reproduction()", "No numeric correction is applied", the field
+# names old_extrapolated_estimate / old_averaged_slope_prediction).
+_NARRATIVE_SHAPES = re.compile(
+    r"earlier (version|draft)|\bprevious(ly)?\b|\bold\b|\bretired\b|supersed"
+    r"|\bcorrected\b|(?-i:\bFIXED\b)|\b(this|the) fix\b|\bnow (also )?fixed\b"
+    r"|\breview\b|\bcodex\b|\bclaude\b|issue #|\bthis issue\b|issue's"
+    r"|no longer|was labeled|re-labeled|originally|\breplaces\b|\bused to\b"
+    r"|\bformerly\b|retract|\bcrude\b|\bwas wrong\b|wrongly",
+    re.IGNORECASE)
+
+
+def _string_leaves(obj, path=""):
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            yield from _string_leaves(value, f"{path}.{key}")
+    elif isinstance(obj, list):
+        for i, value in enumerate(obj):
+            yield from _string_leaves(value, f"{path}[{i}]")
+    elif isinstance(obj, str):
+        yield path, obj
+
+
+def _narrative_hits(obj):
+    return [(path, m.group(0), text[max(0, m.start() - 40):m.end() + 40])
+            for path, text in _string_leaves(obj)
+            for m in _NARRATIVE_SHAPES.finditer(text)]
+
+
+@case
+def case_artifact_strings_state_current_facts_without_process_narrative():
+    """Every string the generator publishes describes the model as it is.
+    Two layers: the committed artifact (public, no archive needed) and the
+    generator's own evidence strings for BOTH has_ev branches, so the branch
+    this household does not take cannot carry narrative unseen."""
+    hits = _narrative_hits(_committed("uncertainty_results.json"))
+    assert not hits, f"process narrative in data/uncertainty_results.json: {hits}"
+    hits = _narrative_hits(dict(up._SKEW_BASIS))
+    assert not hits, f"process narrative in _SKEW_BASIS: {hits}"
+    # The detector itself must fire on each shape it exists to catch, and stay
+    # silent on the present-tense uses the artifact makes.
+    for bad in ("Codex review pass 2", "an earlier version labeled this",
+                "issue #60: gross production", "the old approach undercounted",
+                "previously a stated limitation", "-- FIXED.", "Before this fix,",
+                "the retired one-sided approach", "RETRACTED", "is now ALSO fixed",
+                "the convention rte_slope used to follow", "no longer averaged"):
+        assert _NARRATIVE_SHAPES.search(bad), f"detector misses {bad!r}"
+    for fine in ("a fixed seed has none", "holds it fixed at the published policy",
+                 "legacy_reproduction() draws the SAME three inputs",
+                 "No numeric correction is applied",
+                 "old_extrapolated_estimate below is what a one-sided approach",
+                 "the old_averaged_slope_prediction fields"):
+        assert not _NARRATIVE_SHAPES.search(fine), f"detector flags {fine!r}"
+    return "no string in uncertainty_results.json or _SKEW_BASIS carries review, issue or earlier-version narrative"
+
+
+@case
+def case_install_cost_basis_does_not_claim_a_site_quote():
+    """The install-cost range is an assumed installed-price range. No installer
+    has priced this site: data/package_results.json records
+    site_constraints.connection_quote_present false. The basis string must say
+    assumed, must point at that field, and must not call the range quoted."""
+    basis = _committed("uncertainty_results.json")["inputs"]["install_cost"]["evidential_basis"]
+    package = _committed("package_results.json")
+    assert package["site_constraints"]["connection_quote_present"] is False, (
+        "a site quote now exists: re-derive the install-cost basis from it")
+    assert not re.search(r"\bquot(e|ed|es|ation)\b", basis, re.IGNORECASE), (
+        f"the install-cost basis claims a quote that does not exist: {basis!r}")
+    assert "assumed" in basis.lower(), basis
+    assert "connection_quote_present is false" in basis, basis
+    assert "research/battery-research-notes.md" in basis, basis
+    spec = _committed("uncertainty_results.json")["inputs"]["install_cost"]
+    assert (spec["low"], spec["high"]) == (12500.0, 17000.0), (
+        "the install-cost bounds moved; this case pins wording only", spec)
+    return "the install-cost basis is labeled assumed, cites connection_quote_present false, and claims no quote"
 
 
 @case

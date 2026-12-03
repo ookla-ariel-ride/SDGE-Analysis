@@ -850,7 +850,7 @@ def main():
     batt_alone = base_bill - bill(f)
 
     SPEC = ("13.5 kWh usable, 11.5 kW discharge / 5 kW charge (Tesla's own "
-            "datasheet, issue #40), 90% RTE, export-charge + overnight SOP "
+            "datasheet), 90% RTE, export-charge + overnight SOP "
             "top-up, on-peak discharge")
     if EV_ANALYSIS:
         bi2, be2 = battery_sim(d, impA, d.exp.values.copy(), charge_kw=BATT_CHARGE_KW)
@@ -866,8 +866,7 @@ def main():
         results["note"] = ("Model absolute bills run high vs audited $%s/yr (%s; %s); report DELTAS. "
                            % (format(actual_billed, ","), billed_phrase,
                               billed_window["source"]) +
-                           "Old crude 2.5 kW-cap method claimed ~$1,330/yr; see scenarios for "
-                           "honest session-based range.")
+                           "See scenarios for the session-based range.")
     else:
         # Scenario (a) does not exist here, so neither does a post-EV-shift
         # marginal: with nothing shifted out of the on-peak window there is no

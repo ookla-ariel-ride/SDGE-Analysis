@@ -11,6 +11,7 @@ Run from the repo root:  ./.venv/bin/python analysis/test_tou_structure_stress.p
 import glob
 import json
 import pathlib
+import re
 import sys
 import tempfile
 
@@ -241,6 +242,68 @@ def case_precedent_labels_are_measured_or_hypothetical_only():
             "is precedented but its magnitude is a bounding choice, not a replay, so it "
             "must be labeled historically motivated, not measured")
     return "every scenario's precedent label is measured, measured-in-corpus, or hypothetical"
+
+
+# Process narrative has no place in a published data artifact (CLAUDE.md
+# section 9): a string field states the current fact and its evidence, never
+# what an earlier version said, who reviewed it, or which issue changed it.
+# Each pattern is a narrative SHAPE; none matches a present-tense use this
+# artifact legitimately makes ("a fixed seed", "holds it fixed",
+# "legacy_reproduction()", "No numeric correction is applied", the field
+# names old_extrapolated_estimate / old_averaged_slope_prediction).
+_NARRATIVE_SHAPES = re.compile(
+    r"earlier (version|draft)|\bprevious(ly)?\b|\bold\b|\bretired\b|supersed"
+    r"|\bcorrected\b|(?-i:\bFIXED\b)|\b(this|the) fix\b|\bnow (also )?fixed\b"
+    r"|\breview\b|\bcodex\b|\bclaude\b|issue #|\bthis issue\b|issue's"
+    r"|no longer|was labeled|re-labeled|originally|\breplaces\b|\bused to\b"
+    r"|\bformerly\b|retract|\bcrude\b|\bwas wrong\b|wrongly",
+    re.IGNORECASE)
+
+
+def _string_leaves(obj, path=""):
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            yield from _string_leaves(value, f"{path}.{key}")
+    elif isinstance(obj, list):
+        for i, value in enumerate(obj):
+            yield from _string_leaves(value, f"{path}[{i}]")
+    elif isinstance(obj, str):
+        yield path, obj
+
+
+def _narrative_hits(obj):
+    return [(path, m.group(0), text[max(0, m.start() - 40):m.end() + 40])
+            for path, text in _string_leaves(obj)
+            for m in _NARRATIVE_SHAPES.finditer(text)]
+
+
+@case
+def case_precedent_notes_and_artifact_strings_carry_no_process_narrative():
+    """A precedent note says why the scenario carries the label it carries now.
+    Checked on the SCENARIOS source (no archive needed), on the committed
+    artifact, and on data/behavior_rebuild.json, whose strings come from the
+    behavior_rebuild module this suite already imports."""
+    hits = _narrative_hits({k: v["precedent_note"] for k, v in tss.SCENARIOS.items()})
+    assert not hits, f"process narrative in SCENARIOS precedent notes: {hits}"
+    for key in ("onpeak_widened", "onpeak_shifted_later"):
+        note = tss.SCENARIOS[key]["precedent_note"]
+        assert "'historically motivated', not 'measured'" in note, (
+            f"{key}: the note must still say why the label is not 'measured'")
+        assert "never itself observed" in note, (
+            f"{key}: the note must keep its limiting statement")
+    for name in ("tou_structure_stress.json", "behavior_rebuild.json"):
+        path = ROOT / "data" / name
+        if not path.exists():
+            raise SkipCase(f"{path} not committed in this checkout")
+        hits = _narrative_hits(json.loads(path.read_text()))
+        assert not hits, f"process narrative in data/{name}: {hits}"
+    for bad in ("Codex adversarial review: an earlier version labeled this",
+                "Old crude 2.5 kW-cap method claimed", "datasheet, issue #40"):
+        assert _NARRATIVE_SHAPES.search(bad), f"detector misses {bad!r}"
+    for fine in ("holds today's $/kWh rates fixed", "annual_fixed_charge_usd",
+                 "kwh_placed_earlier_than_source"):
+        assert not _NARRATIVE_SHAPES.search(fine), f"detector flags {fine!r}"
+    return "precedent notes and both artifacts state current facts only"
 
 
 @case
