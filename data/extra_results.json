@@ -260,13 +260,13 @@
    "files": {
     "battery_dispatch_policies.json": {
      "read_from": "data/battery_dispatch_policies.json",
-     "sha256": "4ce69c4ab94e0d292f731f88d11a49ab5451ee07808082a8d8e5c10c0b658b16",
+     "sha256": "f679cb6740bba9e527bbf1f611d3e22c7700f48a74003ecbdec815cf18f6d21e",
      "matches_committed_copy": true,
      "written_by": "battery_dispatch_policies.py"
     },
     "behavior_rebuild.json": {
      "read_from": "data/behavior_rebuild.json",
-     "sha256": "aa8907a801c1f29a5645887c4b9285331d9f07ac49ddc3b44328a618ff207260",
+     "sha256": "984a966a72cf2dd961bd1cdf016b02183cb607542b569b8abe50b761c91d201c",
      "matches_committed_copy": true,
      "written_by": "behavior_rebuild.py"
     }

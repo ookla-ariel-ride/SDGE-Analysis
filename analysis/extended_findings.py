@@ -289,9 +289,9 @@ G = POL_SAVE[bp.PUBLISHED_POLICY]
 # the battery on the bare baseline while the artifact's post_behavior.mid.
 # battery_marginal was correctly the scenario-c figure, and the tie-out assert
 # below fired on a correctly regenerated chain (issue #147).
-_imp_sh, _, _ = bp.free_fix_shift(d, imp0)
-_b_sh = bp.billed(d, _imp_sh, gen0)
-_i3, _e3, _, _ = bp.run_batt(d, _imp_sh, gen0, 13.5, bp.PUBLISHED_POLICY,
+_imp_sh, _gen_sh, _, _, _ = bp.free_fix_channels(d, imp0, gen0)
+_b_sh = bp.billed(d, _imp_sh, _gen_sh)
+_i3, _e3, _, _ = bp.run_batt(d, _imp_sh, _gen_sh, 13.5, bp.PUBLISHED_POLICY,
                              charge_kw=bp.CHARGE_KW)
 G_POST = _b_sh - bp.billed(d, _i3, _e3)
 # consistency gate: computed values must match the committed dispatch artifact;

@@ -297,7 +297,7 @@ def _steady_state_battery(d, imp_shifted, gen0, charge_kw=None):
 
 
 def _free_fix(d):
-    """Frame adapter for battery_dispatch_policies.free_fix_shift(d, imp0).
+    """Frame adapter for battery_dispatch_policies.free_fix_channels().
 
     free_fix_shift() -- and behavior_rebuild.detect_sessions/shift_ev/
     shift_house underneath it -- read d.Consumption/d.Generation directly.
@@ -311,9 +311,15 @@ def _free_fix(d):
     the one place this script calls the shared function rather than
     re-deriving household.has_ev itself (issue #245).
 
-    Returns (imp_shifted, kwh_moved, scenario), exactly as free_fix_shift."""
+    Returns (imp, exp, kwh_moved, scenario): the two meter channels after
+    the fix, from battery_dispatch_policies.free_fix_channels(). Load the
+    fix adds to an interval reduces the export recorded there before it
+    raises import, so the battery below never sees shifted load as import
+    beside the surplus that load consumes."""
     imp0 = d.imp.values.astype(float)
-    return bdp.free_fix_shift(d, imp0)
+    exp0 = d.exp.values.astype(float)
+    imp, exp, moved, scenario, _met = bdp.free_fix_channels(d, imp0, exp0)
+    return imp, exp, moved, scenario
 
 
 def _pipeline(d):
@@ -335,14 +341,14 @@ def _pipeline(d):
     re-deriving household.has_ev a second time."""
     baseline_bill = br.bill(d, "imp", "exp")
 
-    imp_shifted, _moved, scenario = _free_fix(d)
+    imp_shifted, exp_shifted, _moved, scenario = _free_fix(d)
 
-    f = d.copy(); f["imp"] = imp_shifted
+    f = d.copy(); f["imp"] = imp_shifted; f["exp"] = exp_shifted
     behavior_bill = br.bill(f, "imp", "exp")
     behavior_save = baseline_bill - behavior_bill
 
-    gen0 = d.exp.values.astype(float)
-    imp_batt, exp_batt, _soc0 = _steady_state_battery(d, imp_shifted, gen0, charge_kw=CHARGE_KW)
+    imp_batt, exp_batt, _soc0 = _steady_state_battery(
+        d, imp_shifted, exp_shifted, charge_kw=CHARGE_KW)
     battery_bill = bdp.billed(d, imp_batt, exp_batt)
     battery_marginal = behavior_bill - battery_bill
 

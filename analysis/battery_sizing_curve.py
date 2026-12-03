@@ -127,7 +127,7 @@ import os
 import numpy as np
 
 import behavior_rebuild as br
-from battery_dispatch_policies import (billed, run_batt, free_fix_shift, CHARGE_KW,
+from battery_dispatch_policies import (billed, run_batt, free_fix_channels, CHARGE_KW,
                                        CHARGE_KW_WITH_EXPANSION, PUBLISHED_POLICY)
 
 ENERGY_GRID = sorted({5, 10, 13.5, 15, 20, 25, 27, 30, 35, 40})
@@ -578,8 +578,12 @@ def main():
     # published beside the figures, and the kWh figure is named for the fix
     # generically: on a household with no EV this is scenario c's house-load
     # shift, so an "ev_" prefix would be a false label on a real number.
-    imp_sh, moved, fix_scenario = free_fix_shift(d, imp0)
-    post = _scenario(d, imp_sh, gen0, "post_behavior")
+    # free_fix_channels() returns BOTH meter channels after the fix: load the
+    # fix adds to an interval is met by the export recorded there before it
+    # raises import, so the sweep never dispatches on shifted load as import
+    # beside the surplus that load consumes.
+    imp_sh, gen_sh, moved, fix_scenario, _met = free_fix_channels(d, imp0, gen0)
+    post = _scenario(d, imp_sh, gen_sh, "post_behavior")
     post["free_fix_kwh_moved"] = round(moved)
     post["free_fix_scenario"] = fix_scenario
     out["post_behavior"] = post

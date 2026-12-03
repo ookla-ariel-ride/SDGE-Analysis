@@ -1000,6 +1000,72 @@ def case_nbc_diagnostic_does_not_treat_raw_consumption_as_printed_usage():
 
 
 @case
+def case_generation_gap_term_states_what_was_measured_not_a_cause():
+    """The generation gap term is a measured difference: billed TOU-only
+    generation dollars minus a continuous-window model, plus a delivery/PCIA
+    netting-restart component. No run changes only the TOU calendar, so no
+    string may attribute the term to window shape alone. Key names that read
+    as a cause each carry a *_meaning label."""
+    import re as _re
+    meanings = {
+        "generation_tou_window_effect_meaning": rbv.GENERATION_TOU_WINDOW_EFFECT_MEANING,
+        "generation_clean_tou_effect_meaning": rbv.GENERATION_CLEAN_TOU_EFFECT_MEANING,
+        "delivery_pcia_restart_artifact_usd_meaning": rbv.DELIVERY_PCIA_RESTART_MEANING,
+    }
+    flat = {k: " ".join(v.split()) for k, v in meanings.items()}
+    for key in ("generation_tou_window_effect_meaning",
+                "generation_clean_tou_effect_meaning"):
+        assert "no run changes only the TOU calendar" in flat[key].replace(
+            "No run", "no run"), key
+        assert "alone is not established" in flat[key], key
+    assert "billed TOU-only generation dollars" in flat[
+        "generation_clean_tou_effect_meaning"]
+    assert "minus the continuous-window" in flat["generation_clean_tou_effect_meaning"]
+    assert "generation_clean_tou_effect + delivery_pcia_restart_artifact_usd" in flat[
+        "generation_tou_window_effect_meaning"]
+    assert "not a generation dollar" in flat["delivery_pcia_restart_artifact_usd_meaning"]
+
+    path = ROOT / "data" / "reprice_by_vintage.json"
+    if not path.exists():
+        return "generator labels state the measurement; no committed artifact to read"
+    doc = json.loads(path.read_text())
+    for key, text in meanings.items():
+        assert doc[key] == text, f"committed {key} differs from the generator's"
+    note = " ".join(doc["notes"]["generation_tou_window_effect_explanation"].split())
+    total = doc["generation_tou_window_effect"]
+    clean = doc["generation_clean_tou_effect"]
+    restart = doc["delivery_pcia_restart_artifact_usd"]
+    # The note must name all three amounts, and they must add up.
+    assert abs(total - (clean + restart)) < 1e-6, (total, clean, restart)
+    for amount in (total, clean, restart):
+        assert f"${amount:+.2f}" in note, f"note omits ${amount:+.2f}"
+    assert "ATTRIBUTION TO TOU-WINDOW SHAPE ALONE IS NOT ESTABLISHED" in note
+    assert "only the TOU calendar changed" in note
+    assert "not determined" in note
+    # A causal attribution of the term, in any string of the artifact.
+    causal = _re.compile(
+        r"believed to be|predominantly|PURELY isolated|"
+        r"quantified measurement of the SAME TOU-window-shape|"
+        r"is (?:the|a) (?:pure )?TOU-window-shape (?:effect|confound)", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for value in node.values():
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    hits = [m.group(0) for t in strings(doc) for m in [causal.search(" ".join(t.split()))] if m]
+    assert not hits, f"causal attribution of the gap term: {hits[:3]}"
+    assert causal.search("is believed to be predominantly the TOU-window-shape confound")
+    return (f"gap term ${total:+.2f} = ${clean:+.2f} billed-minus-model generation "
+            f"+ ${restart:+.2f} restart; window-shape attribution not established")
+
+
+@case
 def case_artifact_strings_carry_no_process_narrative():
     """Every key and string in data/reprice_by_vintage.json states a current fact. None refers
     to an issue, a pull request, a review, an acceptance criterion, an earlier

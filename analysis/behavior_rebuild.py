@@ -23,8 +23,10 @@ This model:
          interval's actual import.
   2. Scenario ladder: physically REMOVES shifted kWh from source intervals and ADDS them
      to super-off-peak intervals starting at the next midnight (overnight 0-6 window,
-     spilling into later SOP windows if full), honoring the charger.kw power cap net of
-     any EV charging already present in the destination interval.
+     spilling into later SOP windows if full), honoring the destination cap below.
+     Added load in a destination interval first reduces the export the meter recorded
+     in that interval and only the remainder raises import (physical_channels); the
+     re-bill and every hardware model read those two channels.
   3. Re-bills the modified year with the bill-validated monthly per-TOU-period NEM netting
      model (rates read off actual bills, EV-TOU-5 + CEA Clean Impact Plus, 6/1/2026).
   4. Re-runs the battery simulation ON TOP of scenario (a) so behavior and battery savings
@@ -77,6 +79,22 @@ period's end. For the committed file that is 13 periods, 2025-06-27 through
 The run fails closed if the file is missing, malformed or not contiguous, or
 if the derived amount is not ACTUAL_BILLED_EXPECTED.
 Use the DELTAS, which are driven by correctly-priced on-peak arbitrage.
+
+THE DESTINATION CAP. One figure per run, in kWh per 15-minute interval, checked
+after every shift (check_destination_cap, SystemExit on a breach):
+  - household with an EV: charger.kw * 0.25 h. It bounds the EV-charger
+    occupancy of an interval: detected EV charging already there, plus the EV
+    kWh the shift places there, plus (scenarios c/d) the house-load kWh placed
+    there. The house shift receives the occupancy left by the EV shift, so the
+    two shifts share one cap. For EV energy the cap is the charger's power.
+    For house load it is an ASSUMED limit: nothing ties household appliances
+    to the charger's rating. It does not bound the interval's whole import,
+    because the house's own load in the destination interval is not counted;
+  - household.has_ev false: the largest 15-minute import the meter recorded in
+    the analysis year, applied to the interval's WHOLE import after the shift
+    (existing import plus shifted house load). The figure is measured; using
+    it as the limit on shifted load is an assumption.
+The artifact states the cap per scenario in scenario_assumptions.*.destination_cap.
 
 SESSION COUNTS IN SCENARIO (b). The seeded draw SELECTS sessions; a selected
 session moves energy only if it holds on-peak or off-peak EV kWh. The two
@@ -394,11 +412,12 @@ def build_sop_index(d):
 def place_energy(add, amount, start_ts, sop_idx, sop_ts, headroom_base, cap,
                  log=None):
     """Pour `amount` kWh into SOP intervals at/after start_ts, respecting a
-    destination cap of `cap` kWh per 15-min interval net of EV charging already
-    present. `cap` is the charger's power for shifted EV energy (CAP_KWH); for
-    house load in a household with no charger it is derived in main(). Mutates
-    `add`. Returns unplaced remainder (0 unless we run off the end of the data;
-    then we retry from the latest available overnight window).
+    destination cap of `cap` kWh per 15-min interval net of `headroom_base`,
+    the kWh already counted against the cap in each interval before this
+    shift (see THE DESTINATION CAP in the module docstring), and net of what
+    this shift already added. Mutates `add`. Returns unplaced remainder (0
+    unless we run off the end of the data; then we retry from the latest
+    available overnight window).
 
     `log`, when a list, receives one (destination index, kWh, backward) tuple
     per pour, in the order poured. It only observes; placement is identical
@@ -634,6 +653,31 @@ def high_power_census(periods, hours, imp, ev):
     return out
 
 
+def shift_channel_summary(periods, hours, imp_before, exp_before, load_after,
+                          imp_after, exp_after, absorbed):
+    """Published account of one scenario's channels (kWh, 0.1 resolution)."""
+    added = added_load(imp_before, load_after)
+    groups = np.array([destination_group(q, h) for q, h in zip(periods, hours)])
+    by_group = {g: float(absorbed[groups == g].sum()) for g in DESTINATION_GROUPS}
+    added_by_group = {g: float(added[groups == g].sum()) for g in DESTINATION_GROUPS}
+    if abs((imp_after.sum() - exp_after.sum())
+           - (np.sum(imp_before) - np.sum(exp_before))) > 1e-6:
+        raise SystemExit("behavior_rebuild: a shift changed the year's net energy")
+    return {
+        "kwh_added_to_destination_intervals": round(float(added.sum()), 1),
+        "kwh_added_by_destination_group": _r1(added_by_group),
+        "kwh_met_by_recorded_export": round(float(absorbed.sum()), 1),
+        "kwh_met_by_recorded_export_by_destination_group": _r1(by_group),
+        "kwh_added_to_import": round(float(added.sum() - absorbed.sum()), 1),
+        "destination_intervals_with_recorded_export":
+            int(((added > 1e-9) & (np.asarray(exp_before) > 0)).sum()),
+        "imports_kwh_after": round(float(imp_after.sum()), 1),
+        "exports_kwh_after": round(float(exp_after.sum()), 1),
+        "largest_interval_import_kwh_before": round(float(np.max(imp_before)), 3),
+        "largest_interval_import_kwh_after": round(float(imp_after.max()), 3),
+    }
+
+
 def _conserve(imp_in, out, what):
     """CLAUDE.md 1b: shifted load is MOVED, never lost. place_energy hands back
     anything it could not place (every destination interval at the cap for the
@@ -651,9 +695,66 @@ def _conserve(imp_in, out, what):
     return out
 
 
+def added_load(imp_before, imp_after):
+    """kWh a shift ADDED per interval: the positive part of the change in the
+    load series. Exact for these shifts, whose source intervals (on-peak,
+    off-peak) and destination intervals (super-off-peak) never coincide."""
+    return np.clip(np.asarray(imp_after, dtype=float)
+                   - np.asarray(imp_before, dtype=float), 0.0, None)
+
+
+def check_destination_cap(occupancy, added, cap, what):
+    """Fail closed unless every interval a shift added load to is at or below
+    the destination cap. `occupancy` is the kWh counted against the cap in
+    each interval AFTER every shift applied so far; `added` marks the
+    destination intervals. Independent of place_energy's own room test."""
+    occupancy = np.asarray(occupancy, dtype=float)
+    over = (np.asarray(added, dtype=float) > 1e-9) & (occupancy > cap + 1e-9)
+    if over.any():
+        raise SystemExit(
+            "behavior_rebuild: %s leaves %d destination interval(s) above the "
+            "%.4f kWh destination cap (largest %.4f kWh). The scenario is not "
+            "published." % (what, int(over.sum()), cap, float(occupancy[over].max())))
+
+
+def physical_channels(imp_before, exp_before, imp_after):
+    """(import, export, absorbed) per interval for a shifted load series.
+
+    imp_before / exp_before are the meter's two channels. imp_after is the
+    same year with load moved: imp_before minus the load removed from source
+    intervals plus the load added to destination intervals. Added load in an
+    interval first reduces the export recorded in that interval; only the
+    remainder raises import. Removed load reduces import and leaves export
+    as recorded. `absorbed` is the added kWh met by recorded export.
+
+    The 15-minute record cannot show whether load and export coincide inside
+    an interval; this rule assumes they do. The signed interval net
+    (import - export) is the same as pairing imp_after with exp_before, so a
+    consumer that reads only the net is unaffected; one that reads the two
+    channels separately is not. Fails closed on a negative channel or a
+    changed net."""
+    before = np.asarray(imp_before, dtype=float)
+    exp0 = np.asarray(exp_before, dtype=float)
+    after = np.asarray(imp_after, dtype=float)
+    absorbed = np.minimum(added_load(before, after), exp0)
+    imp = after - absorbed
+    exp = exp0 - absorbed
+    if (imp < -1e-9).any() or (exp < -1e-9).any() or (absorbed < 0).any():
+        raise SystemExit("behavior_rebuild: a shifted channel is negative")
+    if (exp > exp0 + 1e-12).any():
+        raise SystemExit("behavior_rebuild: a shift raised export above the "
+                         "meter's record")
+    if np.abs((imp - exp) - (after - exp0)).max(initial=0.0) > 1e-9:
+        raise SystemExit("behavior_rebuild: routing shifted load through "
+                         "recorded export changed an interval's net")
+    return np.clip(imp, 0.0, None), np.clip(exp, 0.0, None), absorbed
+
+
 def shift_ev(d, ev, sessions, session_mask, sop_idx, sop_ts, trace=None):
     """Move on-peak + off-peak EV energy of selected sessions to SOP starting
-    at the next midnight. Returns (new_imp, kwh_moved).
+    at the next midnight. Returns (new_load, kwh_moved): new_load is the
+    import series with the load moved and export untouched. Pass it to
+    physical_channels() for the import and export channels after the shift.
 
     No trip deadline or vehicle availability is checked (see the module
     docstring). `trace`, when a list, receives one record per moved session
@@ -679,18 +780,32 @@ def shift_ev(d, ev, sessions, session_mask, sop_idx, sop_ts, trace=None):
             trace.append({"src_idx": a + nz, "src_kwh": movable[nz],
                           "placed": log, "unplaced": float(left)})
         moved += amt - left
+    # EV occupancy after the shift: charging the shift left in place (every
+    # destination is super-off-peak, where no EV kWh is removed) plus the kWh
+    # placed. Checked at the destination intervals.
+    check_destination_cap(ev + add, add, CAP_KWH, "the EV shift")
     return _conserve(d.Consumption.values, imp + add, "the EV shift"), moved
 
 
-def shift_house(d, imp_in, ev, frac, sop_idx, sop_ts, cap, trace=None):
+def shift_house(d, imp_in, ev, frac, sop_idx, sop_ts, cap, trace=None, *,
+                occupied=None):
     """Move `frac` of remaining (non-EV) on-peak import, per day, to the next
     overnight SOP window (spread by the same fill rule, capped at `cap` kWh per
     destination interval).
+
+    `occupied` is the kWh already counted against `cap` in each interval
+    BEFORE this shift: with an EV, the detected EV charging left in the
+    interval plus the kWh an earlier EV shift placed there; with no EV, the
+    interval's whole import. Left out, it is the interval's whole import
+    (`imp_in`), the reading that counts the most against the cap. The shift
+    fills only the room left, and the occupancy after it is checked against
+    `cap` at every destination.
 
     `frac` is an ASSUMED movable share of every on-peak interval; no appliance
     is identified. `trace` is as in shift_ev, one record per day."""
     imp = imp_in.copy()
     add = np.zeros(len(d))
+    occupied = np.asarray(imp_in if occupied is None else occupied, dtype=float)
     p = d.p.values
     onpk = (p == "on")
     take = np.where(onpk, np.clip(imp - ev, 0, None) * frac, 0.0)
@@ -707,12 +822,13 @@ def shift_house(d, imp_in, ev, frac, sop_idx, sop_ts, cap, trace=None):
         imp[ii] -= take[ii]
         log = None if trace is None else []
         left = place_energy(add, amt, day + pd.Timedelta(days=1), sop_idx, sop_ts,
-                            ev, cap, log)
+                            occupied, cap, log)
         if trace is not None:
             nz = ii[np.nonzero(take[ii])[0]]
             trace.append({"src_idx": nz, "src_kwh": take[nz],
                           "placed": log, "unplaced": float(left)})
         moved += amt - left
+    check_destination_cap(occupied + add, add, cap, "the house-load shift")
     return _conserve(imp_in, imp + add, "the house-load shift"), moved
 
 
@@ -800,11 +916,30 @@ def main():
     ev_sop = ev[p == "sop"].sum()
     sop_idx, sop_ts = build_sop_index(d)
 
-    def run(imp_new, label):
+    imp0 = d.imp.values.astype(float)
+    exp0 = d.exp.values.astype(float)
+    channels = {}
+
+    def run(imp_new, label, key):
+        # Bill the two channels the shift leaves: added load is met by the
+        # export recorded in its interval before it raises import.
+        imp_p, exp_p, absorbed = physical_channels(imp0, exp0, imp_new)
         f = d.copy()
-        f["imp"] = imp_new
+        f["imp"], f["exp"] = imp_p, exp_p
         monthly = bill_monthly(f)
         tot = sum(monthly.values())
+        # The engine reads period sums of (import - export) and the positive
+        # interval net, both unchanged by the routing: the same year billed
+        # with the load series against the recorded export gives the same
+        # balance. Checked, not assumed.
+        g = d.copy()
+        g["imp"] = imp_new
+        if abs(tot - bill(g)) > 1e-6:
+            raise SystemExit("behavior_rebuild: scenario %s bills differently "
+                             "on the routed channels and on the load series"
+                             % key)
+        channels[key] = shift_channel_summary(p, d.hour.values, imp0, exp0,
+                                              imp_new, imp_p, exp_p, absorbed)
         return dict(label=label,
                     bill=round(tot, 2),
                     saved=round(base_bill - tot, 2),
@@ -838,6 +973,15 @@ def main():
     results["baseline"]["actual_billed_window"] = billed_window
     assumptions = {}
     ts = d.dt.values
+    EV_CAP = None if not EV_ANALYSIS else {
+        "kwh_per_15_minute_interval": round(CAP_KWH, 4),
+        "kw": CHARGER_KW,
+        "counts_against_cap": ("detected EV charging already in the interval "
+                               "plus the EV kWh the shift places there"),
+        "basis": "charger power (charger.kw, household intake)",
+        "whole_interval_import_capped": False,
+        "checked": "after the shift, at every destination interval",
+    }
     EV_LIMITS = {
         "kind": "compliance scenario",
         "trip_deadline_enforced": False,
@@ -859,22 +1003,23 @@ def main():
         traceA = []
         impA, movedA = shift_ev(d, ev, sessions, all_mask, sop_idx, sop_ts, traceA)
         assumptions["a"] = dict(
-            EV_LIMITS, selection="all detected sessions",
+            EV_LIMITS, destination_cap=EV_CAP, selection="all detected sessions",
             sessions_detected=len(sessions),
             shift_delay=shift_delay_diagnostics(ts, traceA, "EV session"))
-        a = run(impA, "a: EV-only, 100% compliance"); a["kwh_moved"] = round(movedA, 1)
+        a = run(impA, "a: EV-only, 100% compliance", "a"); a["kwh_moved"] = round(movedA, 1)
         results["scenarios"]["a"] = a
 
         # (b) EV-only, 80 %
         traceB = []
         impB, movedB = shift_ev(d, ev, sessions, mask80, sop_idx, sop_ts, traceB)
         assumptions["b"] = dict(
-            EV_LIMITS, selection="single seeded draw", selection_seed=SEED_80,
+            EV_LIMITS, destination_cap=EV_CAP, selection="single seeded draw",
+            selection_seed=SEED_80,
             selection_probability=P_80, selection_draws_run=1,
             sessions_detected=len(sessions),
             sessions_selected=int(sum(mask80)),
             shift_delay=shift_delay_diagnostics(ts, traceB, "EV session"))
-        b = run(impB, "b: EV-only, 80% compliance (seeded)")
+        b = run(impB, "b: EV-only, 80% compliance (seeded)", "b")
         b["kwh_moved"] = round(movedB, 1)
         # Two different counts, published apart: the draw SELECTS sessions,
         # and only a selected session holding on-peak or off-peak EV energy
@@ -887,6 +1032,23 @@ def main():
         # remaining-EV map after scenario (a) moves: EV left only in SOP intervals
         ev_left = np.where(np.isin(p, ["on", "off"]), 0.0, ev)
         house_cap = CAP_KWH          # destination cap: the charger's power
+        # What the house shift finds already counted against that cap: the EV
+        # charging left in each interval plus the kWh scenario (a) placed there.
+        house_occupied = ev_left + added_load(imp0, impA)
+        HOUSE_CAP = {
+            "kwh_per_15_minute_interval": round(CAP_KWH, 4),
+            "kw": CHARGER_KW,
+            "counts_against_cap": ("detected EV charging already in the interval, "
+                                   "the EV kWh scenario a places there, and the "
+                                   "house-load kWh this scenario places there"),
+            "basis_for_ev_energy": "charger power (charger.kw, household intake)",
+            "basis_for_house_load": "assumed",
+            "house_load_note": ("no evidence ties household load to the charger's "
+                                "rating; the same figure is applied as an assumed "
+                                "limit"),
+            "whole_interval_import_capped": False,
+            "checked": "after both shifts, at every destination interval",
+        }
         base_moved = movedA          # (c)/(d) sit on top of scenario (a)
         c_label, d_label = ("c: EV + 25% flexible house load",
                             "d: stretch - EV + 50% house load")
@@ -906,6 +1068,21 @@ def main():
         # window, but it may not create an interval draw the house has never
         # demonstrated. (Measured off this household's own meter, not assumed.)
         house_cap = float(np.max(d.imp.values))
+        # The cap is on the interval's whole import, so the house shift finds
+        # the existing import already counted against it.
+        house_occupied = impA
+        HOUSE_CAP = {
+            "kwh_per_15_minute_interval": round(house_cap, 4),
+            "kw": round(house_cap * 4, 4),
+            "counts_against_cap": ("the interval's whole import after the shift: "
+                                   "existing import plus the house-load kWh placed "
+                                   "there"),
+            "basis": ("the largest 15-minute import the meter recorded in the "
+                      "analysis year (measured)"),
+            "basis_as_a_limit_on_shifted_load": "assumed",
+            "whole_interval_import_capped": True,
+            "checked": "after the shift, at every destination interval",
+        }
         c_label, d_label = ("c: 25% flexible house load",
                             "d: stretch - 50% house load")
 
@@ -922,6 +1099,7 @@ def main():
                                   "interval's remaining non-EV import"),
             "deadline_enforced": False,
             "constraints_enforced": EV_LIMITS["constraints_enforced"],
+            "destination_cap": HOUSE_CAP,
             "house_shift_delay": shift_delay_diagnostics(
                 ts, trace, "one day of on-peak house load"),
         }
@@ -930,11 +1108,21 @@ def main():
             out["vehicle_availability_modeled"] = False
         return out
 
+    def final_cap_check(imp_new, what):
+        """The cap after BOTH shifts, from the finished series alone: what the
+        scenario added to each interval, on top of what was counted against
+        the cap before any shift (EV charging left in place, or with no EV
+        the interval's whole import)."""
+        added = added_load(imp0, imp_new)
+        before = ev_left if EV_ANALYSIS else imp0
+        check_destination_cap(before + added, added, house_cap, what)
+
     traceC = []
     impC, movedC_house = shift_house(d, impA, ev_left, 0.25, sop_idx, sop_ts,
-                                     house_cap, traceC)
+                                     house_cap, traceC, occupied=house_occupied)
     assumptions["c"] = house_assumptions(0.25, traceC)
-    c = run(impC, c_label)
+    final_cap_check(impC, "scenario c")
+    c = run(impC, c_label, "c")
     c["kwh_moved"] = round(base_moved + movedC_house, 1)
     c["house_kwh_moved"] = round(movedC_house, 1)
     results["scenarios"]["c"] = c
@@ -942,9 +1130,10 @@ def main():
     # (d) stretch: the same at 50 %
     traceD = []
     impD, movedD_house = shift_house(d, impA, ev_left, 0.50, sop_idx, sop_ts,
-                                     house_cap, traceD)
+                                     house_cap, traceD, occupied=house_occupied)
     assumptions["d"] = house_assumptions(0.50, traceD)
-    sd = run(impD, d_label)
+    final_cap_check(impD, "scenario d")
+    sd = run(impD, d_label, "d")
     sd["kwh_moved"] = round(base_moved + movedD_house, 1)
     sd["house_kwh_moved"] = round(movedD_house, 1)
     results["scenarios"]["d"] = sd
@@ -964,7 +1153,8 @@ def main():
             "datasheet), 90% RTE, export-charge + overnight SOP "
             "top-up, on-peak discharge")
     if EV_ANALYSIS:
-        bi2, be2 = battery_sim(d, impA, d.exp.values.copy(), charge_kw=BATT_CHARGE_KW)
+        impA_p, expA_p, _absorbedA = physical_channels(imp0, exp0, impA)
+        bi2, be2 = battery_sim(d, impA_p, expA_p, charge_kw=BATT_CHARGE_KW)
         f2 = d.copy(); f2["imp"], f2["exp"] = bi2, be2
         batt_after_a = a["bill"] - bill(f2)
 
@@ -1020,6 +1210,9 @@ def main():
                      "rule put them, by tariff band, read from the placement trace"),
             "band_definitions": BAND_DEFINITIONS,
             "pairing_for_cross_table": assumptions["a"]["shift_delay"]["pairing"],
+            "rounding": ("every figure is rounded to 0.1 kWh on its own, so the "
+                         "displayed components of a split can differ from the "
+                         "displayed total by 0.1 kWh"),
             "dollar_attribution": {
                 "per_band_dollar_share": "not_determined",
                 "saving_is_computed_for": ("the combined shift only: scenarios.a.saved "
@@ -1056,6 +1249,32 @@ def main():
         results["ev_shift_band_split"] = _not_applicable("the EV shift band split")
         results["high_power_intervals"] = _not_applicable(
             "the high-power interval census against detected EV charging")
+
+    # Added AFTER every existing key: the import and export channels each
+    # scenario leaves, which the re-bill above and the hardware models read.
+    results["shifted_load_channels"] = {
+        "what": ("the meter's import and export channels after each scenario's "
+                 "shift, and the shifted kWh met by rooftop export recorded in "
+                 "the destination interval"),
+        "rule": ("load added to an interval first reduces the export recorded "
+                 "in that interval; only the remainder raises import. Load "
+                 "removed from a source interval reduces import and leaves "
+                 "export as recorded"),
+        "coincidence_within_interval": "assumed",
+        "coincidence_note": ("a 15-minute record does not show whether load and "
+                             "export coincide inside an interval; the rule treats "
+                             "them as coincident"),
+        "effect_on_scenario_bills": ("none: the billing engine reads period sums "
+                                     "of import minus export and the positive "
+                                     "interval net, and the routing changes "
+                                     "neither. Each scenario is billed both ways "
+                                     "and the run stops if they differ"),
+        "read_by": ("battery and panel models that treat import and export "
+                    "separately take both channels from this routing"),
+        "band_definitions": {k: BAND_DEFINITIONS[k] for k in DESTINATION_GROUPS},
+        "scenarios": {k: channels.get(k, _not_applicable("the EV-only shift scenario"))
+                      for k in "abcd"},
+    }
 
     with open("behavior_rebuild.json", "w") as fh:
         json.dump(results, fh, indent=1)

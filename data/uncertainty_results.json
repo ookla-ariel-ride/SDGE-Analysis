@@ -96,17 +96,17 @@
     "within_10yr_warranty": false
    }
   },
-  "save1_nom_precise": 2412.0755978577185
+  "save1_nom_precise": 2412.0344763899816
  },
  "calibration": {
   "pre_nominal": 2463.36,
-  "mid_nominal": 2378.36,
+  "mid_nominal": 2378.3,
   "pre_nominal_single_pass": 2464.25,
-  "mid_nominal_single_pass": 2377.56,
+  "mid_nominal_single_pass": 2377.5,
   "steady_state_vs_single_pass_note": "pre_nominal/mid_nominal use a steady-state-converged SOC boundary; pre_nominal_single_pass/mid_nominal_single_pass use the same single-pass method as the committed battery_dispatch_policies.json and are what the $1 tie-out below checks against -- the ~$1-2 gap between the two conventions is the expected size of this SOC-boundary effect, not a discrepancy to resolve further.",
   "committed_pre": 2464.0,
   "committed_mid": 2378.0,
-  "generation_proxy_limitation_resolved": "The soiling and production-measurement-spread calibrations scale reconstructed GROSS production, not the Green Button 'Generation' column (net grid EXPORT, not gross PV production); scaling the export column directly understates the impact. See production_reconstruction below for the method, an energy-conservation check, and the comparison of the two scalings with a quantified mechanism (loss-side soil_slope_mid is 0.05605402062021063 under export-only scaling and 0.1392 under gross-production reallocation).",
+  "generation_proxy_limitation_resolved": "The soiling and production-measurement-spread calibrations scale reconstructed GROSS production, not the Green Button 'Generation' column (net grid EXPORT, not gross PV production); scaling the export column directly understates the impact. See production_reconstruction below for the method, an energy-conservation check, and the comparison of the two scalings with a quantified mechanism (loss-side soil_slope_mid is 0.05605402062021063 under export-only scaling and 0.1391 under gross-production reallocation).",
   "production_reconstruction": {
    "method": "gross production (P) reconstructed per hour from the SAM 8760 hourly series via P_hour = max(sam_load_hour - import_hour + export_hour, 0), the same identity threeway_production_validation.py's own derive_daily() uses (SAM's own hourly files are used as whole-home GROSS LOAD, not production directly; their sensing point and their independence from the Enphase production feed are not determined, so P is an arithmetic reconstruction, not an independently sensed series) -- allocated within each hour so every net-exporting interval gets at least its own net export (keeping the diagnostic implied-household-load figure non-negative everywhere, not a flat per-quarter split); the two DST transition dates take a conservative fallback instead of a misaligned SAM join (SAM's export is a flat 24-hour clock, Green Button is true wall clock). A gen_scale (soiling/production-measurement) scenario reduces the MEASURED export (gen0) directly by the production shortfall (loss = P*(1-gen_scale)), floored at 0, spilling any remainder into import only once export is fully exhausted -- export is tied to production and absorbs a shortfall first; import is load-driven and only ever grows, never shrinks, from a production loss -- instead of scaling the Green Button Generation/export column proportionally, which could never spill into import at all.",
    "gross_production_kwh": 16521.4,
@@ -125,29 +125,29 @@
      "as_of": "hardcoded constant in uncertainty_propagation.py, NOT re-derived at runtime: the loss-side slope that results when the Green Button Generation (net export) column alone is scaled by gen_scale"
     },
     "new_gross_production_reallocation": {
-     "soil_slope_mid": 0.1392184206614294,
+     "soil_slope_mid": 0.13912756994722145,
      "soil_slope_pre": 0.10366677136344492
     },
     "note": "Quantified mechanism for the gap between the two scalings: at this household's lossB (0.0528), 82 of 872 lost kWh/yr (~9%) is SELF-CONSUMED, not exported, so export-only scaling cannot see it -- losing it mostly increases IMPORT, billed near the full retail rate, not just export, billed at the lower NEM credit rate. Export-only scaling both undercounts the lost energy's magnitude (it sees only the smaller export column) AND misprices what it does count (attributing it all to the export-credit rate). soil_slope_mid/pre here are the LOSS-side slope specifically -- the quantity directly comparable to the single export-only loss fit -- not the surplus-side slope (see surplus_slope_fix below)."
    },
    "surplus_slope_fix": {
     "method": "save1_of() uses a separate soiling/production slope on each side. A real third dispatch rerun at the mirrored surplus scenario (gen_scale=1+lossB) fits soil_slope_surplus separately from the loss-side slope. old_extrapolated_estimate below is what a one-sided approach -- the loss-side slope extrapolated linearly to that same surplus point, mid_nominal * (1 + soil_slope_loss_mid * (-lossB)) -- predicts, compared against real_surplus_marginal, the value the surplus dispatch rerun returns.",
-    "soil_slope_loss_mid": 0.1392184206614294,
-    "soil_slope_surplus_mid": 0.19667405650422526,
-    "old_extrapolated_estimate": 2360.88,
-    "real_surplus_marginal": 2353.66,
-    "discrepancy_usd": 7.21,
-    "discrepancy_pct_of_mid_nominal": 0.3033,
+    "soil_slope_loss_mid": 0.13912756994722145,
+    "soil_slope_surplus_mid": 0.19672964053683203,
+    "old_extrapolated_estimate": 2360.83,
+    "real_surplus_marginal": 2353.6,
+    "discrepancy_usd": 7.23,
+    "discrepancy_pct_of_mid_nominal": 0.3041,
     "resolution": "save1_of() does not carry the ONE-SIDED EXTRAPOLATION discrepancy quantified above: it uses soil_slope_surplus, fit directly from this real surplus dispatch rerun, for every surplus-like draw (prod_noise > 1, i.e. (1 - prod_noise) < 0) instead of linearly extrapolating the loss-side slope, for any draw magnitude -- not just at this particular lossB point. The SEPARATE, smaller gap that averaging soil_slope_loss/surplus across mid/pre before applying them to the c-blended base_marginal produces is quantified in mid_pre_slope_unaveraging_fix below."
    }
   },
-  "soil_slope_two_sided_fix": "dispatch_calibration() fits the soiling/production slope separately on each side of nominal. Roughly half of production_measurement_spread's own Monte Carlo draws are surpluses (prod_noise>1), so it runs a real THIRD dispatch rerun at the mirrored surplus scenario (gen_scale=1+lossB) every time it regenerates, and fits soil_slope_surplus_mid/pre from it directly instead of extrapolating the loss-side slope: soil_slope_loss_mid=0.1392 vs soil_slope_surplus_mid=0.1967 (the surplus-side slope is genuinely steeper in magnitude, not a rounding artifact of the same underlying number). See production_reconstruction.surplus_slope_fix for the quantified comparison: extrapolating the loss-side slope to the real surplus point predicts $2,360.88 against the $2,353.66 the surplus rerun returns -- a $7.21 (0.30%) gap that save1_of()'s piecewise soil_slope_loss/soil_slope_surplus routing does not carry, for every surplus-like draw at any magnitude, not just at this particular lossB point. That is the ONE-SIDED EXTRAPOLATION gap specifically. The separate, smaller gap from averaging soil_slope_loss/surplus across mid/pre before applying them to the c-blended base_marginal is quantified in mid_pre_slope_unaveraging_fix below.",
+  "soil_slope_two_sided_fix": "dispatch_calibration() fits the soiling/production slope separately on each side of nominal. Roughly half of production_measurement_spread's own Monte Carlo draws are surpluses (prod_noise>1), so it runs a real THIRD dispatch rerun at the mirrored surplus scenario (gen_scale=1+lossB) every time it regenerates, and fits soil_slope_surplus_mid/pre from it directly instead of extrapolating the loss-side slope: soil_slope_loss_mid=0.1391 vs soil_slope_surplus_mid=0.1967 (the surplus-side slope is genuinely steeper in magnitude, not a rounding artifact of the same underlying number). See production_reconstruction.surplus_slope_fix for the quantified comparison: extrapolating the loss-side slope to the real surplus point predicts $2,360.83 against the $2,353.60 the surplus rerun returns -- a $7.23 (0.30%) gap that save1_of()'s piecewise soil_slope_loss/soil_slope_surplus routing does not carry, for every surplus-like draw at any magnitude, not just at this particular lossB point. That is the ONE-SIDED EXTRAPOLATION gap specifically. The separate, smaller gap from averaging soil_slope_loss/surplus across mid/pre before applying them to the c-blended base_marginal is quantified in mid_pre_slope_unaveraging_fix below.",
   "mid_pre_slope_unaveraging_fix": {
    "method": "save1_of() applies each side's OWN slope (rte_slope, soil_slope_loss, soil_slope_surplus; the mid- and pre-behavior calibration runs kept separate) to that side's OWN nominal value FIRST, then blends the two resulting dollar figures by c: c*(mid*factor_mid) + (1-c)*(pre*factor_pre). The old_averaged_slope_prediction fields below quantify the alternative: ONE slope per lever, averaged across the mid and pre runs, applied to the ALREADY c-blended base_marginal = c*mid + (1-c)*pre. At c=1 (pure post-behavior) that alternative uses a slope that is HALF pre-behavior and does not reproduce the mid-only calibration point exactly.",
    "soil_surplus_point_mid": {
-    "real": 2353.66,
-    "old_averaged_slope_prediction": 2355.84,
-    "new_own_side_slope_prediction": 2353.66,
+    "real": 2353.6,
+    "old_averaged_slope_prediction": 2355.78,
+    "new_own_side_slope_prediction": 2353.6,
     "note": "the own-side prediction matches 'real' exactly (both sides of a 2-point fit, {nominal, surplus}, pass through both points by construction) -- the averaged-slope prediction does not, since it uses a slope that is half pre-behavior at a pure-mid (c=1) scenario."
    },
    "soil_surplus_point_pre": {
@@ -158,19 +158,19 @@
    },
    "rte_points_mid": {
     "0.85": {
-     "real": 2316.33,
-     "old_averaged_slope_prediction": 2316.98,
-     "new_own_side_slope_prediction": 2319.28
+     "real": 2316.28,
+     "old_averaged_slope_prediction": 2316.93,
+     "new_own_side_slope_prediction": 2319.23
     },
     "0.9": {
-     "real": 2378.36,
-     "old_averaged_slope_prediction": 2378.36,
-     "new_own_side_slope_prediction": 2378.36
+     "real": 2378.3,
+     "old_averaged_slope_prediction": 2378.3,
+     "new_own_side_slope_prediction": 2378.3
     },
     "0.95": {
-     "real": 2434.48,
-     "old_averaged_slope_prediction": 2439.73,
-     "new_own_side_slope_prediction": 2437.43
+     "real": 2434.42,
+     "old_averaged_slope_prediction": 2439.67,
+     "new_own_side_slope_prediction": 2437.37
     }
    },
    "rte_points_pre": {
@@ -192,18 +192,18 @@
    },
    "rte_residual_note": "Unlike the soil slopes, RTE_LO/RTE_NOM/RTE_HI are fit together by LEAST SQUARES across all THREE points (not two separate 2-point fits), so the own-side slope does not exactly reproduce RTE_LO/RTE_HI -- a real dispatch relationship is not perfectly linear across all three RTE draws, and a single best-fit line cannot pass through three non-collinear points exactly. Keeping the mid and pre slopes separate removes the mid/pre-AVERAGING contribution to that gap but does not and cannot remove the separate least-squares-fit residual itself. Relative to the averaged-slope alternative, that residual does NOT shrink uniformly, and the direction is NOT consistent between the mid and pre sides: at this household's real calibration, the mid side is WORSE at RTE_LO and BETTER at RTE_HI, while the pre side is the OPPOSITE -- BETTER at RTE_LO and WORSE at RTE_HI (the averaged-slope error partially cancels the independent 3-point-fit residual on whichever side/point it coincidentally lines up with, with no consistent pattern across sides). Both sides remain well under 0.2% either way regardless of direction -- see rte_points_mid/rte_points_pre above for the exact numbers. The symmetric soil_surplus_point_pre/rte_points_pre blocks quantify the c=0 side: it is exact for soil_slope_surplus the same way c=1 is."
   },
-  "rte_slope_mid": 0.49674945414479715,
+  "rte_slope_mid": 0.4967694606619151,
   "rte_slope_pre": 0.5354315667910722,
-  "soil_slope_loss_mid": 0.1392184206614294,
+  "soil_slope_loss_mid": 0.13912756994722145,
   "soil_slope_loss_pre": 0.10366677136344492,
-  "soil_slope_surplus_mid": 0.19667405650422526,
+  "soil_slope_surplus_mid": 0.19672964053683203,
   "soil_slope_surplus_pre": 0.16202092200001866,
   "lossA": 0.0,
   "lossB": 0.05279410891383099,
   "rte_calibration_points_mid": {
-   "0.85": 2316.3340274654865,
-   "0.9": 2378.3570332124546,
-   "0.95": 2434.4787832664592
+   "0.85": 2316.2761724654865,
+   "0.9": 2378.2992948791207,
+   "0.95": 2434.422818266458
   },
   "rte_calibration_points_pre": {
    "0.85": 2394.4897056063255,
@@ -211,9 +211,9 @@
    "0.95": 2526.3860395826237
   },
   "soil_calibration_points_mid": {
-   "-0.05279410891383099": 2353.662001405185,
-   "0.0": 2378.3570332124546,
-   "0.05279410891383099": 2395.8377492128284
+   "-0.05279410891383099": 2353.5978834405296,
+   "0.0": 2378.2992948791207,
+   "0.05279410891383099": 2395.7681792746794
   },
   "soil_calibration_points_pre": {
    "-0.05279410891383099": 2442.293913796845,
@@ -242,25 +242,25 @@
   "npv": {
    "4pct": {
     "10yr": {
-     "median": 8854,
+     "median": 8853,
      "p10": 4131,
      "p90": 14491
     },
     "15yr": {
      "median": 20944,
      "p10": 11205,
-     "p90": 35083
+     "p90": 35081
     }
    },
    "7pct": {
     "10yr": {
      "median": 5494,
-     "p10": 1477,
-     "p90": 10168
+     "p10": 1476,
+     "p90": 10167
     },
     "15yr": {
-     "median": 13881,
-     "p10": 6496,
+     "median": 13880,
+     "p10": 6495,
      "p90": 24271
     }
    }
@@ -278,7 +278,7 @@
      6.3
     ],
     "swing_yr": 1.5,
-    "swing_yr_precise": 1.5016456710744261
+    "swing_yr_precise": 1.5016640738103764
    },
    "escalation": {
     "payback_range_yr": [
@@ -286,7 +286,7 @@
      6.4
     ],
     "swing_yr": 1.4,
-    "swing_yr_precise": 1.387082147817666
+    "swing_yr_precise": 1.3871259127229756
    },
    "degradation": {
     "payback_range_yr": [
@@ -294,7 +294,7 @@
      5.7
     ],
     "swing_yr": 0.2,
-    "swing_yr_precise": 0.24019108317951243
+    "swing_yr_precise": 0.2401996191485507
    },
    "ev_persistence": {
     "payback_range_yr": [
@@ -302,7 +302,7 @@
      5.6
     ],
     "swing_yr": 0.2,
-    "swing_yr_precise": 0.1690507344427976
+    "swing_yr_precise": 0.1691797295174
    },
    "soiling": {
     "payback_range_yr": [
@@ -310,7 +310,7 @@
      5.5
     ],
     "swing_yr": 0.0,
-    "swing_yr_precise": 0.03291921489894811
+    "swing_yr_precise": 0.03290429094864855
    },
    "round_trip_efficiency": {
     "payback_range_yr": [
@@ -318,7 +318,7 @@
      5.7
     ],
     "swing_yr": 0.3,
-    "swing_yr_precise": 0.25147427857419213
+    "swing_yr_precise": 0.25148518672164144
    },
    "production_measurement_spread": {
     "payback_range_yr": [
@@ -326,7 +326,7 @@
      5.6
     ],
     "swing_yr": 0.0,
-    "swing_yr_precise": 0.045736253644721
+    "swing_yr_precise": 0.0457249512427671
    }
   },
   "ranked_by_swing": [

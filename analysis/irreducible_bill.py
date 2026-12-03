@@ -22,9 +22,11 @@ model uses this interval-net basis; exact utility replication remains unresolved
 fixed dollar floor. Its energy base can change under a purchase.
 
 THE QUESTION. Every payback this repo quotes (package_results.json's LOW/MID/
-HIGH) is against a PROJECTED ANNUAL BILL. This script states the STRICT,
+HIGH) is against a MODELED ANNUAL BALANCE BEFORE SETTLEMENT (the key names
+say "projected bill"; data/package_results.json's quantity_label states what
+the quantity is). This script states the STRICT,
 unconditional floor (the fixed charge alone) in dollars and as a percentage
-of the 12-month billed total and of each package's projected bill; it also
+of the 12-month billed total and of each package's modeled balance; it also
 reports non-bypassable charges as a separate, clearly-labeled figure --
 historical bill dollars or conditional package-model estimates,
 but not part of the "no purchase can ever remove this" claim -- so a reader
@@ -151,7 +153,7 @@ case-by-case, not one-directional; a SECOND adversarial review then found
 that fix had only made the non-bypassable term current-vintage, leaving the
 fixed-charge term historical -- see build_package_floor_fractions()'s
 docstring for that fix, which prices both terms of the per-package figures
-at the same current rate vintage as the projected bill they are compared
+at the same current rate vintage as the modeled balance they are compared
 against; a THIRD adversarial review then found that even after both terms
 were vintage-consistent, the two terms were still being SUMMED into one
 "floor" and both called irreducible -- fixed here by reporting them
@@ -739,11 +741,14 @@ def compute_package_gross_imports():
     within GROSS_IMPORT_SANITY_FRACTION of printed historical NBC usage.
     The fixed model year differs from build_floor()'s historical bill window;
     this is a coarse magnitude guard, not a same-window reconciliation.
-    LOW's raw gross imports
+    LOW's raw gross imports plus the shifted kWh met by recorded export
     must equal the baseline's EXACTLY: both free-fix shifts only move energy
     the household already drew (and behavior_rebuild's _conserve() already
     refuses a run that drops or invents energy), so a timing-only scenario
-    cannot change the annual gross-import total at all -- if it ever does,
+    cannot change the annual load total at all. LOW's gross import alone is
+    lower than the baseline's by the shifted kWh that land in an interval
+    with recorded export (battery_dispatch_policies.free_fix_channels()
+    routes added load through that export first) -- if the total ever moves,
     something in the reused pipeline is not doing what its own docstring says,
     and this must fail closed rather than publish a wrong LOW figure. The
     check holds for either branch, which is why it is stated about the fix
@@ -781,15 +786,27 @@ def compute_package_gross_imports():
     # nothing, so LOW was the bare baseline and MID/HIGH dispatched the battery
     # on an unshifted year while package_results.json's own LOW/MID/HIGH were
     # scenario c -- two pipelines under one set of package names.
-    imp_sh, moved, free_fix_scenario = bdp.free_fix_shift(d, imp0)
+    #
+    # Both meter channels after the fix come from free_fix_channels(): load the
+    # fix adds to an interval reduces the export recorded there before it
+    # raises import. LOW's gross import is therefore the baseline's minus the
+    # shifted kWh met by recorded export (LOW.kwh_met_by_export), and MID/HIGH
+    # dispatch on those two channels. The interval net is the same as the load
+    # series against the recorded export, so LOW's nbc_kwh does not depend on
+    # the routing. The conservation guard reads the load total: import plus
+    # the kWh met by export.
+    imp_sh, exp_sh, moved, free_fix_scenario, met_by_export = (
+        bdp.free_fix_channels(d, imp0, gen0))
     low_gross_kwh = float(imp_sh.sum())
-    if abs(low_gross_kwh - baseline_gross_kwh) > EPS:
+    low_load_kwh = low_gross_kwh + met_by_export
+    if abs(low_load_kwh - baseline_gross_kwh) > EPS:
         _shift_fn = ("behavior_rebuild.shift_ev()" if free_fix_scenario == "a"
                      else "behavior_rebuild.shift_house()")
         raise SystemExit(
             "compute_package_gross_imports: LOW's free-behavior-fix gross "
-            f"imports (behavior scenario {free_fix_scenario}, "
-            f"{low_gross_kwh:.3f} kWh) differ from the baseline "
+            f"imports plus the shifted kWh met by recorded export "
+            f"(behavior scenario {free_fix_scenario}, "
+            f"{low_load_kwh:.3f} kWh) differ from the baseline "
             f"({baseline_gross_kwh:.3f} kWh) by more than floating-point "
             f"rounding -- {_shift_fn} is supposed to only move "
             "WHEN energy is drawn, never the annual total; refusing to "
@@ -803,12 +820,12 @@ def compute_package_gross_imports():
     # passed no charge_kw at all, silently defaulting to the OLD symmetric
     # 11.5 kW charge behavior for both -- missed entirely by issue #40's
     # original consumer audit (Codex adversarial review caught it).
-    mid_imp, mid_exp, mid_served, _ = bdp.run_batt(d, imp_sh, gen0, 13.5,
+    mid_imp, mid_exp, mid_served, _ = bdp.run_batt(d, imp_sh, exp_sh, 13.5,
                                              bdp.PUBLISHED_POLICY,
                                              charge_kw=bdp.CHARGE_KW)
     mid_gross_kwh = float(mid_imp.sum())
 
-    high_imp, high_exp, high_served, _ = bdp.run_batt(d, imp_sh, gen0, 27.0,
+    high_imp, high_exp, high_served, _ = bdp.run_batt(d, imp_sh, exp_sh, 27.0,
                                                bdp.PUBLISHED_POLICY,
                                                charge_kw=bdp.CHARGE_KW_WITH_EXPANSION)
     high_gross_kwh = float(high_imp.sum())
@@ -818,7 +835,8 @@ def compute_package_gross_imports():
     return {
         "baseline_gross_kwh": round(baseline_gross_kwh, 1),
         "baseline_nbc_kwh": round(float(R.nbc_kwh(imp0, gen0).sum()), 6),
-        "LOW": {"gross_kwh": round(low_gross_kwh, 1), "nbc_kwh": round(float(R.nbc_kwh(imp_sh, gen0).sum()), 6)},
+        "LOW": {"gross_kwh": round(low_gross_kwh, 1), "nbc_kwh": round(float(R.nbc_kwh(imp_sh, exp_sh).sum()), 6),
+                "kwh_met_by_export": round(met_by_export, 1)},
         "MID": {"gross_kwh": round(mid_gross_kwh, 1), "nbc_kwh": round(float(R.nbc_kwh(mid_imp, mid_exp).sum()), 6), "kwh_served": round(mid_served, 1)},
         "HIGH": {"gross_kwh": round(high_gross_kwh, 1), "nbc_kwh": round(float(R.nbc_kwh(high_imp, high_exp).sum()), 6), "kwh_served": round(high_served, 1)},
         "kwh_moved_free_fix": round(moved, 1),
@@ -827,13 +845,15 @@ def compute_package_gross_imports():
         "method": (
             "behavior_rebuild.load() on the raw Green Button interval export "
             "(private/1-raw-data/" + RAW_INTERVAL_GLOB + "), battery_dispatch_"
-            "policies.free_fix_shift() for the free behavior fix every package "
+            "policies.free_fix_channels() for the free behavior fix every package "
             "sits on top of -- behavior scenario " + free_fix_scenario + ", "
             + ("the 100%-compliance EV charge reschedule"
                if free_fix_scenario == "a"
                else "the flexible on-peak house-load shift, since "
                     "household.has_ev is false")
-            + ", applied with behavior_rebuild.py's own shift function -- "
+            + ", applied with behavior_rebuild.py's own shift function, "
+            "with load added to an interval met by that interval's recorded "
+            "export before it raises import -- "
             "then battery_dispatch_policies.run_batt("
             "..., PUBLISHED_POLICY, charge_kw=...) at 13.5 kWh / 5 kW charge "
             "(MID) and "
@@ -980,7 +1000,8 @@ def _load_packages_doc(gross):
 
 
 def build_package_floor_fractions(floor, gross):
-    """What fraction of each LOW/MID/HIGH package's projected annual bill
+    """What fraction of each LOW/MID/HIGH package's modeled annual balance
+    before settlement (the key names say "projected bill"; see QUANTITY_LABEL)
     (data/package_results.json, current-rate model) is the STRICT floor
     (fixed charge alone), reported with full confidence -- and, SEPARATELY,
     what fraction is non-bypassable charges AT THIS PACKAGE'S OWN MODELED
@@ -993,7 +1014,7 @@ def build_package_floor_fractions(floor, gross):
     ONE RATE VINTAGE FOR THIS WHOLE COMPUTATION (Finding 1, issue #7 SECOND
     adversarial review -- CLAUDE.md 9's rule). The denominator,
     projected_bill_current_rates_yr, is a fully current-rate, 365-day MODELED
-    bill (rates.bill_nem_monthly() at constant current rates, via
+    signed balance before settlement (rates.bill_nem_monthly() at constant current rates, via
     data/package_results.json):
       1. strictly_irreducible_usd = annual_days x rates.BSC (the current
          per-day Base Services Charge), where annual_days is
@@ -1525,6 +1546,23 @@ def build_nbc_gross_check(rows):
     }
 
 
+QUANTITY_LABEL = (
+    "projected_bill_current_rates_yr (in baseline_floor and in each "
+    "package_floor_fractions entry) is a modeled signed annual balance before "
+    "settlement at current rates, read from data/package_results.json "
+    "(model_baseline_current_rates and packages[*]."
+    "projected_bill_current_rates_yr; that file's quantity_label). It is not "
+    "a payable bill, a projected bill or a monthly bill: no annual true-up, "
+    "credit forfeiture or minimum charge is applied, and the settled amount "
+    "is not determined. Every *_fraction_of_projected_bill is a share of "
+    "that modeled balance; the key names are kept for their readers. The "
+    "actual billed amounts are separate and are labeled as such: "
+    "twelve_month_floor.total_current_charges_usd is ACTUAL: the sum of each "
+    "billing period's printed current charges over the periods that "
+    "twelve_month_floor lists (window_period_count of them), billed at the "
+    "tariffs then in force.")
+
+
 CAVEAT = (
     "strictly_irreducible_usd, in BOTH twelve_month_floor and "
     "package_floor_fractions, is the ONLY figure in this artifact that is a "
@@ -1547,7 +1585,8 @@ CAVEAT = (
     "or re-derived directly from statement text; nothing in it is modeled or "
     "projected forward at a different rate vintage. package_floor_fractions "
     "answers a DIFFERENT question: what share of a fully CURRENT-rate "
-    "projected bill (data/package_results.json) is each component. Both of "
+    "modeled annual balance before settlement (data/package_results.json; "
+    "see quantity_label) is each component. Both of "
     "its components are current-rate-vintage, matching the denominator they "
     "are divided into -- non_bypassable_usd is a per-package RECOMPUTATION "
     "(see build_package_floor_fractions()'s and "
@@ -1560,7 +1599,7 @@ CAVEAT = (
     "deliberately NOT reconciled against twelve_month_floor's historical "
     "figures -- the two sections answer different questions (what actually "
     "happened over 12 real months, vs. what fraction of a current-rate "
-    "projected bill each component is) and mixing their vintages would compare unlike "
+    "modeled annual balance before settlement each component is) and mixing their vintages would compare unlike "
     "quantities. The two vintage-consistent terms are NOT summed into one 'floor' "
     "and are NOT both called irreducible -- non_bypassable_usd is a per-package "
     "recomputation, and on this corpus MID and HIGH's own modeled gross "
@@ -1725,6 +1764,7 @@ def build():
         "minimum_bill_provision": min_bill,
         "nbc_gross_reverification": nbc_check,
         "caveat": CAVEAT,
+        "quantity_label": QUANTITY_LABEL,
         "provenance": {
             "bill_periods_electric_csv": {"file": "data/bill_periods_electric.csv",
                                           "rows": len(periods)},
@@ -1767,12 +1807,12 @@ def main():
         print(f"  {name}: strict floor is "
               f"{pf['strictly_irreducible_fraction_of_projected_bill']*100:.1f}%, "
               f"+ non-bypassable {pf['non_bypassable_fraction_of_projected_bill']*100:.1f}%, "
-              f"of the projected ${pf['projected_bill_current_rates_yr']}/yr bill")
+              f"of the modeled ${pf['projected_bill_current_rates_yr']}/yr balance before settlement")
     bf = result["baseline_floor"]
     print(f"  baseline (no package), current rates: strict floor is "
           f"{bf['strictly_irreducible_fraction_of_projected_bill']*100:.1f}%, "
           f"+ non-bypassable {bf['non_bypassable_fraction_of_projected_bill']*100:.1f}%, "
-          f"of the projected ${bf['projected_bill_current_rates_yr']}/yr bill")
+          f"of the modeled ${bf['projected_bill_current_rates_yr']}/yr balance before settlement")
     mb = result["minimum_bill_provision"]
     print(f"  minimum-bill annual trigger basis: {mb['annual_trigger_basis']} "
           f"({mb['annual_trigger_true_up_date']}): "

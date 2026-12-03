@@ -26,10 +26,10 @@ independently proves CEA's charged per-TOU generation rate never moved once
 across the fixed 13-period audit and is IDENTICAL to rates.CEA's current table --
 re-verified fresh here, against these specific 13 periods, not assumed from
 that module's docstring (see "GENERATION RATE VINTAGE IS ZERO, BY EVIDENCE"
-below). The true cause of that -$281.59 was almost entirely the SAME
-TOU-window-shape confound this script already named as a residual_total
-candidate, showing up in generation dollars specifically -- now quantified
-instead of "not determined." A SECOND Codex review pass then found that the
+below). That -$281.59 is a billed-versus-modeled generation difference; the
+TOU-window-shape confound this script already names as a residual_total
+candidate is one candidate contributor to it, and its share is not
+determined (no run changes only the TOU calendar). A SECOND Codex review pass then found that the
 6-term version's generation_tou_window_effect was still not purely a
 window-shape effect: it silently carried two real, small, unmodeled
 generation-side line items -- CEA's "Clean Impact Plus" (CIP) per-kWh product
@@ -37,8 +37,9 @@ adder and a per-period state surcharge tax -- that have no rates.py
 counterpart at all, so they cannot support a vintage OR a window-shape claim;
 they are just real money bmn.bill()'s model never counts, in every year. Both
 are now separated into their own terms (cip_adder_usd, state_surcharge_tax_
-usd), narrowing generation_tou_window_effect to what the TOU-window-shape
-confound can actually support. This is the corrected, 8-term version.)
+usd), narrowing generation_tou_window_effect to billed TOU-only generation
+dollars minus the continuous-window model, plus the restart artifact. This
+is the corrected, 8-term version.)
 
     native_window_total   billing_model_nem's own native rolling window
                            (2025-07-24..2026-07-23), current vintage
@@ -56,14 +57,18 @@ confound can actually support. This is the corrected, 8-term version.)
                            NOT a vintage effect -- CEA's charged rate is
                            proven flat and equal to today's, so there is no
                            rate-vintage story to tell here. This is instead a
-                           quantified measurement of the TOU-window-shape
-                           confound (rates.period_at()'s CURRENT window shape
-                           applied to historical interval kWh, misclassifying
-                           it between on/off/super-off-peak relative to the
-                           window shape actually in force -- same confound
+                           MEASURED DIFFERENCE: billed TOU-only generation
+                           dollars minus the continuous-window model of them,
+                           plus a folded-in per-bill-period-restart artifact
+                           on delivery/PCIA. The TOU-window-shape confound
+                           (rates.period_at()'s CURRENT window shape applied
+                           to historical interval kWh -- the confound
                            residual_total's own candidate list already names)
-                           acting on generation dollars specifically, plus a
-                           small folded-in per-bill-period-restart artifact
+                           is one candidate contributor; attribution to window
+                           shape alone is NOT established, because no run
+                           changes only the TOU calendar. The key name is kept
+                           for its readers (see the artifact's
+                           generation_tou_window_effect_meaning)
                            -- see "GENERATION RATE VINTAGE IS ZERO, BY
                            EVIDENCE" and "THE RESTART ARTIFACT" below. The CIP
                            adder and the state surcharge tax are DELIBERATELY
@@ -179,16 +184,18 @@ is nothing to price).
 
 generation_clean_tou_effect (= generation_tou_actual_sum - the continuous-
 window, current-vintage-priced CEA generation total, computed by
-_continuous_current_vintage_components()) is the properly, PURELY isolated
-TOU-window effect on generation dollars: interval kWh gets bucketed into
+_continuous_current_vintage_components()) is a billed-versus-modeled
+difference in TOU-only generation dollars. It is NOT a purely isolated
+TOU-window effect: no run reprices the same intervals with only the TOU
+calendar changed. One candidate contributor: interval kWh gets bucketed into
 on/off/super-off-peak using rates.period_at()'s CURRENT window shape
 (billing_model_nem.load(), applied uniformly to every historical date -- the
 SAME limitation _residual_concentration_note documents for delivery/PCIA/NBC),
 so kWh that was actually billed in one TOU bucket under the window shape in
-force at the time can be modeled in a DIFFERENT bucket here. Since CEA's
-on/off/sop rates differ by roughly $0.11-0.47/kWh, even a modest amount of
-reclassified kWh produces a real dollar gap -- quantified, not "not
-determined," now that generation's rate vintage is proven zero.
+force at the time can be modeled in a DIFFERENT bucket here. CEA's
+on/off/sop rates differ by roughly $0.11-0.47/kWh, so kWh classified into a
+different bucket is priced differently. The difference is quantified; the
+share of it that the TOU calendar causes is not determined.
 generation_tou_actual_sum (= generation_actual_sum - cip_adder_usd -
 state_surcharge_tax_usd) is the real billed generation dollars with the two
 known, real, non-modeled line items subtracted out FIRST (a second Codex
@@ -196,8 +203,9 @@ review finding: an earlier version of this computation compared the FULL real
 generation total, CIP and the surcharge tax included, against the TOU-only
 model, silently folding two real-but-unmodeled line items into a figure
 reported as a pure TOU-window-shape effect). What remains in generation_
-clean_tou_effect after that subtraction is believed to be predominantly the
-TOU-window-shape confound plus ordinary rounding; _verify_and_compute_
+clean_tou_effect after that subtraction is not attributed to one cause: the
+TOU-window-shape confound and ordinary rounding are candidate contributors,
+and this script does not separate them; _verify_and_compute_
 generation_side_fees() independently confirms, for every period, that the
 three real TOU-cell dollars plus the CIP adder plus the surcharge tax
 reconstruct the real cca_generation figure to the cent, so no OTHER
@@ -263,8 +271,9 @@ boundary, read at the top of that module -- do not re-derive it here, cite it):
     identically in both the current-vintage and own-vintage totals, so it
     cancels out of delivery_vintage_effect by construction. The gap between
     that real total and a current-vintage CEA model of it splits into THREE
-    terms, none of them a vintage effect: generation_tou_window_effect (the
-    TOU-window-shape confound plus the restart artifact), cip_adder_usd, and
+    terms, none of them a vintage effect: generation_tou_window_effect (billed
+    TOU-only generation dollars minus the continuous-window model, plus the
+    restart artifact; cause not isolated), cip_adder_usd, and
     state_surcharge_tax_usd (the latter two: real, unmodeled line items with
     no rates.py counterpart at all).
   * PCIA, NBC -- genuinely not sourceable historically at all (no committed
@@ -1029,8 +1038,9 @@ def _aggregate(per_period, native_window_total,
     generation_tou_actual_sum = generation_actual_sum - cip_adder_usd - state_surcharge_tax_usd
 
     # generation_clean_tou_effect: real TOU-only generation dollars vs.
-    # bmn.bill()'s continuous-window CEA-priced model -- NOW the properly,
-    # PURELY isolated TOU-window-shape effect on generation (module
+    # bmn.bill()'s continuous-window CEA-priced model -- a measured
+    # billed-versus-modeled difference, not an isolated TOU-window-shape
+    # effect: nothing here changes only the calendar (module
     # docstring, "GENERATION RATE VINTAGE IS ZERO, BY EVIDENCE"). Diagnostic,
     # reported for transparency; NOT itself one of the identity terms.
     generation_clean_tou_effect = generation_tou_actual_sum - continuous_components["generation"]
@@ -1179,6 +1189,31 @@ def _kwh_reconciliation_notes(per_period):
 # rebuilding TOU assignment from historical windows (out of scope here).
 _TOU_WINDOW_CHANGE_DATE = dt.date(2026, 3, 1)
 
+# Labels for three keys whose NAMES are kept for their readers. A name that
+# reads as a cause ("window effect", "artifact") is not evidence of that
+# cause, so each key carries a sibling *_meaning string that states what was
+# measured and what is not established.
+GENERATION_CLEAN_TOU_EFFECT_MEANING = (
+    "Measured difference, not an isolated cause: billed TOU-only generation "
+    "dollars (billed generation minus the CIP adder and the state surcharge "
+    "tax) minus the continuous-window, current-rate model of the same "
+    "bill-aligned window. No run changes only the TOU calendar, so "
+    "attribution of this difference to TOU-window shape alone is not "
+    "established; the share that the calendar causes is not determined.")
+DELIVERY_PCIA_RESTART_MEANING = (
+    "Delivery and PCIA dollars summed from one netting calculation per bill "
+    "period, minus the same dollars from one continuous-window calculation "
+    "(delivery_restart_artifact_usd + pcia_restart_artifact_usd). A "
+    "netting-restart difference between two model computations; not a "
+    "generation dollar and not a TOU-window-shape effect.")
+GENERATION_TOU_WINDOW_EFFECT_MEANING = (
+    "The identity term: generation_clean_tou_effect + "
+    "delivery_pcia_restart_artifact_usd. It is the billed-versus-modeled "
+    "difference in TOU-only generation dollars plus the delivery/PCIA "
+    "netting-restart component. The key name does not establish a cause: "
+    "attribution to TOU-window shape alone is not established, because no "
+    "run changes only the TOU calendar.")
+
 
 def _residual_concentration_note(per_period):
     """Whether the residual concentrates before/after the one documented TOU-
@@ -1248,33 +1283,39 @@ def _build_notes(per_period, agg):
             "assume zero generation-vintage effect."),
         generation_tou_window_effect_explanation=(
             f"generation_tou_window_effect (${generation_tou_window_effect:+.2f}) is "
-            "NOT a vintage effect (see generation_rate_vintage_is_zero_by_evidence) "
-            "-- it is a quantified measurement of the SAME TOU-window-shape "
-            "confound this script's residual_concentration note already documents "
-            "for delivery/PCIA/NBC, determined for generation dollars specifically "
-            "rather than folded into 'not determined.' "
-            "billing_model_nem.load() assigns every historical 15-minute interval's "
-            "TOU period via rates.period_at()'s CURRENT window shape, applied "
-            "uniformly to every historical date; the real statements billed "
-            "generation against kWh bucketed by whichever window shape was "
-            "actually in force on each date. Since CEA's on/off/sop rates differ "
-            "by roughly $0.11-0.47/kWh, reclassified kWh produces a real dollar "
-            f"gap: generation_clean_tou_effect (${generation_clean_tou_effect:+.2f}) "
+            "a MEASURED DIFFERENCE with two components, not an isolated effect of "
+            "the TOU calendar. The key name is kept for its readers; see "
+            "generation_tou_window_effect_meaning. It is NOT a vintage effect "
+            "(see generation_rate_vintage_is_zero_by_evidence). Component 1: "
+            f"generation_clean_tou_effect (${generation_clean_tou_effect:+.2f}) "
             "is real billed TOU-cell generation dollars ONLY -- the CIP adder and "
             "the state surcharge tax are subtracted out first (see cip_adder_usd_"
             "explanation and state_surcharge_tax_usd_explanation; comparing the FULL "
             "real generation total, both adders included, against the TOU-only "
-            "model would fold two real-but-unmodeled line items into a figure "
-            "presented as a pure TOU-window-shape effect) -- minus the continuous-"
+            "model would fold two real-but-unmodeled line items into the "
+            "difference) -- minus the continuous-"
             "window, current-vintage-priced CEA model of them "
-            "(_continuous_current_vintage_components()). "
-            f"generation_tou_window_effect adds delivery_pcia_restart_artifact_usd "
-            f"(${delivery_pcia_restart_artifact:+.2f}) on top of "
-            "generation_clean_tou_effect -- see delivery_pcia_restart_artifact_usd's "
+            "(_continuous_current_vintage_components()). Component 2: "
+            f"delivery_pcia_restart_artifact_usd (${delivery_pcia_restart_artifact:+.2f}), "
+            "a delivery/PCIA netting-restart amount that is not a generation "
+            "dollar at all -- see delivery_pcia_restart_artifact_usd's "
             "own note for what that is and why it lands here rather than in "
-            "fixed_charge_vintage_effect. What remains in generation_clean_tou_"
-            "effect after separating the two known adders is believed to be "
-            "predominantly the TOU-window-shape confound plus ordinary rounding; "
+            "fixed_charge_vintage_effect. "
+            "ATTRIBUTION TO TOU-WINDOW SHAPE ALONE IS NOT ESTABLISHED: no run in "
+            "this script reprices the same intervals with only the TOU calendar "
+            "changed, so the share of the generation difference that the calendar "
+            "causes is not determined. What IS established: "
+            "billing_model_nem.load() assigns every historical 15-minute interval's "
+            "TOU period via rates.period_at()'s CURRENT window shape, applied "
+            "uniformly to every historical date; the real statements billed "
+            "generation against kWh bucketed by whichever window shape was "
+            "actually in force on each date; and CEA's on/off/sop rates differ "
+            "by roughly $0.11-0.47/kWh, so kWh classified into a different TOU "
+            "period is priced differently. The different TOU-period assignment "
+            "is therefore one candidate contributor to generation_clean_tou_"
+            "effect, together with ordinary rounding and any other difference "
+            "between billed and modeled TOU kWh; this script does not separate "
+            "them. "
             "data/cca_generation_rates.csv's own per-period reconciliation "
             "(TOU + CIP + surcharge == real cca_generation, to the cent, verified "
             "by _verify_and_compute_generation_side_fees()) confirms no OTHER "
@@ -1448,8 +1489,11 @@ def build():
             agg["bill_window_all_current_vintage_modeled_total"]),
         window_effect=agg["window_effect"],
         generation_tou_window_effect=agg["generation_tou_window_effect"],
+        generation_tou_window_effect_meaning=GENERATION_TOU_WINDOW_EFFECT_MEANING,
         generation_clean_tou_effect=agg["generation_clean_tou_effect"],
+        generation_clean_tou_effect_meaning=GENERATION_CLEAN_TOU_EFFECT_MEANING,
         delivery_pcia_restart_artifact_usd=agg["delivery_pcia_restart_artifact_usd"],
+        delivery_pcia_restart_artifact_usd_meaning=DELIVERY_PCIA_RESTART_MEANING,
         delivery_restart_artifact_usd=agg["delivery_restart_artifact_usd"],
         pcia_restart_artifact_usd=agg["pcia_restart_artifact_usd"],
         cip_adder_usd=agg["cip_adder_usd"],
@@ -1489,7 +1533,7 @@ def main():
     path = _write(result, DATA)
     print(f"native window total (current vintage, modeled):        ${result['native_window_total']:.2f}")
     print(f"  + window effect (bill-aligned window, modeled both):   ${result['window_effect']:+.2f}")
-    print(f"  + generation TOU-window effect (NOT vintage; see notes): ${result['generation_tou_window_effect']:+.2f}")
+    print(f"  + billed-vs-modeled generation diff + restart (cause not isolated): ${result['generation_tou_window_effect']:+.2f}")
     print(f"  + CIP adder (real, unmodeled, not vintage):            ${result['cip_adder_usd']:+.2f}")
     print(f"  + state surcharge tax (real, unmodeled, not vintage):  ${result['state_surcharge_tax_usd']:+.2f}")
     print(f"  + fixed-charge vintage effect (regime change):         ${result['fixed_charge_vintage_effect']:+.2f}")

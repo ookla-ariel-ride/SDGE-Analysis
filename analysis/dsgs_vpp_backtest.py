@@ -210,21 +210,27 @@ The revenue figures in this artifact are a backtest of what WOULD have been earn
 had the household been enrolled during 2025 -- not a claim about what a
 not-yet-purchased battery could earn starting immediately, in either direction.
 
-GRANDFATHERING INTERACTION -- SEARCHED, NOTHING FOUND. The issue asks separately whether
-DSGS ENROLLMENT (as opposed to mere battery ownership) affects NEM 2.0 grandfathering in
-any way. Searched the authoritative source directly: the CEC's DSGS Program Guidelines,
+GRANDFATHERING INTERACTION -- SEARCHED, NOTHING FOUND. Does
+DSGS ENROLLMENT (as opposed to mere battery ownership) affect NEM 2.0 grandfathering in
+any way? Searched the authoritative source directly: the CEC's DSGS Program Guidelines,
 Fifth Edition (89 pages, efiling.energy.ca.gov/GetDocument.aspx?tn=269649) for every
 occurrence of "NEM", "net energy metering", "net billing", "NBT", and "grandfath" -- the
 only 4 "NEM" hits are all part of the unrelated term "VNEM" (Virtual Net Energy Metering,
 a multi-tenant billing arrangement, not this household's individual tariff), and "grandfath"
 has zero hits. Also checked Olivine's DSGS Option 3 FAQ (already fetched above) -- no NEM
-mention there either. Consistent with this repo's own finding on the actual NEM 2.0
-grandfathering forfeiture mechanism (nem3_grandfathering.py, issue #9, citing SDG&E's
-tariff Schedule NEM-ST Special Condition 9(b), sheet 27 / D.16-04-020): forfeiture is triggered by
-ADDING GENERATING OR STORAGE EQUIPMENT beyond a nameplate threshold, not by enrolling
-already-installed equipment in a demand-response/VPP program. No source found that DSGS
-enrollment itself has any grandfathering effect -- a searched, sourced absence, not an
-assumption.
+mention there either. The supported statement is narrow: the program-terms search found
+no provision that establishes an effect on NEM status. That is a searched absence in the
+program documents, not an assurance from the tariff or the utility. The NEM-ST tariff
+governs legacy treatment, and four cases stay separate
+(research/sb868-portable-solar-storage.md section 4): (a) program enrollment -- no
+provision found, effect neither established nor ruled out; (b) added generation -- SC 9(b),
+sheet 27, the greater of 10% of original interconnected nameplate capacity or 1 kW, subject
+to onsite-load limits, with this household's remaining headroom and the consequence of
+exceeding it both not determined (data/marginal_capacity_value.json verdict_check); (c) a
+separately interconnected system -- a separate-tariff or other authorized pathway whose
+outcome depends on the proposed connection; (d) storage-only additions -- SC 9(d), sheet
+28, preserves the remaining legacy period, with the SGIP exception. The artifact string is
+GRANDFATHERING_INTERACTION_FINDING.
 
 SECOND PROGRAM YEAR (AC1). The event list above covers 2025 in full (dates, hours, and a
 payment rate, all sourced). A second program year's event list is also required: CEC TN
@@ -350,6 +356,44 @@ SECOND_PROGRAM_YEAR_EVENT_LIST_2024 = {
 
 
 # --------------------------------------------------------------------- calendar build
+GRANDFATHERING_INTERACTION_FINDING = (
+    "SEARCHED, NOTHING FOUND: whether DSGS ENROLLMENT (distinct from mere "
+    "battery ownership) affects NEM 2.0 grandfathering. The CEC's DSGS "
+    "Program Guidelines, Fifth Edition (89 pages, TN 269649) contain zero "
+    "occurrences of 'net energy metering', 'net billing', 'NBT', or "
+    "'grandfath'; its 4 'NEM' hits are all the unrelated term 'VNEM' "
+    "(Virtual Net Energy Metering, a multi-tenant billing arrangement). "
+    "Olivine's DSGS Option 3 FAQ has no NEM mention either. The "
+    "program-terms search found no provision that establishes an effect on "
+    "NEM status. That is a searched absence in the program documents. It is "
+    "not an assurance from the tariff or the utility that enrollment leaves "
+    "NEM status unchanged, and enrollment does not establish interconnection "
+    "or tariff eligibility. The NEM-ST tariff, not the program, governs what "
+    "happens to legacy treatment, and the outcome depends on the exact use "
+    "and connection (research/sb868-portable-solar-storage.md section 4). "
+    "Four cases are separate. (a) PROGRAM ENROLLMENT of installed equipment: "
+    "no provision found in the program terms; an effect is neither "
+    "established nor ruled out. (b) ADDED GENERATION: NEM-ST Special "
+    "Condition 9(b), sheet 27, effective February 14, 2024, governs "
+    "conventional expansion, with a limit of the greater of 10% of the "
+    "original interconnected nameplate capacity or 1 kW, subject to "
+    "onsite-load limits. This household's remaining expansion headroom is "
+    "not determined, and whether exceeding the limit ends the existing "
+    "array's tariff treatment is not determined "
+    "(data/marginal_capacity_value.json verdict_check). (c) A SEPARATELY "
+    "INTERCONNECTED SYSTEM: the same section records that larger additions "
+    "have separate-tariff or other authorized pathways; which tariff then "
+    "applies, and to which equipment, depends on the proposed connection "
+    "and is not determined here. (d) STORAGE-ONLY ADDITIONS: Special "
+    "Condition 9(d), sheet 28, effective September 3, 2024, preserves the "
+    "remaining legacy period, with an SGIP exception: specified "
+    "Self-Generation Incentive Program reservations accepted on or after "
+    "June 4, 2024 require transition to NBT, except the stated equity "
+    "categories. The household owns no battery, so (d) describes a "
+    "hypothetical purchase. Check the proposed use and connection with the "
+    "utility before purchase or enrollment.")
+
+
 def build_calendar(xlsx_path=RAW_XLSX):
     """Rebuild data/dsgs_event_calendar_2025.csv (and re-derive MONTHLY_RATE_USD_PER_KW /
     BASELINE_RATIO for comparison against the hardcoded constants above) from the raw CEC
@@ -1160,22 +1204,7 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
             "identify which real aggregator this household's utility corresponds "
             "to (see udc_identity_caveat), so confirm directly with the battery "
             "manufacturer's VPP program before assuming either way."),
-        "grandfathering_interaction_finding": (
-            "SEARCHED, NOTHING FOUND: whether DSGS ENROLLMENT (distinct from mere "
-            "battery ownership) affects NEM 2.0 grandfathering. The CEC's DSGS "
-            "Program Guidelines, Fifth Edition (89 pages, TN 269649) contain zero "
-            "occurrences of 'net energy metering', 'net billing', 'NBT', or "
-            "'grandfath'; its 4 'NEM' hits are all the unrelated term 'VNEM' "
-            "(Virtual Net Energy Metering, a multi-tenant billing arrangement). "
-            "Olivine's DSGS Option 3 FAQ has no NEM mention either. Consistent with "
-            "nem3_grandfathering.py's finding that NEM 2.0 forfeiture "
-            "(SDG&E tariff Schedule NEM-ST Special Condition 9(b), sheet 27; "
-            "D.16-04-020) is "
-            "triggered by ADDING generating/storage equipment past a nameplate "
-            "threshold, not by enrolling existing equipment in a demand-response "
-            "program. No source found that DSGS enrollment itself has any "
-            "grandfathering effect -- a searched, sourced absence, not an "
-            "assumption."),
+        "grandfathering_interaction_finding": GRANDFATHERING_INTERACTION_FINDING,
         "backup_reserve_caveat": (
             "BACKUP_RESERVE_FRAC=0.20 is an ASSUMED, uncited operating parameter -- "
             "no reserve figure is established elsewhere in this repository (checked "

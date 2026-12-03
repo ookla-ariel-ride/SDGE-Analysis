@@ -749,6 +749,159 @@ def case_scale_production_reallocates_a_surplus_against_import_before_export():
 
 
 @case
+def case_production_is_scaled_on_the_routed_channels_and_the_order_does_not_matter():
+    """Three hand-built intervals, each worked both ways on paper. "Routed
+    first" is what dispatch_calibration() does: route the shifted load
+    through the recorded export, then scale production on that pair. "Scaled
+    first" scales the recorded pair, then routes the shifted load through the
+    scaled export. Both leave the same import and export. The PAIRED reading
+    (shifted load as import beside the recorded export, then scaled) does not.
+
+    A, a loss at a destination. Recorded import 0.2, export 1.0; production
+    2.0; the shift adds 0.6; gen_scale 0.75, so 0.5 kWh of production is lost.
+      routed first: 0.6 met by export -> import 0.2, export 0.4; the loss
+                    takes the 0.4 and 0.1 spills -> import 0.3, export 0.0
+      scaled first: the loss takes 0.5 of the export -> import 0.2, export
+                    0.5; of the 0.6 added, 0.5 is met -> import 0.3, export 0.0
+      paired:       import 0.8, export 1.0; the loss takes 0.5 of the export
+                    -> import 0.8, export 0.5
+
+    B, a surplus at a destination. Recorded import 0.5, export 0.3;
+    production 2.0; the shift adds 1.0; gen_scale 1.25, a 0.5 kWh surplus.
+      routed first: 0.3 met by export -> import 1.2, export 0.0; the surplus
+                    takes 0.5 of the import -> import 0.7, export 0.0
+      scaled first: the surplus takes the 0.5 of import -> import 0.0,
+                    export 0.3; of the 1.0 added, 0.3 is met -> import 0.7,
+                    export 0.0
+      paired:       import 1.5, export 0.3; the surplus takes 0.5 of the
+                    import -> import 1.0, export 0.3
+
+    C, a surplus at a source. Recorded import 1.0, export 0.0; production
+    0.8; the shift removes 0.9; gen_scale 1.25, a 0.2 kWh surplus.
+      routed first: import 0.1, export 0.0; the surplus takes the 0.1 and
+                    0.1 spills -> import 0.0, export 0.1
+      scaled first: the surplus takes 0.2 of the import -> import 0.8,
+                    export 0.0; removing 0.9 of load takes the 0.8 and the
+                    last 0.1 becomes export -> import 0.0, export 0.1"""
+    def routed_then_scaled(imp0, exp0, load, P, gen_scale):
+        imp, exp, _met = br.physical_channels(np.array([imp0]), np.array([exp0]),
+                                              np.array([load]))
+        delta, new_exp = up.scale_production(np.array([P]), exp, gen_scale, imp_base=imp)
+        return float(max(imp[0] + delta[0], 0.0)), float(new_exp[0])
+
+    def paired_then_scaled(exp0, load, P, gen_scale):
+        delta, new_exp = up.scale_production(np.array([P]), np.array([exp0]), gen_scale,
+                                             imp_base=np.array([load]))
+        return float(max(load + delta[0], 0.0)), float(new_exp[0])
+
+    a = routed_then_scaled(0.2, 1.0, 0.8, 2.0, 0.75)
+    assert abs(a[0] - 0.3) < 1e-12 and abs(a[1] - 0.0) < 1e-12, a
+    a_paired = paired_then_scaled(1.0, 0.8, 2.0, 0.75)
+    assert abs(a_paired[0] - 0.8) < 1e-12 and abs(a_paired[1] - 0.5) < 1e-12, a_paired
+
+    b = routed_then_scaled(0.5, 0.3, 1.5, 2.0, 1.25)
+    assert abs(b[0] - 0.7) < 1e-12 and abs(b[1] - 0.0) < 1e-12, b
+    b_paired = paired_then_scaled(0.3, 1.5, 2.0, 1.25)
+    assert abs(b_paired[0] - 1.0) < 1e-12 and abs(b_paired[1] - 0.3) < 1e-12, b_paired
+
+    c = routed_then_scaled(1.0, 0.0, 0.1, 0.8, 1.25)
+    assert abs(c[0] - 0.0) < 1e-12 and abs(c[1] - 0.1) < 1e-12, c
+
+    # the interval net is the same on every reading; only the split differs
+    assert abs((a[0] - a[1]) - (a_paired[0] - a_paired[1])) < 1e-12
+    assert abs((b[0] - b[1]) - (b_paired[0] - b_paired[1])) < 1e-12
+    return ("scaling production after routing the shifted load gives import 0.3 / "
+            "export 0.0 for the loss and import 0.7 / export 0.0 for the surplus, "
+            "the same as scaling first; the paired reading gives 0.8 / 0.5 and "
+            "1.0 / 0.3")
+
+
+@case
+def case_dispatch_calibration_scales_and_dispatches_the_routed_pair():
+    """Every post-behavior run in dispatch_calibration() reads BOTH meter
+    channels after the free fix. Checked on the real archive by recording the
+    (import, export) pair each scale_production() call receives:
+      * a call on the recorded import carries the recorded export;
+      * a call on the post-fix import carries the post-fix export, which the
+        reference routes with its own arithmetic (added = max(load - import,
+        0); met = min(added, export));
+      * no call carries the shifted LOAD series, and none pairs the post-fix
+        import with the recorded export.
+    The post-behavior single-pass marginal must also equal the reference's
+    routed dispatch and differ from the paired one."""
+    _require_archive()
+    import battery_dispatch_policies as bp   # lazy: needs private/household.yaml
+
+    def _reference():
+        d = br.load()
+        imp0 = d.Consumption.values.astype(float)
+        gen0 = d.Generation.values.astype(float)
+        load, _moved, _scen = bp.free_fix_shift(d, imp0)
+        added = np.clip(load - imp0, 0.0, None)
+        met = np.minimum(added, gen0)
+        out = {"imp0": imp0, "gen0": gen0, "load": load,
+               "imp_r": load - met, "exp_r": gen0 - met, "met": float(met.sum())}
+        for name, (imp, exp) in (("routed", (out["imp_r"], out["exp_r"])),
+                                 ("paired", (load, gen0))):
+            i2, e2, _, _ = bp.run_batt(d, imp, exp, up.CAP_KWH, bp.PUBLISHED_POLICY,
+                                       charge_kw=bp.CHARGE_KW)
+            out[name] = float(bp.billed(d, imp, exp) - bp.billed(d, i2, e2))
+        return out
+
+    ref = _in_sandbox(_reference)
+    assert ref["met"] > 1.0, (
+        "no shifted load meets recorded export on this archive, so the routed "
+        "and paired readings are the same series", ref["met"])
+
+    calls = []
+    real_scale = up.scale_production
+
+    def spy(P, gen0, gen_scale, imp_base=None):
+        calls.append((np.array(gen0, dtype=float), gen_scale,
+                      None if imp_base is None else np.array(imp_base, dtype=float)))
+        return real_scale(P, gen0, gen_scale, imp_base=imp_base)
+
+    up.scale_production = spy
+    try:
+        calib = _in_sandbox(up.dispatch_calibration)
+    finally:
+        up.scale_production = real_scale
+
+    seen = {"recorded": 0, "routed": 0}
+    for gen, gen_scale, imp in calls:
+        if imp is None:
+            # the conservation check on the recorded year passes no import
+            assert np.array_equal(gen, ref["gen0"]), "an import-less call left the recorded export"
+            continue
+        assert not np.array_equal(imp, ref["load"]), (
+            "scale_production received the shifted load series as import", gen_scale)
+        if np.array_equal(imp, ref["imp0"]):
+            assert np.array_equal(gen, ref["gen0"]), gen_scale
+            seen["recorded"] += 1
+        else:
+            assert np.allclose(imp, ref["imp_r"], atol=1e-12), (
+                "scale_production received an import that is neither the "
+                "recorded one nor the routed post-fix one", gen_scale)
+            assert np.allclose(gen, ref["exp_r"], atol=1e-12), (
+                "the post-fix import was paired with an export that is not "
+                "the routed post-fix export", gen_scale)
+            assert not np.array_equal(gen, ref["gen0"]), gen_scale
+            seen["routed"] += 1
+    # nominal, two RTE points, a loss point and a surplus point on each side
+    assert seen == {"recorded": 5, "routed": 5}, seen
+    assert abs(calib["mid_nominal_single_pass"] - ref["routed"]) < 1e-6, (
+        calib["mid_nominal_single_pass"], ref["routed"], ref["paired"])
+    assert abs(ref["routed"] - ref["paired"]) > 1e-3, (
+        "the routed and paired marginals agree on this archive, so the "
+        "comparison above cannot tell them apart", ref["routed"], ref["paired"])
+    assert abs(calib["mid_nominal_single_pass"] - ref["paired"]) > 1e-3
+    return (f"{ref['met']:.1f} kWh of shifted charging meets recorded export; all 5 "
+            "post-behavior calibration runs scale and dispatch the routed pair, "
+            f"and the single-pass marginal (${calib['mid_nominal_single_pass']:.2f}) "
+            f"is the routed dispatch, not the paired one (${ref['paired']:.2f})")
+
+
+@case
 def case_scale_production_never_increases_import_under_a_surplus():
     """issue #89, mirroring case_scale_production_never_decreases_import_
     under_a_loss: a production SURPLUS must never INCREASE import -- more
@@ -1119,11 +1272,20 @@ def case_dispatch_calibration_free_fix_follows_the_has_ev_flag():
             # so this reference does not simply follow whatever the generator
             # decides scenario c means; the assertion below pins the two
             # together.
-            imp_c, moved_c = br.shift_house(d, imp0, ev, 0.25,
-                                            sop_idx, sop_ts, float(np.max(imp0)))
-            i2, e2, _, _ = bp.run_batt(d, imp_c, gen0, up.CAP_KWH, bp.PUBLISHED_POLICY,
+            # The cap is on the interval's whole import, so the existing
+            # import is what the shift finds already counted against it.
+            load_c, moved_c = br.shift_house(d, imp0, ev, 0.25,
+                                             sop_idx, sop_ts, float(np.max(imp0)),
+                                             occupied=imp0)
+            # the two meter channels after the shift, written out here: load
+            # the shift adds to an interval is met by the export recorded
+            # there first
+            added_c = np.clip(load_c - imp0, 0.0, None)
+            met_c = np.minimum(added_c, gen0)
+            imp_c, exp_c = load_c - met_c, gen0 - met_c
+            i2, e2, _, _ = bp.run_batt(d, imp_c, exp_c, up.CAP_KWH, bp.PUBLISHED_POLICY,
                                        charge_kw=bp.CHARGE_KW)
-            return (float(bp.billed(d, imp_c, gen0) - bp.billed(d, i2, e2)),
+            return (float(bp.billed(d, imp_c, exp_c) - bp.billed(d, i2, e2)),
                     float(moved_c))
 
         ref_mid, ref_moved = _in_sandbox(_reference)

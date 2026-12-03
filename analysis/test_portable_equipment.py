@@ -37,8 +37,12 @@ def fixture():
     d['ym'] = d.dt.dt.to_period('M')
     hour = d.dt.dt.hour.to_numpy()
     post = np.where(hour >= 16, .8, .2)
+    exports = np.where((hour >= 10) & (hour < 15), .25, 0)
+    # No load is added in an interval that carries export here, so the two
+    # channels after the free fix are the load series and the recorded export.
     return {'frame': d, 'imports': post + np.where(hour >= 16, .1, 0),
-            'post_imports': post, 'exports': np.where((hour >= 10) & (hour < 15), .25, 0),
+            'post_imports': post, 'exports': exports,
+            'post_routed_imports': post.copy(), 'post_routed_exports': exports.copy(),
             'pv_per_kw': np.where((hour >= 9) & (hour < 16), .2, 0),
             'provenance': {'window_start': '2026-06-01', 'window_end': '2026-06-03',
                            'interval_count': len(d)}}
@@ -101,9 +105,9 @@ def case_dispatch_limits_soc_and_export_allocation():
         assert log['served_kwh'][inputs['frame'].dt.dt.hour.to_numpy() < 16].sum() == 0
         assert log['grid_charge_kwh'][inputs['frame'].p.to_numpy() != 'sop'].sum() == 0
         assert log['existing_solar_charge_kwh'].sum() == 0
-        assert np.array_equal(trace['credited_exports'], inputs['exports'])
-        assert np.array_equal(trace['flows']['existing_export_kwh'], inputs['exports'])
-        assert np.allclose(trace['exports'], inputs['exports'] + trace['flows']['new_export_kwh'])
+        assert np.array_equal(trace['credited_exports'], inputs['post_routed_exports'])
+        assert np.array_equal(trace['flows']['existing_export_kwh'], inputs['post_routed_exports'])
+        assert np.allclose(trace['exports'], inputs['post_routed_exports'] + trace['flows']['new_export_kwh'])
         assert row['checks']['restored_energy_identity_max_error_kwh'] < 1e-8
         assert row['checks']['direct_billing_max_month_error_usd'] < 1e-7
         assert row['checks']['billing_component_sum_error_usd'] < 1e-7
@@ -117,7 +121,7 @@ def case_hardware_savings_exclude_free_behavior():
     assert study['baseline']['free_behavior_saving_usd'] > 0
     row, trace = m.build_case(inputs, 12.288, 1.2, 1.6)
     d = inputs['frame'][['dt', 'seas', 'p', 'ym']].copy()
-    d['post'], d['old_export'] = inputs['post_imports'], inputs['exports']
+    d['post'], d['old_export'] = inputs['post_routed_imports'], inputs['post_routed_exports']
     d['after'], d['credit'], d['physical'] = trace['imports'], trace['credited_exports'], trace['exports']
     expected = sum(R.bill_nem_monthly(d, 'post', 'old_export').values()) - sum(
         R.bill_nem_monthly(d, 'after', 'credit', physical_exp='physical').values())
@@ -126,6 +130,87 @@ def case_hardware_savings_exclude_free_behavior():
     changed['imports'] *= 5
     other, _ = m.build_case(changed, 12.288, 1.2, 1.6)
     assert other == row, 'original imports cannot credit free behavior to equipment'
+
+
+def routed_and_paired_inputs():
+    """Three June days. Each day 1.0 kWh of on-peak import (18:00) is moved to
+    10:00, where the meter records 1.0 kWh of export in each interval from
+    10:00 to 10:45. Routed: the moved load is met by that export, so 10:00
+    carries no import and no export. Paired: 10:00 carries 1.0 kWh of import
+    beside 1.0 kWh of export. A panel makes 0.1 kWh per kW in each of the four
+    intervals."""
+    d = pd.DataFrame({'dt': pd.date_range('2026-06-01', periods=3 * 96, freq='15min')})
+    d['p'] = [R.period_at(t) for t in d.dt]
+    d['seas'] = 'S'
+    d['ym'] = d.dt.dt.to_period('M')
+    slot = np.arange(len(d)) % 96
+    original = np.where(slot == 72, 1., 0.)
+    exports = np.where((slot >= 40) & (slot < 44), 1., 0.)
+    load = np.where(slot == 40, 1., 0.)
+    common = {'frame': d, 'imports': original, 'exports': exports, 'post_imports': load,
+              'pv_per_kw': np.where((slot >= 40) & (slot < 44), .1, 0.), 'provenance': {}}
+    routed = dict(common, post_routed_imports=np.zeros(len(d)),
+                  post_routed_exports=np.where(slot == 40, 0., exports))
+    paired = dict(common, post_routed_imports=load.copy(), post_routed_exports=exports.copy())
+    return routed, paired, slot
+
+
+@case
+def case_equipment_reads_the_routed_channels_where_shifted_load_meets_export():
+    m = model()
+    routed, paired, slot = routed_and_paired_inputs()
+    at_ten = slot == 40
+    standby = m.STANDBY_W / 1000 * .25
+    assert standby == .0025, standby
+    row0, trace0 = m.build_case(routed, 12.8, 1.2, 0.)
+    row, trace = m.build_case(routed, 12.8, 1.2, 1.6)
+    # 1.6 kW x 0.1 kWh/kW = 0.16 kWh of panel output in the interval. With no
+    # import at 10:00 it can serve only the 0.0025 kWh standby draw; the other
+    # 0.1575 kWh leaves as uncredited export.
+    assert np.allclose(trace['flows']['pv_ac_kwh'][at_ten], .16)
+    assert np.allclose(trace['flows']['pv_direct_kwh'][at_ten], .0025)
+    assert np.allclose(trace['flows']['new_export_kwh'][at_ten], .1575)
+    assert np.all(trace['imports'][at_ten] == 0)
+    assert np.all(trace['flows']['existing_export_kwh'][at_ten] == 0)
+    # Over 3 days x 4 panel intervals the panel removes the standby import only.
+    assert abs((trace0['imports'].sum() - trace['imports'].sum()) - 12 * .0025) < 1e-9
+    # The paired reading shows 1.0 kWh of import at 10:00, and the panel is
+    # paid for displacing it: all 0.16 kWh is used on site, three times.
+    pair0, ptrace0 = m.build_case(paired, 12.8, 1.2, 0.)
+    pair, ptrace = m.build_case(paired, 12.8, 1.2, 1.6)
+    assert np.allclose(ptrace['flows']['pv_direct_kwh'][at_ten], .16)
+    assert np.allclose(ptrace['imports'][at_ten], 1 + .0025 - .16)
+    assert abs((ptrace0['imports'].sum() - ptrace['imports'].sum())
+               - (3 * .16 + 9 * .0025)) < 1e-9
+    panel = row['summary']['annual_savings_usd'] - row0['summary']['annual_savings_usd']
+    panel_paired = pair['summary']['annual_savings_usd'] - pair0['summary']['annual_savings_usd']
+    assert panel_paired > 10 * panel > 0, (panel, panel_paired)
+    # The load series and the recorded export are not read: changing them
+    # changes nothing.
+    other = copy.deepcopy(routed)
+    other['post_imports'] = other['post_imports'] * 7
+    other['exports'] = other['exports'] * 7
+    again, _ = m.build_case(other, 12.8, 1.2, 1.6)
+    assert again == row
+
+
+@case
+def case_free_behavior_saving_is_the_same_on_routed_and_paired_channels():
+    """The free fix's own balance is billed on the signed interval net, which
+    routing does not change: load 1.0 against export 1.0 nets to the same
+    zero as no load against no export."""
+    m = model()
+    routed, paired, _ = routed_and_paired_inputs()
+    d = routed['frame']
+    a = m.P._bill(d, routed['post_routed_imports'], routed['post_routed_exports'])['total_usd']
+    b = m.P._bill(d, paired['post_routed_imports'], paired['post_routed_exports'])['total_usd']
+    assert abs(a - b) < 1e-9, (a, b)
+    assert np.array_equal(routed['post_routed_imports'] - routed['post_routed_exports'],
+                          paired['post_routed_imports'] - paired['post_routed_exports'])
+    free_routed = m.build_study(routed)['baseline']['free_behavior_saving_usd']
+    free_paired = m.build_study(paired)['baseline']['free_behavior_saving_usd']
+    assert abs(free_routed - free_paired) < 1e-9, (free_routed, free_paired)
+    assert free_routed > 0
 
 
 @case
@@ -194,7 +279,7 @@ def case_inputs_and_prices_reject_nonfinite_invalid_or_missing_values():
             rejects(lambda: m.build_case(inputs, *args))
         rejects(lambda: m.convert_eur(value, .19))
         rejects(lambda: m.convert_eur(100, value))
-    for field in ('post_imports', 'exports', 'pv_per_kw'):
+    for field in ('post_routed_imports', 'post_routed_exports', 'pv_per_kw'):
         for value in (-1, float('nan'), float('inf')):
             broken = copy.deepcopy(inputs)
             broken[field][0] = value

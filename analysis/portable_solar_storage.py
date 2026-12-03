@@ -428,12 +428,12 @@ def _nbt_marginals(rows, marginals):
     return result
 
 
-def _nbt_sensitivity(d, original, post, exports, scenarios, traces, references, reference_traces, marginals, context):
+def _nbt_sensitivity(d, original, post, exports, post_exports, scenarios, traces, references, reference_traces, marginals, context):
     """Price saved traces only. Tariff cases never call a physical dispatch function."""
     cases = {}
     for identifier, case in context['cases'].items():
-        baselines = {name: _nbt_bill(d, imp, exports, physical_exports=exports, case=case) for name, imp in
-                     (('unchanged_behavior', original), ('post_free_fix', post))}
+        baselines = {name: _nbt_bill(d, imp, out, physical_exports=out, case=case) for name, imp, out in
+                     (('unchanged_behavior', original, exports), ('post_free_fix', post, post_exports))}
         rows = {row['id']: _nbt_matched_row(d, row, traces[row['id']], baselines, case) for row in scenarios}
         refs = {row['id']: _nbt_matched_row(d, row, reference_traces[row['id']], baselines, case, reference=True) for row in references}
         cases[identifier] = {'vintage': case['vintage'], 'generation_credit_assumption': case['generation_credit_assumption'],
@@ -902,7 +902,12 @@ def load_inputs(directory):
     per_kw, _, _ = mv.increment_per_interval(d, production, hsums, kw_dc, 1.)
     imp = d.Consumption.to_numpy()
     exp = d.Generation.to_numpy()
+    # Both channels after the free fix: shifted load is met by the export
+    # recorded in its destination interval before it raises import.
     post, moved, scenario = bd.free_fix_shift(d, imp)
+    routed_imp, routed_exp, moved_c, scenario_c, met_by_export = bd.free_fix_channels(d, imp, exp)
+    if scenario_c != scenario or moved_c != moved:
+        raise ValueError('free fix channels describe a different shift')
     hashes = {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in paths.items()}
     evidence_hashes = {str(path.relative_to(mv.ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
                        for path in (mv.ROOT / 'analysis' / 'rates.py', mv.THREEWAY_CSV, mv.ENPHASE_CSV,
@@ -915,6 +920,8 @@ def load_inputs(directory):
         'charger.kw': mv.HH.get('charger.kw')}
     public_parameter_hash = hashlib.sha256(json.dumps(public_input_parameters, sort_keys=True).encode()).hexdigest()
     return {'frame': d, 'imports': imp, 'exports': exp, 'post_imports': post,
+            'post_routed_imports': routed_imp, 'post_routed_exports': routed_exp,
+            'shifted_kwh_met_by_recorded_export': met_by_export,
             'pv_per_kw': np.asarray(per_kw), 'moved_kwh': moved, 'free_fix_scenario': scenario,
             'provenance': {'input_sha256': hashes, 'public_evidence_sha256': evidence_hashes,
                            'public_equipment_parameters': public_input_parameters,
@@ -1103,8 +1110,29 @@ def build_study(inputs, *, include_references=True, nbt_context=None):
     """Generate targeted one-variable sweeps; only aggregate financial/energy outputs."""
     from dataclasses import replace
     d, original, post, exp = (inputs[k] for k in ('frame', 'imports', 'post_imports', 'exports'))
+    # The two channels after the free fix. `post_imports` is the load series
+    # (import with the load moved, export as recorded). Shifted load is met by
+    # the export recorded in its destination interval before it raises import,
+    # so the post-fix rows read the routed pair and never see shifted import
+    # beside the surplus that load consumes. The routed pair must carry the
+    # same interval net as the load series against the recorded export.
+    load = np.asarray(post, dtype=float)
+    post = _array(inputs['post_routed_imports'], len(d), 'post_routed_imports')
+    post_exp = _array(inputs['post_routed_exports'], len(d), 'post_routed_exports')
+    absorbed = np.asarray(exp, dtype=float) - post_exp
+    if np.any(absorbed < -1e-9):
+        raise ValueError('post_routed_exports exceeds the recorded export')
+    if not np.allclose(load - post, absorbed, rtol=0, atol=1e-9):
+        raise ValueError('routed post-fix channels change an interval net')
+    if np.any(absorbed > np.maximum(load - np.asarray(original, dtype=float), 0) + 1e-9):
+        raise ValueError('export removed where the free fix added no load')
+    met_by_export = _finite(inputs['shifted_kwh_met_by_recorded_export'], 'shifted_kwh_met_by_recorded_export')
+    if not math.isclose(met_by_export, float(absorbed.sum()), abs_tol=1e-6):
+        raise ValueError('shifted_kwh_met_by_recorded_export disagrees with the export channels')
+    if met_by_export > _finite(inputs['moved_kwh'], 'moved_kwh') + 1e-6:
+        raise ValueError('more export removed than the free fix moved')
     zeros = np.zeros(len(d))
-    baseline = _bill(d, post, exp)
+    baseline = _bill(d, post, post_exp)
     unchanged = _bill(d, original, exp)
     small = Battery(3.84, 1.2, 1.2)
     pw = Battery(13.5, 11.5, 5)
@@ -1113,9 +1141,9 @@ def build_study(inputs, *, include_references=True, nbt_context=None):
     def add(identifier, family, batteries=(), dc_kw=0., ac_kw=None, shape='production_proxy',
             treatment='credited', behavior='post_free_fix', availability=None, note=None, discharge_allowed=None,
             shared_ac_battery_indices=None, controller_order=None):
-        imports = original if behavior == 'unchanged' else post
+        imports, exports = (original, exp) if behavior == 'unchanged' else (post, post_exp)
         pv = pv_profile(d, inputs['pv_per_kw'], dc_kw, shape)
-        r = steady_dispatch(d, imports, exp, pv, batteries, shared_ac_kw=ac_kw,
+        r = steady_dispatch(d, imports, exports, pv, batteries, shared_ac_kw=ac_kw,
                             export_treatment=treatment, availability=availability, discharge_allowed=discharge_allowed,
                             shared_ac_battery_indices=shared_ac_battery_indices)
         row = {'id': identifier, 'family': family, 'evidence': 'modeled hypothetical configuration',
@@ -1126,7 +1154,7 @@ def build_study(inputs, *, include_references=True, nbt_context=None):
         if controller_order is not None:
             row.update(shared_ac_battery_indices=list(shared_ac_battery_indices),
                        controller_order=list(controller_order), study_date='2026-10-23')
-        row.update(scenario_summary(d, imports, exp, r, batteries))
+        row.update(scenario_summary(d, imports, exports, r, batteries))
         scenarios.append(row)
         traces[identifier] = r
         return row
@@ -1226,14 +1254,14 @@ def build_study(inputs, *, include_references=True, nbt_context=None):
         import marginal_capacity_value as mv
         for capacity, power, charge in [(1.92, .8, 1.05), (3.84, 1.2, 1.2), (5.76, 1.2, 1.2),
                                         (7.68, 1.2, 1.2), (11.52, 1.2, 1.2)] + large_configs[:3] + [(13.5, 11.5, 5)]:
-            i, e, served, thru, start, end, iterations = bs._steady_state_run(d, post, exp, capacity, power, charge_kw=charge)
-            bs._check_conservation(d, post, exp, i, e, served, thru, capacity)
-            comparison = bill_comparison(d, post, exp, i, e)
+            i, e, served, thru, start, end, iterations = bs._steady_state_run(d, post, post_exp, capacity, power, charge_kw=charge)
+            bs._check_conservation(d, post, post_exp, i, e, served, thru, capacity)
+            comparison = bill_comparison(d, post, post_exp, i, e)
             same = Battery(capacity, power, charge, reserve=0, rte=.9, standby_w=0)
             scheduled = add(f'scheduled_reference_{capacity:g}kwh', 'schedule_vs_published_policy', [same],
-                            discharge_allowed=bd.value_charge_gate(d, post, exp)['disch_win'],
+                            discharge_allowed=bd.value_charge_gate(d, post, post_exp)['disch_win'],
                             note='Same capacity, charge/discharge limits, RTE, reserve, standby, baseline and eligible discharge intervals as canonical policy; charge decisions and simultaneous-flow priority differ')
-            solar = float(np.maximum(exp-e, 0).sum())
+            solar = float(np.maximum(post_exp-e, 0).sum())
             grid = float(np.maximum(i-post, 0).sum())
             reference_rows.append({'capacity_kwh': capacity, 'discharge_kw': power, 'charge_kw': charge,
                                    'policy': bd.PUBLISHED_POLICY, 'reserve': 0, 'rte': .9, 'standby_w': 0,
@@ -1293,7 +1321,7 @@ def build_study(inputs, *, include_references=True, nbt_context=None):
                  '2030_note': 'Hypothetical 2027 commissioning, year 4 cost in 2030; operation continues. Neither automatic shutdown nor permanent exemption assumed.',
                  'tariff_spread_rebills': []}
     for factor in (.5, .75, 1.25):
-        comp = tariff_spread_comparison(d, post, exp, target_trace['imports'], target_trace['credited_exports'], factor=factor, physical_exports_after=target_trace['exports'])
+        comp = tariff_spread_comparison(d, post, post_exp, target_trace['imports'], target_trace['credited_exports'], factor=factor, physical_exports_after=target_trace['exports'])
         financial['tariff_spread_rebills'].append({'spread_factor': factor, 'annual_savings_usd': comp['savings_usd'],
                                                   'bill_before': comp['before'], 'bill_after': comp['after'],
                                                   'hypothetical_rate_table': comp['hypothetical_rate_table'],
@@ -1313,7 +1341,7 @@ def build_study(inputs, *, include_references=True, nbt_context=None):
                     'cost_basis': 'Assumed complete incremental balcony-system costs; not equipment advertisements or installed quotes; home battery cost excluded.',
                     'economics': economics(saving),
                     'cost_sensitivities': [economics(saving, installed_cost=cost) for cost in (1000, 2500, 5000, 7500)]})
-    nbt = _nbt_sensitivity(d, original, post, exp, scenarios, traces, nbt_references, reference_traces,
+    nbt = _nbt_sensitivity(d, original, post, exp, post_exp, scenarios, traces, nbt_references, reference_traces,
                            marginals, load_nbt_context() if nbt_context is None else nbt_context)
     study = {'schema_version': 3, 'present_2026_nbt_sensitivity': nbt, 'issue': 304, 'study_date': '2026-10-23',
             'status': 'exploratory; no purchase recommendation or authorization for household wiring',
@@ -1329,6 +1357,8 @@ def build_study(inputs, *, include_references=True, nbt_context=None):
             'baseline': {'unchanged_behavior': unchanged, 'post_behavior': baseline,
                          'free_behavior_saving_usd': unchanged['total_usd'] - baseline['total_usd'],
                          'shifted_kwh': inputs['moved_kwh'], 'free_fix_scenario': inputs['free_fix_scenario'],
+                         'shifted_kwh_met_by_recorded_export': met_by_export,
+                         'post_behavior_channel_rule': 'load the free fix adds to an interval first reduces the export recorded in that interval; only the remainder raises import; coincidence inside the 15-minute interval is assumed',
                          'hardware_savings_exclude_free_fix': True},
             'assumptions': {
                 'policy': 'simple schedule: solar surplus charge any period, grid charge only SOP; discharge only off/on-peak; no simultaneous charge/discharge per controller',
@@ -1363,7 +1393,7 @@ def build_study(inputs, *, include_references=True, nbt_context=None):
                                   '2030 transition and future tariff scenarios; no known extra approval or compliance cost established']}
 
     study['decision_support'] = build_decision_support(study)
-    study['chart_data'] = build_chart_data(d, post, exp, traces, study)
+    study['chart_data'] = build_chart_data(d, post, post_exp, traces, study)
     return study
 
 

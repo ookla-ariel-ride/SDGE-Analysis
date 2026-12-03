@@ -868,6 +868,11 @@ def free_fix_shift(d, imp0):
 
     Returns the scenario KEY too. A consumer must be able to read which fix ran
     instead of re-deriving the branch from an intake flag it cannot see.
+
+    The series returned is the LOAD series: import with the load moved, to be
+    read against the recorded export only by a consumer that uses the signed
+    interval net (the billing engine). A dispatch model reads import and
+    export separately and must take both from free_fix_channels().
     """
     sop_idx, sop_ts = br.build_sop_index(d)
     ev, sessions = br.detect_sessions(d)
@@ -878,9 +883,27 @@ def free_fix_shift(d, imp0):
     # No charger, so no hardware cap on the destination intervals; the cap is
     # this house's own largest observed 15-min import (behavior_rebuild.main()).
     house_cap = float(np.max(imp0))
+    # The cap is on the interval's whole import, so the existing import is
+    # what the shift finds already counted against it.
     imp_sh, moved = br.shift_house(d, imp0, ev, HOUSE_SHIFT_FRAC,
-                                   sop_idx, sop_ts, house_cap)
+                                   sop_idx, sop_ts, house_cap, occupied=imp0)
     return imp_sh, moved, FREE_FIX_SCENARIO_NO_EV
+
+
+def free_fix_channels(d, imp0, gen0):
+    """The free fix as the two meter channels a dispatch model reads.
+
+    Returns (imp, exp, kwh_moved, scenario, kwh_met_by_export). Load the fix
+    adds to an interval first reduces the export recorded there and only the
+    remainder raises import (behavior_rebuild.physical_channels), so an
+    interval never carries the shifted load as import beside the surplus that
+    load consumes. The signed interval net equals free_fix_shift()'s series
+    against gen0, which is why the fix's own billed saving is the same on
+    either reading; a battery or panel dispatched on the channels is not.
+    """
+    load, moved, scenario = free_fix_shift(d, imp0)
+    imp, exp, absorbed = br.physical_channels(imp0, gen0, load)
+    return imp, exp, moved, scenario, float(absorbed.sum())
 
 
 # What the escalation ladder is seeded from, per free-fix scenario. The ladder
@@ -973,8 +996,8 @@ if __name__ == "__main__":
         print(name, {k: v for k, v in row.items() if isinstance(v, dict)})
     # post-behavior integrated package: this household's free fix (scenario a
     # with an EV, scenario c without), then the battery on the shifted load
-    imp_sh, moved, fix_scenario = free_fix_shift(d, imp0)
-    b_sh = billed(d, imp_sh, gen0)
+    imp_sh, gen_sh, moved, fix_scenario, met_by_export = free_fix_channels(d, imp0, gen0)
+    b_sh = billed(d, imp_sh, gen_sh)
     pb = {"behavior_save": round(base - b_sh), "kwh_moved": round(moved),
           # WHICH free fix the two figures above, and every mid/high combined_save
           # below, sit on top of. package_results.py refuses to compose packages.MID
@@ -982,7 +1005,7 @@ if __name__ == "__main__":
           # cross-run blend is caught rather than published.
           "free_fix_scenario": fix_scenario}
     for cap, name, chg_kw in [(13.5, "mid", CHARGE_KW), (27.0, "high", CHARGE_KW_WITH_EXPANSION)]:
-        i3, e3, _, _ = run_batt(d, imp_sh, gen0, cap, PUBLISHED_POLICY, charge_kw=chg_kw)
+        i3, e3, _, _ = run_batt(d, imp_sh, gen_sh, cap, PUBLISHED_POLICY, charge_kw=chg_kw)
         b2 = billed(d, i3, e3)
         pb[name] = {"battery_marginal": round(b_sh - b2),
                     "combined_save": round(base - b2), "bill": round(b2),
@@ -1009,6 +1032,19 @@ if __name__ == "__main__":
                                                 PUBLISHED_POLICY, CHARGE_KW)
     print("stored_kwh_cost:", {k: v for k, v in out["stored_kwh_cost"].items()
                                if k in ("solar_surplus", "grid_topup")})
+    # The channels the post_behavior battery runs read. Added after every
+    # existing key.
+    out["post_behavior_channels"] = {
+        "what": ("import and export after the free fix, as the post_behavior "
+                 "battery runs read them"),
+        "rule": ("load the free fix adds to an interval first reduces the export "
+                 "recorded in that interval; only the remainder raises import"),
+        "coincidence_within_interval": "assumed",
+        "kwh_moved": round(float(moved), 1),
+        "kwh_met_by_recorded_export": round(met_by_export, 1),
+        "imports_kwh": round(float(imp_sh.sum()), 1),
+        "exports_kwh": round(float(gen_sh.sum()), 1),
+        "source": "behavior_rebuild.physical_channels"}
     json.dump(out, open("battery_dispatch_policies.json", "w"), indent=1)
     print("post_behavior:", pb)
     print("escalation:", out["escalation_published_pw3_post_behavior"])

@@ -792,6 +792,142 @@ def case_artifact_strings_carry_no_process_narrative():
     return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
 
 
+# ---------------------------------------------------------------------------
+# The free fix as the two channels a dispatch model reads. Expected figures
+# are worked on paper in each docstring.
+# ---------------------------------------------------------------------------
+def _weekdays(n_days):
+    """Mon 2026-01-05 onward on the canonical TOU assignment, no load, no export."""
+    dtr = pd.date_range("2026-01-05", periods=96 * n_days, freq="15min")
+    d = pd.DataFrame({"dt": dtr})
+    d["hour"] = d.dt.dt.hour + d.dt.dt.minute / 60
+    d["p"] = [R.period_at(t) for t in d.dt]
+    d["seas"] = "W"
+    d["ym"] = d.dt.dt.to_period("M")
+    d["Consumption"] = 0.0
+    d["Generation"] = 0.0
+    return d
+
+
+@case
+def case_free_fix_channels_do_not_offer_the_battery_surplus_the_shifted_charging_used():
+    """Two weekdays, 11.5 kW charger (2.875 kWh per interval).
+      Mon 18:00 (index 72, on-peak): one 2.0 kWh EV session.
+      Tue 00:00-05:45 (96..119): 2.875 kWh of EV charging in every interval,
+        so the overnight window has no room and the 2.0 kWh lands in the next
+        super-off-peak interval, Tue 10:00 (index 136).
+      Tue 10:00 and 10:15 (136, 137): the meter recorded 1.0 kWh of export each.
+    Channels after the fix: at 136 the 2.0 kWh of charging uses the 1.0 kWh
+    of export, so import 1.0 and export 0.0; at 137 import 0.0, export 1.0.
+    1.0 kWh is met by recorded export; 1.0 kWh of export is left in the day.
+
+    "evening" battery, 13.5 kWh, 5 kW charge (1.25 kWh per interval), empty at
+    the start: Monday before 06:00 it tops up from the grid to 60% (8.1 kWh)
+    and holds it; Monday on-peak has no import left to serve. Tuesday it can
+    store surplus only where export remains: nothing at 136, 1.0 kWh at 137.
+    Stored from surplus: 1.0 kWh. Read against the RECORDED export instead,
+    the same load series offers 1.0 kWh at 136 as well, and the battery stores
+    2.0 kWh, twice the export the day has left."""
+    d = _weekdays(2)
+    ev = np.zeros(len(d))
+    d.loc[72, "Consumption"] = 2.0
+    ev[72] = 2.0
+    for i in range(96, 120):
+        d.loc[i, "Consumption"] = 2.875
+        ev[i] = 2.875
+    d.loc[136, "Generation"] = 1.0
+    d.loc[137, "Generation"] = 1.0
+    assert d.p.values[72] == "on" and set(d.p.values[96:120]) == {"sop"}
+    assert d.p.values[136] == "sop" and d.hour.values[136] == 10.0
+    imp0 = d.Consumption.values.astype(float)
+    gen0 = d.Generation.values.astype(float)
+    was, was_detect = br.EV_ANALYSIS, br.detect_sessions
+    br.EV_ANALYSIS = True
+    br.detect_sessions = lambda frame: (ev.copy(), [(72, 72, 2.0)])
+    try:
+        assert abs(br.CAP_KWH - 2.875) < 1e-12, br.CAP_KWH
+        load, moved_load, scen_load = B.free_fix_shift(d, imp0)
+        imp, exp, moved, scenario, met = B.free_fix_channels(d, imp0, gen0)
+        _i, e_routed, _s, _t = B.run_batt(d, imp, exp, 13.5, "evening",
+                                          charge_kw=B.CHARGE_KW, soc0=0.0)
+        _i, e_paired, _s, _t = B.run_batt(d, load, gen0, 13.5, "evening",
+                                          charge_kw=B.CHARGE_KW, soc0=0.0)
+        bill_routed, bill_paired = B.billed(d, imp, exp), B.billed(d, load, gen0)
+    finally:
+        br.EV_ANALYSIS, br.detect_sessions = was, was_detect
+    assert scenario == scen_load == "a" and moved == moved_load == 2.0, (scenario, moved)
+    assert load[72] == 0.0 and load[136] == 2.0, (load[72], load[136])
+    assert (imp[136], exp[136], imp[137], exp[137]) == (1.0, 0.0, 0.0, 1.0), (
+        imp[136:138], exp[136:138])
+    assert met == 1.0 and exp.sum() == 1.0 and gen0.sum() == 2.0, (met, exp.sum())
+    assert np.allclose(imp - exp, load - gen0, atol=1e-12), "the routing changed an interval's net"
+    assert abs(bill_routed - bill_paired) < 1e-9, (bill_routed, bill_paired)
+    stored_routed = float((exp - e_routed).sum())
+    stored_paired = float((gen0 - e_paired).sum())
+    assert abs(stored_routed - 1.0) < 1e-12, stored_routed
+    assert abs(stored_paired - 2.0) < 1e-12, stored_paired
+    assert stored_routed <= exp.sum() + 1e-12 < stored_paired, (
+        "the paired reading no longer stores more surplus than the day has left")
+    return ("2.0 kWh of shifted charging beside 1.0 kWh of export: the channels give "
+            "import 1.0 / export 0.0, the battery stores 1.0 kWh of surplus (2.0 kWh "
+            "when the load series is read against the recorded export), same bill")
+
+
+@case
+def case_no_ev_free_fix_counts_existing_import_against_the_observed_cap():
+    """household.has_ev false: the free fix is 25% of on-peak house load, and
+    the cap is the largest 15-minute import on the meter, on the interval's
+    whole import. Mon 18:00..18:45 (72..75) 3.0 kWh each; Tue 00:00 (96) 3.0
+    already, Tue 00:15 (97) 2.0 already. 3.0 kWh moves: 0 to 96 (full), 1.0
+    to 97, 2.0 to 98. Nothing ends above 3.0 kWh."""
+    d = _weekdays(3)
+    for i in (72, 73, 74, 75):
+        d.loc[i, "Consumption"] = 3.0
+    d.loc[96, "Consumption"] = 3.0
+    d.loc[97, "Consumption"] = 2.0
+    imp0 = d.Consumption.values.astype(float)
+    was = br.EV_ANALYSIS
+    br.EV_ANALYSIS = False
+    try:
+        load, moved, scenario = B.free_fix_shift(d, imp0)
+        imp, exp, _m, _s, met = B.free_fix_channels(d, imp0, np.zeros(len(d)))
+    finally:
+        br.EV_ANALYSIS = was
+    assert scenario == "c" and abs(moved - 3.0) < 1e-12, (scenario, moved)
+    want = {72: 2.25, 73: 2.25, 74: 2.25, 75: 2.25, 96: 3.0, 97: 3.0, 98: 2.0}
+    for i, v in want.items():
+        assert abs(load[i] - v) < 1e-12, (i, load[i], v)
+    assert load.max() <= 3.0 + 1e-12, load.max()
+    assert met == 0.0 and np.array_equal(imp, load) and exp.sum() == 0.0
+    return ("the no-EV free fix leaves the 3.0 kWh interval at 3.0 and spreads the 3.0 kWh "
+            "moved as 1.0 + 2.0 over the next two; no interval exceeds the observed maximum")
+
+
+@case
+def case_committed_post_behavior_channels_agree_with_the_behavior_artifact():
+    """battery_dispatch_policies.json's post_behavior_channels against
+    behavior_rebuild.json: the same free fix, so the same kWh met by recorded
+    export and the same channel totals; and import after the fix = baseline
+    import - the kWh met by export (moving load conserves it)."""
+    import json as _json
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    root = next(p for p in (here, *here.parents) if (p / "data" / "behavior_rebuild.json").exists())
+    disp = _json.loads((root / "data" / "battery_dispatch_policies.json").read_text())
+    beh = _json.loads((root / "data" / "behavior_rebuild.json").read_text())
+    ch = disp["post_behavior_channels"]
+    scen = beh["shifted_load_channels"]["scenarios"][disp["post_behavior"]["free_fix_scenario"]]
+    assert ch["kwh_met_by_recorded_export"] == scen["kwh_met_by_recorded_export"], (ch, scen)
+    assert ch["imports_kwh"] == scen["imports_kwh_after"], (ch, scen)
+    assert ch["exports_kwh"] == scen["exports_kwh_after"], (ch, scen)
+    assert round(ch["kwh_moved"]) == disp["post_behavior"]["kwh_moved"], ch
+    base = beh["baseline"]
+    assert abs(ch["imports_kwh"] - (base["imports_kwh"] - ch["kwh_met_by_recorded_export"])) <= 0.15
+    assert abs(ch["exports_kwh"] - (base["exports_kwh"] - ch["kwh_met_by_recorded_export"])) <= 0.15
+    return (f"{ch['kwh_met_by_recorded_export']} kWh of the {ch['kwh_moved']} kWh moved is met by "
+            f"recorded export in both artifacts; imports {ch['imports_kwh']} kWh after the fix")
+
+
 def main():
     listed = [fn.__name__ for fn in CASES]
     assert len(listed) == len(set(listed)), \

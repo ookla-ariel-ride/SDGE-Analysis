@@ -745,25 +745,39 @@ def scale_production(P, gen0, gen_scale, imp_base=None):
     (never negative for a loss, gen_scale <= 1) -- the property the
     D/overlap formula's overlap-scaling violated.
 
-    gen0 -- the REAL measured export -- is used directly rather than a
-    scenario-specific reconstruction: gen0 is already treated as
-    independent of which imp_base scenario (real vs. EV-shifted) is under
-    test everywhere else in this module (the SAME gen0 feeds both
-    marginal(imp0) and marginal(imp_sh) calls), so import_delta -- built
-    only from P and gen0, never from imp_base -- is consistent with that
-    existing convention by construction, not a new assumption: EV-shifting
-    moves WHEN import happens, not the household's solar export, so a
-    production-driven adjustment has no reason to depend on it either.
+    `gen0` is the export channel of the scenario under test, and
+    `imp_base` its import channel: the meter's recorded pair for the
+    unshifted year, or the pair battery_dispatch_policies.
+    free_fix_channels() returns for the year after the free behavior fix.
+    That function routes load the fix adds to an interval through the
+    export recorded there before it raises import, so the post-fix export
+    is lower than the recorded one wherever shifted load meets surplus.
+
+    ORDER OF THE TWO ADJUSTMENTS. The caller routes the shifted load
+    first and scales production second. The other order (scale the
+    recorded pair, then route the shifted load through the scaled export)
+    gives the same two channels, because both steps apply one rule inside
+    an interval: surplus meets load before either crosses the meter. For a
+    loss, both orders leave export = max(recorded export - loss - added
+    load, 0) and the interval net fixes import. For a surplus, both leave
+    import = max(recorded import + added load - min(added load, recorded
+    export) - surplus, 0) at a destination interval, and the interval net
+    fixes export. At a source interval a surplus can exceed the import
+    left after the load is removed: routing first hands that remainder to
+    export, and scaling first reaches the same pair only when the removal
+    is allowed to raise export. test_uncertainty_propagation.py holds a
+    hand-built interval for each side that computes the scale-first order
+    by hand. Routing first is used because the routed pair has one source
+    (free_fix_channels) shared with every other consumer, and because the
+    shift itself is detected on the recorded import.
 
     import_delta is NOT a full import series -- it is the CHANGE a
-    production scenario causes, meant to be ADDED onto whichever imp_base
-    a caller is testing (imp0 or imp_sh) and clipped at 0.
+    production scenario causes, meant to be ADDED onto the same scenario's
+    import channel and clipped at 0.
 
     At gen_scale=1.0, loss=0, so new_export=gen0 and import_delta=0
-    exactly -- reproduces the ORIGINAL (imp0, gen0) exactly for any
-    imp_base, which is what keeps the nominal case, and therefore every
-    existing committed calibration figure, byte-identical to before this
-    fix (verified in test_uncertainty_propagation.py, not just assumed).
+    exactly -- reproduces the scenario's own (imp_base, gen0) pair exactly
+    (verified in test_uncertainty_propagation.py, not just assumed).
 
     Energy conservation holds per-interval, not just in aggregate:
     (gen0 - new_export) + import_delta == loss always (a lost kWh is
@@ -777,9 +791,9 @@ def scale_production(P, gen0, gen_scale, imp_base=None):
     negative (`np.minimum(imp_base, surplus)` -- an interval can never give
     back more import than it actually has), and only once import is fully
     exhausted does the remaining ("residual") surplus spill into MORE
-    export. This is why `imp_base` -- deliberately NOT an input to the
-    loss-side branch above (see the gen0-independent-of-imp_base reasoning
-    there) -- IS required here: a surplus's self-consumption offset is
+    export. This is why `imp_base` -- not read by the loss-side branch
+    above, whose import change depends only on the loss and the export
+    channel -- IS required here: a surplus's self-consumption offset is
     bounded by each interval's own actual import, which the loss-side
     branch never needs to know. A caller requesting gen_scale > 1.0 without
     supplying imp_base fails closed rather than silently mishandling it.
@@ -849,8 +863,14 @@ def dispatch_calibration():
     # so mid_nominal collapsed onto pre_nominal, behavior_save was 0, and every
     # uncertainty band published here described a "post-behavior" world that
     # household never enters.
-    imp_sh, moved, free_fix_scenario = bp.free_fix_shift(d, imp0)
-    b_sh = bp.billed(d, imp_sh, gen0)
+    #
+    # Both post-fix meter channels come from free_fix_channels(): load the
+    # fix adds to an interval reduces the export recorded there before it
+    # raises import. Every post-behavior run below reads this pair, never
+    # the shifted import beside the recorded export.
+    imp_sh, gen_sh, moved, free_fix_scenario, _met = bp.free_fix_channels(
+        d, imp0, gen0)
+    b_sh = bp.billed(d, imp_sh, gen_sh)
 
     # issue #60: gross production (P), reconstructed once from the real
     # measured year -- held fixed and reused for every gen_scale scenario
@@ -887,8 +907,14 @@ def dispatch_calibration():
             f"steady annual cycle within {STEADY_STATE_MAX_ITERS} iterations "
             f"-- last diff {soc_final - soc0:.4f} kWh")
 
-    def marginal(imp_base, rte=RTE_NOM, gen_scale=1.0):
+    def marginal(imp_base, gen_base, rte=RTE_NOM, gen_scale=1.0):
         """Battery-alone marginal saving at a given RTE and generation scale.
+        (imp_base, gen_base) is one scenario's pair of meter channels: the
+        recorded pair (imp0, gen0), or the post-fix pair (imp_sh, gen_sh)
+        from free_fix_channels(). Production is scaled on that pair, after
+        the shifted load is routed; scale_production()'s docstring states
+        why the other order gives the same channels.
+
         The no-battery baseline is recomputed AT THE SAME gen_scale (adversarial
         review pass 1, finding 1): billing a scaled-generation battery run
         against an unscaled-generation baseline silently folded the direct
@@ -901,13 +927,10 @@ def dispatch_calibration():
         exhausted (scale_production()), instead of scaling the Green Button
         Generation/export column directly (which could never spill into
         import at all, understating a production loss's true cost). The
-        resulting import_delta is added onto imp_base and clipped at 0, so
-        it composes with whichever scenario (real imp0 or EV-shifted
-        imp_sh) is under test, matching the existing gen-independent-of-
-        imp_base convention. At gen_scale=1.0 import_delta is exactly zero
-        and gen equals gen0 exactly (see scale_production()'s own
-        docstring), so this is a no-op at nominal -- the byte-identity
-        every existing committed figure depends on.
+        resulting import_delta is added onto imp_base and clipped at 0.
+        At gen_scale=1.0 import_delta is exactly zero and gen equals
+        gen_base exactly (see scale_production()'s own docstring), so
+        this is a no-op at nominal.
 
         Issue #89: gen_scale > 1.0 (a production SURPLUS) is now real too,
         mirrored against this same scenario's own imp_base (passed through
@@ -915,7 +938,7 @@ def dispatch_calibration():
         import before spilling into more export -- imp_base is only ever
         read here for that surplus branch; gen_scale <= 1.0 ignores it
         exactly as before."""
-        import_delta, gen = scale_production(P, gen0, gen_scale, imp_base=imp_base)
+        import_delta, gen = scale_production(P, gen_base, gen_scale, imp_base=imp_base)
         imp_base = np.maximum(imp_base + import_delta, 0.0)
         bill_base = bp.billed(d, imp_base, gen)
         eta = np.sqrt(rte)
@@ -928,7 +951,7 @@ def dispatch_calibration():
             bp.ETA = orig_eta
         return float(bill_base - b2)
 
-    def _single_pass_marginal(imp_base):
+    def _single_pass_marginal(imp_base, gen_base):
         """The EXACT method battery_dispatch_policies.py's own top-level driver
         uses for the committed published pw3 save/post_behavior.mid.battery_
         marginal figures (run_batt called with no soc0 -- a single pass from
@@ -942,14 +965,14 @@ def dispatch_calibration():
         below) uses the steady-state method throughout for internal
         consistency across every calibration point, matching Codex review
         pass 1 finding 2's fix."""
-        i2, e2, _, _ = bp.run_batt(d, imp_base, gen0, CAP_KWH, bp.PUBLISHED_POLICY,
+        i2, e2, _, _ = bp.run_batt(d, imp_base, gen_base, CAP_KWH, bp.PUBLISHED_POLICY,
                                    charge_kw=bp.CHARGE_KW)
-        return float(bp.billed(d, imp_base, gen0) - bp.billed(d, i2, e2))
+        return float(bp.billed(d, imp_base, gen_base) - bp.billed(d, i2, e2))
 
-    pre_nominal_single_pass = _single_pass_marginal(imp0)
-    mid_nominal_single_pass = _single_pass_marginal(imp_sh)
-    pre_nominal = marginal(imp0)
-    mid_nominal = marginal(imp_sh)
+    pre_nominal_single_pass = _single_pass_marginal(imp0, gen0)
+    mid_nominal_single_pass = _single_pass_marginal(imp_sh, gen_sh)
+    pre_nominal = marginal(imp0, gen0)
+    mid_nominal = marginal(imp_sh, gen_sh)
 
     soiling = _committed("soiling_results.json")["annual_economics"]
     gen_kwh = soiling["annual_generation_kwh"]
@@ -968,12 +991,12 @@ def dispatch_calibration():
     lossA = 0.0
     lossB = (lost_B - lost_A) / gen_kwh
 
-    rte_points_mid = {RTE_LO: marginal(imp_sh, rte=RTE_LO),
+    rte_points_mid = {RTE_LO: marginal(imp_sh, gen_sh, rte=RTE_LO),
                       RTE_NOM: mid_nominal,
-                      RTE_HI: marginal(imp_sh, rte=RTE_HI)}
-    rte_points_pre = {RTE_LO: marginal(imp0, rte=RTE_LO),
+                      RTE_HI: marginal(imp_sh, gen_sh, rte=RTE_HI)}
+    rte_points_pre = {RTE_LO: marginal(imp0, gen0, rte=RTE_LO),
                       RTE_NOM: pre_nominal,
-                      RTE_HI: marginal(imp0, rte=RTE_HI)}
+                      RTE_HI: marginal(imp0, gen0, rte=RTE_HI)}
     # lossA == 0.0 is the same state as the nominal (0.0) point by
     # construction above, so including it a second time would be a
     # duplicate dict key, not a third calibration point. Issue #89 adds the
@@ -982,10 +1005,10 @@ def dispatch_calibration():
     # convention for a surplus-like input) -- a genuine third real dispatch
     # rerun, not an extrapolation, giving three points per side (surplus,
     # nominal, loss) instead of two.
-    loss_point_mid = marginal(imp_sh, gen_scale=1 - lossB)
-    surplus_point_mid = marginal(imp_sh, gen_scale=1 + lossB)
-    loss_point_pre = marginal(imp0, gen_scale=1 - lossB)
-    surplus_point_pre = marginal(imp0, gen_scale=1 + lossB)
+    loss_point_mid = marginal(imp_sh, gen_sh, gen_scale=1 - lossB)
+    surplus_point_mid = marginal(imp_sh, gen_sh, gen_scale=1 + lossB)
+    loss_point_pre = marginal(imp0, gen0, gen_scale=1 - lossB)
+    surplus_point_pre = marginal(imp0, gen0, gen_scale=1 + lossB)
     soil_points_mid = {-lossB: surplus_point_mid,
                        0.0: mid_nominal,
                        lossB: loss_point_mid}

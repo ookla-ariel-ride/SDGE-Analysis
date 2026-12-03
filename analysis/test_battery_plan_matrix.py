@@ -108,6 +108,7 @@ print(json.dumps({{"imp_b": [float(x) for x in imp_b], "exp_b": [float(x) for x 
 _SHIFT_PROBE = """
 import json, sys
 sys.path.insert(0, {tmp!r})
+import numpy as np
 import behavior_rebuild as br, rates as R
 from battery_dispatch_policies import (run_batt, free_fix_shift, CHARGE_KW,
                                        PUBLISHED_POLICY)
@@ -115,14 +116,50 @@ d = br.load().copy()
 d["p"] = [R.period_at(t) for t in d.dt]
 ev, sessions = br.detect_sessions(d)
 imp0 = d.Consumption.values.astype(float)
-imp_sh, moved, scenario = free_fix_shift(d, imp0)
-imp_p, exp_p, _, _ = run_batt(d, imp_sh, d.Generation.values.astype(float), 13.5,
+gen0 = d.Generation.values.astype(float)
+load, moved, scenario = free_fix_shift(d, imp0)
+# The two meter channels after the fix, written out here rather than read from
+# the generator's source function: load the fix ADDS to an interval is met by
+# the export recorded there first, and only the remainder is import.
+added = np.clip(load - imp0, 0.0, None)
+met = np.minimum(added, gen0)
+imp_r, exp_r = load - met, gen0 - met
+imp_p, exp_p, _, _ = run_batt(d, imp_r, exp_r, 13.5,
+                              PUBLISHED_POLICY, charge_kw=CHARGE_KW)
+# The PAIRED reading: the shifted load as import beside the recorded export.
+imp_q, exp_q, _, _ = run_batt(d, load, gen0, 13.5,
                               PUBLISHED_POLICY, charge_kw=CHARGE_KW)
 print(json.dumps({{"imp_p": [float(x) for x in imp_p],
                    "exp_p": [float(x) for x in exp_p],
+                   "imp_q": [float(x) for x in imp_q],
+                   "exp_q": [float(x) for x in exp_q],
+                   "met_by_export": float(met.sum()),
                    "moved": float(moved), "n_sessions": len(sessions),
                    "scenario": scenario}}))
 """
+
+
+def _add_small_overnight_export(usage_csv):
+    """Give every 15-minute interval from 12:00 AM to 5:45 AM a recorded export
+    of 0.05 kWh. Both free fixes place the load they move in those hours, so
+    the load now lands in intervals that carry export: the added load meets
+    0.05 kWh of it and the rest is import. Read as PAIRED channels (shifted
+    load as import, the 0.05 kWh still exported), the dispatch charges from
+    that 0.05 kWh and takes no grid charge in the interval. Returns the number
+    of rows changed; the caller asserts it."""
+    out, n = [], 0
+    for line in usage_csv.read_text().splitlines():
+        cells = line.split(",")
+        if (len(cells) == 7 and cells[2].endswith(' AM"')
+                and cells[2].strip('"').split(":")[0] in ("12", "1", "2", "3", "4", "5")):
+            imp = float(cells[4].strip('"'))
+            cells[5] = '"0.0500"'
+            cells[6] = f'"{imp - 0.05:.4f}"'
+            line = ",".join(cells)
+            n += 1
+        out.append(line)
+    usage_csv.write_text("\n".join(out) + "\n")
+    return n
 
 
 def _noev_household_yaml():
@@ -202,12 +239,15 @@ def _independent_ref_and_dispatch(tmp):
     assert r3.returncode == 0, f"shift probe failed: {r3.stderr[-2000:]}"
     s = json.loads(r3.stdout)
     imp_p, exp_p = np.array(s["imp_p"]), np.array(s["exp_p"])
+    imp_q, exp_q = np.array(s["imp_q"]), np.array(s["exp_q"])
     pkg_ref = {"moved": s["moved"], "n_sessions": s["n_sessions"],
-               "scenario": s["scenario"], "plans": {}}
+               "scenario": s["scenario"], "plans": {},
+               "met_by_export": s["met_by_export"], "paired_bill": {}}
     for p in _PLANS:
         pb = _ref_bill(p, seas, per, imp_p, exp_p)
         pkg_ref["plans"][p] = {"package_bill": pb,
                                "package_save": round(ref[p] - pb)}
+        pkg_ref["paired_bill"][p] = _ref_bill(p, seas, per, imp_q, exp_q)
     return ref, with_b5, exp_battery_value, pkg_ref
 
 
@@ -547,6 +587,62 @@ def case_mid_package_uses_the_house_shift_when_the_household_has_no_ev():
             "beats the battery-alone row on every plan")
 
 
+def case_mid_package_reads_both_channels_after_the_fix_where_load_meets_export():
+    """The mid package dispatches the battery on BOTH meter channels after the
+    free fix. Load the fix adds to an interval is met by the export recorded
+    there first; the package must not be built on the shifted load as import
+    beside the export that load consumes.
+
+    The fixture gives every overnight interval a 0.05 kWh recorded export, so
+    the shifted EV charging lands on export. The reference routes the channels
+    with its own two lines of arithmetic (added = max(load - import, 0);
+    met = min(added, export)) and bills the dispatched year with the
+    independent rate transcription. The PAIRED reading is billed the same way.
+    The two must differ by more than the comparison tolerance, or the case
+    could not tell them apart; the generator must equal the routed one."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = pathlib.Path(td)
+        TSR._build_throwaway_root(tmp, synthetic=True)
+        changed = _add_small_overnight_export(tmp / "usage.csv")
+        assert changed > 8000, ("the fixture edit did not reach the overnight "
+                                "intervals", changed)
+        ref, with_b5, exp_battery_value, pkg_ref = _independent_ref_and_dispatch(tmp)
+        assert pkg_ref["scenario"] == "a", pkg_ref["scenario"]
+        assert pkg_ref["met_by_export"] > 1.0, (
+            "no shifted load met recorded export, so the routed and paired "
+            "readings are the same series", pkg_ref["met_by_export"])
+
+        (tmp / "data" / "battery_dispatch_policies.json").write_text(
+            _dispatch_fixture(ref, exp_battery_value, pkg_ref))
+        r = subprocess.run([sys.executable, "battery_plan_matrix.py"], cwd=tmp,
+                           capture_output=True, text=True, timeout=600)
+        assert r.returncode == 0, f"battery_plan_matrix.py failed: {r.stderr[-2000:]}"
+        out = json.loads((tmp / "data" / "battery_plan_matrix.json").read_text())
+
+    mp = out["mid_package_on_plans"]
+    gaps = {}
+    for plan in _PLANS:
+        routed = pkg_ref["plans"][plan]["package_bill"]
+        paired = pkg_ref["paired_bill"][plan]
+        gaps[plan] = routed - paired
+        assert abs(gaps[plan]) > 3.0, (
+            f"{plan}: the routed and paired package bills are within $3, so a "
+            "$1 comparison cannot tell which one the generator used",
+            routed, paired)
+        got = mp["plans"][plan]["package_bill"]
+        assert abs(got - round(routed)) <= 1, (
+            f"{plan}: the package bill is not the routed-channel bill",
+            got, routed, paired)
+        assert abs(got - round(paired)) > 1, (
+            f"{plan}: the package bill equals the paired reading", got, paired)
+    return ("with a 0.05 kWh export in every overnight interval, "
+            f"{pkg_ref['met_by_export']:.1f} kWh of shifted charging meets "
+            "recorded export; the mid package on all 3 plans equals the "
+            "independently routed bill and not the paired reading (routed "
+            "minus paired: " + ", ".join(
+                f"{p} ${gaps[p]:+.2f}" for p in _PLANS) + ")")
+
+
 def case_dispatch_artifact_from_the_other_household_is_refused():
     """issue #147: the dispatch artifact battery_plan_matrix.py crosschecks
     against must belong to THIS household.
@@ -683,6 +779,7 @@ CASES = [
     case_mid_package_on_plans_on_a_synthetic_house,
     case_mid_package_crosscheck_fails_closed_on_divergent_dispatch_artifact,
     case_mid_package_uses_the_house_shift_when_the_household_has_no_ev,
+    case_mid_package_reads_both_channels_after_the_fix_where_load_meets_export,
     case_dispatch_artifact_from_the_other_household_is_refused,
 ]
 

@@ -181,7 +181,7 @@ def build_case(inputs, capacity, output, dc_kw):
         raise ValueError('capacity and output must be positive')
     d = inputs['frame']
     P._frame(d)
-    post, exports = (P._array(inputs[key], len(d), key) for key in ('post_imports', 'exports'))
+    post, exports = (P._array(inputs[key], len(d), key) for key in ('post_routed_imports', 'post_routed_exports'))
     allowed = (d.dt.dt.hour.to_numpy() >= 16).astype(float)
     battery = P.Battery(capacity, output, CHARGE_KW, reserve=RESERVE, rte=RTE,
                         standby_w=STANDBY_W, charging='mixed' if dc_kw else 'grid')
@@ -340,7 +340,7 @@ def build_study(inputs):
     """Run 22 matched cases without loading files or publishing interval traces."""
     d = inputs['frame']
     before = P._bill(d, inputs['imports'], inputs['exports'])
-    post = P._bill(d, inputs['post_imports'], inputs['exports'])
+    post = P._bill(d, inputs['post_routed_imports'], inputs['post_routed_exports'])
     cases = [build_case(inputs, capacity, output, pv)[0]
              for capacity in CAPACITIES_KWH for output in OUTPUT_CAPS_KW
              for pv in ((0., 1.6, 1.8) if capacity == 12.8 else (0., 1.6))]

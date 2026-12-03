@@ -1651,6 +1651,61 @@ def case_committed_artifact_carries_the_dispatch_provenance():
 
 # ---------------------------------------------------------------------------
 @case
+def case_grandfathering_finding_is_conditional_and_separates_four_cases():
+    """The NEM statement is conditional. The program-terms search supports one
+    narrow sentence about enrollment; it does not support an assurance, and it
+    does not support a rule that an addition forfeits legacy treatment. The
+    string must keep enrollment, added generation, a separately interconnected
+    system and storage-only additions apart, and must leave undetermined what
+    data/marginal_capacity_value.json's verdict_check leaves undetermined."""
+    import re as _re
+    texts = {"generator constant": vb.GRANDFATHERING_INTERACTION_FINDING}
+    if vb.RESULTS_JSON.exists():
+        texts["committed artifact"] = json.loads(
+            vb.RESULTS_JSON.read_text())["grandfathering_interaction_finding"]
+    required = (
+        "found no provision that establishes an effect on NEM status",
+        "not an assurance",
+        "(a) PROGRAM ENROLLMENT", "(b) ADDED GENERATION",
+        "(c) A SEPARATELY INTERCONNECTED SYSTEM", "(d) STORAGE-ONLY ADDITIONS",
+        "Special Condition 9(b), sheet 27", "Condition 9(d), sheet 28",
+        "SGIP exception",
+        "remaining expansion headroom is not determined",
+        "tariff treatment is not determined",
+        "research/sb868-portable-solar-storage.md section 4",
+        "VNEM",
+    )
+    # An unconditional rule in either direction is unsupported.
+    banned = _re.compile(
+        r"triggers? forfeiture|forfeiture[^.]{0,80}\bis\s+triggered|"
+        r"is\s+triggered\s+by\s+ADDING|"
+        r"enrollment (?:alone )?(?:does not|doesn't|cannot|will not) "
+        r"(?:change|affect)|"
+        r"(?:does not|do not|don't|cannot) affect (?:NEM|grandfathering)|"
+        r"has no (?:grandfathering )?effect", _re.I)
+    for where, text in texts.items():
+        flat = " ".join(text.split())
+        for phrase in required:
+            assert phrase in flat, f"{where}: missing {phrase!r}"
+        hit = banned.search(flat)
+        assert not hit, f"{where}: unconditional NEM claim {hit.group(0)!r}"
+    # The two undetermined items must match the rooftop study's own record.
+    mcv_path = vb.DATA / "marginal_capacity_value.json"
+    if mcv_path.exists():
+        check = json.loads(mcv_path.read_text())["verdict_check"]
+        assert check["remaining_expansion_headroom"] == "not_determined", check
+        assert check["loss_of_existing_tariff_treatment_if_exceeded"] == \
+            "not_determined", check
+    # The banned pattern must catch the two unconditional forms it exists for.
+    for bad in ("forfeiture is triggered by ADDING generating/storage equipment",
+                "DSGS enrollment alone does not change NEM 2.0 grandfathering",
+                "storage additions don't affect NEM grandfathering"):
+        assert banned.search(bad), f"guard misses {bad!r}"
+    return (f"{len(texts)} text(s) carry the conditional four-case statement and "
+            "no unconditional forfeiture or no-effect claim")
+
+
+@case
 def case_artifact_strings_carry_no_process_narrative():
     """Every key and string in data/dsgs_vpp_backtest.json states a current fact. None refers
     to an issue, a pull request, a review, an acceptance criterion, an earlier

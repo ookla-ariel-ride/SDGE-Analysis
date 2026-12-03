@@ -387,8 +387,9 @@ def case_no_ev_household_gets_the_house_shift_not_a_silent_baseline_noop():
         # independent reference: behavior_rebuild's own scenario-c recipe,
         # called directly rather than read back from tss
         _imp_c, house_kwh_moved = br.shift_house(d, d.imp.values.astype(float),
-                                                 ev, 0.25, sop_idx, sop_ts, house_cap)
-        imp_shifted, moved, scenario = tss._free_fix(d)
+                                                 ev, 0.25, sop_idx, sop_ts, house_cap,
+                                                 occupied=d.imp.values.astype(float))
+        imp_shifted, _exp_shifted, moved, scenario = tss._free_fix(d)
     finally:
         br.EV_ANALYSIS = real_ev_analysis
 
@@ -867,9 +868,11 @@ def case_house_shift_trace_does_not_change_the_shift():
     imp = d.Consumption.values.astype(float)
     zero = np.zeros(len(d))
     sop_idx, sop_ts = br.build_sop_index(d)
-    plain, moved_plain = br.shift_house(d, imp, zero, 0.25, sop_idx, sop_ts, 2.875)
+    plain, moved_plain = br.shift_house(d, imp, zero, 0.25, sop_idx, sop_ts, 2.875,
+                                        occupied=zero)
     trace = []
-    traced, moved = br.shift_house(d, imp, zero, 0.25, sop_idx, sop_ts, 2.875, trace)
+    traced, moved = br.shift_house(d, imp, zero, 0.25, sop_idx, sop_ts, 2.875, trace,
+                                   occupied=zero)
     assert np.array_equal(plain, traced) and moved == moved_plain, "trace changed the shift"
     assert abs(moved - 60.0) < 1e-9, moved
     got = br.shift_delay_diagnostics(d.dt.values, trace, "day")
@@ -879,6 +882,311 @@ def case_house_shift_trace_does_not_change_the_shift():
     assert got["kwh_placed_by_backward_search"] == 15.0, got
     return ("shift_house's trace accounts for all 60.0 kWh moved (15.0 by the "
             "backward search on the last day) and leaves the shift unchanged")
+
+
+# ---------------------------------------------------------------------------
+# (f, continued) the destination cap after BOTH shifts, and the import and
+# export channels a shift leaves. Every expected figure below is worked on
+# paper in the case's docstring.
+# ---------------------------------------------------------------------------
+def _empty_weekdays(n_days=3):
+    """Mon 2026-01-05 onward, no load and no export anywhere."""
+    d = _synthetic_frame(n_days=n_days, kwh_per_interval=0.0)
+    return d
+
+
+@case
+def case_house_shift_fills_only_the_room_the_ev_shift_left():
+    """11.5 kW charger -> 2.875 kWh per 15-minute interval.
+      Mon 18:00 (index 72, on-peak): 2.875 kWh EV + 2.0 kWh house.
+      Mon 18:15, 18:30, 18:45 (73..75): 2.0 kWh house each.
+      Tue 00:15 (97, super-off-peak): 1.0 kWh EV already charging there.
+    EV shift: 2.875 kWh leaves index 72 and fills Tue 00:00 (96) to 2.875,
+    the cap. House shift, 25% of 4 x 2.0 = 2.0 kWh, 0.5 from each interval:
+      96 holds 2.875 EV kWh already      -> room 0      -> gets 0
+      97 holds 1.0 EV kWh already        -> room 1.875  -> gets 1.875
+      98 is empty                        -> room 2.875  -> gets 0.125
+    After both: 96 = 2.875, 97 = 1.0 + 1.875 = 2.875, 98 = 0.125, sources
+    1.5 each. Total 4 x 1.5 + 2.875 + 2.875 + 0.125 = 11.875 = the 11.875
+    kWh the fixture started with. Counting only the charging that was there
+    BEFORE the EV shift would put all 2.0 kWh in 96: 4.875 kWh, over the cap."""
+    d = _empty_weekdays()
+    ev = np.zeros(len(d))
+    d.loc[72, "Consumption"] = 2.875 + 2.0
+    ev[72] = 2.875
+    for i in (73, 74, 75):
+        d.loc[i, "Consumption"] = 2.0
+    d.loc[97, "Consumption"] = 1.0
+    ev[97] = 1.0
+    assert list(d.p.values[[72, 75, 96, 97, 98]]) == ["on", "on", "sop", "sop", "sop"]
+    assert abs(br.CAP_KWH - 2.875) < 1e-12, br.CAP_KWH
+    imp0 = d.Consumption.values.astype(float)
+    sop_idx, sop_ts = br.build_sop_index(d)
+    after_ev, moved_ev = br.shift_ev(d, ev, [(72, 72, 2.875)], [True], sop_idx, sop_ts)
+    assert moved_ev == 2.875 and abs(after_ev[96] - 2.875) < 1e-12, (moved_ev, after_ev[96])
+    ev_left = np.where(np.isin(d.p.values, ["on", "off"]), 0.0, ev)
+    occupied = ev_left + br.added_load(imp0, after_ev)
+    assert abs(occupied[96] - 2.875) < 1e-12 and occupied[97] == 1.0, occupied[96:98]
+    out, moved = br.shift_house(d, after_ev, ev_left, 0.25, sop_idx, sop_ts,
+                                br.CAP_KWH, occupied=occupied)
+    assert abs(moved - 2.0) < 1e-12, moved
+    want = {72: 1.5, 73: 1.5, 74: 1.5, 75: 1.5, 96: 2.875, 97: 2.875, 98: 0.125}
+    for i, v in want.items():
+        assert abs(out[i] - v) < 1e-12, (i, out[i], v)
+    assert abs(out.sum() - 11.875) < 1e-12 and abs(imp0.sum() - 11.875) < 1e-12
+    assert np.count_nonzero(out) == len(want), "load landed outside the paper intervals"
+    # the cap check itself: the placement that ignores the EV shift is refused
+    bad_added = np.zeros(len(d)); bad_added[96] = 2.0
+    try:
+        br.check_destination_cap(occupied + bad_added, bad_added, br.CAP_KWH, "fixture")
+    except SystemExit as e:
+        assert "4.8750" in str(e) and "1 destination interval" in str(e), str(e)
+    else:
+        raise AssertionError("4.875 kWh in a 2.875 kWh interval passed the cap check")
+    # an interval exactly at the cap passes
+    br.check_destination_cap(occupied + br.added_load(after_ev, out),
+                             br.added_load(after_ev, out), br.CAP_KWH, "fixture")
+    return ("after the EV shift fills Tue 00:00 to 2.875 kWh, the 2.0 kWh house shift "
+            "puts 0 there, 1.875 at 00:15 and 0.125 at 00:30; 4.875 kWh is refused")
+
+
+@case
+def case_no_ev_house_shift_counts_existing_import_against_the_cap():
+    """No charger: the cap is the largest 15-minute import on the meter,
+    3.0 kWh here, on the interval's WHOLE import.
+      Mon 18:00..18:45 (72..75): 3.0 kWh each (the year's maximum).
+      Tue 00:00 (96): 3.0 kWh already. Tue 00:15 (97): 2.0 kWh already.
+    25% of 4 x 3.0 = 3.0 kWh moves, 0.75 from each interval:
+      96 is at 3.0 -> room 0 -> gets 0
+      97 is at 2.0 -> room 1.0 -> gets 1.0
+      98 is empty  -> room 3.0 -> gets 2.0
+    After: sources 2.25 each, 96 = 3.0, 97 = 3.0, 98 = 2.0; nothing above
+    3.0. Total 4 x 2.25 + 8.0 = 17.0 = 12.0 + 5.0 before."""
+    d = _empty_weekdays()
+    for i in (72, 73, 74, 75):
+        d.loc[i, "Consumption"] = 3.0
+    d.loc[96, "Consumption"] = 3.0
+    d.loc[97, "Consumption"] = 2.0
+    imp0 = d.Consumption.values.astype(float)
+    cap = float(imp0.max())
+    assert cap == 3.0
+    sop_idx, sop_ts = br.build_sop_index(d)
+    out, moved = br.shift_house(d, imp0, np.zeros(len(d)), 0.25, sop_idx, sop_ts,
+                                cap, occupied=imp0)
+    assert abs(moved - 3.0) < 1e-12, moved
+    want = {72: 2.25, 73: 2.25, 74: 2.25, 75: 2.25, 96: 3.0, 97: 3.0, 98: 2.0}
+    for i, v in want.items():
+        assert abs(out[i] - v) < 1e-12, (i, out[i], v)
+    assert out.max() <= 3.0 + 1e-12 and abs(out.sum() - 17.0) < 1e-12, (out.max(), out.sum())
+    # told nothing about the destinations, the shift counts their whole import
+    default, _ = br.shift_house(d, imp0, np.zeros(len(d)), 0.25, sop_idx, sop_ts, cap)
+    assert np.array_equal(default, out), "the default occupancy is not the whole import"
+    return ("a destination already at the 3.0 kWh maximum gets none of the 3.0 kWh moved: "
+            "1.0 goes to the 2.0 kWh interval and 2.0 to the empty one")
+
+
+@case
+def case_shifted_load_is_met_by_recorded_export_before_it_raises_import():
+    """Four intervals. Meter: import 1.0, 0.2, 0.5, 0.0; export 0.0, 1.0, 0.3,
+    0.4. A shift removes 0.6 from the first, adds 0.8 to the second and 1.0
+    to the third: load series 0.4, 1.0, 1.5, 0.0.
+      1: load removed            -> import 0.4, export 0.0
+      2: 0.8 added, 1.0 exported -> all 0.8 met by export: import 0.2, export 0.2
+      3: 1.0 added, 0.3 exported -> 0.3 met: import 1.2, export 0.0
+      4: untouched               -> import 0.0, export 0.4
+    Met by export 1.1 kWh. Net per interval is unchanged: 0.4, 0.0, 1.2, -0.4."""
+    imp0 = np.array([1.0, 0.2, 0.5, 0.0])
+    exp0 = np.array([0.0, 1.0, 0.3, 0.4])
+    load = np.array([0.4, 1.0, 1.5, 0.0])
+    imp, exp, met = br.physical_channels(imp0, exp0, load)
+    assert np.allclose(imp, [0.4, 0.2, 1.2, 0.0], atol=1e-12), imp
+    assert np.allclose(exp, [0.0, 0.2, 0.0, 0.4], atol=1e-12), exp
+    assert np.allclose(met, [0.0, 0.8, 0.3, 0.0], atol=1e-12), met
+    assert np.allclose(imp - exp, [0.4, 0.0, 1.2, -0.4], atol=1e-12)
+    assert (exp <= exp0 + 1e-12).all(), "a shift raised export above the meter's record"
+    # an unshifted year comes back as the meter recorded it
+    same_i, same_e, none = br.physical_channels(imp0, exp0, imp0)
+    assert np.array_equal(same_i, imp0) and np.array_equal(same_e, exp0) and none.sum() == 0
+    # a load series that takes more out of an interval than it imported is refused
+    try:
+        br.physical_channels(imp0, exp0, np.array([-0.1, 0.2, 0.5, 0.0]))
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("a negative import channel was accepted")
+    return ("0.8 kWh added beside 1.0 kWh of export raises import by 0; 1.0 kWh added "
+            "beside 0.3 kWh raises it by 0.7; 1.1 kWh is met by recorded export")
+
+
+@case
+def case_free_fix_adapter_returns_both_channels_after_the_fix():
+    """No charger, so the fix is the house shift and the cap is the largest
+    15-minute import, 3.0 kWh.
+      Mon 18:00..18:45 (72..75): 3.0 kWh each. Tue 00:00 (96): 1.0 kWh of
+      recorded export, no import.
+    25% of 4 x 3.0 = 3.0 kWh moves, 0.75 from each interval, all of it to
+    Tue 00:00 (empty, room 3.0). There 1.0 kWh is met by the recorded export
+    and 2.0 kWh is import:
+      import  72..75 = 2.25 each, 96 = 2.0   (total 11.0 = 12.0 - 1.0)
+      export  96 = 0.0                       (total 0.0  =  1.0 - 1.0)
+    The paired reading would hold 3.0 kWh of import at 96 beside 1.0 kWh of
+    export."""
+    d = _empty_weekdays()
+    for i in (72, 73, 74, 75):
+        d.loc[i, "Consumption"] = 3.0
+    d.loc[96, "Generation"] = 1.0
+    d["imp"] = d.Consumption.astype(float)
+    d["exp"] = d.Generation.astype(float)
+    assert d.p.values[96] == "sop"
+    real_ev_analysis = br.EV_ANALYSIS
+    br.EV_ANALYSIS = False
+    try:
+        imp, exp, moved, scenario = tss._free_fix(d)
+    finally:
+        br.EV_ANALYSIS = real_ev_analysis
+    assert scenario == "c" and abs(moved - 3.0) < 1e-12, (scenario, moved)
+    want_imp = {72: 2.25, 73: 2.25, 74: 2.25, 75: 2.25, 96: 2.0}
+    for i, v in want_imp.items():
+        assert abs(imp[i] - v) < 1e-12, (i, imp[i], v)
+    assert np.count_nonzero(imp) == len(want_imp), "import landed outside the paper intervals"
+    assert abs(imp.sum() - 11.0) < 1e-12, imp.sum()
+    assert exp[96] == 0.0 and exp.sum() == 0.0, (exp[96], exp.sum())
+    assert abs(imp[96] - 3.0) > 0.5, "the adapter returned the paired reading"
+    return ("the free-fix adapter returns import 2.0 and export 0.0 at the interval "
+            "where 3.0 kWh of shifted load meets 1.0 kWh of recorded export")
+
+
+@case
+def case_pipeline_dispatches_the_battery_on_the_routed_channels():
+    """Fourteen January weekdays, no charger: 0.5 kWh per interval, 0.75 kWh
+    on-peak, and a 0.05 kWh recorded export in every interval from 00:00 to
+    05:45. The house shift places its load from midnight, so it lands on that
+    export. The reference routes the channels with its own arithmetic
+    (added = max(load - import, 0); met = min(added, export)), repeats the
+    year to a steady cycle and bills it. _pipeline's battery marginal must
+    equal the routed figure and differ from the paired reading; its behavior
+    saving is the same on either reading, because the fix is billed on the
+    interval net."""
+    d = _synthetic_frame(n_days=14, kwh_per_interval=2.0)
+    d.loc[d.p.values == "on", "Consumption"] = 3.0 / 4.0
+    night = (d.p.values == "sop") & (d.hour.values < 6)
+    assert int(night.sum()) == 14 * 24, int(night.sum())
+    d.loc[night, "Generation"] = 0.05
+    d["imp"] = d.Consumption.astype(float)
+    d["exp"] = d.Generation.astype(float)
+    imp0, exp0 = d.imp.values.astype(float), d.exp.values.astype(float)
+
+    def steady_marginal(imp, exp):
+        soc0 = 13.5 / 2
+        for _ in range(8):
+            i2, e2, served, thru = bdp.run_batt(
+                d, imp, exp, 13.5, bdp.PUBLISHED_POLICY, power_kw=11.5,
+                charge_kw=bdp.CHARGE_KW, soc0=soc0)
+            end = soc0 + thru - served / np.sqrt(0.90)
+            if abs(end - soc0) < 0.01:
+                return float(bdp.billed(d, imp, exp) - bdp.billed(d, i2, e2))
+            soc0 = end
+        raise AssertionError("the reference found no steady cycle")
+
+    real_ev_analysis = br.EV_ANALYSIS
+    br.EV_ANALYSIS = False
+    try:
+        sop_idx, sop_ts = br.build_sop_index(d)
+        load, moved = br.shift_house(d, imp0, np.zeros(len(d)), 0.25, sop_idx, sop_ts,
+                                     float(imp0.max()), occupied=imp0)
+        added = np.clip(load - imp0, 0.0, None)
+        met = np.minimum(added, exp0)
+        routed = steady_marginal(load - met, exp0 - met)
+        paired = steady_marginal(load, exp0)
+        base, behavior_save, battery_marginal, scenario = tss._pipeline(d)
+    finally:
+        br.EV_ANALYSIS = real_ev_analysis
+
+    assert scenario == "c" and moved > 0, (scenario, moved)
+    assert met.sum() > 1.0, ("no shifted load met recorded export", met.sum())
+    assert abs(routed - paired) > 1.0, (
+        "the routed and paired marginals are within $1 on this fixture", routed, paired)
+    assert abs(battery_marginal - routed) < 1e-6, (battery_marginal, routed, paired)
+    assert abs(battery_marginal - paired) > 1.0, (battery_marginal, paired)
+    f = d.copy(); f["imp"] = load
+    paired_behavior_save = br.bill(d, "imp", "exp") - br.bill(f, "imp", "exp")
+    assert abs(behavior_save - paired_behavior_save) < 1e-9, (
+        behavior_save, paired_behavior_save)
+    return (f"{met.sum():.2f} kWh of shifted load meets recorded export; the pipeline's "
+            f"battery marginal (${battery_marginal:.2f}) equals the routed dispatch and "
+            f"not the paired reading (${paired:.2f}); the behavior saving is the same "
+            f"on both (${behavior_save:.2f})")
+
+
+@case
+def case_routed_channels_bill_the_same_as_the_load_series_and_differ_in_gross_flows():
+    """Two January weekdays. Mon 18:00 (on-peak) imports 2.0 kWh; a shift
+    moves it to Tue 10:00 (super-off-peak), where the meter recorded 1.0 kWh
+    of export. Routed: Tue 10:00 imports 1.0 and exports 0.0. Unrouted: it
+    imports 2.0 beside 1.0 of export. Both give the same period sum of
+    import minus export (+1.0) and the same positive interval net (1.0), so
+    the engine bills them identically; gross import differs by the 1.0 kWh
+    met by export (2.0 against 1.0), and so does gross export (1.0 against 0)."""
+    d = _empty_weekdays(n_days=2)
+    d.loc[72, "Consumption"] = 2.0
+    d.loc[96 + 40, "Generation"] = 1.0
+    assert d.p.values[96 + 40] == "sop" and d.hour.values[96 + 40] == 10.0
+    imp0 = d.Consumption.values.astype(float)
+    exp0 = d.Generation.values.astype(float)
+    load = imp0.copy(); load[72] = 0.0; load[136] = 2.0
+    imp, exp, met = br.physical_channels(imp0, exp0, load)
+    assert imp[136] == 1.0 and exp[136] == 0.0 and met.sum() == 1.0, (imp[136], exp[136])
+    a = d.copy(); a["imp"], a["exp"] = load, exp0
+    b = d.copy(); b["imp"], b["exp"] = imp, exp
+    assert abs(br.bill(a) - br.bill(b)) < 1e-9, (br.bill(a), br.bill(b))
+    assert load.sum() == 2.0 and imp.sum() == 1.0 and exp0.sum() == 1.0 and exp.sum() == 0.0
+    # ...and the shift is not free of effect: the unshifted year bills differently
+    c = d.copy(); c["imp"], c["exp"] = imp0, exp0
+    assert abs(br.bill(c) - br.bill(b)) > 1e-3, "the fixture's shift moved no money"
+    return ("the routed channels (import 1.0, export 0.0) and the load series beside the "
+            "recorded export (2.0, 1.0) bill identically; gross flows differ by 1.0 kWh")
+
+
+@case
+def case_committed_artifact_states_the_cap_and_the_channels_each_scenario_leaves():
+    """The committed behavior_rebuild.json against its own older fields.
+    Moving load conserves it, so for every scenario: import after = baseline
+    import - kWh met by export, export after = baseline export - the same
+    kWh, and kWh added = the scenario's kwh_moved (each to rounding of the
+    terms). No rooftop export exists between midnight and 6am, so the kWh met
+    there is 0.0, and the kWh met cannot exceed the kWh placed at 6am-2pm."""
+    art = json.loads((ROOT / "data" / "behavior_rebuild.json").read_text())
+    if art["scenarios"]["a"].get("not_applicable"):
+        raise SkipCase("household.has_ev is false in the committed artifact")
+    ch, base = art["shifted_load_channels"], art["baseline"]
+    assert ch["coincidence_within_interval"] == "assumed", ch
+    for key in "abcd":
+        s, moved = ch["scenarios"][key], art["scenarios"][key]["kwh_moved"]
+        assert abs(s["kwh_added_to_destination_intervals"] - moved) <= 0.1, (key, s, moved)
+        met = s["kwh_met_by_recorded_export"]
+        by = s["kwh_met_by_recorded_export_by_destination_group"]
+        assert by["super_off_peak_midnight_to_6am"] == 0.0, (key, by)
+        assert by["not_super_off_peak"] == 0.0, (key, by)
+        assert 0 < met <= s["kwh_added_by_destination_group"]["super_off_peak_6am_to_2pm"], (key, s)
+        assert abs(s["imports_kwh_after"] - (base["imports_kwh"] - met)) <= 0.15, (key, s)
+        assert abs(s["exports_kwh_after"] - (base["exports_kwh"] - met)) <= 0.15, (key, s)
+        assert abs(s["kwh_added_to_import"] - (moved - met)) <= 0.15, (key, s)
+        cap = art["scenario_assumptions"][key]["destination_cap"]
+        assert cap["kwh_per_15_minute_interval"] == 2.875 and cap["kw"] == 11.5, cap
+        assert cap["whole_interval_import_capped"] is False, cap
+    split = art["ev_shift_band_split"]["a"]["destination_kwh_by_group"]
+    assert ch["scenarios"]["a"]["kwh_added_by_destination_group"] == split, (
+        ch["scenarios"]["a"], split)
+    for key in "cd":
+        cap = art["scenario_assumptions"][key]["destination_cap"]
+        assert cap["basis_for_house_load"] == "assumed", cap
+        assert "after both shifts" in cap["checked"], cap
+    assert "rounding" in art["ev_shift_band_split"], "the band split states no rounding rule"
+    a = ch["scenarios"]["a"]
+    return (f"scenario a: {a['kwh_met_by_recorded_export']} of the "
+            f"{split['super_off_peak_6am_to_2pm']} kWh placed at 6am-2pm is met by recorded "
+            f"export; imports fall to {a['imports_kwh_after']} kWh; c and d label the "
+            "house-load cap assumed")
 
 
 def _summary_csv(td, rows):

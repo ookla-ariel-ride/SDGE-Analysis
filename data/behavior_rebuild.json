@@ -52,19 +52,19 @@
   },
   "c": {
    "label": "c: EV + 25% flexible house load",
-   "bill": 3200.17,
-   "saved": 1701.2,
+   "bill": 3199.96,
+   "saved": 1701.42,
    "month_min": 71.09,
-   "month_max": 469.89,
+   "month_max": 469.79,
    "kwh_moved": 3396.3,
    "house_kwh_moved": 777.9
   },
   "d": {
    "label": "d: stretch - EV + 50% house load",
-   "bill": 2721.24,
-   "saved": 2180.14,
+   "bill": 2720.71,
+   "saved": 2180.66,
    "month_min": 53.77,
-   "month_max": 397.8,
+   "month_max": 397.59,
    "kwh_moved": 4174.1,
    "house_kwh_moved": 1555.7
   }
@@ -86,6 +86,14 @@
     "energy conservation"
    ],
    "destination_rule": "super-off-peak intervals with room, from the midnight after the session starts, forward without a time limit; backward from the end of the data window when the forward search runs out",
+   "destination_cap": {
+    "kwh_per_15_minute_interval": 2.875,
+    "kw": 11.5,
+    "counts_against_cap": "detected EV charging already in the interval plus the EV kWh the shift places there",
+    "basis": "charger power (charger.kw, household intake)",
+    "whole_interval_import_capped": false,
+    "checked": "after the shift, at every destination interval"
+   },
    "selection": "all detected sessions",
    "sessions_detected": 563,
    "shift_delay": {
@@ -123,6 +131,14 @@
     "energy conservation"
    ],
    "destination_rule": "super-off-peak intervals with room, from the midnight after the session starts, forward without a time limit; backward from the end of the data window when the forward search runs out",
+   "destination_cap": {
+    "kwh_per_15_minute_interval": 2.875,
+    "kw": 11.5,
+    "counts_against_cap": "detected EV charging already in the interval plus the EV kWh the shift places there",
+    "basis": "charger power (charger.kw, household intake)",
+    "whole_interval_import_capped": false,
+    "checked": "after the shift, at every destination interval"
+   },
    "selection": "single seeded draw",
    "selection_seed": 42,
    "selection_probability": 0.8,
@@ -167,6 +183,16 @@
     "destination power cap per 15-minute interval",
     "energy conservation"
    ],
+   "destination_cap": {
+    "kwh_per_15_minute_interval": 2.875,
+    "kw": 11.5,
+    "counts_against_cap": "detected EV charging already in the interval, the EV kWh scenario a places there, and the house-load kWh this scenario places there",
+    "basis_for_ev_energy": "charger power (charger.kw, household intake)",
+    "basis_for_house_load": "assumed",
+    "house_load_note": "no evidence ties household load to the charger's rating; the same figure is applied as an assumed limit",
+    "whole_interval_import_capped": false,
+    "checked": "after both shifts, at every destination interval"
+   },
    "house_shift_delay": {
     "pool": "one day of on-peak house load",
     "pairing": "first in, first out within each pool, in the order the placement rule poured the energy",
@@ -175,21 +201,21 @@
     "kwh_moved": 777.9,
     "kwh_unplaced": 0.0,
     "delay_hours_per_kwh": {
-     "min": -6.75,
-     "median": 7.25,
-     "p90": 9.5,
-     "max": 17.25
+     "min": -15.75,
+     "median": 7.75,
+     "p90": 10.5,
+     "max": 18.75
     },
-    "kwh_delayed_over_12h": 3.2,
+    "kwh_delayed_over_12h": 37.4,
     "kwh_delayed_over_24h": 0.0,
     "kwh_placed_earlier_than_source": 0.1,
     "kwh_placed_by_backward_search": 0.1,
     "completion_delay_hours_per_pool": {
-     "median": 5.75,
-     "p90": 7.0,
-     "max": 13.25
+     "median": 6.0,
+     "p90": 8.0,
+     "max": 16.0
     },
-    "pools_completing_over_12h_later": 1,
+    "pools_completing_over_12h_later": 16,
     "pools_completing_over_24h_later": 0
    },
    "trip_deadline_enforced": false,
@@ -207,6 +233,16 @@
     "destination power cap per 15-minute interval",
     "energy conservation"
    ],
+   "destination_cap": {
+    "kwh_per_15_minute_interval": 2.875,
+    "kw": 11.5,
+    "counts_against_cap": "detected EV charging already in the interval, the EV kWh scenario a places there, and the house-load kWh this scenario places there",
+    "basis_for_ev_energy": "charger power (charger.kw, household intake)",
+    "basis_for_house_load": "assumed",
+    "house_load_note": "no evidence ties household load to the charger's rating; the same figure is applied as an assumed limit",
+    "whole_interval_import_capped": false,
+    "checked": "after both shifts, at every destination interval"
+   },
    "house_shift_delay": {
     "pool": "one day of on-peak house load",
     "pairing": "first in, first out within each pool, in the order the placement rule poured the energy",
@@ -215,21 +251,21 @@
     "kwh_moved": 1555.7,
     "kwh_unplaced": 0.0,
     "delay_hours_per_kwh": {
-     "min": -6.75,
-     "median": 7.25,
-     "p90": 9.5,
-     "max": 17.25
+     "min": -15.75,
+     "median": 7.75,
+     "p90": 10.5,
+     "max": 18.75
     },
-    "kwh_delayed_over_12h": 10.7,
+    "kwh_delayed_over_12h": 79.3,
     "kwh_delayed_over_24h": 0.0,
     "kwh_placed_earlier_than_source": 0.2,
     "kwh_placed_by_backward_search": 0.2,
     "completion_delay_hours_per_pool": {
-     "median": 6.0,
-     "p90": 7.25,
-     "max": 13.5
+     "median": 6.25,
+     "p90": 8.25,
+     "max": 16.25
     },
-    "pools_completing_over_12h_later": 3,
+    "pools_completing_over_12h_later": 17,
     "pools_completing_over_24h_later": 0
    },
    "trip_deadline_enforced": false,
@@ -251,6 +287,7 @@
    "source": "the canonical assignment, rates.period_at, plus the interval's clock hour"
   },
   "pairing_for_cross_table": "first in, first out within each pool, in the order the placement rule poured the energy",
+  "rounding": "every figure is rounded to 0.1 kWh on its own, so the displayed components of a split can differ from the displayed total by 0.1 kWh",
   "dollar_attribution": {
    "per_band_dollar_share": "not_determined",
    "saving_is_computed_for": "the combined shift only: scenarios.a.saved and scenarios.b.saved are each one re-billed year against the baseline year",
@@ -396,6 +433,101 @@
     "intervals_with_no_detected_ev": 570,
     "import_kwh_in_intervals_with_no_detected_ev": 585.7,
     "import_kwh_not_moved_by_scenario_a": 12944.4
+   }
+  }
+ },
+ "shifted_load_channels": {
+  "what": "the meter's import and export channels after each scenario's shift, and the shifted kWh met by rooftop export recorded in the destination interval",
+  "rule": "load added to an interval first reduces the export recorded in that interval; only the remainder raises import. Load removed from a source interval reduces import and leaves export as recorded",
+  "coincidence_within_interval": "assumed",
+  "coincidence_note": "a 15-minute record does not show whether load and export coincide inside an interval; the rule treats them as coincident",
+  "effect_on_scenario_bills": "none: the billing engine reads period sums of import minus export and the positive interval net, and the routing changes neither. Each scenario is billed both ways and the run stops if they differ",
+  "read_by": "battery and panel models that treat import and export separately take both channels from this routing",
+  "band_definitions": {
+   "super_off_peak_midnight_to_6am": "super-off-peak intervals starting before 6am",
+   "super_off_peak_6am_to_2pm": "super-off-peak intervals starting at or after 6am: weekday 10am to 2pm, and 6am to 2pm on weekends and holidays",
+   "not_super_off_peak": "any destination outside super-off-peak (none is expected)"
+  },
+  "scenarios": {
+   "a": {
+    "kwh_added_to_destination_intervals": 2618.4,
+    "kwh_added_by_destination_group": {
+     "super_off_peak_midnight_to_6am": 2453.4,
+     "super_off_peak_6am_to_2pm": 165.0,
+     "not_super_off_peak": 0.0
+    },
+    "kwh_met_by_recorded_export": 70.5,
+    "kwh_met_by_recorded_export_by_destination_group": {
+     "super_off_peak_midnight_to_6am": 0.0,
+     "super_off_peak_6am_to_2pm": 70.5,
+     "not_super_off_peak": 0.0
+    },
+    "kwh_added_to_import": 2547.9,
+    "destination_intervals_with_recorded_export": 61,
+    "imports_kwh_after": 23306.0,
+    "exports_kwh_after": 9893.0,
+    "largest_interval_import_kwh_before": 4.49,
+    "largest_interval_import_kwh_after": 5.04
+   },
+   "b": {
+    "kwh_added_to_destination_intervals": 2116.0,
+    "kwh_added_by_destination_group": {
+     "super_off_peak_midnight_to_6am": 2018.0,
+     "super_off_peak_6am_to_2pm": 98.0,
+     "not_super_off_peak": 0.0
+    },
+    "kwh_met_by_recorded_export": 40.7,
+    "kwh_met_by_recorded_export_by_destination_group": {
+     "super_off_peak_midnight_to_6am": 0.0,
+     "super_off_peak_6am_to_2pm": 40.7,
+     "not_super_off_peak": 0.0
+    },
+    "kwh_added_to_import": 2075.3,
+    "destination_intervals_with_recorded_export": 39,
+    "imports_kwh_after": 23335.7,
+    "exports_kwh_after": 9922.8,
+    "largest_interval_import_kwh_before": 4.49,
+    "largest_interval_import_kwh_after": 5.04
+   },
+   "c": {
+    "kwh_added_to_destination_intervals": 3396.3,
+    "kwh_added_by_destination_group": {
+     "super_off_peak_midnight_to_6am": 3196.9,
+     "super_off_peak_6am_to_2pm": 199.3,
+     "not_super_off_peak": 0.0
+    },
+    "kwh_met_by_recorded_export": 80.9,
+    "kwh_met_by_recorded_export_by_destination_group": {
+     "super_off_peak_midnight_to_6am": 0.0,
+     "super_off_peak_6am_to_2pm": 80.9,
+     "not_super_off_peak": 0.0
+    },
+    "kwh_added_to_import": 3315.4,
+    "destination_intervals_with_recorded_export": 73,
+    "imports_kwh_after": 23295.6,
+    "exports_kwh_after": 9882.6,
+    "largest_interval_import_kwh_before": 4.49,
+    "largest_interval_import_kwh_after": 5.04
+   },
+   "d": {
+    "kwh_added_to_destination_intervals": 4174.1,
+    "kwh_added_by_destination_group": {
+     "super_off_peak_midnight_to_6am": 3935.2,
+     "super_off_peak_6am_to_2pm": 238.9,
+     "not_super_off_peak": 0.0
+    },
+    "kwh_met_by_recorded_export": 96.6,
+    "kwh_met_by_recorded_export_by_destination_group": {
+     "super_off_peak_midnight_to_6am": 0.0,
+     "super_off_peak_6am_to_2pm": 96.6,
+     "not_super_off_peak": 0.0
+    },
+    "kwh_added_to_import": 4077.5,
+    "destination_intervals_with_recorded_export": 85,
+    "imports_kwh_after": 23279.9,
+    "exports_kwh_after": 9866.9,
+    "largest_interval_import_kwh_before": 4.49,
+    "largest_interval_import_kwh_after": 5.34
    }
   }
  }

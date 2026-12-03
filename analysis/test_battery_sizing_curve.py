@@ -942,6 +942,117 @@ def case_post_behavior_sweep_still_uses_the_ev_shift_when_the_household_has_one(
 
 
 # ---------------------------------------------------------------------------
+# The post-behavior sweep reads BOTH meter channels after the free fix. Load
+# the fix adds to an interval is met by the export recorded there first; the
+# sweep must not dispatch on the shifted load as import beside that export.
+# ---------------------------------------------------------------------------
+_ROUTED_PROBE = """
+import json, sys
+sys.path.insert(0, {tmp!r})
+import numpy as np
+import behavior_rebuild as br
+from battery_dispatch_policies import (run_batt, free_fix_shift, billed,
+                                       CHARGE_KW, PUBLISHED_POLICY)
+d = br.load()
+imp0 = d.Consumption.values.astype(float)
+gen0 = d.Generation.values.astype(float)
+load, moved, scenario = free_fix_shift(d, imp0)
+# written out here, not read from the generator's source function
+added = np.clip(load - imp0, 0.0, None)
+met = np.minimum(added, gen0)
+
+def steady_save(imp, exp):
+    # the year repeated until the starting and ending charge agree to 0.01 kWh
+    eta = np.sqrt(0.90)
+    soc0 = 13.5 / 2
+    for _ in range(8):
+        i2, e2, served, thru = run_batt(d, imp, exp, 13.5, PUBLISHED_POLICY,
+                                        power_kw=11.5, charge_kw=CHARGE_KW, soc0=soc0)
+        end = soc0 + thru - served / eta
+        if abs(end - soc0) < 0.01:
+            return float(billed(d, imp, exp) - billed(d, i2, e2)), float(served)
+        soc0 = end
+    raise SystemExit("probe: no steady cycle")
+
+routed = steady_save(load - met, gen0 - met)
+paired = steady_save(load, gen0)
+print(json.dumps({{"routed_save": routed[0], "routed_served": routed[1],
+                   "paired_save": paired[0], "paired_served": paired[1],
+                   "met_by_export": float(met.sum()), "scenario": scenario}}))
+"""
+
+
+def _add_small_overnight_export(usage_csv):
+    """Give every 15-minute interval from 12:00 AM to 5:45 AM a recorded export
+    of 0.05 kWh. The free fix places the load it moves in those hours, so the
+    load lands in intervals that carry export: the added load meets 0.05 kWh
+    of it and the rest is import. Returns the number of rows changed."""
+    out, n = [], 0
+    for line in usage_csv.read_text().splitlines():
+        cells = line.split(",")
+        if (len(cells) == 7 and cells[2].endswith(' AM"')
+                and cells[2].strip('"').split(":")[0] in ("12", "1", "2", "3", "4", "5")):
+            imp = float(cells[4].strip('"'))
+            cells[5] = '"0.0500"'
+            cells[6] = f'"{imp - 0.05:.4f}"'
+            line = ",".join(cells)
+            n += 1
+        out.append(line)
+    usage_csv.write_text("\n".join(out) + "\n")
+    return n
+
+
+@case
+def case_post_behavior_sweep_reads_both_channels_where_shifted_load_meets_export():
+    """On a house whose overnight intervals carry a 0.05 kWh export, the
+    shifted EV charging lands on export. The 13.5 kWh post-behavior point must
+    equal a steady-cycle dispatch on the routed channels (added load met by
+    the interval's export first), computed by a probe with its own routing
+    arithmetic, and must differ from the same dispatch on the paired reading
+    (shifted load as import beside the recorded export)."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = pathlib.Path(td)
+        TSR._build_throwaway_root(tmp, synthetic=True)
+        changed = _add_small_overnight_export(tmp / "usage.csv")
+        assert changed > 8000, ("the fixture edit did not reach the overnight "
+                                "intervals", changed)
+        for script in ("behavior_rebuild.py", "battery_sizing_curve.py"):
+            r = subprocess.run([sys.executable, script], cwd=tmp,
+                               capture_output=True, text=True, timeout=900)
+            assert r.returncode == 0, f"{script} failed: {r.stderr[-2000:]}"
+        art = json.loads((tmp / "data" / "battery_sizing_curve.json").read_text())
+        r = subprocess.run([sys.executable, "-c", _ROUTED_PROBE.format(tmp=str(tmp))],
+                           cwd=tmp, capture_output=True, text=True, timeout=900)
+        assert r.returncode == 0, f"routed probe failed: {r.stderr[-2000:]}"
+        ref = json.loads(r.stdout)
+
+    assert ref["scenario"] == "a", ref["scenario"]
+    assert ref["met_by_export"] > 1.0, (
+        "no shifted load met recorded export, so the two readings are the "
+        "same series", ref["met_by_export"])
+    assert abs(ref["routed_save"] - ref["paired_save"]) > 1.0, (
+        "the routed and paired savings are within $1 on this fixture, so the "
+        "case cannot tell which one the generator used", ref)
+    row = [x for x in art["post_behavior"]["energy_sweep_at_11.5kw"]
+           if x["kwh"] == 13.5]
+    assert len(row) == 1, row
+    row = row[0]
+    assert abs(row["save_usd"] - ref["routed_save"]) < 0.01, (
+        "the 13.5 kWh post-behavior saving is not the routed-channel saving",
+        row["save_usd"], ref)
+    assert abs(row["kwh_served"] - ref["routed_served"]) < 0.01, (
+        row["kwh_served"], ref)
+    assert abs(row["save_usd"] - ref["paired_save"]) > 1.0, (
+        "the 13.5 kWh post-behavior saving equals the paired reading",
+        row["save_usd"], ref)
+    return ("with a 0.05 kWh export in every overnight interval, "
+            f"{ref['met_by_export']:.1f} kWh of shifted charging meets recorded "
+            f"export; the 13.5 kWh post-behavior saving (${row['save_usd']}) "
+            f"equals the routed-channel dispatch and not the paired reading "
+            f"(${ref['paired_save']:.2f})")
+
+
+# ---------------------------------------------------------------------------
 # Process-narrative shapes a generated string must not carry (CLAUDE.md section 9).
 NARRATIVE = re.compile(
     r"Codex|Claude|CLAUDE\.md|\bissue #?\d+|\(#\d+\)|adversarial|\breview(?:s|ed|er)?\b|"
