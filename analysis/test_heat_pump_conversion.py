@@ -714,49 +714,35 @@ def case_gas_savings_use_the_real_printed_period_dates_not_a_reconstruction():
 
 @case
 def case_gas_service_segment_tiering_differs_from_period_level_blend():
-    """Issue #109: when Gas Service splits mid-cycle into two day-segments
-    with different rates, and ALL of a period's heating HDD falls in one
-    segment, a segment-respecting allocation prices the heating slice
-    differently from the retired period-level blend -- hand-computed here
-    so the direction and magnitude of the shift is independently
-    verifiable, not just internally self-consistent.
+    """A period whose Gas Service and Gas Energy Charge both change rate
+    after 10 of 30 days, priced by hand on the statement's own proration.
 
-    Period: 30 days, 39 total therms, baseline_allowance_therms=18 (period-
-    level, unsegmented -- parse_bills.py doesn't segment this figure).
-    Gas Service splits 10/20 days: segment 0 (10 days) never crosses its
-    own share of the allowance (single-column, no nonbaseline_rate
-    printed); segment 1 (20 days) does (baseline_rate=1.60,
-    nonbaseline_rate=2.00). ALL 24 heating-attributed therms fall in
-    segment 1 (its HDD share is 100% of the period's, by construction).
-    Gas Energy Charge splits on the identical 10/20 days (0.30, 0.45);
-    other_fees never splits (flat 0.20/therm).
+    Period: 30 days, 39 therms billed, 18-therm allowance. Gas Service 1.50 /
+    1.90 for 10 days then 1.60 / 2.00 for 20; Gas Energy 0.30 then 0.45 on the
+    same days; fees 0.20 flat. Heating is 24 therms, all burned in the last 20
+    days.
 
-    Segment-level (this function): segment 1's own day-proportional totals
-    are T_s=39x20/30=26, A_s=18x20/30=12; its 24 heating therms leave 2
-    non-heating, so baseline_ceiling=min(12,26)=12, overlap_baseline=
-    12-2=10, overlap_nonbaseline=24-10=14:
-        Gas Service: 10 x 1.60 + 14 x 2.00 = 16.00 + 28.00 = 44.00
-        Gas Energy:  0 x 0.30 + 24 x 0.45 =            10.80
-        other_fees:  24 x 0.20 =                        4.80
-        total = 59.60
-    Period-level (the retired computation, shown for contrast only -- NOT
-    asserted, since that code path no longer exists): day-weighted
-    baseline_rate=(10x1.50+20x1.60)/30=1.56667, nonbaseline_rate=2.00 (only
-    segment 1 ever prints one), energy_rate=(10x0.30+20x0.45)/30=0.40:
-    non_heat=39-24=15; baseline_ceiling=min(18,39)=18; overlap_baseline=
-    18-15=3; overlap_nonbaseline=24-3=21:
-        3 x 1.56667 + 21 x 2.00 = 4.70 + 42.00 = 46.70, plus
-        24 x (0.40 + 0.20) = 14.40 -> 61.10 total -- $1.50 MORE than the
-        segment-level result, because the period blend spreads segment 0's
-        unused (by heating) baseline headroom thin across the whole period
-        instead of crediting it, correctly, to the segment that actually
-        used it."""
+    As billed (shares 13 and 26 therms, allowances 6 and 12):
+        Gas Service: 6 x 1.50 + 7 x 1.90 = 22.30; 12 x 1.60 + 14 x 2.00 = 47.20
+        Gas Energy:  13 x 0.30 + 26 x 0.45 = 15.60
+        fees:        39 x 0.20 = 7.80                          total 92.90
+    Heating removed: the period read is 39 - 24 = 15 therms, prorated 5 and 10
+    (both under their allowances):
+        Gas Service: 5 x 1.50 + 10 x 1.60 = 23.50
+        Gas Energy:  5 x 0.30 + 10 x 0.45 = 6.00
+        fees:        15 x 0.20 = 3.00                          total 32.50
+    Saving 92.90 - 32.50 = 60.40.
+
+    Taking all 24 therms off the second segment because that is when they
+    were burned would leave the first segment at 13 therms and save
+    10 x 1.60 + 14 x 2.00 + 24 x 0.45 + 24 x 0.20 = 59.60. No statement is
+    billed that way: it prorates one read."""
     period = "Jan 1, 2026 - Jan 30, 2026"
     periods = pd.DataFrame({
         "statement_date": ["2026-01-30"], "period": [period], "therms": [39.0],
         "total_gas_service": [999.0],
-        # period-level blend columns are no longer read by this function's
-        # own pricing path (issue #109) -- present only for schema shape
+        # period-level blend columns are not read by the pricing path; present
+        # only for schema shape
         "baseline_rate": [(10 * 1.50 + 20 * 1.60) / 30],
         "nonbaseline_rate": [2.00],
         "baseline_allowance_therms": [18.0],
@@ -765,7 +751,7 @@ def case_gas_service_segment_tiering_differs_from_period_level_blend():
     })
     detail = _gas_detail_rows(
         "2026-01-30", period,
-        gas_service=[(10, 1.50, np.nan), (20, 1.60, 2.00)],
+        gas_service=[(10, 1.50, 1.90), (20, 1.60, 2.00)],
         gas_energy=[(10, 0.30), (20, 0.45)],
         other_fees=[(39.0, 0.20)])
     with _GasFixture(periods, detail):
@@ -777,12 +763,12 @@ def case_gas_service_segment_tiering_differs_from_period_level_blend():
         rows, total_savings, _, _ = hpc.gas_savings_by_period(iso)
     row = rows[0]
     assert row["heating_therms_attributed"] == 24.0, row
-    assert abs(row["gas_savings_usd"] - 59.60) < 0.01, row
-    assert abs(total_savings - 59.60) < 0.01, total_savings
-    return (f"segment-level Gas Service tiering prices this period's heating "
-           f"slice at ${row['gas_savings_usd']}, $1.50 below the $61.10 a "
-           f"period-blended computation would give on the same fixture -- "
-           f"hand-verified direction and size")
+    assert abs(row["gas_savings_usd"] - 60.40) < 0.005, row
+    assert abs(total_savings - 60.40) < 0.005, total_savings
+    assert abs(total_savings - 59.60) > 0.5, total_savings
+    return (f"24 heating therms off a 39-therm split-rate statement save "
+            f"${row['gas_savings_usd']} on the prorated read, not the $59.60 that "
+            "placing them on the segment they were burned in would give")
 
 
 @case
@@ -1252,18 +1238,18 @@ def case_segment_total_therms_does_not_fail_closed_on_a_zero_heat_segment_missin
 
 @case
 def case_other_fees_borrows_gas_service_day_ranges_when_only_that_count_matches():
-    """Issue #109 (test-coverage gap found in /review, PR #120): the
-    existing borrowing test above only exercises the Gas-Energy-preferred
-    path. This proves the Gas-Service fallback branch
-    (`len(gs_ranges) == len(of_segs)`) actually returns gs_ranges, not just
-    that it's unreachable dead code -- Gas Energy Charge here splits into a
-    DIFFERENT segment count (3) than other_fees (2), so it cannot match;
-    Gas Service's own segment count (2) does.
+    """A fee line split by therm count takes Gas Service's day ranges when
+    the Gas Energy Charge splits into a different number of segments and the
+    fee's printed quantities are Gas Service's day-count proration.
 
-    30-day period, all 20 heating-attributed therms concentrated in the
-    LAST 20 days (Gas Service's own second segment). other_fees's second
-    segment (0.30/therm) must price the whole heating slice, not its first
-    (0.05/therm): other_fees cost = 20 x 0.30 = 6.00, not 20 x 0.05 = 1.00."""
+    30-day period, 30 therms. Gas Service splits 10 / 20 days; the fee line
+    prints 10 and 20 therms (30 x 10/30 and 30 x 20/30) at 0.05 and 0.30. The
+    Gas Energy Charge has three segments and cannot match. Heating is 20
+    therms, so the read falls from 30 to 10 and the fee shares from 10 / 20 to
+    3.333 / 6.667:
+        as billed 10 x 0.05 + 20 x 0.30 = 6.50
+        removed   3.333 x 0.05 + 6.667 x 0.30 = 2.1667
+        saving    4.3333  (= 20 x (0.05 x 1/3 + 0.30 x 2/3))"""
     period = "Jan 1, 2026 - Jan 30, 2026"
     periods = pd.DataFrame({
         "statement_date": ["2026-01-30"], "period": [period], "therms": [30.0],
@@ -1274,8 +1260,8 @@ def case_other_fees_borrows_gas_service_day_ranges_when_only_that_count_matches(
     detail = _gas_detail_rows(
         "2026-01-30", period,
         gas_service=[(10, 0.0, np.nan), (20, 0.0, np.nan)],   # 2 segments
-        gas_energy=[(10, 0.0), (10, 0.0), (10, 0.0)],         # 3 segments -- won't match other_fees
-        other_fees=[(10.0, 0.05), (20.0, 0.30)])              # 2 segments -- matches Gas Service
+        gas_energy=[(10, 0.0), (10, 0.0), (10, 0.0)],         # 3 segments -- cannot match
+        other_fees=[(10.0, 0.05), (20.0, 0.30)])              # 2 segments -- Gas Service's proration
     hdd = {dt.date(2026, 1, d): 0.0 for d in range(1, 11)}
     hdd.update({dt.date(2026, 1, d): 10.0 for d in range(11, 31)})
     hdd_by_day = pd.Series(hdd)
@@ -1284,8 +1270,13 @@ def case_other_fees_borrows_gas_service_day_ranges_when_only_that_count_matches(
               "annual_heating_therms": 20.0, "floor_therms_per_day": 0.0}
         rows, _, _, _ = hpc.gas_savings_by_period(iso)
     assert rows[0]["heating_therms_attributed"] == 20.0, rows[0]
-    assert abs(rows[0]["gas_savings_usd"] - 20.0 * 0.30) < 0.01, rows[0]
-    return "other_fees borrows Gas Service's own day ranges when only Gas Service's segment count matches, not Gas Energy Charge's"
+    assert abs(rows[0]["gas_savings_usd"] - 4.33) < 1e-9, rows[0]
+    gs = [(dt.date(2026, 1, 1), dt.date(2026, 1, 10)), (dt.date(2026, 1, 11), dt.date(2026, 1, 30))]
+    ge = [(dt.date(2026, 1, 1), dt.date(2026, 1, 10)), (dt.date(2026, 1, 11), dt.date(2026, 1, 20)),
+          (dt.date(2026, 1, 21), dt.date(2026, 1, 30))]
+    of = [dict(segment_therms=10.0), dict(segment_therms=20.0)]
+    assert hpc._other_fees_day_ranges(gs, ge, of, "t", 30.0) == gs
+    return "a fee line printing Gas Service's day-count proration takes Gas Service's day ranges; the saving is $4.33 by hand"
 
 
 @case
@@ -1354,11 +1345,11 @@ def case_period_gas_charges_price_a_state_and_floor_it_at_zero_therms():
     bills 10 therms against a 6-therm allowance), energy 0.50, fees 0.10.
       as billed:    each segment 6 x 1 + 4 x 2 = 14 -> 28.00
                     energy 20 x 0.5 = 10.00; fees 20 x 0.1 = 2.00 -> 40.00
-      remove 12 therms on day 1 (segment 0 holds only 10):
-                    segment 0 left 0 -> 0.00, 2 therms beyond what it billed
-                    segment 1 untouched -> 14.00
-                    energy (one 10-day segment, 20 billed) 8 x 0.5 = 4.00
-                    fees 8 x 0.1 = 0.80 -> 18.80"""
+      remove 12 therms (whichever day): the read is 8, prorated 4 / 4
+                    each segment 4 x 1 = 4 -> 8.00
+                    energy 8 x 0.5 = 4.00; fees 8 x 0.1 = 0.80 -> 12.80
+      remove 25 therms: the read cannot go below zero -> 0.00, with 5 therms
+                    removed beyond what the period billed"""
     start, end = dt.date(2026, 1, 1), dt.date(2026, 1, 10)
     gs = [dict(segment=0, segment_days=5, baseline_rate=1.0, nonbaseline_rate=2.0),
           dict(segment=1, segment_days=5, baseline_rate=1.0, nonbaseline_rate=2.0)]
@@ -1368,13 +1359,135 @@ def case_period_gas_charges_price_a_state_and_floor_it_at_zero_therms():
     billed = hpc.period_gas_charges(*state, [], "t")
     assert abs(billed["gas_service_usd"] - 28.0) < 1e-9, billed
     assert abs(billed["total_usd"] - 40.0) < 1e-9, billed
-    removed = hpc.period_gas_charges(*state, [(start, 12.0)], "t")
-    assert abs(removed["gas_service_usd"] - 14.0) < 1e-9, removed
-    assert abs(removed["total_usd"] - 18.8) < 1e-9, removed
-    assert removed["removed_beyond_billed_therms"] == {
-        "gas_service": 2.0, "gas_energy": 0.0, "other_fees": 0.0}, removed
-    assert abs(hpc.period_gas_saving(state, [], [(start, 12.0)], "t") - 21.2) < 1e-9
-    return "a state is priced on billed day-count shares; 12 therms off a 10-therm segment leave it at zero, not below"
+    assert billed["period_read_therms"] == 20.0 and billed["removed_beyond_billed_therms"] == 0.0
+    for day in (start, end):
+        removed = hpc.period_gas_charges(*state, [(day, 12.0)], "t")
+        assert abs(removed["gas_service_usd"] - 8.0) < 1e-9, removed
+        assert abs(removed["total_usd"] - 12.8) < 1e-9, removed
+        assert removed["period_read_therms"] == 8.0, removed
+        assert removed["removed_beyond_billed_therms"] == 0.0, removed
+        assert abs(hpc.period_gas_saving(state, [], [(day, 12.0)], "t") - 27.2) < 1e-9
+    split = hpc.period_gas_charges(*state, [(start, 5.0), (end, 7.0)], "t")
+    assert abs(split["total_usd"] - 12.8) < 1e-9, split
+    gone = hpc.period_gas_charges(*state, [(start, 25.0)], "t")
+    assert gone["total_usd"] == 0.0 and gone["period_read_therms"] == 0.0, gone
+    assert gone["removed_beyond_billed_therms"] == 5.0, gone
+    return "a state prorates its own read: 12 of 20 therms removed leave 4 per segment and save $27.20; a read never goes below zero"
+
+
+@case
+def case_counterfactual_read_is_prorated_like_the_original_read():
+    """The two-day statement by hand. 20 therms over two days, one day at $1
+    and one at $2 per therm (Gas Energy Charge; no other charge). As billed
+    the read prorates 10 / 10: 10 x 1 + 10 x 2 = $30. Removing 10 therms
+    leaves a 10-therm read, prorated 5 / 5: 5 x 1 + 5 x 2 = $15. The saving is
+    $15 on whichever day the therms were burned. Subtracting all 10 from the
+    first day's segment would leave 0 x 1 + 10 x 2 = $20 and save $10."""
+    start, end = dt.date(2026, 1, 1), dt.date(2026, 1, 2)
+    gs = [dict(segment=0, segment_days=2, baseline_rate=0.0, nonbaseline_rate=0.0)]
+    ge = [dict(segment=0, segment_days=1, energy_rate=1.0),
+          dict(segment=1, segment_days=1, energy_rate=2.0)]
+    of = [dict(segment=0, segment_therms=20.0, other_fees_rate=0.0)]
+    state = (start, end, 20.0, 0.0, gs, ge, of)
+    assert hpc.period_gas_charges(*state, [], "t")["total_usd"] == 30.0
+    first = hpc.period_gas_saving(state, [], [(start, 10.0)], "t")
+    second = hpc.period_gas_saving(state, [], [(end, 10.0)], "t")
+    assert first == 15.0 and second == 15.0, (first, second)
+    assert first != 10.0
+    return "10 therms off a 20-therm, $1-then-$2 statement save $15 on either day, not $10"
+
+
+@case
+def case_flat_rate_saving_does_not_depend_on_segment_boundaries():
+    """A different route to the same quantity. When every segment of every
+    charge carries one rate, where the segment boundaries fall cannot matter:
+    the saving is removed therms x the sum of the three rates. 30 days, 45
+    therms, 7.5 removed, rates 2.00 (both tiers) + 0.40 + 0.10 = 2.50 a therm
+    -> 7.5 x 2.50 = $18.75, under three different segmentations."""
+    start, end = dt.date(2026, 3, 1), dt.date(2026, 3, 30)
+    removed = [(start + dt.timedelta(days=i), 0.25) for i in range(30)]
+    savings = []
+    for gs_days, ge_days in (((30,), (30,)), ((3, 27), (11, 19)), ((10, 10, 10), (1, 29))):
+        gs = [dict(segment=i, segment_days=n, baseline_rate=2.0, nonbaseline_rate=2.0)
+              for i, n in enumerate(gs_days)]
+        ge = [dict(segment=i, segment_days=n, energy_rate=0.4) for i, n in enumerate(ge_days)]
+        of = [dict(segment=0, segment_therms=45.0, other_fees_rate=0.1)]
+        state = (start, end, 45.0, 20.0, gs, ge, of)
+        savings.append(hpc.period_gas_saving(state, [], removed, "t"))
+    assert all(abs(s - 18.75) < 1e-9 for s in savings), savings
+    return "7.5 therms at a flat $2.50 save $18.75 under one, two and three rate segments"
+
+
+@case
+def case_allocation_never_places_more_therms_than_the_statement_billed():
+    """ALLOCATION_RULE by hand: floor first, then heating in what is left.
+      15 billed, floor 11.28, heating 5.84 (the 2026-06-01 statement's
+        figures): floor 11.28, heating 15 - 11.28 = 3.72, rest 0,
+        2.12 heating therms clipped
+      30 billed, floor 10, heating 5: all placed, rest 15, nothing clipped
+      9 billed, floor 10.5, heating 1: floor 9, heating 0, 1.5 floor and
+        1 heating therm clipped"""
+    a = hpc.allocate_period_therms(15.0, 11.28, 5.84)
+    assert abs(a["floor_therms"] - 11.28) < 1e-9 and abs(a["heating_therms"] - 3.72) < 1e-9, a
+    assert abs(a["heating_clipped_therms"] - 2.12) < 1e-9 and abs(a["rest_therms"]) < 1e-9, a
+    b = hpc.allocate_period_therms(30.0, 10.0, 5.0)
+    assert (b["floor_therms"], b["heating_therms"], b["rest_therms"]) == (10.0, 5.0, 15.0), b
+    assert b["floor_clipped_therms"] == 0.0 and b["heating_clipped_therms"] == 0.0, b
+    c = hpc.allocate_period_therms(9.0, 10.5, 1.0)
+    assert (c["floor_therms"], c["heating_therms"], c["rest_therms"]) == (9.0, 0.0, 0.0), c
+    assert c["floor_clipped_therms"] == 1.5 and c["heating_clipped_therms"] == 1.0, c
+    for alloc, billed in ((a, 15.0), (b, 30.0), (c, 9.0)):
+        placed = alloc["floor_therms"] + alloc["heating_therms"] + alloc["rest_therms"]
+        assert abs(placed - billed) < 1e-9, (alloc, billed)
+    try:
+        hpc.allocate_period_therms(-1.0, 0.0, 0.0)
+    except SystemExit as exc:
+        assert "non-negative" in str(exc), exc
+    else:
+        raise AssertionError("negative billed therms were allocated")
+    return "15 billed therms hold an 11.28-therm floor and 3.72 of 5.84 heating therms; 2.12 are clipped"
+
+
+@case
+def case_clipped_heating_is_the_same_therms_for_gas_and_electricity():
+    """A 10-day statement bills 15 therms. The floor is 1.0 a day (10 in the
+    period). Every day reads 2.0 therms on the daily meter, so each day can
+    carry 1.0 of heating, and each day's HDD share asks for 0.8: 8 therms of
+    capped heating. Only 15 - 10 = 5 billed therms are left after the floor,
+    so heating is 5 therms, 0.5 a day (every day scaled by 5/8), and 3 are
+    clipped.
+
+    Gas: one flat $1 Gas Energy Charge, so the saving is 5 x 1 = $5.00.
+    Electricity: the heat pump's kWh come from the same 5 therms:
+    5 x 29.3 x 0.78 / 3.5 = 32.6486 kWh, not the 52.2377 that 8 therms need."""
+    period = "Jan 1, 2026 - Jan 10, 2026"
+    periods = pd.DataFrame({
+        "statement_date": ["2026-01-12"], "period": [period], "therms": [15.0],
+        "total_gas_service": [15.0], "baseline_rate": [0.0], "nonbaseline_rate": [0.0],
+        "baseline_allowance_therms": [10.0], "gas_energy_charge_rate": [1.0],
+        "other_fees_rate": [0.0],
+    })
+    detail = _single_segment_detail("2026-01-12", period, 10, 15.0, 0.0, 0.0, 1.0, 0.0)
+    days = [dt.date(2026, 1, d) for d in range(1, 11)]
+    hdd_by_day = pd.Series({d: 10.0 for d in days})
+    iso = {"hdd_by_day": hdd_by_day, "total_hdd": 100.0, "annual_heating_therms": 8.0,
+           "floor_therms_per_day": 1.0, "gas_daily": pd.Series({d: 2.0 for d in days})}
+    with _GasFixture(periods, detail):
+        rows, total, _, day_heat = hpc.gas_savings_by_period(iso)
+    row = rows[0]
+    assert row["heating_therms_attributed"] == 5.0, row
+    assert row["heating_therms_clipped_to_billed"] == 3.0, row
+    assert row["floor_therms_reserved"] == 10.0, row
+    assert total == 5.0, total
+    assert all(abs(v - 0.5) < 1e-12 for v in day_heat.values()) and len(day_heat) == 10, day_heat
+    frame = pd.DataFrame({"dt": pd.date_range("2026-01-01", periods=10 * 96, freq="15min")})
+    frame["p"] = "off"
+    load, ann_kwh, _ = hpc.build_hp_load_series(
+        frame, {**iso, "annual_heating_therms": 5.0, "capped_heat_by_day": day_heat}, 3.5)
+    assert abs(float(load["uniform"].sum()) - 5 * 29.3 * 0.78 / 3.5) < 1e-6, load["uniform"].sum()
+    assert abs(float(load["uniform"].sum()) - 32.6486) < 1e-4
+    assert abs(ann_kwh - 32.6486) < 1e-4, ann_kwh
+    return "5 of 8 capped heating therms fit the 15-therm statement; gas saves $5.00 and the heat pump adds 32.65 kWh from the same 5 therms"
 
 
 @case
@@ -1384,8 +1497,13 @@ def case_a_missing_nonbaseline_rate_blocks_only_the_saving_that_needs_it():
     rate (2.5 billed, 2.0 allowed, $2: 2.5 x 2 = $5.00, nothing unpriced). At
     2.6 billed the 0.6 therms above the allowance have no rate: 2.0 x 2 =
     $4.00 priced and 0.6 therms returned unpriced, never priced at zero.
-    A removal that reaches those therms fails closed; one that does not touch
-    the segment is unaffected."""
+
+    In a period, a removal lowers the read every segment shares, so it
+    changes the unrated therms and fails closed. A period whose unrated
+    segment is within the half-therm rounding is priced: 5.0 therms in two
+    5-day segments (2.5 each, 2.0 allowed), segment 0 unrated at $2, segment 1
+    at $2 / $3. As billed 2.5 x 2 + (2 x 2 + 0.5 x 3) = 10.50; one therm off
+    leaves 2.0 each: 4.00 + 4.00 = 8.00; the saving is 2.50."""
     assert hpc._gas_service_charge(2.5, 2.5, 2.0, 2.0, np.nan) == (5.0, 0.0)
     usd, unpriced = hpc._gas_service_charge(2.6, 2.6, 2.0, 2.0, np.nan)
     assert abs(usd - 4.0) < 1e-9 and abs(unpriced - 0.6) < 1e-9, (usd, unpriced)
@@ -1395,35 +1513,33 @@ def case_a_missing_nonbaseline_rate_blocks_only_the_saving_that_needs_it():
     gs = [dict(segment=0, segment_days=5, baseline_rate=2.0, nonbaseline_rate=np.nan),
           dict(segment=1, segment_days=5, baseline_rate=2.0, nonbaseline_rate=3.0)]
     ge = [dict(segment=0, segment_days=10, energy_rate=0.0)]
+    of = [dict(segment=0, segment_therms=5.0, other_fees_rate=0.0)]
+    within = (start, end, 5.0, 4.0, gs, ge, of)    # each segment: 2.5 billed, 2.0 allowed
+    assert abs(hpc.period_gas_saving(within, [], [(dt.date(2026, 1, 6), 1.0)], "t") - 2.5) < 1e-9
     of = [dict(segment=0, segment_therms=5.2, other_fees_rate=0.0)]
-    state = (start, end, 5.2, 4.0, gs, ge, of)   # each segment: 2.6 billed, 2.0 allowed
-    # one therm off segment 1 (day 6): top therm is 0.6 at $3 + 0.4 at $2 = 2.60
-    assert abs(hpc.period_gas_saving(state, [], [(dt.date(2026, 1, 6), 1.0)], "t") - 2.6) < 1e-9
-    try:
-        hpc.period_gas_saving(state, [], [(start, 1.0)], "t")
-    except SystemExit as exc:
-        assert "no nonbaseline_rate" in str(exc) and "segment 0" in str(exc), exc
-    else:
-        raise AssertionError("a removal reaching unrated nonbaseline therms was priced")
-    return "an exact half-therm overflow prices at baseline; larger unrated therms block only a saving that reaches them"
+    beyond = (start, end, 5.2, 4.0, gs, ge, of)    # each segment: 2.6 billed, 2.0 allowed
+    for day in (start, dt.date(2026, 1, 6)):
+        try:
+            hpc.period_gas_saving(beyond, [], [(day, 1.0)], "t")
+        except SystemExit as exc:
+            assert "no nonbaseline_rate" in str(exc) and "segment 0" in str(exc), exc
+        else:
+            raise AssertionError("a removal reaching unrated nonbaseline therms was priced")
+    return "an exact half-therm overflow prices at baseline; larger unrated therms block any saving that changes them"
 
 
 @case
 def case_other_fees_borrows_gas_energy_day_ranges_when_segment_counts_match():
-    """Issue #109: other_fees splits by THERM COUNT, not days, so it has no
-    day-range of its own -- when it splits into the SAME number of segments
-    as Gas Energy Charge (which this household's real 25-bill corpus shows
-    is the only pattern that ever occurs, see _other_fees_day_ranges()'s own
-    docstring), it borrows Gas Energy Charge's day boundaries to allocate
-    heating HDD-share across its own segments. Gas Service here never splits
-    (1 segment), so this also proves Gas Energy Charge is preferred over Gas
-    Service as the day-range source when both could theoretically match.
+    """A fee line prints its split by therm count, with no dates. When it
+    splits into as many segments as the Gas Energy Charge AND prints the
+    day-count proration of those segments, it takes their day ranges. Gas
+    Service here never splits, so this also shows the Gas Energy Charge is
+    tried first.
 
-    20-day period, all 15 heating-attributed therms concentrated (by HDD
-    construction) in the SECOND 10 days. Gas Energy Charge/other_fees both
-    split 10/10 days; other_fees's second segment (0.25/therm) must be what
-    prices the whole heating slice, not its first (0.10/therm):
-        other_fees cost = 15 x 0.25 = 3.75, not 15 x 0.10 = 1.50."""
+    20-day period, 30 therms, Gas Energy Charge split 10 / 10 days; the fee
+    line prints 15 and 15 therms (30 x 10/20 each) at 0.10 and 0.25. Heating
+    is 15 therms, so the read falls from 30 to 15 and each fee share from 15
+    to 7.5: saving 7.5 x 0.10 + 7.5 x 0.25 = 2.625."""
     period = "Jan 1, 2026 - Jan 20, 2026"
     periods = pd.DataFrame({
         "statement_date": ["2026-01-20"], "period": [period], "therms": [30.0],
@@ -1442,28 +1558,73 @@ def case_other_fees_borrows_gas_energy_day_ranges_when_segment_counts_match():
         hdd_by_day = pd.Series(hdd)
         iso = {"hdd_by_day": hdd_by_day, "total_hdd": float(hdd_by_day.sum()),
               "annual_heating_therms": 15.0, "floor_therms_per_day": 0.0}
-        rows, _, _, _ = hpc.gas_savings_by_period(iso)
+        rows, total, _, _ = hpc.gas_savings_by_period(iso)
     row = rows[0]
     assert row["heating_therms_attributed"] == 15.0, row
-    # Gas Service contributes 0 (baseline_rate x 15, nonbaseline never
-    # touched since baseline_allowance is huge); Gas Energy contributes 0
-    # (rate 0.0 both segments); only other_fees's own second-segment rate
-    # (0.25, not 0.10) should show up in the total.
-    assert abs(row["gas_savings_usd"] - 15.0 * 0.25) < 0.01, row
-    return ("other_fees's second segment (0.25/therm), borrowed from Gas "
-           "Energy Charge's own day boundaries, prices the whole heating "
-           "slice -- not its first segment's 0.10/therm")
+    assert abs(total - 2.62) < 1e-9 or abs(total - 2.63) < 1e-9, total
+    start, end = dt.date(2026, 1, 1), dt.date(2026, 1, 20)
+    state = (start, end, 30.0, 999.0,
+             [dict(segment=0, segment_days=20, baseline_rate=0.0, nonbaseline_rate=np.nan)],
+             [dict(segment=0, segment_days=10, energy_rate=0.0),
+              dict(segment=1, segment_days=10, energy_rate=0.0)],
+             [dict(segment=0, segment_therms=15.0, other_fees_rate=0.10),
+              dict(segment=1, segment_therms=15.0, other_fees_rate=0.25)])
+    assert abs(hpc.period_gas_saving(state, [], [(end, 15.0)], "t") - 2.625) < 1e-9
+    return "a fee line printing the Gas Energy Charge's day-count proration takes its day ranges; 15 therms save $2.625"
+
+
+@case
+def case_equal_segment_counts_do_not_date_a_split_fee():
+    """30 days, two 15-day Gas Energy Charge segments, and a fee line printing
+    5 and 25 therms of the period's 30. Day-count proration of two 15-day
+    segments is 15 and 15; the printed 5 and 25 are ten therms away. Nothing
+    establishes that the fee changed on day 16, so the fee segments get no
+    dates: pricing fails closed, and the matched rate selection is
+    unavailable. The household's two split statements print the proration and
+    pass: 11 and 61 of 72 therms over 5 and 27 of 32 days (11.25 and 60.75),
+    15 and 82 of 97 (15.16 and 81.84)."""
+    ge = [(dt.date(2026, 6, 1), dt.date(2026, 6, 15)), (dt.date(2026, 6, 16), dt.date(2026, 6, 30))]
+    gs = [(dt.date(2026, 6, 1), dt.date(2026, 6, 30))]
+    fee = [dict(segment=0, segment_therms=5.0, other_fees_rate=0.10),
+           dict(segment=1, segment_therms=25.0, other_fees_rate=0.20)]
+    assert not hpc._fee_therms_match_day_proration(ge, fee, 30.0)
+    for therms in (30.0, None):
+        try:
+            hpc._other_fees_day_ranges(gs, ge, fee, "t", therms)
+        except SystemExit as exc:
+            assert "not established" in str(exc), exc
+        else:
+            raise AssertionError("a 5/25-therm fee split was dated by two 15-day segments")
+    # the printed quantities must also add up to the period's therms
+    assert not hpc._fee_therms_match_day_proration(
+        ge, [dict(segment_therms=15.0), dict(segment_therms=15.0)], 40.0)
+    # a missing printed quantity is no evidence
+    assert not hpc._fee_therms_match_day_proration(
+        ge, [dict(segment_therms=np.nan), dict(segment_therms=15.0)], 30.0)
+    jan = [(dt.date(2025, 12, 27), dt.date(2025, 12, 31)), (dt.date(2026, 1, 1), dt.date(2026, 1, 27))]
+    for printed, total in (((11.0, 61.0), 72.0), ((15.0, 82.0), 97.0)):
+        segs = [dict(segment_therms=p) for p in printed]
+        assert hpc._other_fees_day_ranges([jan[0], jan[1]], jan, segs, "t", total) == jan
+    periods, detail, _ = _january_tier_fixture()
+    detail = detail + _gas_detail_rows(
+        "2026-06-30", "Jun 1, 2026 - Jun 30, 2026",
+        gas_service=[(30, 2.0, 2.4)], gas_energy=[(15, 0.15), (15, 0.27)],
+        other_fees=[(5.0, 0.10), (25.0, 0.20)])
+    with _GasFixture(periods, detail):
+        got = hpc.matched_gas_rate_basis(dt.date(2026, 6, 10))
+    assert got["status"] == "unavailable" and "rates_usd_per_therm" not in got, got
+    assert "not established" in got["reason"], got
+    return "fee segments of 5 and 25 therms beside two 15-day segments get no dates: pricing stops and the matched basis is unavailable"
 
 
 @case
 def case_other_fees_fails_closed_when_no_segment_count_matches():
-    """Issue #109: if other_fees ever split into a segment count matching
-    NEITHER Gas Energy Charge's nor Gas Service's own segment count for the
-    same period, there is no reliable day-boundary basis to allocate heating
-    HDD-share across its segments -- this must fail closed (CLAUDE.md
-    section 0) rather than silently guess a mapping. Not observed in this
-    household's real 25-bill corpus (see _other_fees_day_ranges()'s own
-    docstring), but the function must still refuse rather than mis-price."""
+    """If a fee line splits into a segment count matching NEITHER the Gas
+    Energy Charge's nor Gas Service's for the same period, there is no
+    day-boundary basis for its segments -- this must fail closed (CLAUDE.md
+    section 0) rather than guess a mapping. Not observed in the household's
+    committed data/bill_gas_detail.csv, where the two split fee lines both
+    match; the function must still refuse rather than mis-price."""
     period = "Jan 1, 2026 - Jan 30, 2026"
     periods = pd.DataFrame({
         "statement_date": ["2026-01-30"], "period": [period], "therms": [30.0],
@@ -1507,6 +1668,128 @@ def case_payback_and_npv_reports_none_on_non_positive_savings():
     result = hpc.payback_and_npv(-50, 5000, (0.05,), 10)
     assert result["payback_years"] is None, result
     return "non-positive annual savings reports no payback rather than a negative/nonsensical year count"
+
+
+@case
+def case_schedule_case_paybacks_cover_every_case_by_hand():
+    """Gas saving $400/yr. One COP with electric increases of $300 (uniform),
+    $500 (on-peak) and $100 (super-off-peak); a second COP with $390, $600
+    and $380. Install costs $6,000 standalone and $2,400 marginal, 15-year
+    life.
+      a/uniform   net 100 -> 60.0 yr standalone, 24.0 yr marginal
+      a/on_peak   net -100 -> no payback
+      a/off_peak  net 300 -> 20.0 yr standalone, 8.0 yr marginal (within life)
+      b/uniform   net 10 -> 600.0 and 240.0 yr
+      b/on_peak   net -200 -> no payback
+      b/off_peak  net 20 -> 300.0 and 120.0 yr
+    Shortest over all six: a/off_peak on both bases. Shortest on the uniform
+    schedule alone: 60.0 and 24.0 yr. Only the marginal a/off_peak case falls
+    within the 15-year life."""
+    electric = {
+        "a": {"uniform": {"electric_cost_increase_usd": 300.0},
+              "on_peak": {"electric_cost_increase_usd": 500.0},
+              "off_peak": {"electric_cost_increase_usd": 100.0}},
+        "b": {"uniform": {"electric_cost_increase_usd": 390.0},
+              "on_peak": {"electric_cost_increase_usd": 600.0},
+              "off_peak": {"electric_cost_increase_usd": 380.0}},
+    }
+    costs = {"standalone": 6000, "marginal_over_ac_replacement": 2400}
+    got = hpc.schedule_case_paybacks(400.0, electric, costs, (0.05,), 15)
+    cases = got["cases"]
+    paybacks = {(cop, sched, basis): cases[cop][sched][basis]["payback_years"]
+                for cop in cases for sched in cases[cop] for basis in costs}
+    assert paybacks == {
+        ("a", "uniform", "standalone"): 60.0, ("a", "uniform", "marginal_over_ac_replacement"): 24.0,
+        ("a", "on_peak", "standalone"): None, ("a", "on_peak", "marginal_over_ac_replacement"): None,
+        ("a", "off_peak", "standalone"): 20.0, ("a", "off_peak", "marginal_over_ac_replacement"): 8.0,
+        ("b", "uniform", "standalone"): 600.0, ("b", "uniform", "marginal_over_ac_replacement"): 240.0,
+        ("b", "on_peak", "standalone"): None, ("b", "on_peak", "marginal_over_ac_replacement"): None,
+        ("b", "off_peak", "standalone"): 300.0, ("b", "off_peak", "marginal_over_ac_replacement"): 120.0,
+    }, paybacks
+    assert cases["a"]["on_peak"]["standalone"]["status"] == "no_payback"
+    assert cases["a"]["on_peak"]["annual_net_savings_usd"] == -100.0
+    marginal = got["shortest"]["marginal_over_ac_replacement"]
+    assert (marginal["cop"], marginal["schedule"], marginal["payback_years"]) == ("a", "off_peak", 8.0)
+    assert marginal["within_useful_life"] is True and marginal["cases_published"] == 6
+    assert marginal["cases_within_useful_life"] == [
+        {"cop": "a", "schedule": "off_peak", "annual_net_savings_usd": 300.0, "payback_years": 8.0}]
+    assert marginal["shortest_uniform_schedule"] == {
+        "cop": "a", "annual_net_savings_usd": 100.0, "payback_years": 24.0,
+        "within_useful_life": False}, marginal
+    assert [c["schedule"] for c in marginal["cases_with_no_payback"]] == ["on_peak", "on_peak"]
+    standalone = got["shortest"]["standalone"]
+    assert (standalone["schedule"], standalone["payback_years"]) == ("off_peak", 20.0)
+    assert standalone["within_useful_life"] is False
+    assert standalone["cases_within_useful_life"] == []
+    nothing = hpc.schedule_case_paybacks(50.0, {"a": electric["a"]}, costs, (0.05,), 15)
+    assert nothing["shortest"]["standalone"]["status"] == "no_payback"
+    assert nothing["shortest"]["standalone"]["payback_years"] is None
+    return "six schedule cases by hand: the shortest payback is the super-off-peak case (20.0 / 8.0 yr), not the uniform one (60.0 / 24.0 yr)"
+
+
+@case
+def case_schedule_case_paybacks_fail_closed_on_a_missing_case_or_payback():
+    """A published schedule case with a positive saving and no payback, or a
+    COP that lacks one of the schedule cases, stops the generator."""
+    electric = {"a": {"uniform": {"electric_cost_increase_usd": 300.0},
+                      "on_peak": {"electric_cost_increase_usd": 500.0}}}
+    try:
+        hpc.schedule_case_paybacks(400.0, electric, {"standalone": 6000}, (0.05,), 15)
+    except SystemExit as exc:
+        assert "no off_peak schedule case" in str(exc), exc
+    else:
+        raise AssertionError("a COP without its super-off-peak case was published")
+    electric["a"]["off_peak"] = {"electric_cost_increase_usd": 100.0}
+    real = hpc.payback_and_npv
+    hpc.payback_and_npv = lambda *a, **k: {"payback_years": None, "note": "stub"}
+    try:
+        hpc.schedule_case_paybacks(400.0, electric, {"standalone": 6000}, (0.05,), 15)
+    except SystemExit as exc:
+        assert "carries no payback" in str(exc), exc
+    else:
+        raise AssertionError("a positive saving with no payback was published")
+    finally:
+        hpc.payback_and_npv = real
+    return "a missing schedule case and a positive saving without a payback both stop the generator"
+
+
+@case
+def case_real_archive_schedule_cases_and_allocation_are_published():
+    """The committed artifact against figures derived here by hand from its
+    own inputs. Marginal cost over an AC replacement / (gas saving - the
+    super-off-peak electric increase) must be the published payback for each
+    COP, and the shortest payback must be the smallest over all nine cases."""
+    _require_archive()
+    d = json.loads((pathlib.Path(hpc.DATA) / "heat_pump_conversion.json").read_text())
+    gas = d["gas_savings_annual_usd"]
+    marginal_cost = d["install_cost"]["marginal_over_ac_replacement_usd"]
+    assert marginal_cost == 14529 - 10431 == 4098
+    by_hand = {}
+    for cop, scen in d["electric_cost_by_scenario"].items():
+        for sched in ("uniform", "on_peak", "off_peak"):
+            net = round(gas - scen[sched]["electric_cost_increase_usd"], 2)
+            by_hand[(cop, sched)] = round(marginal_cost / net, 1) if net > 0 else None
+            got = d["payback_by_schedule_case"][cop][sched]
+            assert got["annual_net_savings_usd"] == net, (cop, sched, got, net)
+            assert got["marginal_over_ac_replacement"]["payback_years"] == by_hand[(cop, sched)]
+    best = min(v for v in by_hand.values() if v is not None)
+    shortest = d["shortest_payback_over_all_published_cases"]["marginal_over_ac_replacement"]
+    assert shortest["payback_years"] == best, (shortest, best)
+    assert shortest["within_useful_life"] == (best <= 15)
+    within = sorted(v for v in by_hand.values() if v is not None and v <= 15)
+    assert sorted(c["payback_years"] for c in shortest["cases_within_useful_life"]) == within
+    rows = d["gas_savings_by_period"]
+    for r in rows:
+        assert r["heating_therms_attributed"] + r["floor_therms_reserved"] <= r["therms"] + 0.011, r
+    june = next(r for r in rows if r["statement_date"] == "2026-06-01")
+    assert june["therms"] == 15.0 and june["floor_therms_reserved"] == 11.28, june
+    assert june["heating_therms_attributed"] == 3.72 and june["heating_therms_clipped_to_billed"] == 2.12
+    alloc = d["therm_allocation"]
+    assert alloc["heating_therms_allocated_yr"] == d["reconciled_heating_therms_yr"]
+    assert alloc["heating_therms_clipped_to_billed_yr"] == round(
+        sum(r["heating_therms_clipped_to_billed"] for r in rows), 2)
+    return (f"nine schedule cases reproduce by hand; the shortest marginal payback is "
+            f"{best} yr; no statement holds more floor plus heating than it billed")
 
 
 @case
