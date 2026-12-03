@@ -251,8 +251,9 @@ expiry), and that NEM 2.0 transfers with the property on sale.
 **19. Tornado sensitivity on the battery payback.** Recompute the battery-alone payback
 swinging one lever at a time — dispatch policy, install quote, rate escalation, program
 revenue, behavior interaction — rank the levers by swing, and present the ranking with the
-hardware verdict (ours: dispatch policy 2.3 yr > install quote 2.1 > escalation 0.9 > DSGS
-0.8 > EV-fix interaction 0.3, around a 6.2-yr base).
+hardware verdict (ours: dispatch policy 2.5 yr > install quote 2.0 > escalation 0.9 >
+EV-fix interaction 0.2, around a 5.9-yr base; program revenue stays outside the ranking
+as an additive dollar amount, because the backtest covers part of one season).
 
 ## PHASE C — PRE-PUBLICATION GATES (run ALL, mechanically — not from memory)
 

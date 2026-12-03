@@ -1945,7 +1945,7 @@ turn this into a payback-year figure (§3.14):
 `dsgs_excluded_note` reads this artifact's two union-scenario net-revenue figures
 read-only ($138.52 primary, $197.70 0%-reserve sensitivity, both over the observed
 2025-07-24..2025-10-30 window) and reports them as an
-additive dollar amount on top of the arbitrage-only `base_payback_yr` (6.2 yr). Across the
+additive dollar amount on top of the arbitrage-only `base_payback_yr` (5.9 yr). Across the
 14 individual aggregation schedules
 (`per_aggregation_sensitivity`), the additive DSGS dollars run $96.99–$213.19 over that
 same window, the
