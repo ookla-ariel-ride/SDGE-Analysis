@@ -437,7 +437,7 @@
     "rest": 65.76,
     "water_heater": 134.2
    },
-   "appliance_therms_rounding": "each annual figure is the unrounded statement quantities summed, then rounded to a hundredth of a therm. by_statement rounds each statement first, so its columns can sum to a hundredth more or less. data/heat_pump_conversion.json sums rounded statement rows (reconciled_heating_therms_yr, therm_allocation.heating_therms_clipped_to_billed_yr); quote heating therms from that artifact",
+   "appliance_therms_rounding": "each annual figure is the unrounded statement quantities summed, then rounded to a hundredth of a therm. by_statement rounds each statement first and the row rounding accumulates, so a column of rounded rows can differ from its annual figure by more than a hundredth. gas_states.by_statement_sum_less_annual_therms holds, per column, the sum of the rounded rows less the annual figure. data/heat_pump_conversion.json sums rounded statement rows (reconciled_heating_therms_yr, therm_allocation.heating_therms_clipped_to_billed_yr); quote heating therms from that artifact",
    "as_billed_vs_printed_usd": null,
    "by_statement": [
     {
@@ -597,6 +597,14 @@
      "water_heater_therms": 10.9
     }
    ],
+   "by_statement_sum_less_annual_therms": {
+    "billed": 0.0,
+    "furnace": 0.01,
+    "furnace_clipped_to_billed": 0.01,
+    "other_floor_uses": 0.0,
+    "rest": 0.0,
+    "water_heater": -0.02
+   },
    "counterfactual_read_rule": "a state's period read is the statement's billed therms less the therms removed in that period, never below zero; every per-therm charge then prices its rate segments on the day-count shares of that read. The shares are not rounded to whole therms: a counterfactual read is fractional and the statements do not show how one rounds",
    "final_step_basis": "the first appliance's removed state less the both-removed state: two directly priced states on one segment-total series",
    "final_step_gas_savings_usd": {
@@ -947,12 +955,12 @@
    "of_which_clipped_to_billed_therms_yr": 4.15,
    "of_which_placed_on_no_statement_therms_yr": 59.8,
    "regression_heating_therms_yr": 205,
-   "rounding": "allocated and clipped heating therms are quoted from data/heat_pump_conversion.json (reconciled_heating_therms_yr and therm_allocation.heating_therms_clipped_to_billed_yr), which sums its statement rows after rounding each to a hundredth of a therm. sequencing_and_paybacks.gas_states.appliance_therms rounds the unrounded annual sums instead and can differ from these by a hundredth",
+   "rounding": "allocated and clipped heating therms are quoted from data/heat_pump_conversion.json (reconciled_heating_therms_yr and therm_allocation.heating_therms_clipped_to_billed_yr), which sums its statement rows after rounding each to a hundredth of a therm. sequencing_and_paybacks.gas_states.appliance_therms rounds the unrounded annual sums instead. Row rounding accumulates, so the two differ by sequencing_and_paybacks.gas_states.by_statement_sum_less_annual_therms",
    "usd": "not_determined"
   },
   "water_heater_vs_extended_results_gas_decomposition": {
    "difference_decomposed": false,
-   "gap_note": "the two estimates price different conversions. The flat estimate (data/extended_results.json gas_decomposition.hpwh_saving_yr) converts 80% of the regression's non-heating floor, treats every therm of gas input as delivered heat (gas water-heater efficiency 1), and prices gas at one flat rate per therm and the replacement electricity at one flat midday value per kWh, at a heat-pump COP of 3.5. The interval estimate converts the whole floor the statements hold (134.20 therms) at a gas water-heater efficiency of 0.6 and a heat-pump UEF of 3.88, prices gas at each statement's printed tiered rates, and re-bills the added load on 15-minute intervals under a uniform schedule. No matched calculation moves from one estimate to the other one input at a time, so the $68.65 difference is not decomposed into floor share, efficiency, schedule and price. Within the interval estimate alone, water_heater_conversion.electric_cost_by_scenario changes only the schedule",
+   "gap_note": "the two estimates price different conversions. The flat estimate (data/extended_results.json gas_decomposition.hpwh_saving_yr) converts 80% of the regression's non-heating floor, treats every therm of gas input as delivered heat (gas water-heater efficiency 1), and prices gas at one flat rate per therm and the replacement electricity at one flat midday value per kWh, at a heat-pump COP of 3.5. The interval estimate converts the whole floor the statements hold (134.20 therms) at a gas water-heater efficiency of 0.6 and a heat-pump UEF of 3.88, prices gas at each statement's printed tiered rates, and re-bills the added load on 15-minute intervals under a uniform schedule. No matched calculation moves from one estimate to the other one input at a time, so the $68.65 difference is not decomposed into floor share, efficiency, schedule and price. Within the interval estimate alone, water_heater_conversion.electric_cost_by_scenario.central_3.88 is the schedule-only comparison: its uniform, super_off_peak and on_peak cases share one UEF (3.88). The table's other UEF keys change the efficiency as well",
    "gap_usd": -68.65,
    "new_estimate_assumptions": {
     "electricity_price": "the year re-billed on 15-minute intervals, uniform schedule",
@@ -1050,7 +1058,7 @@
     "rest": 65.76,
     "water_heater": 134.2
    },
-   "appliance_therms_rounding": "each annual figure is the unrounded statement quantities summed, then rounded to a hundredth of a therm. by_statement rounds each statement first, so its columns can sum to a hundredth more or less. data/heat_pump_conversion.json sums rounded statement rows (reconciled_heating_therms_yr, therm_allocation.heating_therms_clipped_to_billed_yr); quote heating therms from that artifact",
+   "appliance_therms_rounding": "each annual figure is the unrounded statement quantities summed, then rounded to a hundredth of a therm. by_statement rounds each statement first and the row rounding accumulates, so a column of rounded rows can differ from its annual figure by more than a hundredth. gas_states.by_statement_sum_less_annual_therms holds, per column, the sum of the rounded rows less the annual figure. data/heat_pump_conversion.json sums rounded statement rows (reconciled_heating_therms_yr, therm_allocation.heating_therms_clipped_to_billed_yr); quote heating therms from that artifact",
    "as_billed_vs_printed_usd": {
     "as_billed_state_usd": 922.08,
     "difference_usd": -0.26,
@@ -1215,6 +1223,14 @@
      "water_heater_therms": 10.9
     }
    ],
+   "by_statement_sum_less_annual_therms": {
+    "billed": 0.0,
+    "furnace": 0.01,
+    "furnace_clipped_to_billed": 0.01,
+    "other_floor_uses": 0.0,
+    "rest": 0.0,
+    "water_heater": -0.02
+   },
    "counterfactual_read_rule": "a state's period read is the statement's billed therms less the therms removed in that period, never below zero; every per-therm charge then prices its rate segments on the day-count shares of that read. The shares are not rounded to whole therms: a counterfactual read is fractional and the statements do not show how one rounds",
    "final_step_basis": "the first appliance's removed state less the both-removed state: two directly priced states on one segment-total series",
    "final_step_gas_savings_usd": {
@@ -1617,7 +1633,7 @@
   "water_heater_code_load_basis": "NEC 422.13 (water heater as a continuous load, 125% of nameplate) applied to a 4,500 W backup resistance element at 240.0 V -- matches the standard 30 A/240 V dedicated circuit every manufacturer spec sheet found calls for"
  },
  "therm_allocation": {
-  "appliance_therms_rounding": "each annual figure is the unrounded statement quantities summed, then rounded to a hundredth of a therm. by_statement rounds each statement first, so its columns can sum to a hundredth more or less. data/heat_pump_conversion.json sums rounded statement rows (reconciled_heating_therms_yr, therm_allocation.heating_therms_clipped_to_billed_yr); quote heating therms from that artifact",
+  "appliance_therms_rounding": "each annual figure is the unrounded statement quantities summed, then rounded to a hundredth of a therm. by_statement rounds each statement first and the row rounding accumulates, so a column of rounded rows can differ from its annual figure by more than a hundredth. gas_states.by_statement_sum_less_annual_therms holds, per column, the sum of the rounded rows less the annual figure. data/heat_pump_conversion.json sums rounded statement rows (reconciled_heating_therms_yr, therm_allocation.heating_therms_clipped_to_billed_yr); quote heating therms from that artifact",
   "appliance_therms_yr": {
    "billed": 341.0,
    "furnace": 141.04,
@@ -1851,7 +1867,7 @@
     "largest_statement_difference_therms": 0.0003
    }
   },
-  "by_statement_basis": "per statement, the therms the appliance's gas state removes against the therms its replacement electric load converts. The electric therms are read back from the added-load series that is re-billed: the kWh it holds on the days the statement's therms were placed on, divided by kwh_per_therm. The generator stops if a statement's two figures differ by more than the rounding of the annual total they are scaled from",
+  "by_statement_basis": "per statement, the therms the appliance's gas state removes against the therms its replacement electric load converts. The electric therms are read back from the added-load series that is re-billed: the kWh it holds on the days the statement's therms were placed on, divided by kwh_per_therm. The generator stops if a statement's two figures differ by more than the rounding of the annual total they are scaled from. The series read back are the ones the billing calls priced: for the water heater, every UEF and schedule case of the standalone re-bill and the joint re-bill's series; for the furnace, the joint re-bill's series. The share scenarios and the payback crossover scale a series built from the same schedule; those series are not read back",
   "by_statement_source": "sequencing_and_paybacks.gas_states.by_statement",
   "gas_and_electricity_use_the_same_therms": true,
   "gas_and_electricity_use_the_same_therms_on_every_statement": true,
@@ -1865,8 +1881,19 @@
     "2025-07-24",
     "2026-07-23"
    ],
-   "rule": "each statement day's allocated water-heater therms are converted to electricity on that same date. The gas statements and the electric interval year do not cover the same days: a statement day outside the electric window is placed on the electric-window day with the same calendar month and day. Each statement's replacement electricity is therefore built from the therms its gas state removes",
-   "statement_days": 365
+   "placed_on_electric_days": [
+    "2026-06-27",
+    "2026-07-23"
+   ],
+   "placement_is_modeled": true,
+   "rule": "each statement day's allocated water-heater therms are converted to electricity on that same date, except a statement day outside the electric window: its therms are placed on the electric-window day with the same calendar month and day, a modeled placement on a different date. The gas statements and the electric interval year do not cover the same days. This block counts both groups: days_on_the_same_date and therms_on_the_same_date keep their date; days_on_the_same_calendar_date_of_the_electric_window and therms_on_the_same_calendar_date_of_the_electric_window are the modeled placement, from statement_days_outside_the_electric_window to placed_on_electric_days. Each statement's replacement electricity is built from the therms its gas state removes",
+   "statement_days": 365,
+   "statement_days_outside_the_electric_window": [
+    "2025-06-27",
+    "2025-07-23"
+   ],
+   "therms_on_the_same_calendar_date_of_the_electric_window": 7.59375,
+   "therms_on_the_same_date": 126.60306
   }
  },
  "water_heater_conversion": {

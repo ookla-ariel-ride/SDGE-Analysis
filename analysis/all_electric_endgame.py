@@ -834,11 +834,17 @@ WH_INCENTIVE_NOTE = ("SGIP (the CPUC program covering heat-pump water "
 
 ELECTRIC_SCHEDULE_RULE = (
     "each statement day's allocated water-heater therms are converted to "
-    "electricity on that same date. The gas statements and the electric "
-    "interval year do not cover the same days: a statement day outside the "
-    "electric window is placed on the electric-window day with the same "
-    "calendar month and day. Each statement's replacement electricity is "
-    "therefore built from the therms its gas state removes")
+    "electricity on that same date, except a statement day outside the "
+    "electric window: its therms are placed on the electric-window day with "
+    "the same calendar month and day, a modeled placement on a different "
+    "date. The gas statements and the electric interval year do not cover "
+    "the same days. This block counts both groups: days_on_the_same_date "
+    "and therms_on_the_same_date keep their date; "
+    "days_on_the_same_calendar_date_of_the_electric_window and "
+    "therms_on_the_same_calendar_date_of_the_electric_window are the modeled "
+    "placement, from statement_days_outside_the_electric_window to "
+    "placed_on_electric_days. Each statement's replacement electricity is "
+    "built from the therms its gas state removes")
 
 
 def water_heater_statement_days(iso, n_trailing=12, water_heater_share=1.0):
@@ -870,6 +876,9 @@ def water_heater_electric_schedule(d, statement_days):
              "by_statement": [{"statement_date", "therms", "statement_days",
                                "days_on_the_same_date",
                                "days_on_the_same_calendar_date_of_the_electric_window",
+                               "therms_on_the_same_date",
+                               "therms_on_the_same_calendar_date_of_the_electric_window",
+                               "moved": [(statement day, electric day)],
                                "placements": [(electric day, therms)]}]}.
     Therms are unrounded; the placements of all statements sum to
     therms_by_electric_day."""
@@ -885,10 +894,12 @@ def water_heater_electric_schedule(d, statement_days):
     by_statement = []
     for statement_date, days in statement_days:
         placements, same_date, same_calendar_date = [], 0, 0
+        same_date_therms, moved_therms, moved = 0.0, 0.0, []
         for day, therms in days:
             if day in in_window:
                 target = day
                 same_date += 1
+                same_date_therms += therms
             else:
                 target = by_month_day.get((day.month, day.day))
                 if target is None and (day.month, day.day) == (2, 29):
@@ -901,6 +912,8 @@ def water_heater_electric_schedule(d, statement_days):
                         "so its water-heater therms cannot be converted to "
                         "electricity on a real interval")
                 same_calendar_date += 1
+                moved_therms += therms
+                moved.append((day, target))
             therms_by_electric_day[target] += therms
             placements.append((target, therms))
         by_statement.append({
@@ -909,6 +922,9 @@ def water_heater_electric_schedule(d, statement_days):
             "statement_days": len(days),
             "days_on_the_same_date": same_date,
             "days_on_the_same_calendar_date_of_the_electric_window": same_calendar_date,
+            "therms_on_the_same_date": same_date_therms,
+            "therms_on_the_same_calendar_date_of_the_electric_window": moved_therms,
+            "moved": moved,
             "placements": placements,
         })
     return {"therms_by_electric_day": therms_by_electric_day, "by_statement": by_statement}
@@ -1044,13 +1060,17 @@ def build_wh_load_series(d, ann_wh_kwh, day_therms=None):
     return out, fallback_days
 
 
-def wh_electric_cost_scenarios(d, floor_therms_yr, day_therms=None):
+def wh_electric_cost_scenarios(d, floor_therms_yr, day_therms=None, billed_series=None):
     """{uef_key: {dist_key: annual electric cost increase usd}}, same
     solar-absorb-first-then-grid-import netting and rates.bill_nem()
     re-billing pattern as heat_pump_conversion.electric_cost_scenarios --
     reused verbatim in structure, not reimplemented independently, since
     CLAUDE.md section 1b's requirement (real intervals, solar absorbed
-    first, whole year re-billed) is identical for any added load."""
+    first, whole year re-billed) is identical for any added load.
+
+    `billed_series`, when a dict, receives {(uef_key, dist_key): series}: the
+    added-load series each re-bill priced, for a caller that checks what was
+    billed rather than a series it builds again."""
     base_bill = R.bill_nem(d, imp="Consumption", exp="Generation")
     out = {}
     for uef_key, uef in HPWH_UEF_SCENARIOS.items():
@@ -1087,6 +1107,8 @@ def wh_electric_cost_scenarios(d, floor_therms_yr, day_therms=None):
             assert abs(float(absorbed.sum() + remainder.sum()) - total_added) < 0.01, (
                 uef_key, dist_key, "solar-netting step lost or duplicated energy")
             new_bill = R.bill_nem(f, imp="Consumption", exp="Generation")
+            if billed_series is not None:
+                billed_series[(uef_key, dist_key)] = series
             scen[dist_key] = {
                 "added_kwh": round(total_added),
                 "solar_absorbed_kwh": round(float(absorbed.sum())),
@@ -1097,7 +1119,8 @@ def wh_electric_cost_scenarios(d, floor_therms_yr, day_therms=None):
     return out, round(base_bill, 2)
 
 
-def joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh, wh_day_therms=None):
+def joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh, wh_day_therms=None,
+                                 billed_series=None):
     """The COMBINED furnace + water-heater added-load series, netted against
     solar and re-billed ONCE -- the correct joint electric-cost delta for
     `sequencing_and_paybacks`'s own complete-transition scenario (issue #20).
@@ -1122,10 +1145,16 @@ def joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh, wh_day
     check, already made CUMULATIVELY for the furnace heat pump and the
     water heater by `service_headroom_check()` (AC5, whose own docstring
     opens "cumulative headroom for furnace heat pump + water heater"); this
-    function does not duplicate, weaken, or bypass that check."""
+    function does not duplicate, weaken, or bypass that check.
+
+    `billed_series`, when a dict, receives the two series whose sum this
+    function re-bills, under "furnace" and "water_heater"."""
     furnace_added, ann_heat_kwh, _ = HPC.build_hp_load_series(d, furnace_iso, furnace_cop)
     wh_added, _ = build_wh_load_series(d, ann_wh_kwh, wh_day_therms)
     combined = furnace_added["uniform"] + wh_added["uniform"]
+    if billed_series is not None:
+        billed_series["furnace"] = furnace_added["uniform"]
+        billed_series["water_heater"] = wh_added["uniform"]
     total_added = float(combined.sum())
     expected = ann_heat_kwh + ann_wh_kwh
     if expected > 0 and abs(total_added - expected) / expected > 0.001:
@@ -2265,6 +2294,9 @@ def gas_removal_states(iso, n_trailing=12, rate_override=None, water_heater_shar
         "water_heater_share": water_heater_share,
         "appliance_therms": {key: round(value, 2) for key, value in placed.items()},
         "appliance_therms_rounding": APPLIANCE_THERMS_ROUNDING_NOTE,
+        "by_statement_sum_less_annual_therms": {
+            key: round(sum(r[column] for r in rows) - round(placed[key], 2), 2) + 0.0
+            for key, column in APPLIANCE_THERMS_ROW_COLUMNS.items()},
         "state_therms": {name: round(state_therms[name], 2) for name in GAS_STATES},
         "gas_charges_usd": {name: round(bill[name], 2) for name in GAS_STATES},
         "gas_savings_usd": {name: round(value, 2) for name, value in saving.items()},
@@ -2951,11 +2983,23 @@ HEATING_THERMS_ROUNDING_NOTE = (
     "therm_allocation.heating_therms_clipped_to_billed_yr), which sums its "
     "statement rows after rounding each to a hundredth of a therm. "
     "sequencing_and_paybacks.gas_states.appliance_therms rounds the unrounded "
-    "annual sums instead and can differ from these by a hundredth")
+    "annual sums instead. Row rounding accumulates, so the two differ by "
+    "sequencing_and_paybacks.gas_states.by_statement_sum_less_annual_therms")
+APPLIANCE_THERMS_ROW_COLUMNS = {
+    "billed": "billed_therms",
+    "water_heater": "water_heater_therms",
+    "other_floor_uses": "other_floor_uses_therms",
+    "furnace": "furnace_therms",
+    "rest": "rest_therms",
+    "furnace_clipped_to_billed": "furnace_therms_clipped_to_billed",
+}
 APPLIANCE_THERMS_ROUNDING_NOTE = (
     "each annual figure is the unrounded statement quantities summed, then "
     "rounded to a hundredth of a therm. by_statement rounds each statement "
-    "first, so its columns can sum to a hundredth more or less. "
+    "first and the row rounding accumulates, so a column of rounded rows can "
+    "differ from its annual figure by more than a hundredth. "
+    "gas_states.by_statement_sum_less_annual_therms holds, per column, the sum of the "
+    "rounded rows less the annual figure. "
     "data/heat_pump_conversion.json sums rounded statement rows "
     "(reconciled_heating_therms_yr, "
     "therm_allocation.heating_therms_clipped_to_billed_yr); quote heating "
@@ -3021,8 +3065,10 @@ def flat_vs_interval_gap_note(allocated_floor_therms_yr, headline_uef, gap_usd):
         f"from one estimate to the other one input at a time, so {gap} is not "
         "decomposed into floor share, efficiency, schedule and price. Within "
         "the interval estimate alone, "
-        "water_heater_conversion.electric_cost_by_scenario changes only the "
-        "schedule")
+        f"water_heater_conversion.electric_cost_by_scenario.{headline_uef} is the "
+        "schedule-only comparison: its uniform, super_off_peak and on_peak cases "
+        f"share one UEF ({HPWH_UEF_SCENARIOS[headline_uef]:g}). The table's other "
+        "UEF keys change the efficiency as well")
 
 
 STATEMENT_THERMS_CHECK_BASIS = (
@@ -3031,7 +3077,12 @@ STATEMENT_THERMS_CHECK_BASIS = (
     "read back from the added-load series that is re-billed: the kWh it holds "
     "on the days the statement's therms were placed on, divided by "
     "kwh_per_therm. The generator stops if a statement's two figures differ "
-    "by more than the rounding of the annual total they are scaled from")
+    "by more than the rounding of the annual total they are scaled from. The "
+    "series read back are the ones the billing calls priced: for the water "
+    "heater, every UEF and schedule case of the standalone re-bill and the "
+    "joint re-bill's series; for the furnace, the joint re-bill's series. "
+    "The share scenarios and the payback crossover scale a series built from "
+    "the same schedule; those series are not read back")
 
 
 def statement_therms_comparison(step, gas_statement_therms, electric_statements,
@@ -3228,7 +3279,9 @@ def build():
     # window: every water-heater load below is built on this schedule.
     wh_schedule = water_heater_electric_schedule(d, water_heater_statement_days(iso))
     wh_day_therms = wh_schedule["therms_by_electric_day"]
-    electric, base_bill = wh_electric_cost_scenarios(d, floor_therms_annual, wh_day_therms)
+    wh_billed = {}
+    electric, base_bill = wh_electric_cost_scenarios(d, floor_therms_annual, wh_day_therms,
+                                                     billed_series=wh_billed)
 
     wh_paybacks = {}
     for uef_key in HPWH_UEF_SCENARIOS:
@@ -3356,8 +3409,9 @@ def build():
             "it from the same private data before this script")
     ann_wh_kwh_headline = (floor_therms_annual * HPC.KWH_PER_THERM * GAS_WH_UEF
                            / HPWH_UEF_SCENARIOS[headline_uef])
+    joint_billed = {}
     joint_electric = joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh_headline,
-                                                  wh_day_therms)
+                                                  wh_day_therms, billed_series=joint_billed)
     electric_interaction = electric_interaction_overstatement(
         wh_electric_increase_usd=wh_headline["annual_electric_cost_increase_usd"],
         furnace_electric_increase_usd=furnace_headline["annual_electric_cost_increase_usd"],
@@ -3452,20 +3506,30 @@ def build():
                 "allocation")
     # The same equality statement by statement, read back from the series the
     # electric side re-bills.
-    wh_series = build_wh_load_series(d, ann_wh_kwh_headline, wh_day_therms)[0]["uniform"]
-    wh_by_statement = statement_therms_comparison(
-        "water heater",
-        [(st["statement_date"], st["therms"]) for st in wh_schedule["by_statement"]],
-        statement_electric_therms(d, wh_series, wh_schedule, wh_kwh_per_therm),
-        allocated_floor_therms(iso), floor_therms_annual,
-        gas_states["by_statement"], "water_heater_therms")
+    # Every series read back here is the object a re-bill priced, handed over
+    # by the billing call itself; none is built again for the check.
+    def wh_statement_check(series, kwh_per_therm):
+        return statement_therms_comparison(
+            "water heater",
+            [(st["statement_date"], st["therms"]) for st in wh_schedule["by_statement"]],
+            statement_electric_therms(d, series, wh_schedule, kwh_per_therm),
+            allocated_floor_therms(iso), floor_therms_annual,
+            gas_states["by_statement"], "water_heater_therms")
+
+    wh_by_statement = wh_statement_check(wh_billed[(headline_uef, "uniform")], wh_kwh_per_therm)
+    for (uef_key, _dist_key), series in wh_billed.items():
+        wh_statement_check(series, HPC.KWH_PER_THERM * GAS_WH_UEF / HPWH_UEF_SCENARIOS[uef_key])
+    if wh_statement_check(joint_billed["water_heater"], wh_kwh_per_therm) != wh_by_statement:
+        raise SystemExit(
+            "all_electric_endgame.py: the joint re-bill's water-heater series does not "
+            "convert the statement therms the standalone re-bill's series converts")
     for row, st in zip(wh_by_statement, wh_schedule["by_statement"]):
         row["statement_days"] = st["statement_days"]
         row["days_on_the_same_date"] = st["days_on_the_same_date"]
         row["days_on_the_same_calendar_date_of_the_electric_window"] = st[
             "days_on_the_same_calendar_date_of_the_electric_window"]
     furnace_schedule = furnace_statement_schedule(iso)
-    furnace_series = HPC.build_hp_load_series(d, furnace_iso, furnace_cop)[0]["uniform"]
+    furnace_series = joint_billed["furnace"]
     furnace_annual = sum(st["therms"] for st in furnace_schedule["by_statement"])
     furnace_by_statement = statement_therms_comparison(
         "furnace",
@@ -3479,6 +3543,7 @@ def build():
         rec["largest_statement_difference_therms"] = max(
             abs(r["difference_therms"]) for r in rec["by_statement"])
     electric_days = sorted(wh_day_therms)
+    wh_moved = [pair for st in wh_schedule["by_statement"] for pair in st["moved"]]
     therm_allocation = {
         "rule": HPC.ALLOCATION_RULE,
         "appliance_therms_yr": appliance_therms,
@@ -3500,6 +3565,17 @@ def build():
             "days_on_the_same_calendar_date_of_the_electric_window": sum(
                 r["days_on_the_same_calendar_date_of_the_electric_window"]
                 for r in wh_by_statement),
+            "therms_on_the_same_date": round(sum(
+                st["therms_on_the_same_date"] for st in wh_schedule["by_statement"]), 5),
+            "therms_on_the_same_calendar_date_of_the_electric_window": round(sum(
+                st["therms_on_the_same_calendar_date_of_the_electric_window"]
+                for st in wh_schedule["by_statement"]), 5),
+            "statement_days_outside_the_electric_window": (
+                [str(min(wh_moved)[0]), str(max(wh_moved)[0])] if wh_moved else []),
+            "placed_on_electric_days": (
+                [str(min(t for _, t in wh_moved)), str(max(t for _, t in wh_moved))]
+                if wh_moved else []),
+            "placement_is_modeled": True,
             "electric_days_with_no_water_heater_load": sum(
                 1 for v in wh_day_therms.values() if v == 0),
             "applies_to": ("every water-heater electric figure: each UEF and "

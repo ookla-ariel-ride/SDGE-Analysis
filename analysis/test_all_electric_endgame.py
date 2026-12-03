@@ -3420,6 +3420,124 @@ def case_statement_therms_are_carried_into_the_electric_schedule():
             "S2's 4 as 40 kWh on its own; an even spread converts 2 therms for S1 and is refused")
 
 
+def _june_statement_schedule():
+    """Electric window 2026-01-05 to 2026-01-14 (_synthetic_frame). Two
+    statements carry the labels of real ones; their days sit inside the
+    synthetic window. "2026-06-01" holds 1.5 therms on each of the first four
+    days (6 therms); "2026-06-30" holds 4 therms over the last six days."""
+    start = dt.date(2026, 1, 5)
+    june_1 = [(start + dt.timedelta(days=i), 1.5) for i in range(4)]
+    june_30 = [(start + dt.timedelta(days=4 + i), 4.0 / 6) for i in range(6)]
+    return [("2026-06-01", june_1), ("2026-06-30", june_30)]
+
+
+@case
+def case_statement_check_reads_the_series_the_billing_calls_priced():
+    """The per-statement check must fail when a billing call prices the flat
+    schedule, so it has to read the billed series, not one built again.
+
+    _june_statement_schedule(): 10 therms on ten days. The dated schedule
+    puts 6 therms on the 2026-06-01 statement's four days; a flat schedule
+    puts 1 therm on every day, 4 on those four days. Each billing call hands
+    back the series it priced (billed_series). Read back per statement:
+      dated schedule at the billing call -> 6 therms against 6: passes
+      flat schedule at the billing call  -> 4 therms against 6: the check
+        stops on the 2026-06-01 comparison
+    for the standalone re-bill (every UEF and schedule case) and for the
+    joint re-bill. The joint figure is reproduced by re-billing the sum of
+    the two series handed back, so they are the series that were priced."""
+    d = _synthetic_frame(n_days=10)
+    schedule = A.water_heater_electric_schedule(d, _june_statement_schedule())
+    by_day = schedule["therms_by_electric_day"]
+    gas = [(st["statement_date"], st["therms"]) for st in schedule["by_statement"]]
+    assert [(s, round(t, 9)) for s, t in gas] == [("2026-06-01", 6.0), ("2026-06-30", 4.0)], gas
+    state_rows = [{"statement_date": "2026-06-01", "water_heater_therms": 6.0},
+                  {"statement_date": "2026-06-30", "water_heater_therms": 4.0}]
+
+    def check(series, kwh_per_therm):
+        electric = A.statement_electric_therms(d, series, schedule, kwh_per_therm)
+        return electric, A.statement_therms_comparison(
+            "water heater", gas, electric, 10.0, 10.0, state_rows, "water_heater_therms")
+
+    def refused_on_june_1(series, kwh_per_therm, label):
+        electric = A.statement_electric_therms(d, series, schedule, kwh_per_therm)
+        assert round(electric[0]["electric_load_therms"], 9) == 4.0, (label, electric)
+        try:
+            A.statement_therms_comparison(
+                "water heater", gas, electric, 10.0, 10.0, state_rows, "water_heater_therms")
+        except SystemExit as exc:
+            assert "on the 2026-06-01 statement" in str(exc) and "removes 6.0 therms" in str(exc) \
+                and "converts 4.0000" in str(exc), (label, exc)
+        else:
+            raise AssertionError(f"{label}: a flat schedule at the billing call passed the check")
+
+    def kwh_per_therm_of(uef_key):
+        return hpc.KWH_PER_THERM * A.GAS_WH_UEF / A.HPWH_UEF_SCENARIOS[uef_key]
+
+    dated, flat = {}, {}
+    A.wh_electric_cost_scenarios(d, 10.0, by_day, billed_series=dated)
+    A.wh_electric_cost_scenarios(d, 10.0, None, billed_series=flat)
+    assert set(dated) == set(flat) == {(u, k) for u in A.HPWH_UEF_SCENARIOS
+                                       for k in ("uniform", "super_off_peak", "on_peak")}
+    for (uef_key, dist_key), series in dated.items():
+        _, rows = check(series, kwh_per_therm_of(uef_key))
+        assert [r["electric_load_therms"] for r in rows] == [6.0, 4.0], (uef_key, dist_key, rows)
+    for (uef_key, dist_key), series in flat.items():
+        refused_on_june_1(series, kwh_per_therm_of(uef_key), f"standalone {uef_key}/{dist_key}")
+
+    _, furnace_iso, cop, _, _, _ = _joint_interaction_inputs(0.05)
+    kwh_per_therm = kwh_per_therm_of("central_3.88")
+    wh_kwh = 10.0 * kwh_per_therm
+    joint_dated, joint_flat = {}, {}
+    priced = A.joint_electric_cost_scenario(d, furnace_iso, cop, wh_kwh, by_day,
+                                            billed_series=joint_dated)
+    A.joint_electric_cost_scenario(d, furnace_iso, cop, wh_kwh, None, billed_series=joint_flat)
+    assert set(joint_dated) == set(joint_flat) == {"furnace", "water_heater"}
+    increase, _ = _rebill_with_added_series(d, joint_dated["furnace"] + joint_dated["water_heater"])
+    assert round(increase, 2) == priced["electric_cost_increase_usd"], (increase, priced)
+    _, rows = check(joint_dated["water_heater"], kwh_per_therm)
+    assert [r["electric_load_therms"] for r in rows] == [6.0, 4.0], rows
+    refused_on_june_1(joint_flat["water_heater"], kwh_per_therm, "joint")
+    return ("billed on the dated schedule, the 2026-06-01 statement reads back 6 therms and passes; "
+            "billed flat it reads back 4 and the check stops, standalone and joint")
+
+
+@case
+def case_real_archive_flat_schedule_at_the_joint_billing_call_stops_the_build():
+    """build() with the joint billing call given no dated schedule (an
+    in-memory substitution) must stop at the per-statement check. The series
+    that call priced reads back 30 x 134.20 / 365 = 11.03 therms on the
+    2026-06-01 statement, against the 11.28 its gas state removes."""
+    _require_archive()
+    real = A.joint_electric_cost_scenario
+    captured = {}
+
+    def flat_joint(d, furnace_iso, furnace_cop, ann_wh_kwh, wh_day_therms=None, billed_series=None):
+        out = real(d, furnace_iso, furnace_cop, ann_wh_kwh, None, billed_series=billed_series)
+        captured.update(billed_series or {})
+        return out
+
+    A.joint_electric_cost_scenario = flat_joint
+    try:
+        try:
+            A.build()
+        except SystemExit as exc:
+            message = str(exc)
+        else:
+            raise AssertionError("build() accepted a flat schedule at the joint billing call")
+    finally:
+        A.joint_electric_cost_scenario = real
+    assert "water heater" in message and "not on one statement allocation" in message, message
+    d = br.load()
+    schedule = A.water_heater_electric_schedule(
+        d, A.water_heater_statement_days(hpc.isolate_heating_therms()))
+    read_back = {e["statement_date"]: e["electric_load_therms"] for e in A.statement_electric_therms(
+        d, captured["water_heater"], schedule, 29.3 * 0.60 / 3.88)}
+    assert round(read_back["2026-06-01"], 2) == 11.03 == round(30 * 134.20 / 365, 2), read_back
+    return ("a flat schedule at the joint billing call stops the build; that series reads back "
+            "11.03 therms on the 2026-06-01 statement against 11.28 removed")
+
+
 @case
 def case_flat_and_interval_estimates_are_described_as_different_conversions():
     """The flat estimate's published kWh must be what its description says:
@@ -3441,8 +3559,10 @@ def case_flat_and_interval_estimates_are_described_as_different_conversions():
     for needed in ("price different conversions", "80% of the regression's non-heating floor",
                    "efficiency 1)", "whole floor the statements hold (134.20 therms)",
                    "efficiency of 0.6", "UEF of 3.88", "the $69.03 difference is not decomposed",
-                   "changes only the schedule"):
+                   "electric_cost_by_scenario.central_3.88 is the schedule-only comparison",
+                   "share one UEF (3.88)", "other UEF keys change the efficiency as well"):
         assert needed in note, (needed, note)
+    assert "electric_cost_by_scenario changes only the schedule" not in note, note
     assert "SAME conversion" not in note and "same conversion" not in note, note
     return "the gap note states each estimate's floor share and efficiency and that $69.03 is not decomposed"
 
@@ -3506,6 +3626,31 @@ def case_real_archive_dryer_rows_statement_electricity_and_rounding_labels():
     assert (sched["statement_days"], sched["days_on_the_same_date"],
             sched["days_on_the_same_calendar_date_of_the_electric_window"],
             sched["electric_days_with_no_water_heater_load"]) == (365, 338, 27, 0), sched
+    # 27 of the first statement's 32 days at 9 therms / 32 days = 7.59375
+    assert sched["therms_on_the_same_calendar_date_of_the_electric_window"] == 7.59375 == 27 * 9 / 32, sched
+    assert abs(sched["therms_on_the_same_date"] + 7.59375
+               - A.allocated_floor_therms(hpc.isolate_heating_therms())) < 1e-4, sched
+    assert (sched["statement_days_outside_the_electric_window"], sched["placed_on_electric_days"],
+            sched["placement_is_modeled"]) == (["2025-06-27", "2025-07-23"],
+                                               ["2026-06-27", "2026-07-23"], True), sched
+    first_sentence = sched["rule"].split(". ")[0]
+    assert "except a statement day outside the electric window" in first_sentence \
+        and "modeled placement" in first_sentence, first_sentence
+    # rounded statement rows against the annual figures: 134.18 - 134.20, 141.05 - 141.04
+    for states in (out["sequencing_and_paybacks"]["gas_states"],
+                   out["matched_june2026_basis"]["gas_states"]):
+        columns = {"billed": "billed_therms", "water_heater": "water_heater_therms",
+                   "other_floor_uses": "other_floor_uses_therms", "furnace": "furnace_therms",
+                   "rest": "rest_therms",
+                   "furnace_clipped_to_billed": "furnace_therms_clipped_to_billed"}
+        differences = states["by_statement_sum_less_annual_therms"]
+        assert set(differences) == set(columns), differences
+        for key, column in columns.items():
+            assert differences[key] == round(
+                sum(r[column] for r in states["by_statement"]) - states["appliance_therms"][key], 2), key
+        assert (differences["water_heater"], differences["furnace"]) == (-0.02, 0.01), differences
+        assert "accumulates" in states["appliance_therms_rounding"] \
+            and "can sum to a hundredth more or less" not in states["appliance_therms_rounding"], states
 
     d = br.load()
     iso = hpc.isolate_heating_therms()
