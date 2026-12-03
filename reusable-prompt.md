@@ -150,7 +150,10 @@ replace-on-failure is right.
 (CAISO Today's Outlook `co2.csv` + `demand.csv`, free), one mid-month day per season; compute
 hourly kg CO2/MWh and apply to my 15-minute imports/exports: annual footprint, CO2 avoided by
 exports, and the emissions delta of moving mistimed EV charging overnight vs to solar midday.
-Cross carbon with tariff — if midday and overnight price the same, the cleaner choice is free.
+Cross carbon with tariff, but do not call the cleaner choice free because two windows
+post the same rate: midday load can meet my own export and changes the interval net that
+non-bypassable charges ride on. Re-bill both placements, or report the cost difference as
+"not determined".
 
 **9b. Carbon depth & evidence labeling (addendum to 9).** Sample as many real ISO days as the
 fetch channel practically allows; our run covers 364 of the 365 analysis days. Interpolate uncovered days with **month-hour means** of the
@@ -162,7 +165,12 @@ export-displacement estimate down, and a one-day-per-season sample misses them.
 
 **10. Gas + electrification (if I have gas).** Gas Green Button daily therms + rate
 schedule; split non-heating baseline from space heating; model a heat-pump water heater on a
-midday-solar timer; note heat-pump space heating as a bundle-with-HVAC move. Check the bills
+midday-solar timer; note heat-pump space heating as a bundle-with-HVAC move. Allocate each
+statement's billed therms once between the appliances (never more than was billed) and use
+the same therms for avoided gas and replacement electricity. Report the payback on every
+heating schedule you price, not one. Annual savings do not set an installation order:
+without installation dates, a discount rate and an objective, report the order as "not
+determined". Check the bills
 for whether gas has a real fixed monthly charge before claiming an all-electric
 "drop the connection fee" windfall — many gas bills are nearly purely volumetric.
 
@@ -179,11 +187,15 @@ gate that validates the parser. This validates modeled rates to the penny, resol
 model can't (whether a CCA credit actually applies, exact product, real climate zone), and
 reconciles MODEL vs ACTUAL. If they disagree, find the driver before explaining it —
 price each candidate separately with a committed script: netting methodology, window
-alignment (the model year and the billed year must cover the same dates), TOU-window shape,
+alignment (the model year and the billed year must cover the same dates), the
+billed-versus-modeled generation difference (attribute it to TOU-window shape only if a
+run changes the calendar and nothing else),
 **rate vintage** (a model priced entirely at current rates can read high against a year
 billed on older tariffs), and coverage gaps. State what stays unexplained, and do not name
 a cause the decomposition does not price. In our run the gap was $1,619.16. The priced terms
-were window dates $53.96, TOU-window shape on generation $273.12, sourced delivery and
+were window dates $53.96, a billed-versus-modeled generation difference of $273.12 (it
+includes a $17.41 delivery/PCIA netting-restart component the other way; no run changed
+only the TOU calendar, so its cause was not isolated), sourced delivery and
 fixed-charge vintage $72.89, and two generation-side adders the model lacks, $17.03 the
 other way. $1,236.21 (76.3%) stayed unexplained, so the driver is not determined.
 Anchor absolute dollars to the bills; trust the model for RANKINGS and DELTAS. Cross-check
@@ -197,7 +209,13 @@ California: the CEC **DSGS** options via the manufacturer's virtual power plant,
 closed 12/31/2025). Record closed or ineligible programs explicitly at $0 with the reason;
 save program terms and source URLs in a research note and quote them in the report verbatim.
 State the caveats: whether VPP export requires a **Rule 21** interconnection modification
-(non-export agreements do), and that storage additions don't affect NEM grandfathering.
+(non-export agreements do), and what the tariff says about legacy NEM treatment for the
+exact use and connection. Keep four cases apart and state each conditionally: program
+enrollment (a search that finds no provision is not an assurance), added generation (ours:
+NEM-ST Special Condition 9(b)), a separately interconnected system, and a storage-only
+addition (ours: Special Condition 9(d) preserves the remaining legacy period, except that
+specified SGIP reservations accepted on or after June 4, 2024 require transition to NBT).
+Where the documents do not settle a case, write "not determined".
 Count program revenue only when the program explicitly permits it alongside TOU arbitrage
 (DSGS does), and keep it OUTSIDE the annual battery payback unless BOTH hold: a backtest of
 the program's real event calendar on my measured load covers a full season, and my own

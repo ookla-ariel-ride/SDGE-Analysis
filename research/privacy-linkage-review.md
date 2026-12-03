@@ -6,7 +6,7 @@ This document reviews what the tracked files, read together, reveal about one ho
 and which outside records could link them to that household. It is a methods document. It
 changes no data and no generator.
 
-The review covers every tracked file under `data/` (64 files, `git ls-files data`), the
+The review covers every tracked file under `data/` (65 files, `git ls-files data`), the
 inlined `const D = {...}` block in `index.html`, the report prose, `README.md`,
 `TECHNICAL.md`, `GLOSSARY.md` and `household.example.yaml`. For each data file it records:
 
@@ -28,6 +28,15 @@ household, did not query any outside service, and did not open any outside recor
 linkage path below is a statement about which fields would have to match, not a finding
 that a match exists.
 
+## Release decision
+
+The release keeps exact dates in `data/quiet_night_floor.json`,
+`data/service_headroom.json` and `data/wall_charger_daily.csv`. That is the owner's
+decision, and the disclosure is an accepted risk. None of the mitigations listed under
+"Candidate mitigations, ranked" is applied. The linkage assessment below therefore stands
+as written: it describes the tree as published. The candidate-mitigation table stays as a
+reference for a later decision.
+
 ## What the mechanical gates cover
 
 | Gate | What it tests | What it does not test |
@@ -44,9 +53,9 @@ outside both gates by construction.
 
 No tracked file names a PVOutput system id, a monitoring-site URL, a street, a city, a ZIP
 code or coordinates. `git grep -n -i "pvoutput.org\|sid=\|system id\|latitude\|longitude"`
-returns only field definitions and prose (`DATA-SOURCES-CHEATSHEET.md:127,502,536-537,972`,
-`GLOSSARY.md:85`, `TECHNICAL.md:3409,6014,6770`) and the placeholder URL at
-`household.example.yaml:256`. The precipitation gauge's station id is withheld
+returns only field definitions and prose (`DATA-SOURCES-CHEATSHEET.md`,
+`GLOSSARY.md`, `TECHNICAL.md`) and the placeholder URL at
+`household.example.yaml`. The precipitation gauge's station id is withheld
 (`analysis/soiling_analysis.py:13`, `data/soiling_results.json:9`).
 
 ## Tier observation: tables derived from private-only documents
@@ -56,8 +65,8 @@ table derived from each:
 
 | Intake field (`DATA-SOURCES-CHEATSHEET.md`) | Tier | Tracked derivative |
 |---|---|---|
-| `wall_charger_export` (line 585) | private-only | `data/wall_charger_daily.csv`: the per-day delivered kWh, 24 dated rows |
-| `ev_charge_stats` (line 567) | private-only | `data/extra_results.json` → `ev_fleet.tesla_app_stats_12mo`: per-vehicle 12-month energy by location and time-of-use share |
+| `wall_charger_export` | private-only | `data/wall_charger_daily.csv`: the per-day delivered kWh, 24 dated rows |
+| `ev_charge_stats` | private-only | `data/extra_results.json` → `ev_fleet.tesla_app_stats_12mo`: per-vehicle 12-month energy by location and time-of-use share |
 
 The same pattern holds for the bill PDFs and the interval export, whose derived tables are
 the published evidence. The tier text does not say whether a private-only document tier
@@ -112,8 +121,8 @@ file. `tests` means the generator's own `analysis/test_<name>.py` suite.
 | `irreducible_bill.json` | Per bill period | Statement dates | Fixed and non-bypassable charges per period; true-up statement dates | `irreducible_bill.py` |
 | `reprice_by_vintage.json` | Per bill period, 13 rows | Period start and end | Billed and modeled dollars and kWh per period | `reprice_by_vintage.py`, `test_report_consistency.py` |
 | `tou_audit.csv`, `tou_audit_summary.json` | Per bill period and TOU bucket, 45 rows | Period | Billed against rebuilt kWh per bucket | `tou_audit.py`, `report_tokens.py` |
-| `heat_pump_conversion.json` | Per gas statement, 28 rows | Statement dates. `price_basis.matched_june2026_basis.gas_statement_selection` also gives one statement date with its service-period start and end | Modeled gas saving per statement. The selection record repeats one billing-cycle boundary that `bill_gas_detail.csv` already carries; it adds no new date. `gas_rate_source_rows` adds the service start and end of the rate segment chosen for each charge type. Those dates follow from the segment day counts and the period in `bill_gas_detail.csv`; a mid-cycle segment start is a tariff rate-change date, not a household event | `heat_pump_conversion.py`, `all_electric_endgame.py` |
-| `all_electric_endgame.json` | Per statement, 12 rows | Statement dates. Its `price_basis` block repeats the same selection record and segment rows | Modeled floor saving per statement. `sequencing_and_paybacks.gas_states` and `matched_june2026_basis.gas_states` add, per statement, the modeled as-billed gas charge and the modeled saving with the water heater removed, the furnace removed, and both removed. The as-billed figure restates a charge that `bill_periods_gas.csv` already carries, to the rounding of the model. The three savings split each month's gas between a constant floor and weather-driven heating; that split shows in which billing months the home heats. It is monthly, and it gives no day and no clock time. The state totals and `therms_removed_beyond_billed` are annual | `all_electric_endgame.py` |
+| `heat_pump_conversion.json` | Per gas statement, 28 rows | Statement dates. `price_basis.matched_june2026_basis.gas_statement_selection` also gives one statement date with its service-period start and end | Modeled gas saving per statement. The selection record repeats one billing-cycle boundary that `bill_gas_detail.csv` already carries; it adds no new date. `gas_rate_source_rows` adds the service start and end of the rate segment chosen for each charge type. Those dates follow from the segment day counts and the period in `bill_gas_detail.csv`; a mid-cycle segment start is a tariff rate-change date, not a household event. `therm_allocation.statements_with_clipped_heating` names four statement dates with their billed therms (already in `bill_periods_gas.csv`) and the modeled split of those therms between the floor and heating; it is per statement and gives no day. `payback_by_schedule_case` and `shortest_payback_over_all_published_cases` hold modeled dollars and paybacks for nine heating-schedule cases on two cost bases. They are scenario results on annual totals: they carry no date, and they do not state when the household heats, because the heating schedule is an assumption of each case | `heat_pump_conversion.py`, `all_electric_endgame.py` |
+| `all_electric_endgame.json` | Per statement, 12 rows | Statement dates. Its `price_basis` block repeats the same selection record and segment rows | Modeled floor saving per statement. `sequencing_and_paybacks.gas_states` and `matched_june2026_basis.gas_states` add, per statement, the modeled as-billed gas charge and the modeled saving with the water heater removed, the furnace removed, and both removed. The as-billed figure restates a charge that `bill_periods_gas.csv` already carries, to the rounding of the model. The three savings split each month's gas between a constant floor and weather-driven heating; that split shows in which billing months the home heats. It is monthly, and it gives no day and no clock time. The state totals are annual. `gas_states.by_statement` also gives, per statement, the therms allocated to the water heater, the furnace and the rest; that is the same monthly heating split in therms. `sequenced_step_paybacks`, `annual_comparison` and `installation_order` hold annual modeled figures and labels and no date. `gas_usage_by_period_kind` restates two tables that are already public: statement therms, billed dollars and printed service periods for the 12 fixed annual statements (`bill_periods_gas.csv`, `gas_bill_summary.csv`), and calendar-month meter therms for 13 months (`gas_monthly_therms.csv`). It adds one detail: `days_with_readings` per month. For the two partial months (7 and 24 days) that count bounds the first and last day of the private daily gas export. That is a property of the export window, not a household event | `all_electric_endgame.py` |
 | `gross_import_decomposition.json` | Two bill periods; annual | Two statement dates, window dates | Consumption change between two periods, EV share, degradation | `gross_import_decomposition.py` |
 
 ### Files with household attributes and no dated activity
@@ -126,12 +135,12 @@ file. `tests` means the generator's own `analysis/test_<name>.py` suite.
 | `marginal_capacity_value.json` | Annual | Window, two excluded dates | Array kW DC and AC, module count, inverter model and count |
 | `portable_solar_storage.json` | Annual and monthly scenario results | Window and study dates | Module make and count, inverter model, charger make and kW, battery count; SHA-256 of the three private input files |
 | `portable_equipment.json` | Annual scenario results | Window and source-check dates | Modeled cases on the measured load |
-| `behavior_rebuild.json` | Annual | Window bounds; the bounds of the bill-audit window (`baseline.actual_billed_window`) | Detected charging sessions, mistimed kWh, modeled shifts. `scenario_assumptions` adds annual shift-delay aggregates: sessions with energy moved, kWh moved, delay percentiles in hours, kWh and sessions delayed more than 12 h and 24 h, and the kWh placed by the backward search. That last figure is tied to a date range: 50.9 kWh of mistimed charging had no later cheap interval before the stated window end, so it sits in the final days of the window. The artifact gives no session date and no clock time. Delay percentiles in whole and quarter hours describe the modeled move, and they also bound when in the day the mistimed charging occurs. The house-load scenarios add the same aggregates per day of on-peak load. `ev_shift_band_split` adds annual kWh of detected charging by clock band (4pm to 9pm, 9pm to midnight, the other off-peak hours) and the modeled destination bands, for two scenarios. It splits the earlier off-peak total at 9pm, so it states how much charging starts in the late evening over the year. `high_power_intervals` adds, per band, the annual count of 15-minute intervals with import at or above 2.5 kW, their kWh, and the count with no detected charging. That count is an annual aggregate of high-load evening activity that is not vehicle charging. Neither block carries a date, a session, or a clock time finer than its band |
+| `behavior_rebuild.json` | Annual | Window bounds; the bounds of the bill-audit window (`baseline.actual_billed_window`) | Detected charging sessions, mistimed kWh, modeled shifts. `scenario_assumptions` adds annual shift-delay aggregates: sessions with energy moved, kWh moved, delay percentiles in hours, kWh and sessions delayed more than 12 h and 24 h, and the kWh placed by the backward search. That last figure is tied to a date range: 50.9 kWh of mistimed charging had no later cheap interval before the stated window end, so it sits in the final days of the window. The artifact gives no session date and no clock time. Delay percentiles in whole and quarter hours describe the modeled move, and they also bound when in the day the mistimed charging occurs. The house-load scenarios add the same aggregates per day of on-peak load. `ev_shift_band_split` adds annual kWh of detected charging by clock band (4pm to 9pm, 9pm to midnight, the other off-peak hours) and the modeled destination bands, for two scenarios. It splits the earlier off-peak total at 9pm, so it states how much charging starts in the late evening over the year. `high_power_intervals` adds, per band, the annual count of 15-minute intervals with import at or above 2.5 kW, their kWh, and the count with no detected charging. That count is an annual aggregate of high-load evening activity that is not vehicle charging. Neither block carries a date, a session, or a clock time finer than its band. `scenario_assumptions.*.destination_cap` states the cap per 15-minute interval and its basis, the charger power; the charger kW is already a public-ok intake field. `shifted_load_channels` adds, per scenario, annual kWh of shifted load, the part of it that meets recorded export, the count of destination intervals with recorded export, annual import and export after the shift, and the largest single 15-minute import of the year before and after the shift. The export-met kWh sits in one band (super-off-peak from 6am); it says how much modeled daytime charging coincides with solar surplus over the year. The largest 15-minute import is a new household attribute: one annual maximum, with no date and no clock time (`service_headroom.json` already publishes dated peak demand, which is the stronger disclosure). All of these are annual aggregates of a modeled shift |
 | `deep_results.json` | Annual | None | Session count, session energy and cost, always-on load |
 | `lifetime_payback.json` | Annual, by year | Year | Installation invoice total (`invoice_usd`), production and value per year |
 | `pvoutput_yearly_2020-2025.csv` | Annual, 6 rows | Year | Generated and exported kWh per year, days reported |
 | `package_results.json` | Annual and scenario aggregates | None | `site_constraints`: the backfeed breaker rating of the modeled battery, the pass, fail or not-determined result of three panel tests, the busbar shortfall in amperes, and the absence of a connection quote. These restate the `battery_inverter` block of `service_headroom.json`; the panel ratings behind them are public-ok intake fields. The quote fields state only that no quote field exists |
-| `weather_results.json`, `report_data.json`, `plan_results.csv`, `battery_dispatch_policies.json`, `battery_plan_matrix.json`, `battery_sim.json`, `battery_sizing_curve.json`, `backup_endurance.json`, `perfect_foresight_dispatch.json`, `tou_spread.json`, `tou_structure_stress.json`, `uncertainty_results.json`, `carbon_results.json`, `carbon_dispatch_tradeoff.json` | Annual or scenario aggregates | Window dates at most | Annual bill levels, load-shift and battery model results. No per-day household series |
+| `weather_results.json`, `report_data.json`, `plan_results.csv`, `battery_dispatch_policies.json` (its `post_behavior_channels` block repeats the annual shifted, export-met, import and export kWh of `behavior_rebuild.json`), `battery_plan_matrix.json`, `battery_sim.json`, `battery_sizing_curve.json`, `backup_endurance.json`, `perfect_foresight_dispatch.json`, `tou_spread.json`, `tou_structure_stress.json`, `uncertainty_results.json`, `carbon_results.json`, `carbon_dispatch_tradeoff.json` | Annual or scenario aggregates | Window dates at most | Annual bill levels, load-shift and battery model results. No per-day household series |
 
 ### Files that are not household data
 
@@ -146,14 +155,14 @@ file. `tests` means the generator's own `analysis/test_<name>.py` suite.
 
 | Attribute | Where stated | Tier of the intake field |
 |---|---|---|
-| Utility, climate zone, CCA and product, rate plan | `index.html:160,1166`, `README.md:33`, `data/nem3_grandfathering.json` | public-ok |
-| Reliability district name | `index.html:532` | Not an intake field |
-| "Coastal airport gauge" as the rain source | `index.html:1456`, `data/soiling_results.json:9` | Station id withheld |
-| Array: kW DC, kW AC, module count, module make and wattage, inverter model and count | `index.html:247,289,402`, `data/marginal_capacity_value.json`, `data/portable_solar_storage.json` | public-ok |
-| Permission-to-operate date, exact day | `index.html:293,1311,1377`, `data/extended_results.json`, `data/nem3_grandfathering.json` | public-ok (`pto_date`) |
-| Installation invoice total and payment month | `index.html:1311,1325`, `data/lifetime_payback.json` | public-ok (`install_invoice_usd`) |
-| Vehicles: models and trims, in-service months, odometer readings | `index.html:1129-1136`, `data/extra_results.json` | public-ok (`vehicles`) |
-| Dwelling type; no combustion vehicles; one shared charger and its kW | `index.html:160,1129`, `data/extra_results.json` | public-ok (`charger_kw`) |
+| Utility, climate zone, CCA and product, rate plan | `index.html`, `README.md`, `data/nem3_grandfathering.json` | public-ok |
+| Reliability district name | `index.html` | Not an intake field |
+| "Coastal airport gauge" as the rain source | `index.html`, `data/soiling_results.json:9` | Station id withheld |
+| Array: kW DC, kW AC, module count, module make and wattage, inverter model and count | `index.html`, `data/marginal_capacity_value.json`, `data/portable_solar_storage.json` | public-ok |
+| Permission-to-operate date, exact day | `index.html`, `data/extended_results.json`, `data/nem3_grandfathering.json` | public-ok (`pto_date`) |
+| Installation invoice total and payment month | `index.html`, `data/lifetime_payback.json` | public-ok (`install_invoice_usd`) |
+| Vehicles: models and trims, in-service months, odometer readings | `index.html`, `data/extra_results.json` | public-ok (`vehicles`) |
+| Dwelling type; no combustion vehicles; one shared charger and its kW | `index.html`, `data/extra_results.json` | public-ok (`charger_kw`) |
 | Panel: service, busbar and socket ratings, backfeed breaker, space counts, breaker end | `data/service_headroom.json` → `panel` | public-ok |
 
 The inlined `const D` block in `index.html` (about 79,000 characters) carries seasonal
@@ -162,12 +171,13 @@ balcony cases. It contains two calendar dates (the window bounds) and no clock-t
 stamps. It adds no dated series beyond those in `data/`.
 
 `household.example.yaml` contains placeholders only. `README.md` states the utility, the
-climate zone and the two-vehicle household (`README.md:33`). Its repository-layout table
-(`README.md:254-255`) names the identifiers removed from the tracked tree: name, address,
+climate zone and the two-vehicle household. Its repository-layout table names the
+identifiers removed from the tracked tree: name, address,
 account and meter numbers, coordinates and monitoring-system ids. The same table states
-that activity patterns remain visible (dated per-night demand flags, dated charger
-energy, dated peak times, bill dates and amounts, equipment and vehicle details, and
-raw-input hashes) and that the gates do not test linkage across those fields. It does not
+that activity patterns remain visible as a stated, accepted disclosure (dated per-night
+demand flags, dated charger energy, dated peak times, bill dates and amounts, equipment
+and vehicle details, and raw-input hashes) and that the gates do not test linkage across
+those fields. Its privacy note names the three files that keep exact dates. It does not
 call the tree free of personal data.
 
 ## Linkage assessment
@@ -221,25 +231,26 @@ PII has been committed).
 ## Candidate mitigations, ranked
 
 Ranked by privacy benefit against the evidence that the change would cost. Each row is a
-candidate. This review changes no data, and the owner has not decided on any row. The
-current tree therefore still carries every field that the rows name: for row 1,
-`data/wall_charger_daily.csv` is tracked with its 24 dated rows. "Breaks" lists what reads
+candidate, and no row is applied ("Release decision" above). This review changes no data.
+The current tree carries every field that the rows name: for row 1,
+`data/wall_charger_daily.csv` is tracked with its 24 dated rows. The table is a reference
+for a later decision. "Breaks" lists what reads
 the exact data today and needs a matching change.
 
 | Rank | File | Proposed coarsening | Breaks or needs change | Effort and benefit |
 |---|---|---|---|---|
-| 1 | `data/wall_charger_daily.csv` | Remove the dated rows; publish the comparison result only (days compared, total kWh on each side, agreement, correlation) in an artifact a script writes | No script reads the file. The Wall Connector paragraph of `index.html` quotes its totals; `README.md:321` and `TECHNICAL.md` §3.12c describe it. The quoted figures then need a committed generator (§9 "a script per headline number") | Low effort. Removes dated per-day charging. Also resolves the tier question above |
+| 1 | `data/wall_charger_daily.csv` | Remove the dated rows; publish the comparison result only (days compared, total kWh on each side, agreement, correlation) in an artifact a script writes | No script reads the file. The Wall Connector paragraph of `index.html` quotes its totals; `README.md` and `TECHNICAL.md` §3.12c describe it. The quoted figures then need a committed generator (§9 "a script per headline number") | Low effort. Removes dated per-day charging. Also resolves the tier question above |
 | 2 | `data/quiet_night_floor.json` → `night_floor.daily_series` | Replace the 365 dated rows with month-level counts of excluded and kept nights and month-level medians (`monthly_median_kw` is already present); keep `july_boundary_nights` as counts | `quiet_night_floor.py` writes it; `report_tokens.py` reads `daily_series`; `test_quiet_night_floor.py` and `test_report_tokens.py` assert on it. Any chart drawn from the nightly series needs a monthly form | Medium effort. Removes the only published per-night presence proxy |
 | 3 | `data/service_headroom.json` → `maximum_demand` timestamps | Keep month, weekday, hour of day, season and TOU period (already in `peak_coincident`); drop the day and minute from `timestamp_local`, `peak_timestamp_local`, `intervals_around_the_peak`, `dst_guard.*_at`, `independent_corroboration.at` | `service_headroom.py` and `test_service_headroom.py`. The DST guard needs the date internally; it can keep it in memory and publish the verdict | Medium effort. Removes the dated clock-time points (14 monthly peaks, the annual peak, five surrounding intervals, and the guard timestamps); the headroom figures do not change |
-| 4 | `data/extra_results.json` → `ev_fleet` | Publish in-service year instead of the day; round odometers; drop trim; publish fleet totals in place of the per-vehicle `tesla_app_stats_12mo` location split | No script reads `purchased`, `odometer_mi` or `tesla_app_stats_12mo` (`grep` over `analysis/` returns none). `index.html:1129-1136` quotes the models, months, odometers and derived miles; annual-miles figures change if inputs are rounded, so round only the published copy | Low to medium effort. Weakens the vehicle-record and observation paths |
-| 5 | Permission-to-operate date (`index.html:293,1311,1377`, `data/extended_results.json`, `data/nem3_grandfathering.json`) | Publish month and year | `extended_findings.py`, `nem3_grandfathering.py`, `lifetime_payback.py` and `report_tokens.py` read the intake field; many tests pin the string. The 20-year end date is already stated as approximate | Medium effort (wide test surface). Weakens the interconnection-record path. The field is tiered public-ok, so this is also a tier decision |
-| 6 | Installation invoice total (`index.html:1311,1325`, `data/lifetime_payback.json` → `invoice_usd`) | Round, or state cost per watt | `lifetime_payback.py` and its tokens; the payback date is computed from the exact figure, so round only the published copy | Low effort. Weakens the installer-record path |
+| 4 | `data/extra_results.json` → `ev_fleet` | Publish in-service year instead of the day; round odometers; drop trim; publish fleet totals in place of the per-vehicle `tesla_app_stats_12mo` location split | No script reads `purchased`, `odometer_mi` or `tesla_app_stats_12mo` (`grep` over `analysis/` returns none). `index.html` quotes the models, months, odometers and derived miles; annual-miles figures change if inputs are rounded, so round only the published copy | Low to medium effort. Weakens the vehicle-record and observation paths |
+| 5 | Permission-to-operate date (`index.html`, `data/extended_results.json`, `data/nem3_grandfathering.json`) | Publish month and year | `extended_findings.py`, `nem3_grandfathering.py`, `lifetime_payback.py` and `report_tokens.py` read the intake field; many tests pin the string. The 20-year end date is already stated as approximate | Medium effort (wide test surface). Weakens the interconnection-record path. The field is tiered public-ok, so this is also a tier decision |
+| 6 | Installation invoice total (`index.html`, `data/lifetime_payback.json` → `invoice_usd`) | Round, or state cost per watt | `lifetime_payback.py` and its tokens; the payback date is computed from the exact figure, so round only the published copy | Low effort. Weakens the installer-record path |
 | 7 | `pvoutput_daily.csv`, `enphase_daily_production.csv`, `threeway_production_validation.csv`, `cleaning_study_daily.csv`, `cleaning_study_peaks_2024.csv`, `pvoutput_5min_sample.csv`, `pvoutput_yearly_2020-2025.csv` | Round daily kWh to whole numbers, or publish monthly totals with the daily series kept private | Seven generators read daily rows from the tracked copies (listed in the tables above); the three-way validation, soiling, degradation, clipping and uncertainty results are computed from the dated daily values. Rounding changes every downstream artifact; moving the files private ends CI reproduction of those results | High effort. Removes the strongest single linkage path. The largest evidence cost of any row here |
 | 8 | Raw-input SHA-256 and byte sizes (`nbc_bill_reconciliation.json` → `sources`, `portable_solar_storage.json` → `provenance.input_sha256`) | Publish a keyed digest, or keep the plain digests in a private manifest | `nbc_bill_reconciliation.py`, `portable_solar_storage.py` and their tests; the staleness checks compare these digests | Medium effort. Removes a conclusive confirmation path that only a holder of the file can use |
 | 9 | Bill tables (`bill_periods_*.csv`, `bill_tou_detail.csv`, `bill_gas_detail.csv`, `cca_generation_rates.csv`, `rate_vintages.csv`, `rate_rebilling_residuals.csv`, and the per-statement JSON) | Replace statement dates with ordinal period ids and keep period lengths; or shift all dates by a fixed private offset | Rate-vintage dating depends on true calendar dates: tariff changes take effect on real dates, and `rates_history.py`, `reprice_by_vintage.py`, `tou_audit.py`, `cca_bundled_counterfactual.py`, `bill_decomposition.py` and `parse_bills.py`'s reproduction gate all read them. An offset breaks the match to published tariff effective dates | Very high effort. Low benefit: a bill holder already knows the account, and amounts alone still match |
 | 10 | `data/service_voltage.json` → per-day coverage rows | Publish coverage per source as totals and worst-day figures | `service_voltage.py`, `test_service_voltage.py`, `test_report_tokens.py` | Low to medium effort. Low benefit: the rows show collector uptime, not household activity |
-| 11 | `data/soiling_results.json` and report prose: cleaning date | Publish month and year | `soiling_analysis.py`; `index.html:1442` states the date; the difference-in-difference windows are centered on it, so only the published copy can be coarsened | Low effort. Low benefit alone |
-| 12 | Report prose: reliability district name (`index.html:532`), "coastal airport gauge" | State the outage figure with the source document and without the district name | Report prose and its source citation; the figure needs its source to stay traceable (§0) | Low effort. Narrows location granularity from a district to the utility's coastal zone and the CCA territory |
+| 11 | `data/soiling_results.json` and report prose: cleaning date | Publish month and year | `soiling_analysis.py`; `index.html` states the date; the difference-in-difference windows are centered on it, so only the published copy can be coarsened | Low effort. Low benefit alone |
+| 12 | Report prose: reliability district name (`index.html`), "coastal airport gauge" | State the outage figure with the source document and without the district name | Report prose and its source citation; the figure needs its source to stay traceable (§0) | Low effort. Narrows location granularity from a district to the utility's coastal zone and the CCA territory |
 
 Rows 1 to 4 remove dated activity and cost little evidence. Rows 5 to 8 reduce linkage and
 change intake tiers or reproduction mechanics. Rows 7 and 9 trade directly against the

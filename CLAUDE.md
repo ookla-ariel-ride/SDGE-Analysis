@@ -186,7 +186,9 @@ absolute costs. If it doesn't fully reconcile, find the REAL driver before writi
 ours was NOT the NEM-export-crediting explanation we first wrote (the netting methods agreed
 to under 1%), and NOT rate vintage either, which we wrote next. Measured, the $1,619.16 gap
 (model $4,901.38 at June 2026 rates vs $3,282.22 billed) splits into: window dates $53.96;
-TOU-window shape on generation $273.12; sourced delivery and fixed-charge vintage $72.89;
+a billed-versus-modeled generation difference of $273.12 (it includes a $17.41
+delivery/PCIA netting-restart component the other way; no run changes only the TOU
+calendar, so its cause is not isolated); sourced delivery and fixed-charge vintage $72.89;
 two generation-side adders the model lacks, $17.03 the other way; and $1,236.21 (76.3%)
 unexplained (`data/reprice_by_vintage.json`). The real driver is NOT determined. Say so;
 do not name a cause the artifact does not price.
