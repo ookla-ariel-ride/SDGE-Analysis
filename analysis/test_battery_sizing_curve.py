@@ -15,6 +15,7 @@ Run from the repo root:  ./.venv/bin/python analysis/test_battery_sizing_curve.p
 import glob
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -144,11 +145,11 @@ def case_excluded_cost_context_names_the_two_different_power_configs_and_why():
 @case
 def case_cost_fit_passes_through_both_shipping_configs_exactly():
     """Because both shipping configs are the fit's only two anchors, the
-    fitted cost at 13.5 kWh and 27 kWh must equal their own real quoted cost
+    fitted cost at 13.5 kWh and 27 kWh must equal their own researched estimate
     exactly (zero residual) -- unlike the retired 4-anchor blended fit."""
     assert abs(bsc.cost_usd(13.5) - 14500.0) < EPS
     assert abs(bsc.cost_usd(27.0) - 20400.0) < EPS
-    return "the fitted cost at both shipping configs matches their real quoted cost exactly"
+    return "the fitted cost at both shipping configs matches their researched estimate exactly"
 
 
 @case
@@ -941,6 +942,67 @@ def case_post_behavior_sweep_still_uses_the_ev_shift_when_the_household_has_one(
 
 
 # ---------------------------------------------------------------------------
+# Process-narrative shapes a generated string must not carry (CLAUDE.md section 9).
+NARRATIVE = re.compile(
+    r"Codex|Claude|CLAUDE\.md|\bissue #?\d+|\(#\d+\)|adversarial|\breview(?:s|ed|er)?\b|"
+    r"\b(?:first|second|third|fourth) pass\b|\bPhase \d|"
+    r"\bearlier (?:version|estimate|draft)|\b[Ll]egacy field\b|\bnow measures\b|"
+    r"\bsupersed|\bpreviously\b|\boriginally\b|\bcorrected\b|\bcorrection\b")
+
+
+def _strings(node, path=""):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from _strings(v, f"{path}.{k}")
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _strings(v, f"{path}[{i}]")
+    elif isinstance(node, str):
+        yield path, node
+
+
+@case
+def case_costs_are_labelled_researched_estimates_never_quotes():
+    """research/battery-research-notes.md heads its price table "pre-quote
+    estimates": Powerwall 3 ~$13,000-16,500 installed, Expansion Pack ~$5,900.
+    No installer quoted this site, so no key or string may call a cost quoted.
+    Paper: 14,500 lies inside 13,000-16,500 and 14,500 + 5,900 = 20,400."""
+    notes = (ROOT / "research" / "battery-research-notes.md").read_text()
+    assert "pre-quote estimates" in notes
+    assert "$13,000–16,500" in notes and "$5,900" in notes
+    costs = {p["kwh"]: p["cost_usd"] for p in bsc.SHIPPING_PRODUCTS}
+    assert 13000 <= costs[13.5] <= 16500 and costs[27.0] == costs[13.5] + 5900, costs
+    assert "not a quote for this site" in bsc.COST_BASIS
+    if not ARTIFACT.is_file():
+        raise SkipCase(f"{ARTIFACT} not present")
+    data = json.loads(ARTIFACT.read_text())
+    assert data["cost_model"]["cost_basis"] == bsc.COST_BASIS
+    rows = 0
+    for scen in ("current_behavior", "post_behavior"):
+        for row in data[scen]["shipping_products_on_curve"]:
+            assert "quoted_cost_usd" not in row, row
+            assert row["cost_basis"] == bsc.COST_BASIS
+            assert row["estimated_installed_cost_usd"] == costs[row["kwh"]], row
+            rows += 1
+    assert rows == 4, rows
+    quoted = [(p, s) for p, s in _strings(data)
+              if re.search(r"\bquoted\b|\breal quote", s) or "quoted" in p]
+    assert not quoted, quoted
+    return ("4 product rows carry estimated_installed_cost_usd and the researched-estimate "
+            "label; nothing in the artifact is called quoted")
+
+
+@case
+def case_no_generated_string_narrates_process():
+    if not ARTIFACT.is_file():
+        raise SkipCase(f"{ARTIFACT} not present")
+    data = json.loads(ARTIFACT.read_text())
+    hits = [(p, NARRATIVE.search(s).group(0)) for p, s in _strings(data) if NARRATIVE.search(s)]
+    assert not hits, hits
+    assert NARRATIVE.search("that one derivative (Codex adversarial review, fourth pass).")
+    return "no artifact string names a review, an issue or an earlier version"
+
+
 def main():
     listed = [fn.__name__ for fn in CASES]
     assert len(listed) == len(set(listed)), \

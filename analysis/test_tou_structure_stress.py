@@ -1013,6 +1013,225 @@ def case_committed_scenario_assumptions_carry_the_no_deadline_labels():
             "diagnosed kWh equal to the published kWh moved")
 
 
+# (f, continued) third review of issue #321, finding 5 -- where the EV shift's
+# kWh come from and go, by tariff band, and the high-power test that is NOT
+# the session detector.
+_WEEKDAY_HOURLY = (["sop"] * 6 + ["off"] * 4 + ["sop"] * 4 + ["off"] * 2
+                   + ["on"] * 5 + ["off"] * 3)
+
+
+@case
+def case_shift_band_split_matches_a_paper_trace():
+    """Hourly clock, Mon-Tue 2026-01-05/06 (weekdays): midnight-6am and
+    10am-2pm super-off-peak, 4-9pm on-peak, the rest off-peak.
+      pool 1: 2 kWh at h18 + 1 kWh at h19 (on-peak) -> 1.5 at h24 and 1.5 at
+              h25 (Tue 00:00, 01:00: overnight).
+      pool 2: 4 kWh at h22 (off-peak, 9pm-midnight) -> 1.0 at h34 (Tue 10:00,
+              daytime super-off-peak) and 3.0 at h10 (Mon 10:00, daytime),
+              the second 12 h EARLIER than its source.
+      pool 3: 2 kWh at h8 (off-peak, other hours) -> h29 (Tue 05:00,
+              overnight); 0.5 kWh reported unplaced.
+      pool 4: 1 kWh at h15 (off-peak, other hours) -> h11 (Mon 11:00,
+              daytime), 4 h EARLIER.
+    Source: on-peak 3.0, 9pm-midnight 4.0, other off-peak 3.0; total 10.0.
+    Destination: overnight 1.5 + 1.5 + 2.0 = 5.0; daytime 1.0 + 3.0 + 1.0 = 5.0.
+    Earlier than source: 3.0 (9pm-midnight) + 1.0 (other) = 4.0."""
+    ts = pd.date_range("2026-01-05", periods=48, freq="h")
+    periods = np.array(_WEEKDAY_HOURLY * 2)
+    hours = np.array([h % 24 for h in range(48)], dtype=float)
+    assert list(periods) == [R.period_at(t) for t in ts], "the fixture's own day is mistyped"
+    trace = [
+        {"src_idx": np.array([18, 19]), "src_kwh": np.array([2.0, 1.0]),
+         "placed": [(24, 1.5, False), (25, 1.5, False)], "unplaced": 0.0},
+        {"src_idx": np.array([22]), "src_kwh": np.array([4.0]),
+         "placed": [(34, 1.0, False), (10, 3.0, True)], "unplaced": 0.0},
+        {"src_idx": np.array([8]), "src_kwh": np.array([2.0]),
+         "placed": [(29, 2.0, False)], "unplaced": 0.5},
+        {"src_idx": np.array([15]), "src_kwh": np.array([1.0]),
+         "placed": [(11, 1.0, True)], "unplaced": 0.0},
+    ]
+    got = br.shift_band_split(periods, hours, ts.values, trace)
+    zero = {"super_off_peak_midnight_to_6am": 0.0, "super_off_peak_6am_to_2pm": 0.0,
+            "not_super_off_peak": 0.0}
+    want = {
+        "source_kwh_by_band": {"on_peak": 3.0, "off_peak_9pm_to_midnight": 4.0,
+                               "off_peak_other_hours": 3.0, "super_off_peak": 0.0},
+        "source_kwh_total": 10.0,
+        "destination_kwh_by_group": {"super_off_peak_midnight_to_6am": 5.0,
+                                     "super_off_peak_6am_to_2pm": 5.0,
+                                     "not_super_off_peak": 0.0},
+        "destination_kwh_total": 10.0,
+        "kwh_unplaced": 0.5,
+        "source_band_to_destination_group_kwh": {
+            "on_peak": dict(zero, super_off_peak_midnight_to_6am=3.0),
+            "off_peak_9pm_to_midnight": dict(zero, super_off_peak_6am_to_2pm=4.0),
+            "off_peak_other_hours": dict(zero, super_off_peak_midnight_to_6am=2.0,
+                                         super_off_peak_6am_to_2pm=1.0),
+            "super_off_peak": zero},
+        "kwh_placed_earlier_than_source_by_source_band": {
+            "on_peak": 0.0, "off_peak_9pm_to_midnight": 3.0,
+            "off_peak_other_hours": 1.0, "super_off_peak": 0.0},
+        "kwh_placed_earlier_than_source": 4.0,
+    }
+    assert got == want, got
+    return ("a 4-pool paper trace splits 10.0 kWh into 3.0 on-peak, 4.0 at 9pm-midnight "
+            "and 3.0 other off-peak; 5.0 lands overnight, 5.0 in daytime super-off-peak, "
+            "4.0 earlier than its source")
+
+
+@case
+def case_ev_shift_band_split_follows_the_real_placement():
+    """shift_ev on four January weekdays (Mon 2026-01-05 .. Thu), 11.5 kW
+    charger -> 2.875 kWh per destination interval.
+      Mon 18:00 + 18:15 (on-peak), 2.0 kWh each -> Tue 00:00 2.875, 00:15 1.125.
+      Tue 21:30 (off-peak, 9pm-midnight), 1.5 kWh -> Wed 00:00.
+      Wed 14:30 (off-peak, other hours), 0.5 kWh -> Thu 00:00.
+      Thu 18:00 (on-peak), 1.0 kWh, last day: the backward search takes the
+        last super-off-peak interval, Thu 13:45 -- daytime, and EARLIER.
+    Source: on-peak 5.0, 9pm-midnight 1.5, other off-peak 0.5; total 7.0.
+    Destination: overnight 4.0 + 1.5 + 0.5 = 6.0; daytime 1.0.
+    Earlier than source: 1.0, all from on-peak."""
+    d = _synthetic_frame(n_days=4, kwh_per_interval=0.4)
+    ev = np.zeros(len(d))
+    spots = ((72, 2.0), (73, 2.0), (96 + 86, 1.5), (2 * 96 + 58, 0.5), (3 * 96 + 72, 1.0))
+    for i, e in spots:
+        ev[i] = e
+        d.loc[i, "Consumption"] = e
+    assert list(d.p.values[[72, 73, 182, 250, 360]]) == ["on", "on", "off", "off", "on"]
+    assert [float(h) for h in d.hour.values[[182, 250]]] == [21.5, 14.5]
+    sessions = [(72, 73, 4.0), (182, 182, 1.5), (250, 250, 0.5), (360, 360, 1.0)]
+    sop_idx, sop_ts = br.build_sop_index(d)
+    trace = []
+    shifted, moved = br.shift_ev(d, ev, sessions, [True] * 4, sop_idx, sop_ts, trace)
+    assert abs(moved - 7.0) < 1e-9, moved
+    got = br.shift_band_split(d.p.values, d.hour.values, d.dt.values, trace)
+    assert got["source_kwh_by_band"] == {
+        "on_peak": 5.0, "off_peak_9pm_to_midnight": 1.5,
+        "off_peak_other_hours": 0.5, "super_off_peak": 0.0}, got
+    assert got["destination_kwh_by_group"] == {
+        "super_off_peak_midnight_to_6am": 6.0, "super_off_peak_6am_to_2pm": 1.0,
+        "not_super_off_peak": 0.0}, got
+    assert got["source_kwh_total"] == got["destination_kwh_total"] == 7.0, got
+    assert got["kwh_placed_earlier_than_source"] == 1.0, got
+    assert got["kwh_placed_earlier_than_source_by_source_band"]["on_peak"] == 1.0, got
+    assert got["source_band_to_destination_group_kwh"]["on_peak"] == {
+        "super_off_peak_midnight_to_6am": 4.0, "super_off_peak_6am_to_2pm": 1.0,
+        "not_super_off_peak": 0.0}, got
+    return ("shift_ev's own trace: 5.0 on-peak, 1.5 at 9pm-midnight, 0.5 other off-peak "
+            "-> 6.0 overnight and 1.0 in daytime super-off-peak, 1.0 earlier than source")
+
+
+@case
+def case_high_power_census_matches_paper_and_counts_the_boundary():
+    """Six intervals, kWh per 15 minutes (kW = 4 x kWh), threshold 2.5 kW.
+      0 on-peak   1.000 kWh (4.0 kW)  EV 0.6        hot
+      1 on-peak   0.500 kWh (2.0 kW)  EV 0          not hot
+      2 off 22:00 0.700 kWh (2.8 kW)  EV 0          hot, no EV
+      3 off 09:00 2.100 kWh (8.4 kW)  EV 1.5        hot
+      4 sop 02:00 2.500 kWh (10 kW)   EV 2.0        hot
+      5 off 09:15 0.625 kWh (2.5 kW)  EV 0          hot: the test is >=
+    Scenario (a) moves EV kWh out of on-peak and off-peak only, so what stays:
+    on-peak 1.0 - 0.6 = 0.4; 9pm-midnight 0.7; other off-peak 2.725 - 1.5 =
+    1.225; super-off-peak 2.5 (nothing moves out of it)."""
+    periods = np.array(["on", "on", "off", "off", "sop", "off"])
+    hours = np.array([18.0, 18.25, 22.0, 9.0, 2.0, 9.25])
+    imp = np.array([1.0, 0.5, 0.7, 2.1, 2.5, 0.625])
+    ev = np.array([0.6, 0.0, 0.0, 1.5, 2.0, 0.0])
+    got = br.high_power_census(periods, hours, imp, ev)
+    assert got["on_peak"] == {
+        "intervals": 1, "import_kwh": 1.0, "detected_ev_kwh": 0.6,
+        "intervals_with_no_detected_ev": 0,
+        "import_kwh_in_intervals_with_no_detected_ev": 0.0,
+        "import_kwh_not_moved_by_scenario_a": 0.4}, got["on_peak"]
+    assert got["off_peak_9pm_to_midnight"] == {
+        "intervals": 1, "import_kwh": 0.7, "detected_ev_kwh": 0.0,
+        "intervals_with_no_detected_ev": 1,
+        "import_kwh_in_intervals_with_no_detected_ev": 0.7,
+        "import_kwh_not_moved_by_scenario_a": 0.7}, got["off_peak_9pm_to_midnight"]
+    other = got["off_peak_other_hours"]
+    assert other["intervals"] == 2 and other["intervals_with_no_detected_ev"] == 1, other
+    assert other["import_kwh"] == 2.7 and other["detected_ev_kwh"] == 1.5, other
+    assert abs(other["import_kwh_in_intervals_with_no_detected_ev"] - 0.625) <= 0.05, other
+    assert abs(other["import_kwh_not_moved_by_scenario_a"] - 1.225) <= 0.05, other
+    assert got["super_off_peak"]["intervals"] == 1
+    assert got["super_off_peak"]["import_kwh_not_moved_by_scenario_a"] == 2.5
+    return ("6 paper intervals: 5 at or above 2.5 kW (the exact-2.5 kW one included), "
+            "2 of them with no detected EV; what scenario (a) leaves behind matches")
+
+
+@case
+def case_one_3kw_off_peak_interval_is_high_power_but_not_a_session():
+    """Four January weekdays at a flat 0.4 kW, plus ONE interval at 3 kW
+    (0.75 kWh) on Tuesday 22:00, off-peak. The detector needs at least 2
+    contiguous intervals 2.5 kW above the baseline and a peak excess of
+    min(8, 0.7 x 11.5) = 8 kW: one interval 2.6 kW above the baseline is
+    neither. Yet its import is 3 kW >= 2.5 kW, the threshold
+    battery_dispatch_policies.run_batt tests outside on-peak."""
+    import inspect
+    d = _synthetic_frame(n_days=4, kwh_per_interval=0.4)
+    i = 96 + 88
+    assert d.p.values[i] == "off" and float(d.hour.values[i]) == 22.0
+    d.loc[i, "Consumption"] = 0.75
+    ev, sessions = br.detect_sessions(d)
+    assert sessions == [] and float(ev.sum()) == 0.0, sessions
+    census = br.high_power_census(d.p.values, d.hour.values, d.Consumption.values, ev)
+    assert census["off_peak_9pm_to_midnight"] == {
+        "intervals": 1, "import_kwh": 0.8, "detected_ev_kwh": 0.0,
+        "intervals_with_no_detected_ev": 1,
+        "import_kwh_in_intervals_with_no_detected_ev": 0.8,
+        "import_kwh_not_moved_by_scenario_a": 0.8}, census
+    assert sum(v["intervals"] for v in census.values()) == 1, census
+    # The dispatch model's test is the same threshold on the same quantity.
+    src = inspect.getsource(bdp.run_batt)
+    assert "kw = imp0 * 4" in src, "run_batt no longer tests interval-mean import power"
+    assert f"serve_ok = (kw[i] < {br.HIGH_POWER_KW}) if ev_spillover_excluded else True" in src, (
+        "behavior_rebuild.HIGH_POWER_KW no longer equals run_batt's exclusion threshold")
+    return ("a lone 3 kW off-peak interval is no EV session (0 kWh detected) and still "
+            "sits at or above run_batt's 2.5 kW exclusion threshold")
+
+
+@case
+def case_committed_band_split_reconciles_with_the_published_shift():
+    """The committed artifact against its OWN older fields, to 0.1 kWh of
+    rounding per added term, and against the review's figure: 1,707.5 kWh of
+    detected off-peak EV energy includes the 9pm-midnight hours."""
+    art = json.loads((ROOT / "data" / "behavior_rebuild.json").read_text())
+    split, det = art["ev_shift_band_split"], art["detection"]
+    assert split["dollar_attribution"]["per_band_dollar_share"] == "not_determined"
+    assert "combined shift only" in split["dollar_attribution"]["saving_is_computed_for"]
+    for k in ("a", "b"):
+        s, sc = split[k], art["scenarios"][k]
+        assert s["source_kwh_total"] == s["destination_kwh_total"] == sc["kwh_moved"], k
+        assert s["kwh_unplaced"] == 0.0 and s["source_kwh_by_band"]["super_off_peak"] == 0.0, k
+        assert s["destination_kwh_by_group"]["not_super_off_peak"] == 0.0, k
+        assert abs(sum(s["source_kwh_by_band"].values()) - sc["kwh_moved"]) <= 0.25, k
+        assert abs(sum(s["destination_kwh_by_group"].values()) - sc["kwh_moved"]) <= 0.25, k
+        assert s["kwh_placed_earlier_than_source"] == art["scenario_assumptions"][k][
+            "shift_delay"]["kwh_placed_earlier_than_source"], k
+    a = split["a"]["source_kwh_by_band"]
+    assert det["ev_kwh_offpeak"] == 1707.5, det
+    assert a["on_peak"] == det["ev_kwh_onpeak"], a
+    off = a["off_peak_9pm_to_midnight"] + a["off_peak_other_hours"]
+    assert abs(off - det["ev_kwh_offpeak"]) <= 0.15, (off, det["ev_kwh_offpeak"])
+    assert a["off_peak_9pm_to_midnight"] > 0, "the off-peak total has no evening part"
+    hp = art["high_power_intervals"]
+    assert hp["threshold_kw"] == br.HIGH_POWER_KW == 2.5
+    bands = hp["by_band"]
+    for name, row in bands.items():
+        assert row["detected_ev_kwh"] <= row["import_kwh"], name
+        assert row["intervals_with_no_detected_ev"] <= row["intervals"], name
+    off_ev = (bands["off_peak_9pm_to_midnight"]["detected_ev_kwh"]
+              + bands["off_peak_other_hours"]["detected_ev_kwh"])
+    assert off_ev <= det["ev_kwh_offpeak"] + 0.15, (off_ev, det["ev_kwh_offpeak"])
+    left = (bands["off_peak_9pm_to_midnight"]["import_kwh_not_moved_by_scenario_a"]
+            + bands["off_peak_other_hours"]["import_kwh_not_moved_by_scenario_a"])
+    assert left > 0, "the artifact would claim the EV shift empties every high-power off-peak interval"
+    return (f"scenario a: {a['on_peak']} on-peak + {a['off_peak_9pm_to_midnight']} at "
+            f"9pm-midnight + {a['off_peak_other_hours']} other off-peak = "
+            f"{art['scenarios']['a']['kwh_moved']} kWh moved; {left:.1f} kWh stays in "
+            "high-power off-peak intervals; no per-band dollar share")
+
+
 @case
 def case_artifact_regenerates_byte_identically():
     _require_archive()

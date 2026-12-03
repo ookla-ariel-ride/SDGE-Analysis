@@ -235,6 +235,7 @@ Output: data/cca_bundled_counterfactual.json, written atomically; run twice -> b
 
 Run directly:  ./.venv/bin/python analysis/cca_bundled_counterfactual.py
 """
+import calendar
 import csv
 import datetime as dt
 import json
@@ -396,6 +397,140 @@ def periods_by_provider():
         raise SystemExit("bill_periods_electric.csv must carry both bundled and CCA periods "
                          "for a bidirectional counterfactual")
     return out
+
+
+# ---------------------------------------------------------------------------
+# Corpus facts every generated string quotes: counts, dates, month spans and
+# season composition are READ from the period universe, never typed.
+# ---------------------------------------------------------------------------
+_COUNT_WORD = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
+
+
+def _count_word(n):
+    return _COUNT_WORD.get(n, str(n))
+
+
+def _mdy(day):
+    """date(2024, 12, 27) -> '12/27/24', the bills' own period-bound format."""
+    return f"{day.month}/{day.day}/{day:%y}"
+
+
+def _month_runs(months):
+    """[1, 2, 3, 4, 7] -> 'Jan-Apr, Jul' -- contiguous calendar months as ranges."""
+    runs, months = [], sorted(months)
+    for m in months:
+        if runs and m == runs[-1][1] + 1:
+            runs[-1][1] = m
+        else:
+            runs.append([m, m])
+    name = calendar.month_abbr
+    return ", ".join(name[a] if a == b else f"{name[a]}-{name[b]}" for a, b in runs)
+
+
+def sample_calendar(periods):
+    """What a list of period dicts covers, by the calendar.
+
+    A SEASON INSTANCE (summer 2025; the winter that starts in November 2024)
+    is counted when the sample covers at least one WHOLE calendar month of it,
+    so a few stray days at a period's edge do not count as a season. An
+    instance is `partial` when the sample misses any of its calendar months.
+    missing_months are the calendar months in which the sample has no day."""
+    days = set()
+    for p in periods:
+        d = p["start"]
+        while d <= p["end"]:
+            days.add(d)
+            d += dt.timedelta(days=1)
+    if not days:
+        raise SystemExit("sample_calendar: no periods to describe")
+    whole = {(y, m) for (y, m) in {(d.year, d.month) for d in days}
+             if all(dt.date(y, m, k) in days
+                    for k in range(1, calendar.monthrange(y, m)[1] + 1))}
+    last_summer_month = max(RATES.SUMMER_MONTHS)
+    instances = {}
+    for (y, m) in whole:
+        if m in RATES.SUMMER_MONTHS:
+            key = ("summer", y)
+        else:
+            key = ("winter", y if m > last_summer_month else y - 1)
+        instances.setdefault(key, set()).add(m)
+    winter_months = set(range(1, 13)) - set(RATES.SUMMER_MONTHS)
+    partial = {k: v != (set(RATES.SUMMER_MONTHS) if k[0] == "summer" else winter_months)
+               for k, v in instances.items()}
+    first, last = min(days), max(days)
+    return {
+        "first_day": first, "last_day": last, "days": len(days),
+        "summers": sorted(y for (s_, y) in instances if s_ == "summer"),
+        "winters": sorted(y for (s_, y) in instances if s_ == "winter"),
+        "partial": partial,
+        "missing_months": sorted(set(range(1, 13)) - {d.month for d in days}),
+    }
+
+
+def _plural(n, noun):
+    return f"{_count_word(n)} {noun}" + ("" if n == 1 else "s")
+
+
+def _seasons_phrase(cal, joiner):
+    """'two summers and two winters'; a lone incomplete winter reads 'a partial winter'."""
+    ns, nw = len(cal["summers"]), len(cal["winters"])
+    winter = _plural(nw, "winter")
+    if nw == 1 and cal["partial"][("winter", cal["winters"][0])]:
+        winter = "a partial winter"
+    return f"{_plural(ns, 'summer')}{joiner}{winter}"
+
+
+def _month_span(cal):
+    """'May-Dec 2024' for a sample inside one calendar year, else both years."""
+    a, b = cal["first_day"], cal["last_day"]
+    if a.year == b.year:
+        return f"{a:%b}-{b:%b} {a.year}"
+    return f"{a:%b} {a.year}-{b:%b} {b.year}"
+
+
+def corpus_facts():
+    """The corpus counts and dates the artifact's prose quotes."""
+    pp = periods_by_provider()
+    cca, bundled = pp["CCA"], pp["bundled"]
+    stmts = sorted(p["statement_date"] for p in bundled)
+    return {
+        "n_periods_total": len(cca) + len(bundled),
+        "cca_switch_mdy": _mdy(min(p["start"] for p in cca)),
+        "bundled_first_statement": stmts[0],
+        "bundled_last_statement": stmts[-1],
+        "cca_calendar": sample_calendar(cca),
+        "bundled_calendar": sample_calendar(bundled),
+    }
+
+
+def summer_on_peak_rate_path():
+    """'0.38826 -> 0.40592 -> ...': every distinct summer on-peak bundled generation
+    rate data/rate_vintages.csv evidences directly, charged or printed as the
+    comparison, in vintage order."""
+    rows = [r for r in _read_csv(DATA / "rate_vintages.csv")
+            if r["section"] in ("generation", "generation_printed_comparison")
+            and r["season"] == "summer" and r["tou_period"] == "on_peak"
+            and r["evidence"] == "direct"]
+    path = []
+    for r in sorted(rows, key=lambda r: r["vintage_start"]):
+        rate = r["rate_per_kwh"] or r["comparison_rate_per_kwh"]
+        if not rate:
+            raise SystemExit(f"rate_vintages.csv: a direct summer on-peak generation row "
+                             f"({r['vintage_start']}) carries no rate")
+        if not path or path[-1] != rate:
+            path.append(rate)
+    if len(path) < 2:
+        raise SystemExit("rate_vintages.csv evidences fewer than two summer on-peak "
+                         "bundled generation rates, so no rate movement can be stated")
+    return path
+
+
+def _times_phrase(big, small):
+    """How `big` compares with `small`, stated only as far as the numbers allow."""
+    if small <= 0 or big <= small:
+        raise SystemExit(f"vintage effect {big} is not larger than provider effect {small}; "
+                         "the reconciliation text would misstate their order")
+    return "more than double" if big > 2 * small else "larger than"
 
 
 def _rep_date(season, start, end):
@@ -687,7 +822,7 @@ def direction_a(cca_cells):
             "comparison (its bill's own reference figure, not invented or scaled from a rate "
             "table) -- but the dollar total produced by multiplying them is this script's own "
             "reconstruction of a bundled arrangement the household never actually had on this "
-            "date. Nobody ever billed this household this number; CLAUDE.md's measured tier "
+            "date. Nobody ever billed this household this number; the measured tier "
             "means an observed fact (a meter reading, an actual bill line), not a computed "
             "counterfactual built from real inputs, however strong those inputs are. It is a "
             "materially stronger MODELED figure than one built from a generic rate table with "
@@ -854,7 +989,8 @@ def direction_b(flat_rate):
         "confidence": "modeled",
         "what": ("the household's actual per-(season, TOU) bundled-era (2024) kWh, priced "
                  "once at what SDG&E actually charged and once at CEA's own flat charged "
-                 "rate (Phase 1's finding, applied here as an explicit assumption: CEA did "
+                 "rate (the flat rate in data/cca_generation_rates.csv, applied here as an "
+                 "explicit assumption: CEA did "
                  "not serve this household in 2024, so this is a hypothetical, not an "
                  "observation)"),
         "n_periods": len(periods_by_provider()["bundled"]),
@@ -945,7 +1081,8 @@ def provider_vs_vintage(direction_a_result):
     return {
         "g0_bundled_charged_rate": {"/".join(k): v for k, v in g0.items()},
         "g0_query_dates": {k: str(v) for k, v in G0_QUERY_DATE.items()},
-        "g0_note": ("the last BUNDLED-charged rate observed before the 12/27/24 CCA switch, "
+        "g0_note": (f"the last BUNDLED-charged rate observed before the "
+                   f"{corpus_facts()['cca_switch_mdy']} CCA switch, "
                    "per season x TOU cell (RateSet.generation() at a date late in the "
                    "bundled era). summer/off_peak and winter/off_peak have NO bundled-"
                    "charged observation anywhere in the whole bundled era -- genuinely "
@@ -985,18 +1122,25 @@ def reconciliation(a, b, pv):
     agree = pct_diff is not None and abs(pct_diff) <= 20.0
     explanation = None
     if not agree:
+        facts = corpus_facts()
+        cal_a, cal_b = facts["cca_calendar"], facts["bundled_calendar"]
+        seasons_a = _seasons_phrase(cal_a, " and ")
+        missing_b = _month_runs(cal_b["missing_months"])
+        rate_path = " -> ".join(summer_on_peak_rate_path())
+        times = _times_phrase(pv["vintage_effect_usd"], pv["provider_effect_usd"])
         explanation = (
-            f"Direction A (modeled -- same-date bill rates, {a['days']} days spanning two "
-            f"summers and two winters) finds ${ann_a}/yr; Direction B (modeled, {b['days']} days, "
-            "May-Dec 2024 only -- one summer, a partial winter, no Jan-Apr) finds "
+            f"Direction A (modeled -- same-date bill rates, {a['days']} days spanning "
+            f"{seasons_a}) finds ${ann_a}/yr; Direction B (modeled, {b['days']} days, "
+            f"{_month_span(cal_b)} only -- {_seasons_phrase(cal_b, ', ')}, no {missing_b}) finds "
             f"${ann_b}/yr, {pct_diff:+.1f}% different. Rate vintage is a REAL, LARGE, and "
             "LIKELY MAJOR contributor to this gap: SDG&E's own bundled generation rate rose "
             "substantially across the observed span (see data/rate_vintages.csv's "
-            "generation_printed_comparison rows -- summer on-peak alone moved 0.38826 -> "
-            "0.40592 -> 0.47019) while CEA's charged rate never moved (Phase 1's flat-rate "
-            "finding), and this script's own provider_vs_vintage split measures that vintage "
-            f"effect at ${pv['vintage_effect_usd']} over the Direction-A sample -- more than "
-            f"double the ${pv['provider_effect_usd']} provider effect over the same sample. "
+            "generation and generation_printed_comparison rows -- summer on-peak alone "
+            f"moved {rate_path}) while CEA's charged rate never moved (the flat rate in "
+            "data/cca_generation_rates.csv), and this script's own provider_vs_vintage "
+            "split measures that vintage "
+            f"effect at ${pv['vintage_effect_usd']} over the Direction-A sample -- {times} "
+            f"the ${pv['provider_effect_usd']} provider effect over the same sample. "
             "Direction A nets this vintage drift out by construction, because it always "
             "compares CEA against the bundled rate ON THE SAME DATE; Direction B cannot, "
             "because there is no 2024 CCA rate to anchor to, so it necessarily compares "
@@ -1007,8 +1151,9 @@ def reconciliation(a, b, pv):
             "priced cells -- there is no mathematical identity tying it to Direction B's "
             "own result, because Direction A and Direction B differ in more than rate "
             f"vintage alone: different periods ({a['n_periods']} vs {b['n_periods']}), "
-            "different seasonal composition (two summers and two winters vs one summer and "
-            "a partial winter missing Jan-Apr), different usage weights, and a partly "
+            f"different seasonal composition ({seasons_a} vs "
+            f"{_seasons_phrase(cal_b, ' and ')} missing {missing_b}), different usage "
+            "weights, and a partly "
             "different set of included cells -- none of this has been separately "
             "decomposed, so it is NOT RULED OUT as a contributor to the "
             f"{pct_diff:+.1f}% gap. So: the vintage effect is verified, real, and large "
@@ -1080,6 +1225,7 @@ def pcia_and_franchise_evidence():
 
     base_franchise = _franchise_line(BASE_STMT)
     current_franchise = _franchise_line(CURRENT_STMT)
+    facts = corpus_facts()
 
     return {
         "pcia": {
@@ -1101,12 +1247,14 @@ def pcia_and_franchise_evidence():
             "does_this_resolve_rates_pys_net_negative_ambiguity": (
                 "NO -- rates.py documents PCIA-on-net-kWh as untested for a net-negative "
                 "period because no bundled statement in this household's own bundled-era "
-                "corpus (2024-06-27 .. 2024-12-30) ever went net-negative for the WHOLE "
+                f"corpus ({facts['bundled_first_statement']} .. "
+                f"{facts['bundled_last_statement']}) ever went net-negative for the WHOLE "
                 "period; this statement's sentence establishes only THAT bundled service "
                 "carries a PCIA-equivalent component inside its generation rate, not HOW "
                 "that component behaves in a net-negative month, because the bundled "
                 "generation charge is not itemized per-kWh anywhere on the bill (it is a "
-                "single dollar figure, \"$1.97 of your Electricity Generation Charge\", not "
+                f"single dollar figure, \"{_money(bundled_pcia_usd)} of your Electricity "
+                "Generation Charge\", not "
                 "a rate applied to a kWh quantity) -- not determined; the bundled side is "
                 "genuinely more opaque than the CCA side here, not merely unobserved"),
         },
@@ -1125,7 +1273,7 @@ def pcia_and_franchise_evidence():
                 "generation revenue specifically because that revenue no longer flows "
                 "through the utility once a customer enrolls in a CCA, so cities would "
                 "otherwise lose the franchise fee on it"),
-            "what_the_189_93_base_is": (
+            "what_the_cca_surcharge_base_is": (
                 "not determined from the bill text alone: it is neither the CCA Electric "
                 "Generation Charges total, nor Total Electric Charges, nor any single "
                 "printed subtotal on this statement that this script could reconcile to "
@@ -1136,11 +1284,12 @@ def pcia_and_franchise_evidence():
                 f"${current_franchise['result_usd']:.2f} CCA, "
                 f"${current_franchise['result_usd'] - base_franchise['result_usd']:+.2f}) "
                 "but the underlying BASE is not proportional to the same quantity in both "
-                "eras, so the CLAUDE.md-suggested shortcut (franchise fee tracks whatever "
-                "moves gross imports, so it needs no separate term) does not hold as "
+                "eras, so the simplification that the franchise fee tracks whatever "
+                "moves gross imports, and so needs no separate term, does not hold as "
                 "stated: it is real, provider-attributable, and not captured by Direction "
                 "A/B's per-TOU-cell repricing (which prices generation energy only). No "
-                "committed artifact extracts this line for all 29 periods, so its "
+                f"committed artifact extracts this line for all {facts['n_periods_total']} "
+                "periods, so its "
                 "systematic dollar contribution across the whole corpus is not determined "
                 "here; on these two anchor statements it is a few dollars per period, far "
                 "smaller than the generation-rate terms above"),
@@ -1253,8 +1402,8 @@ def build():
         "question": ("was switching from bundled SDG&E generation to the CCA (Clean Energy "
                      "Alliance) a win, priced both directions on this household's own "
                      "actual usage"),
-        "phase_1_inputs": {
-            "data/cca_generation_rates.csv": "CEA's own per-period per-cell charges (issue #11 Phase 1)",
+        "inputs": {
+            "data/cca_generation_rates.csv": "CEA's own per-period per-cell charges",
             "data/bill_periods_electric.csv": "the period universe, days, generation_provider",
             "data/bill_tou_detail.csv": "bundled-era per-cell kWh for Direction B",
             "analysis/rates_history.py": "RateSet.generation() / generation_comparison_table(), read-only",
@@ -1267,8 +1416,9 @@ def build():
         "cca_product_adders_over_the_whole_corpus": {
             "clean_impact_plus_usd": cip_total,
             "state_surcharge_tax_usd": sst_total,
-            "note": ("CEA's own period-level product adders, actual and already-reconciled "
-                     f"(Phase 1), summed over all {a['n_periods']} CCA periods -- small next to the "
+            "note": ("CEA's own period-level product adders, actual and reconciled to the "
+                     "bills (data/cca_generation_rates.csv), summed over all "
+                     f"{a['n_periods']} CCA periods -- small next to the "
                      "generation-rate terms above and not part of either direction's "
                      "energy-only headline; no bundled-side equivalent exists because "
                      "Clean Impact Plus is CEA's own optional product tier"),
@@ -1287,7 +1437,8 @@ def build():
             "resolved by the bundled side -- it is not; see pcia_and_franchise_fee.pcia."
             "does_this_resolve_rates_pys_net_negative_ambiguity",
             "the exact dollar base of the CCA-era franchise-fee-equivalent surcharge "
-            "($189.93 on the 2026-07-02 statement) -- could not be reconciled to any "
+            f"(${pcia_franchise['franchise_fee']['cca']['base_usd']:.2f} on the "
+            f"{CURRENT_STMT} statement) -- could not be reconciled to any "
             "single printed subtotal on the statement",
             "the provider/vintage split for summer/off_peak and winter/off_peak "
             f"({len(pv['cells_with_no_vintage_baseline'])} of the {a['priced_cells']} "

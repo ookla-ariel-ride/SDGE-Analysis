@@ -63,11 +63,14 @@ Both shipping configs' own capacity/power (13.5 kWh, 27 kWh, 11.5 kW) are added
 to the grids exactly, not interpolated, so they are genuinely ON the swept
 curve rather than approximated from neighboring points.
 
-Cost model: a linear fit ($ vs kWh) across ONLY the two real quoted configs that
+Cost model: a linear fit ($ vs kWh) across ONLY the two researched configs that
 share the energy sweep's own reference power (11.5 kW) — PW3 $14,500/13.5 kWh
 and PW3+Expansion $20,400/27 kWh, the same anchors already cited in the
-report's §6 table (CLAUDE.md §0: a real quote, not an invented rate). The
-report's other two quoted configs (IQ 5P $8,500/5 kWh at 3.8 kW, IQ 10C
+report's §6 table. These are RESEARCHED INSTALLED-PRICE ESTIMATES
+(research/battery-research-notes.md, "typical installed prices (2026, pre-quote
+estimates)": PW3 ~$13,000-16,500, Expansion ~$5,900), NOT quotes for this site;
+COST_BASIS below is what the artifact says about them. The
+report's other two researched configs (IQ 5P $8,500/5 kWh at 3.8 kW, IQ 10C
 $13,000/10 kWh at 7.1 kW) are deliberately EXCLUDED from this fit: their own kW
 differs from the energy sweep's 11.5 kW reference, so blending them in would
 price some of their own lower power capability into a per-kWh rate applied to
@@ -133,8 +136,8 @@ REF_POWER_KW = 11.5    # both shipping Tesla configs run at this power
 REF_ENERGY_KWH = 13.5  # base Powerwall 3
 KNEE_PAYBACK_YEARS = 10  # PW3 warranty term already cited in index.html §6
 
-# Cost-fit anchors: ONLY the two real quoted configs at the energy sweep's own
-# reference power (11.5 kW) -- see docstring. The report's other two quoted
+# Cost-fit anchors: ONLY the two researched configs at the energy sweep's own
+# reference power (11.5 kW) -- see docstring. The report's other two researched
 # configs run at a different kW and are excluded from the fit for that reason,
 # kept here purely as documented context (never used in cost_usd()).
 COST_ANCHORS_KWH = np.array([13.5, 27.0])
@@ -149,6 +152,11 @@ EXCLUDED_COST_CONTEXT = [
     {"kwh": 10.0, "kw": 7.1, "cost_usd": 13000.0,
      "excluded_reason": "kW (7.1) differs from the energy sweep's 11.5 kW reference"},
 ]
+
+# What every cost in this artifact IS. No installer has quoted this site.
+COST_BASIS = ("researched installed-price estimate (research/battery-research-notes.md, "
+              "'typical installed prices (2026, pre-quote estimates)'); a single point "
+              "inside the researched range, not a quote for this site")
 
 SHIPPING_PRODUCTS = [
     {"name": "1x Tesla Powerwall 3", "kwh": 13.5, "kw": 11.5, "cost_usd": 14500},
@@ -356,7 +364,8 @@ def _locate_products(energy_rows):
                 f"({prod['kwh']} kWh) is not an exact grid point")
         out.append({
             "name": prod["name"], "kwh": prod["kwh"], "kw": prod["kw"],
-            "quoted_cost_usd": prod["cost_usd"], "save_usd": r["save_usd"],
+            "estimated_installed_cost_usd": prod["cost_usd"],
+            "cost_basis": COST_BASIS, "save_usd": r["save_usd"],
             "kwh_served": r["kwh_served"],
             "payback_years": round(prod["cost_usd"] / r["save_usd"], 2) if r["save_usd"] > 0 else None,
         })
@@ -514,7 +523,7 @@ def _scenario(d, imp0, gen0, label):
                 "charge rate (8 kW) for that capacity, while the reference point "
                 "itself uses the bare-unit rate (5 kW) -- a small second variable "
                 "(charge rate) moving alongside the intended one (capacity) in "
-                "that one derivative (Codex adversarial review, fourth pass). "
+                "that one derivative. "
                 "energy_elasticity_charge_held_fixed_diagnostic re-derives the "
                 "SAME local elasticity a second way, with the 15 kWh flanking "
                 "point's charge rate counterfactually held at 5 kW instead of 8 "
@@ -552,9 +561,10 @@ def main():
                 for k, c in zip(COST_ANCHORS_KWH, COST_ANCHORS_USD)
             ],
             "excluded_from_fit": EXCLUDED_COST_CONTEXT,
-            "note": ("fit to ONLY the two real quoted configs at the energy sweep's "
+            "cost_basis": COST_BASIS,
+            "note": ("fit to ONLY the two researched configs at the energy sweep's "
                      "own 11.5 kW reference power (both already in index.html §6); the "
-                     "report's other two quoted configs (excluded_from_fit) run at a "
+                     "report's other two researched configs (excluded_from_fit) run at a "
                      "different kW and are excluded to avoid blending power cost into "
                      "a per-kWh rate applied to a fixed-power sweep — the power sweep's "
                      "own cost and payback are separately not determined, not guessed"),

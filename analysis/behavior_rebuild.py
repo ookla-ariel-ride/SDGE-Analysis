@@ -523,6 +523,117 @@ def shift_delay_diagnostics(ts, trace, pool_name):
     return out
 
 
+# ------------------------------------------------------------------ band split
+# Where a shift's kWh CAME FROM and WENT, by tariff band. Read off the
+# placement trace; it observes the shift and never changes it.
+SOURCE_BANDS = ("on_peak", "off_peak_9pm_to_midnight", "off_peak_other_hours",
+                "super_off_peak")
+DESTINATION_GROUPS = ("super_off_peak_midnight_to_6am", "super_off_peak_6am_to_2pm",
+                      "not_super_off_peak")
+BAND_DEFINITIONS = {
+    "on_peak": "4pm to 9pm, every day",
+    "off_peak_9pm_to_midnight": "off-peak intervals starting at or after 9pm",
+    "off_peak_other_hours": ("every other off-peak interval: weekday 6am to 10am and "
+                             "2pm to 4pm, and 2pm to 4pm on weekends and holidays"),
+    "super_off_peak": "midnight to 6am every day, plus the daytime windows below",
+    "super_off_peak_midnight_to_6am": "super-off-peak intervals starting before 6am",
+    "super_off_peak_6am_to_2pm": ("super-off-peak intervals starting at or after 6am: "
+                                  "weekday 10am to 2pm, and 6am to 2pm on weekends and "
+                                  "holidays"),
+    "not_super_off_peak": "any destination outside super-off-peak (none is expected)",
+    "source": "the canonical assignment, rates.period_at, plus the interval's clock hour",
+}
+
+# Interval-mean import power at or above which battery_dispatch_policies.run_batt
+# (household with an EV) withholds an interval outside on-peak from battery
+# service. That test is NOT this module's session detector: it looks at one
+# interval's total import, with no baseline, no minimum duration and no peak
+# gate. high_power_census() measures the two side by side.
+HIGH_POWER_KW = 2.5
+
+
+def source_band(period, hour):
+    if period == "on":
+        return "on_peak"
+    if period == "sop":
+        return "super_off_peak"
+    return "off_peak_9pm_to_midnight" if hour >= 21 else "off_peak_other_hours"
+
+
+def destination_group(period, hour):
+    if period != "sop":
+        return "not_super_off_peak"
+    return "super_off_peak_midnight_to_6am" if hour < 6 else "super_off_peak_6am_to_2pm"
+
+
+def _r1(table):
+    return {k: (_r1(v) if isinstance(v, dict) else round(float(v), 1))
+            for k, v in table.items()}
+
+
+def shift_band_split(periods, hours, ts, trace):
+    """Source kWh by band, destination kWh by group, and the two crossed, for
+    the pools in `trace` (shift_ev's / shift_house's record of what it moved).
+
+    Source and destination totals need no pairing rule. The cross table and
+    the kWh placed earlier than their source use the same first-in-first-out
+    pairing as shift_delay_diagnostics. Read-only."""
+    ts = np.asarray(ts, dtype="datetime64[ns]")
+    src = {b: 0.0 for b in SOURCE_BANDS}
+    dst = {g: 0.0 for g in DESTINATION_GROUPS}
+    cross = {b: {g: 0.0 for g in DESTINATION_GROUPS} for b in SOURCE_BANDS}
+    earlier = {b: 0.0 for b in SOURCE_BANDS}
+    unplaced = 0.0
+    for pool in trace:
+        unplaced += pool["unplaced"]
+        for i, e in zip(pool["src_idx"], pool["src_kwh"]):
+            src[source_band(periods[i], hours[i])] += float(e)
+        for di, put, _back in pool["placed"]:
+            dst[destination_group(periods[di], hours[di])] += float(put)
+        for si, di, e, _back in _pair_fifo(pool["src_idx"], pool["src_kwh"], pool["placed"]):
+            band = source_band(periods[si], hours[si])
+            cross[band][destination_group(periods[di], hours[di])] += e
+            if ts[di] < ts[si]:
+                earlier[band] += e
+    return {
+        "source_kwh_by_band": _r1(src),
+        "source_kwh_total": round(sum(src.values()), 1),
+        "destination_kwh_by_group": _r1(dst),
+        "destination_kwh_total": round(sum(dst.values()), 1),
+        "kwh_unplaced": round(float(unplaced), 1),
+        "source_band_to_destination_group_kwh": _r1(cross),
+        "kwh_placed_earlier_than_source_by_source_band": _r1(earlier),
+        "kwh_placed_earlier_than_source": round(sum(earlier.values()), 1),
+    }
+
+
+def high_power_census(periods, hours, imp, ev):
+    """Per band: the intervals whose mean import power is >= HIGH_POWER_KW, the
+    import they hold, and how much of it the session detector calls EV.
+
+    import_kwh_not_moved_by_scenario_a is what stays in those intervals after
+    the full EV shift: scenario (a) moves detected EV kWh out of on-peak and
+    off-peak intervals and nothing else."""
+    out = {}
+    hot = np.asarray(imp, dtype=float) * 4.0 >= HIGH_POWER_KW
+    bands = np.array([source_band(p, h) for p, h in zip(periods, hours)])
+    for band in SOURCE_BANDS:
+        m = hot & (bands == band)
+        no_ev = m & (np.asarray(ev) <= 0)
+        moved = 0.0 if band == "super_off_peak" else float(np.asarray(ev)[m].sum())
+        out[band] = {
+            "intervals": int(m.sum()),
+            "import_kwh": round(float(np.asarray(imp)[m].sum()), 1),
+            "detected_ev_kwh": round(float(np.asarray(ev)[m].sum()), 1),
+            "intervals_with_no_detected_ev": int(no_ev.sum()),
+            "import_kwh_in_intervals_with_no_detected_ev":
+                round(float(np.asarray(imp)[no_ev].sum()), 1),
+            "import_kwh_not_moved_by_scenario_a":
+                round(float(np.asarray(imp)[m].sum()) - moved, 1),
+        }
+    return out
+
+
 def _conserve(imp_in, out, what):
     """CLAUDE.md 1b: shifted load is MOVED, never lost. place_energy hands back
     anything it could not place (every destination interval at the cap for the
@@ -899,6 +1010,52 @@ def main():
         "baseline.actual_billed is the one billed amount, and it covers the "
         "window in baseline.actual_billed_window." % len(base_monthly))
     results["settlement_modeled"] = False
+
+    # Added AFTER every existing key. Both blocks only observe: the split
+    # reads the placement traces the scenarios already produced.
+    if EV_ANALYSIS:
+        hours = d.hour.values
+        results["ev_shift_band_split"] = {
+            "what": ("where the EV shift's kWh came from and where the placement "
+                     "rule put them, by tariff band, read from the placement trace"),
+            "band_definitions": BAND_DEFINITIONS,
+            "pairing_for_cross_table": assumptions["a"]["shift_delay"]["pairing"],
+            "dollar_attribution": {
+                "per_band_dollar_share": "not_determined",
+                "saving_is_computed_for": ("the combined shift only: scenarios.a.saved "
+                                           "and scenarios.b.saved are each one re-billed "
+                                           "year against the baseline year"),
+                "reason": ("no run moves one band's kWh alone, and monthly "
+                           "per-period netting does not make the saving additive "
+                           "across bands; kWh shares are not dollar shares"),
+                "would_settle_it": ("a matched re-bill per band: the baseline year with "
+                                    "only that band's kWh moved, at the same rates"),
+            },
+            "a": shift_band_split(p, hours, ts, traceA),
+            "b": shift_band_split(p, hours, ts, traceB),
+        }
+        results["high_power_intervals"] = {
+            "what": ("15-minute intervals whose mean import power is at or above "
+                     "the threshold, by band, beside the kWh the session detector "
+                     "calls EV charging in the same intervals"),
+            "threshold_kw": HIGH_POWER_KW,
+            "threshold_applies_to": "the interval's whole import, not excess over a baseline",
+            "not_the_session_detector": (
+                "the session detector (detection.rule) needs a contiguous run of at "
+                "least %d intervals each at least %g kW above the rolling baseline, "
+                "with a peak excess of at least %g kW. An interval can pass this "
+                "threshold and belong to no detected session; the EV shift moves "
+                "detected session kWh only" % (MIN_INTERVALS, EXCESS_KW, PEAK_KW)),
+            "used_by": ("battery_dispatch_policies.py withholds intervals at or above "
+                        "this threshold outside on-peak from battery service on a "
+                        "household with an EV"),
+            "band_definitions": BAND_DEFINITIONS,
+            "by_band": high_power_census(p, hours, d.imp.values, ev),
+        }
+    else:
+        results["ev_shift_band_split"] = _not_applicable("the EV shift band split")
+        results["high_power_intervals"] = _not_applicable(
+            "the high-power interval census against detected EV charging")
 
     with open("behavior_rebuild.json", "w") as fh:
         json.dump(results, fh, indent=1)

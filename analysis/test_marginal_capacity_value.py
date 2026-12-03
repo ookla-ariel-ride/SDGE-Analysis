@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -338,21 +339,104 @@ def case_a_bill_that_rises_with_added_production_stops_the_run():
     return "a $0.50 rise is refused; a fall and a zero change pass through"
 
 
+# Process-narrative shapes a generated string must not carry (CLAUDE.md section 9):
+# the artifact states the current fact and its evidence, never how it got there.
+NARRATIVE = re.compile(
+    r"Codex|Claude|CLAUDE\.md|\bissue #?\d+|\(#\d+\)|adversarial|\breview(?:s|ed|er)?\b|"
+    r"\b(?:first|second|third|fourth) pass\b|\bPhase \d|"
+    r"\bearlier (?:version|estimate|draft)|\b[Ll]egacy field\b|\bnow measures\b|"
+    r"\bsupersed|\bpreviously\b|\boriginally\b|\bcorrected\b|\bcorrection\b")
+
+
+def _strings(node, path=""):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from _strings(v, f"{path}.{k}")
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _strings(v, f"{path}[{i}]")
+    elif isinstance(node, str):
+        yield path, node
+
+
+def _verdict(delta, kw_dc, added, low=1000.0, high=1500.0):
+    """verdict_check against a bracket file this test wrote: low/high are the
+    test's own numbers, so the ratio expectation is paper arithmetic."""
+    with tempfile.TemporaryDirectory() as tmp:
+        fake = pathlib.Path(tmp) / "nem3.json"
+        fake.write_text(json.dumps(
+            {"grandfathering_value_range_usd_per_yr": {"low": low, "high": high}}))
+        keep = M.NEM3_JSON
+        M.NEM3_JSON = fake
+        try:
+            return M.verdict_check(delta, kw_dc, added)
+        finally:
+            M.NEM3_JSON = keep
+
+
 @case
-def case_the_verdict_check_reads_the_cap_rule_and_the_committed_bracket():
-    if not M.NEM3_JSON.is_file():
-        raise SkipCase("needs data/nem3_grandfathering.json")
-    vc = M.verdict_check(482.54, 10.05, 1.0)
-    assert abs(vc["nem2_growth_cap_kw"] - 1.005) < 1e-9, vc
-    assert vc["added_kw_within_cap"] is True
-    assert M.verdict_check(482.54, 10.05, 1.2)["added_kw_within_cap"] is False
-    assert M.verdict_check(482.54, 6.0, 1.0)["nem2_growth_cap_kw"] == 1.0
-    lo = vc["grandfathering_at_risk_usd_yr"]["low"]
-    assert abs(vc["grandfathering_over_added_kw_value"]["low"] - round(lo / 482.54, 1)) < 1e-9
-    assert M.verdict_check(0.0, 10.05, 1.0)["grandfathering_over_added_kw_value"]["low"] is None
-    return (f"cap {vc['nem2_growth_cap_kw']} kW; grandfathering is "
-            f"{vc['grandfathering_over_added_kw_value']['low']}-"
-            f"{vc['grandfathering_over_added_kw_value']['high']}x the added kW's value")
+def case_the_verdict_check_does_not_determine_headroom_from_todays_nameplate():
+    """Today's DC nameplate is the only capacity input. The rule counts from the
+    ORIGINAL interconnected capacity and earlier additions consume it, so no
+    nameplate, however large, lets the artifact say the kW fits.
+
+    Paper: bracket 1000-1500 over a $500/yr kW -> 2.0 and 3.0. Conditional
+    allowance: max(10% x 10.05, 1) = 1.005 kW; max(10% x 6, 1) = 1 kW (floor);
+    max(10% x 30, 1) = 3 kW."""
+    vc = _verdict(500.0, 10.05, 1.0)
+    for kw_dc in (6.0, 10.05, 30.0):
+        v = _verdict(500.0, kw_dc, 1.0)
+        assert v["remaining_expansion_headroom"] == "not_determined", v
+        assert v["added_kw_within_remaining_allowance"] == "not_determined", v
+        assert v["loss_of_existing_tariff_treatment_if_exceeded"] == "not_determined", v
+    # No key states a fit or a forfeiture as a fact about the household.
+    for gone in ("added_kw_within_cap", "nem2_growth_cap_kw", "grandfathering_at_risk_usd_yr"):
+        assert gone not in vc, gone
+    assert len(vc["inputs_that_would_settle_it"]) >= 3
+    assert any("original interconnected" in x for x in vc["inputs_that_would_settle_it"])
+    assert any("addition" in x for x in vc["inputs_that_would_settle_it"])
+    assert "original interconnected" in vc["tariff_rule"] and "9(b)" in vc["tariff_rule"]
+    cond = vc["conditional_allowance"]
+    assert "not a finding" in cond["status"] and len(cond["assumes"]) == 3
+    assert cond["allowance_kw_under_those_assumptions"] == 1.005
+    assert cond["priced_increment_within_it_under_those_assumptions"] is True
+    assert _verdict(500.0, 10.05, 1.2)["conditional_allowance"][
+        "priced_increment_within_it_under_those_assumptions"] is False
+    assert _verdict(500.0, 6.0, 1.0)["conditional_allowance"][
+        "allowance_kw_under_those_assumptions"] == 1.0
+    assert _verdict(500.0, 30.0, 1.0)["conditional_allowance"][
+        "allowance_kw_under_those_assumptions"] == 3.0
+    assert vc["nem2_status_value_usd_yr"]["low"] == 1000.0
+    assert vc["nem2_status_value_usd_yr"]["high"] == 1500.0
+    assert vc["grandfathering_over_added_kw_value"] == {"low": 2.0, "high": 3.0}, vc
+    assert _verdict(0.0, 10.05, 1.0)["grandfathering_over_added_kw_value"] == {
+        "low": None, "high": None}
+    text = json.dumps(vc).lower()
+    for claim in ("forfeit", "at_risk", "within_cap", "fits"):
+        assert claim not in text, claim
+    return ("headroom, fit and loss of treatment are not_determined at 6, 10.05 and 30 kW; "
+            "the 1.005 kW figure is published only as conditional arithmetic; "
+            "1000-1500 over 500 gives 2.0-3.0")
+
+
+@case
+def case_the_committed_artifact_states_no_headroom_and_no_process_narrative():
+    if not ARTIFACT.is_file():
+        raise SkipCase("needs data/marginal_capacity_value.json")
+    doc = json.loads(ARTIFACT.read_text())
+    vc = doc["verdict_check"]
+    assert vc["remaining_expansion_headroom"] == "not_determined"
+    assert vc["added_kw_within_remaining_allowance"] == "not_determined"
+    assert vc["loss_of_existing_tariff_treatment_if_exceeded"] == "not_determined"
+    note = doc["notes"]["grandfathering"]
+    assert "not determined" in note and "forfeit" not in note, note
+    hits = [(p, NARRATIVE.search(s).group(0)) for p, s in _strings(doc) if NARRATIVE.search(s)]
+    assert not hits, hits
+    # The guard itself fires on the wording it exists to keep out.
+    assert NARRATIVE.search("Legacy field x now measures y")
+    assert NARRATIVE.search("(Codex adversarial review, fourth pass)")
+    assert not NARRATIVE.search("earlier additions consume the allowance")
+    return "headroom is not_determined in the committed artifact; no generated string narrates process"
 
 
 # ---------------------------------------------------------------------------
@@ -407,7 +491,7 @@ def case_the_committed_artifact_is_internally_consistent():
     for r in pb["ladder"]:
         assert r["simple_payback_years"] == round(r["cost_usd"] / per["bill_delta_usd_yr"], 1)
     assert doc["notes"]["confidence"] == "modeled"
-    assert doc["verdict_check"]["added_kw_within_cap"] is True
+    assert doc["verdict_check"]["remaining_expansion_headroom"] == "not_determined"
     for key in ("degradation", "export_crediting", "intra_hour_shape", "rates", "grandfathering"):
         assert doc["notes"][key], key
     return (f"${per['bill_delta_usd_yr']}/yr for +{per['added_production_kwh']} kWh "

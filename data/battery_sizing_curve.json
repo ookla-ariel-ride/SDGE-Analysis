@@ -52,7 +52,8 @@
     "excluded_reason": "kW (7.1) differs from the energy sweep's 11.5 kW reference"
    }
   ],
-  "note": "fit to ONLY the two real quoted configs at the energy sweep's own 11.5 kW reference power (both already in index.html \u00a76); the report's other two quoted configs (excluded_from_fit) run at a different kW and are excluded to avoid blending power cost into a per-kWh rate applied to a fixed-power sweep \u2014 the power sweep's own cost and payback are separately not determined, not guessed"
+  "cost_basis": "researched installed-price estimate (research/battery-research-notes.md, 'typical installed prices (2026, pre-quote estimates)'); a single point inside the researched range, not a quote for this site",
+  "note": "fit to ONLY the two researched configs at the energy sweep's own 11.5 kW reference power (both already in index.html \u00a76); the report's other two researched configs (excluded_from_fit) run at a different kW and are excluded to avoid blending power cost into a per-kWh rate applied to a fixed-power sweep \u2014 the power sweep's own cost and payback are separately not determined, not guessed"
  },
  "current_behavior": {
   "label": "current_behavior",
@@ -267,7 +268,8 @@
     "name": "1x Tesla Powerwall 3",
     "kwh": 13.5,
     "kw": 11.5,
-    "quoted_cost_usd": 14500,
+    "estimated_installed_cost_usd": 14500,
+    "cost_basis": "researched installed-price estimate (research/battery-research-notes.md, 'typical installed prices (2026, pre-quote estimates)'); a single point inside the researched range, not a quote for this site",
     "save_usd": 2463.36,
     "kwh_served": 4709.91,
     "payback_years": 5.89
@@ -276,7 +278,8 @@
     "name": "Powerwall 3 + Expansion",
     "kwh": 27.0,
     "kw": 11.5,
-    "quoted_cost_usd": 20400,
+    "estimated_installed_cost_usd": 20400,
+    "cost_basis": "researched installed-price estimate (research/battery-research-notes.md, 'typical installed prices (2026, pre-quote estimates)'); a single point inside the researched range, not a quote for this site",
     "save_usd": 2931.09,
     "kwh_served": 5578.67,
     "payback_years": 6.96
@@ -292,7 +295,7 @@
    "energy_elasticity_ratio_to_power_real": 191.7,
    "energy_elasticity_ratio_to_power_charge_held_fixed": 191.9,
    "ratio_null_note": null,
-   "charge_held_fixed_diagnostic_note": "the published energy_elasticity's flanking point above the 13.5 kWh reference (15 kWh) correctly uses the real with-expansion charge rate (8 kW) for that capacity, while the reference point itself uses the bare-unit rate (5 kW) -- a small second variable (charge rate) moving alongside the intended one (capacity) in that one derivative (Codex adversarial review, fourth pass). energy_elasticity_charge_held_fixed_diagnostic re-derives the SAME local elasticity a second way, with the 15 kWh flanking point's charge rate counterfactually held at 5 kW instead of 8 kW -- diagnostic only, does NOT change energy_sweep_at_11.5kw's own rows (still correct, real per-product hardware) or the published energy_elasticity above. See TECHNICAL.md for the comparison and why the qualitative energy-binds-far-more-than-power conclusion is unaffected."
+   "charge_held_fixed_diagnostic_note": "the published energy_elasticity's flanking point above the 13.5 kWh reference (15 kWh) correctly uses the real with-expansion charge rate (8 kW) for that capacity, while the reference point itself uses the bare-unit rate (5 kW) -- a small second variable (charge rate) moving alongside the intended one (capacity) in that one derivative. energy_elasticity_charge_held_fixed_diagnostic re-derives the SAME local elasticity a second way, with the 15 kWh flanking point's charge rate counterfactually held at 5 kW instead of 8 kW -- diagnostic only, does NOT change energy_sweep_at_11.5kw's own rows (still correct, real per-product hardware) or the published energy_elasticity above. See TECHNICAL.md for the comparison and why the qualitative energy-binds-far-more-than-power conclusion is unaffected."
   }
  },
  "post_behavior": {
@@ -508,7 +511,8 @@
     "name": "1x Tesla Powerwall 3",
     "kwh": 13.5,
     "kw": 11.5,
-    "quoted_cost_usd": 14500,
+    "estimated_installed_cost_usd": 14500,
+    "cost_basis": "researched installed-price estimate (research/battery-research-notes.md, 'typical installed prices (2026, pre-quote estimates)'); a single point inside the researched range, not a quote for this site",
     "save_usd": 2378.36,
     "kwh_served": 4696.57,
     "payback_years": 6.1
@@ -517,7 +521,8 @@
     "name": "Powerwall 3 + Expansion",
     "kwh": 27.0,
     "kw": 11.5,
-    "quoted_cost_usd": 20400,
+    "estimated_installed_cost_usd": 20400,
+    "cost_basis": "researched installed-price estimate (research/battery-research-notes.md, 'typical installed prices (2026, pre-quote estimates)'); a single point inside the researched range, not a quote for this site",
     "save_usd": 2597.8,
     "kwh_served": 5172.31,
     "payback_years": 7.85
@@ -533,7 +538,7 @@
    "energy_elasticity_ratio_to_power_real": null,
    "energy_elasticity_ratio_to_power_charge_held_fixed": null,
    "ratio_null_note": "power_elasticity is a true (or floating-point-noise) zero in this scenario's reference neighborhood once charge is held fixed -- save_usd does not measurably change with discharge power there -- so there is no local sensitivity to form a ratio against; the ratio fields are null rather than a large number produced by dividing by noise. energy binds; power does not measurably bind at all in this neighborhood.",
-   "charge_held_fixed_diagnostic_note": "the published energy_elasticity's flanking point above the 13.5 kWh reference (15 kWh) correctly uses the real with-expansion charge rate (8 kW) for that capacity, while the reference point itself uses the bare-unit rate (5 kW) -- a small second variable (charge rate) moving alongside the intended one (capacity) in that one derivative (Codex adversarial review, fourth pass). energy_elasticity_charge_held_fixed_diagnostic re-derives the SAME local elasticity a second way, with the 15 kWh flanking point's charge rate counterfactually held at 5 kW instead of 8 kW -- diagnostic only, does NOT change energy_sweep_at_11.5kw's own rows (still correct, real per-product hardware) or the published energy_elasticity above. See TECHNICAL.md for the comparison and why the qualitative energy-binds-far-more-than-power conclusion is unaffected."
+   "charge_held_fixed_diagnostic_note": "the published energy_elasticity's flanking point above the 13.5 kWh reference (15 kWh) correctly uses the real with-expansion charge rate (8 kW) for that capacity, while the reference point itself uses the bare-unit rate (5 kW) -- a small second variable (charge rate) moving alongside the intended one (capacity) in that one derivative. energy_elasticity_charge_held_fixed_diagnostic re-derives the SAME local elasticity a second way, with the 15 kWh flanking point's charge rate counterfactually held at 5 kW instead of 8 kW -- diagnostic only, does NOT change energy_sweep_at_11.5kw's own rows (still correct, real per-product hardware) or the published energy_elasticity above. See TECHNICAL.md for the comparison and why the qualitative energy-binds-far-more-than-power conclusion is unaffected."
   },
   "free_fix_kwh_moved": 2618,
   "free_fix_scenario": "a"
