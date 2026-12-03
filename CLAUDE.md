@@ -320,6 +320,33 @@ Rules that make delegation work here, each learned by it failing:
   venv and private data staged per the clean-room procedure, so a branch cannot disturb the
   main checkout.
 
+## 8b. Adversarial review protocol (issue #321: four rounds returned 13, 11, 14, 16 findings).
+Open-ended rounds do not converge: each one reads deeper and finds more. Run every review
+round to this protocol.
+- **Materiality bar, set before the round.** MUST FIX: a published conclusion reverses or
+  loses its support; a published sentence or figure is false for this household; a headline
+  figure moves by more than $50/yr or 0.5 payback years; any privacy fault. Everything else
+  (other-household robustness, corrupt-record handling, test gaps with no wrong figure today,
+  wording that is weak but true) goes to a backlog issue with its evidence. The reviewer
+  states, per finding, which bar clause it meets and the size of the effect.
+- **Stop rule.** The rounds end when a round returns no confirmed finding above the bar.
+  Say so in the pull request, with the reviewed commit.
+- **Frozen scope.** A round reviews a stated commit range against stated criteria. "Anything
+  else you can find" is a separate, planned audit, never a rider on a fix review.
+- **One model audit per model, on a plan.** Gas billing, the load-shift model, dispatch
+  inputs, the billing engine, and each study get one design review each, with hand
+  counterexamples, instead of being discovered through later diffs.
+- **Fix by class.** For each confirmed finding, name the rule it breaks, search the whole
+  tree for that rule, and add a check whose inventory comes from a SCAN of the tree, not
+  from a hand list. A fix at the named site alone is not a fix.
+- **Small units.** Review one generator change before the page and documents follow it.
+- **Runnable evidence.** The reviewer gets the public synthetic fixtures and may run the
+  public suites in a scratch copy, so a claim arrives with a reproduction.
+- **Two reviewers for the final pass.** The last round before a merge uses a second,
+  different reviewer as well; findings are merged and de-duplicated.
+- **Dispositions follow verification.** Record "fixed" on the issue only after a reviewer
+  (not the fixing agent, not the parent) confirms it on the commit that contains the fix.
+
 ## 9. Pre-publication gates — run ALL of these before any report ships.
 Round-three review found every one of these violated. Check them mechanically, not by memory:
 - **Artifact–prose diff:** every figure in the report must match the committed data artifacts
