@@ -1214,7 +1214,7 @@ def _plan_repriced(provider, prices):
             row["total"] = was
 
 
-# CLAUDE.md section 10's density cap applies to EVERY branch, but
+# REPORT-REQUIREMENTS.md section 10's density cap applies to EVERY branch, but
 # test_report_consistency.py can only see the one branch index.html happens to
 # carry. Same lead-sentence rule, applied here to the branches that do not
 # render today: a period glued to digits (6.5-yr) is not a sentence break.
@@ -1512,7 +1512,7 @@ def case_s10_verdict_calls_an_exact_tie_a_tie_rather_than_a_cheaper_cca():
         f"S10_VERDICT must say plainly that a zero delta means the two cost the same: {tie}")
     assert "$0/yr" not in tie, (
         f"S10_VERDICT quotes a $0/yr gap as if it were a priced difference: {tie}")
-    # Section 10 is advanced-tier, so CLAUDE.md section 10's 35-word cap is
+    # Section 10 is advanced-tier, so REPORT-REQUIREMENTS.md section 10's 35-word cap is
     # formally exempt here -- but the sentence is long already, so the tie
     # branch may not lengthen it.
     assert len(tie.split()) <= len(published.split()), (
@@ -2053,7 +2053,7 @@ def case_plan_verdicts_invert_rather_than_refusing_when_the_household_plan_loses
     Every branch of the ranking is driven, for both tokens together (which is
     what proves they share one ranking rather than two that can drift):
     sole cheapest, an exact tie, and beaten by a cheaper plan. Each rendering
-    is held to CLAUDE.md section 10's lead-sentence density cap, including
+    is held to REPORT-REQUIREMENTS.md section 10's lead-sentence density cap, including
     section 0's connected explanation after the opening conclusion.
 
     The two genuine fail-closed paths are driven too -- no priced rows for the
@@ -4261,7 +4261,8 @@ def _s8_scaffolds():
         "S8_VERDICT_SHORT": (
             "Defer rooftop expansion pending connection, settlement, and installed "
             f"price; keep healthy hardware. The array exports {exp_pct}% of production, with "
-            f"{rt._grandfathering_bracket('S8_VERDICT_SHORT')} of NEM 2.0 grandfathering"),
+            f"{rt._grandfathering_bracket('S8_VERDICT_SHORT')} of pre-settlement NEM 2.0 "
+            "grandfathering"),
         "EXPANSION_VERDICT_SHORT": (
             "Defer purchase pending connection, settlement, and installed "
             f"price. About {midday_pct}% of the year's exports leave in the {window} window"),
@@ -9984,7 +9985,7 @@ def case_a_legitimate_null_or_not_applicable_emission_renders_rather_than_aborts
             assert "has_ev" in value, value
 
         # 4b. Section 9's <summary> teaser is that section's ONLY permitted
-        #     one-line conclusion (CLAUDE.md section 10 calls a section with
+        #     one-line conclusion (REPORT-REQUIREMENTS.md section 10 calls a section with
         #     none a bug), so it may not degrade into a bare disclaimer: the
         #     always-on overnight floor is measured for every household, off
         #     an artifact that knows nothing about EVs, and it has to carry
@@ -10026,7 +10027,7 @@ def case_a_legitimate_null_or_not_applicable_emission_renders_rather_than_aborts
         #     must state the move this household can actually make -- naming
         #     a charger is an instruction that cannot be carried out, and in
         #     the Monday appendix it is the ONE instruction on the page --
-        #     and each stays inside CLAUDE.md section 10's density cap, which
+        #     and each stays inside REPORT-REQUIREMENTS.md section 10's density cap, which
         #     governs every branch and not just the one index.html carries.
         #     Sections 0 and 7 name the FIX ("the free load-shift fix"); the
         #     Monday appendix names what to MOVE, because it is an
@@ -10266,7 +10267,7 @@ def case_every_token_in_the_report_resolves_on_a_complete_no_ev_artifact_set():
     The positive half matters as much. A token can also survive by giving up
     -- rendering a bare disclaimer where a conclusion belongs -- and that
     passes any test that only asks whether resolution raised. SEC13_TEASER
-    and SEC9_TEASER are <summary> teasers, which CLAUDE.md section 10 makes
+    and SEC9_TEASER are <summary> teasers, which REPORT-REQUIREMENTS.md section 10 makes
     the ONLY permitted one-line conclusion for their sections, so both are
     checked for a real measured figure and against not-applicable
     boilerplate."""
@@ -10379,7 +10380,7 @@ def case_every_token_in_the_report_resolves_on_a_complete_no_ev_artifact_set():
         f"SEC13_TEASER does not state the measured overnight-vs-midday grid gap "
         f"({gap_kg_mwh:,.0f} kg CO₂/MWh, from carbon_fullyear_results.json:"
         f"intensity_kg_per_mwh.window_means_annual): {sec13!r}")
-    assert re.search(r"Modeled NEM 2\.0 value is \$[\d,]+–[\d,]+/yr", sec13), (
+    assert re.search(r"Modeled pre-settlement NEM 2\.0 value is \$[\d,]+–[\d,]+/yr", sec13), (
         f"SEC13_TEASER lost the NEM clause, which never depended on an EV: {sec13!r}")
     assert "not applicable" not in sec13 and "does not apply" not in sec13, (
         f"SEC13_TEASER degraded section 13's ONE permitted conclusion into a "
@@ -10921,7 +10922,7 @@ def case_the_markup_around_the_no_ev_tokens_names_no_ev_either():
         lbl = re.search(r'<div class="lbl">(.*?)</div>', card)
         assert lbl, card
         # The cap is applied to the label THIS change owns, not to all six:
-        # CLAUDE.md section 10 puts it on a section's LEAD sentence, and the
+        # REPORT-REQUIREMENTS.md section 10 puts it on a section's LEAD sentence, and the
         # other five card labels are older markup that reads as a caption
         # (the best-plan card spends two asides on the scenarios it beat).
         if re.match(r"(Free win|No modeled saving|Costs money here):", lbl.group(1)):
@@ -11142,7 +11143,7 @@ def case_the_third_free_fix_naming_renders_a_heading_and_a_label_of_its_own():
 
     It is still a branch the markup depends on: the Monday appendix's first
     heading looks its imperative up by that name and REFUSES a name it has no
-    instruction for, and CLAUDE.md section 10's density cap governs every
+    instruction for, and REPORT-REQUIREMENTS.md section 10's density cap governs every
     branch rather than the one that renders today. A branch nothing exercises
     is where the next KeyError lives."""
     scen = rt._json("behavior_rebuild.json")["scenarios"]
@@ -12879,7 +12880,7 @@ def case_the_poison_harness_does_not_claim_findings_it_does_not_close():
 #     A short repeated number is not flagged, and neither is a figure repeated
 #     in a DIFFERENT CONTAINER. The live example of the latter is the lifetime
 #     table, which prints the first year's value in both the annual and the
-#     cumulative cell (report-template.html:865) -- and be precise about WHICH
+#     cumulative cell (report-template.html:868) -- and be precise about WHICH
 #     rule spares it, because there are two and only one of them is load-
 #     bearing. Today's FIRST_YEAR_VALUE happens to be 7 characters, one under
 #     _SEAM_MIN_ECHO, so the length floor would exclude it anyway; that is an
@@ -13228,7 +13229,7 @@ _SEAM_INLINE_TAGS = frozenset((
 # or list items are not one run of text however few characters of markup the
 # author put between them, so the echo rule does not compare ACROSS one at all
 # -- not "at a distance", not at all. That is what spares the lifetime table's
-# cumulative column (report-template.html:865, which prints FIRST_YEAR_VALUE in
+# cumulative column (report-template.html:868, which prints FIRST_YEAR_VALUE in
 # both the annual and the cumulative cell) no matter how long that value grows,
 # and it does so without a second threshold to tune.
 #
@@ -13398,7 +13399,7 @@ _SEAM_CLASSES = ("doubled-sigil", "missing-unit", "echoed-phrase")
 #
 # ONE STATED LIMIT: a marker cannot separate two occurrences of the SAME token
 # on the SAME line. Several template lines print a token twice -- the lifetime
-# table's row (report-template.html:865, FIRST_YEAR_VALUE in both the annual
+# table's row (report-template.html:868, FIRST_YEAR_VALUE in both the annual
 # and the cumulative cell) is the one this file has reason to name elsewhere --
 # and none of them is allowlisted, so an entry for one would excuse both.
 # Line numbers are the next granularity down and they do not help here either.
@@ -14569,7 +14570,7 @@ def case_the_shipped_provenance_placeholder_is_refused():
 def case_an_unanswered_review_does_not_take_resolve_all_down():
     """Issue #135, found by /review. resolve_all() is all-or-nothing, and null
     review fields are the DOCUMENTED default -- household.example.yaml ships
-    them, CLAUDE.md section 11 recommends them, the README step says to leave
+    them, REPORT-REQUIREMENTS.md section 11 recommends them, the README step says to leave
     them. Refusing to render them is right; letting that refusal abort the bulk
     resolve lost the household all 218 tokens over the one sentence it had
     answered correctly.
@@ -16182,14 +16183,14 @@ def case_the_lifetime_tables_cumulative_cell_is_not_an_echo():
     clear the floor, and a case that passed only because of the floor fails.
 
     The line number is pinned too. Three contextual comments in this file name
-    report-template.html:865 as this row. Keep those citations synchronized
+    report-template.html:868 as this row. Keep those citations synchronized
     when template edits move it."""
     text = rt.TEMPLATE.read_text()
     row = _seam_template_line("FIRST_YEAR_VALUE", text)
     lineno = text.splitlines().index(row) + 1
-    assert lineno == 865, (
+    assert lineno == 868, (
         f"the lifetime table's repeated-value row is report-template.html:{lineno}, "
-        "not 865. Update the three contextual comments that name that line -- "
+        "not 868. Update the three contextual comments that name that line -- "
         "the class 3 explanation, container-boundary policy, and allowlist "
         "limitation -- in the same edit, which is what this assertion exists to force")
     assert row.count("{{FIRST_YEAR_VALUE}}") == 2, (
@@ -17214,7 +17215,7 @@ def case_section_0_states_the_exclusion_rate_beside_the_floor():
     Both halves of the token's own value are asserted, and the section 0
     density cap with them: the exclusion rate goes in as its own short
     sentence rather than as more clauses on a lead that would then blow the
-    35-word / one-aside cap CLAUDE.md section 10 puts on the basic tier."""
+    35-word / one-aside cap REPORT-REQUIREMENTS.md section 10 puts on the basic tier."""
     _require_household()
     html = (rt.ROOT / "index.html").read_text()
     m = re.search(r"<li><b>Always-on baseload.*?</li>", html, re.S)
@@ -18116,6 +18117,274 @@ def case_archived_cleaning_cadence_does_not_support_a_purchase_verdict():
     assert "future cleaning payback and the best interval remain undetermined" in text.lower(), text
     assert "covers the" not in text and "modeled schedule" not in text, text
     assert "production gain" in text, text
+
+
+# ---------------------------------------------------------------------------
+# ISSUE #321: limit and matched-basis tokens.
+#
+# Each fixture below is written by hand, with its expected rendering worked
+# out here rather than taken from report_tokens.py, so a formula that drifts
+# fails against arithmetic it did not produce.
+# ---------------------------------------------------------------------------
+@contextlib.contextmanager
+def _fixture_321(json_docs=None, csv_docs=None):
+    """Serve the named artifacts from fixtures and every other one from disk."""
+    real_json, real_csv = rt._json, rt._csv_rows
+
+    def fake_json(name):
+        return json_docs[name] if json_docs and name in json_docs else real_json(name)
+
+    def fake_csv(name):
+        return csv_docs[name] if csv_docs and name in csv_docs else real_csv(name)
+
+    rt._json, rt._csv_rows = fake_json, fake_csv
+    try:
+        yield
+    finally:
+        rt._json, rt._csv_rows = real_json, real_csv
+
+
+def _refuses_321(token):
+    try:
+        rt.resolve_token(token)
+    except SystemExit as e:
+        assert token in str(e), f"{token}'s refusal does not name it: {e}"
+        return True
+    return False
+
+
+def _plan_rows_321(sdge_totals):
+    return [{"plan": plan, "provider": "SDGE", "total": str(total)}
+            for plan, total in sdge_totals.items()]
+
+
+@case
+def case_plan_tool_gap_range_matches_hand_arithmetic_and_refuses_a_false_sentence():
+    # Tool totals x 1.02, 1.03, 1.04, 1.05, in the tool's own order.
+    rows = _plan_rows_321({"EV-TOU-5": 4610.043, "EV-TOU-2": 5628.8676,
+                           "TOU-DR1": 6628.7312, "TOU-DR2": 6952.512})
+    with _fixture_321(csv_docs={"plan_results.csv": rows}):
+        got = rt.resolve_token("PLAN_TOOL_GAP_RANGE")
+    assert got == "2.0% to 5.0% above the tool totals on the four overlapping plans", got
+    # A modeled total below the tool's makes "above" false.
+    below = _plan_rows_321({"EV-TOU-5": 4500.00, "EV-TOU-2": 5628.87,
+                            "TOU-DR1": 6628.73, "TOU-DR2": 6952.51})
+    with _fixture_321(csv_docs={"plan_results.csv": below}):
+        assert _refuses_321("PLAN_TOOL_GAP_RANGE"), "a model below the tool still rendered"
+    # A different order makes "the same ranking" false.
+    swapped = _plan_rows_321({"EV-TOU-5": 5700.00, "EV-TOU-2": 5628.87,
+                              "TOU-DR1": 6628.73, "TOU-DR2": 6952.51})
+    with _fixture_321(csv_docs={"plan_results.csv": swapped}):
+        assert _refuses_321("PLAN_TOOL_GAP_RANGE"), "a different ranking still rendered"
+    # A plan the tool priced and the model did not.
+    with _fixture_321(csv_docs={"plan_results.csv": rows[:3]}):
+        assert _refuses_321("PLAN_TOOL_GAP_RANGE"), "a missing plan still rendered"
+    # The committed artifact: 4575.58/4519.65 = 1.01237, 6720.42/6621.44 = 1.01495.
+    live = rt.resolve_token("PLAN_TOOL_GAP_RANGE")
+    assert live == "1.2% to 1.5% above the tool totals on the four overlapping plans", live
+    return "PLAN_TOOL_GAP_RANGE matches hand arithmetic and refuses three false sentences"
+
+
+@case
+def case_utility_tool_table_equals_the_research_capture():
+    """The constant table has one source, the capture note. Read its
+    'SDG&E tool' column and hold the table to it, both directions."""
+    note = (rt.ROOT / rt.UTILITY_TOOL_CAPTURE).read_text()
+    section = note[note.index("## Comparison with this analysis"):]
+    captured = {}
+    for line in section.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 2 and re.fullmatch(r"\$[\d,]+\.\d\d", cells[1]):
+            captured[cells[0]] = float(cells[1].lstrip("$").replace(",", ""))
+    assert captured == rt.UTILITY_TOOL_BUNDLED_USD, (
+        f"{rt.UTILITY_TOOL_CAPTURE} records {captured}, and report_tokens.py holds "
+        f"{rt.UTILITY_TOOL_BUNDLED_USD}")
+    return f"all {len(captured)} tool totals equal the capture note's own column"
+
+
+def _package_fixture_321(**site_changes):
+    doc = copy.deepcopy(rt._json("package_results.json"))
+    doc["site_constraints"] = {
+        "interconnection_verdict": "FAILS as the panel stands",
+        "backfeed_breaker_a": 40.0,
+        "busbar_backfeed_shortfall_a": 15.0,
+        "panel_tests_failed": ["sum_of_breakers_rule", "busbar_120_percent_ampacity_leg"],
+        "panel_tests_not_determined": ["busbar_120_percent_position_leg"],
+        "alternative_connections": ["a", "b", "c"],
+        "alternative_connections_priced": False,
+        "connection_cost_usd": None,
+        "installed_payback_determined": False,
+        "installed_payback_status": "not_determined",
+    }
+    doc["site_constraints"].update(site_changes)
+    return doc
+
+
+@case
+def case_site_limit_tokens_state_the_recorded_limit_and_refuse_any_other_record():
+    with _fixture_321(json_docs={"package_results.json": _package_fixture_321()}):
+        short = rt.resolve_token("BATTERY_SITE_LIMIT")
+        detail = rt.resolve_token("BATTERY_SITE_LIMIT_DETAIL")
+    assert short == ("The modeled load-side connection fails this panel as it stands. "
+                     "Installed payback is not determined until a supported connection has "
+                     "a quote."), short
+    assert detail == ("The 40 A battery breaker is 15 A over the 120% busbar allowance of this "
+                      "panel, and the sum-of-breakers test also fails. The breaker-position "
+                      "test is not determined. The record lists three alternative connections "
+                      "and prices none."), detail
+    refused = []
+    for token, change in (
+            ("BATTERY_SITE_LIMIT", {"interconnection_verdict": "PASSES"}),
+            ("BATTERY_SITE_LIMIT", {"installed_payback_determined": True,
+                                    "installed_payback_status": "determined"}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"panel_tests_failed": ["sum_of_breakers_rule"]}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"panel_tests_not_determined": []}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"alternative_connections_priced": True}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"connection_cost_usd": 2500.0}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"busbar_backfeed_shortfall_a": 0.0})):
+        with _fixture_321(json_docs={"package_results.json": _package_fixture_321(**change)}):
+            assert _refuses_321(token), f"{token} rendered over {change}"
+        refused.append(change)
+    absent = copy.deepcopy(rt._json("package_results.json"))
+    absent.pop("site_constraints", None)
+    with _fixture_321(json_docs={"package_results.json": absent}):
+        assert _refuses_321("BATTERY_SITE_LIMIT"), "rendered with no site record at all"
+    return f"both site-limit tokens render the fixture and refuse {len(refused) + 1} other records"
+
+
+@case
+def case_evening_only_basis_names_its_load_and_refuses_a_changed_basis():
+    def doc(**changes):
+        d = copy.deepcopy(rt._json("package_results.json"))
+        mid = d["packages"]["MID"]
+        mid.update({"battery_alone_payback_yr": 7.0, "battery_alone_payback_post_fix_yr": 7.4,
+                    "battery_alone_payback_evening_only_yr": 9.25,
+                    "payback_load_basis": {
+                        "battery_alone_payback_yr": "baseline_load_before_free_fix",
+                        "battery_alone_payback_post_fix_yr": "load_after_free_fix",
+                        "battery_alone_payback_evening_only_yr": "baseline_load_before_free_fix"},
+                    "dispatch_policy_comparison": {
+                        "evening_only_payback_after_free_fix_yr": None,
+                        "evening_only_payback_after_free_fix_status": "not_determined"}})
+        for path, value in changes.items():
+            node = mid
+            *parents, leaf = path.split(".")
+            for key in parents:
+                node = node[key]
+            node[leaf] = value
+        return d
+    with _fixture_321(json_docs={"package_results.json": doc()}):
+        got = rt.resolve_token("BATTERY_EVENING_ONLY_BASIS")
+    # 9.25 prints to one decimal as 9.2 (binary 9.25 rounds half to even).
+    assert got == ("Evening-only dispatch takes about 9.2 years on the load before the free "
+                   "change, so it compares with 7.0 years, not 7.4. Its payback after the free "
+                   "change is not determined."), got
+    for change in (
+            {"payback_load_basis.battery_alone_payback_evening_only_yr": "load_after_free_fix"},
+            {"dispatch_policy_comparison.evening_only_payback_after_free_fix_yr": 10.1},
+            {"dispatch_policy_comparison.evening_only_payback_after_free_fix_status": "determined"}):
+        with _fixture_321(json_docs={"package_results.json": doc(**change)}):
+            assert _refuses_321("BATTERY_EVENING_ONLY_BASIS"), f"rendered over {change}"
+    return "BATTERY_EVENING_ONLY_BASIS renders the fixture and refuses three changed bases"
+
+
+@case
+def case_matched_basis_electrification_tokens_read_the_matched_keys_only():
+    hp = {"applicable": True,
+          "price_basis": {"matched_june2026_basis": {"single_rate_vintage": True}},
+          "gas_savings_annual_usd": 9999.0,
+          "gas_savings_annual_usd_matched_june2026_basis": 1234.5,
+          "payback": {"central_3.5": {"standalone": {"payback_years": 9999.0}}},
+          "payback_matched_june2026_basis": {
+              "central_3.5": {"annual_net_savings_usd": 10.0,
+                              "net_savings_sign_changes_vs_published_basis": False,
+                              "standalone": {"payback_years": 300.04},
+                              "marginal_over_ac_replacement": {"payback_years": 80.06}},
+              "high_4.2": {"annual_net_savings_usd": 1050.5,
+                           "net_savings_sign_changes_vs_published_basis": False},
+              "low_2.8": {"annual_net_savings_usd": -0.5,
+                          "net_savings_sign_changes_vs_published_basis": True}}}
+    eg = {"applicable": True,
+          "price_basis": {"matched_june2026_basis": {"single_rate_vintage": True}},
+          "matched_june2026_basis": {
+              "complete_transition_payback": {"combined_annual_net_savings_usd": 77.7,
+                                              "payback_years": 241.07,
+                                              "naive_summed_annual_net_savings_usd": 90.0},
+              "tier_interaction_overstatement_usd": 12.3,
+              "water_heater": {"annual_net_savings_usd": 80.0},
+              "furnace_central_cop_3_5": {"annual_net_savings_usd": 10.0}}}
+    expected = {
+        "HP_MATCHED_GAS_SAVINGS": "$1,234.50",
+        "HP_MATCHED_NET_SAVINGS": ("+$10.00/yr at COP 3.5, +$1,050.50/yr at COP 4.2, "
+                                   "and −$0.50/yr at COP 2.8"),
+        "HP_MATCHED_SIGN_CHANGE": "COP 2.8",
+        "HP_MATCHED_PAYBACK_STANDALONE": "300.0",
+        "HP_MATCHED_PAYBACK_OVER_AC": "80.1",
+        "ENDGAME_MATCHED_SAVINGS": "$77.70",
+        "ENDGAME_MATCHED_PAYBACK": "241.1",
+        "ENDGAME_MATCHED_NAIVE_SUM": "$90.00",
+        "ENDGAME_MATCHED_TIER_OVERLAP": "$12.30",
+        "ENDGAME_MATCHED_WH_NET": "$80.00",
+        "ENDGAME_MATCHED_FURNACE_NET": "$10.00",
+    }
+    docs = {"heat_pump_conversion.json": hp, "all_electric_endgame.json": eg}
+    with _fixture_321(json_docs=docs):
+        got = {name: rt.resolve_token(name) for name in expected}
+    assert got == expected, {k: (got[k], expected[k]) for k in expected if got[k] != expected[k]}
+    # Not labeled one vintage: every matched token refuses.
+    mixed_hp = copy.deepcopy(hp)
+    mixed_hp["price_basis"]["matched_june2026_basis"]["single_rate_vintage"] = False
+    mixed_eg = copy.deepcopy(eg)
+    mixed_eg["price_basis"]["matched_june2026_basis"]["single_rate_vintage"] = False
+    with _fixture_321(json_docs={"heat_pump_conversion.json": mixed_hp,
+                                 "all_electric_endgame.json": mixed_eg}):
+        for name in expected:
+            assert _refuses_321(name), f"{name} rendered on a basis not labeled one vintage"
+    # No tested COP, or two, changing sign: the sign sentence has no subject.
+    for flips in ((False, False, False), (True, False, True)):
+        doc = copy.deepcopy(hp)
+        for key, flag in zip(("central_3.5", "high_4.2", "low_2.8"), flips):
+            doc["payback_matched_june2026_basis"][key][
+                "net_savings_sign_changes_vs_published_basis"] = flag
+        with _fixture_321(json_docs={"heat_pump_conversion.json": doc}):
+            assert _refuses_321("HP_MATCHED_SIGN_CHANGE"), f"rendered with flips {flips}"
+    # A matched payback with no positive saving has no length of time.
+    doc = copy.deepcopy(hp)
+    doc["payback_matched_june2026_basis"]["central_3.5"]["standalone"]["payback_years"] = None
+    with _fixture_321(json_docs={"heat_pump_conversion.json": doc}):
+        assert _refuses_321("HP_MATCHED_PAYBACK_STANDALONE"), "rendered a null payback"
+    return f"{len(expected)} matched-basis tokens render the fixture and refuse unlabeled bases"
+
+
+@case
+def case_npv_bill_window_and_settlement_label_read_their_fields():
+    deep = copy.deepcopy(rt._json("deep_results.json"))
+    deep["monte_carlo"]["npv10_at_4pct_median"] = -1234
+    with _fixture_321(json_docs={"deep_results.json": deep}):
+        assert rt.resolve_token("MC_NPV10_MEDIAN") == "-$1,234"
+    deep["monte_carlo"]["npv10_at_4pct_median"] = 8000
+    with _fixture_321(json_docs={"deep_results.json": deep}):
+        assert rt.resolve_token("MC_NPV10_MEDIAN") == "+$8,000"
+    br = copy.deepcopy(rt._json("behavior_rebuild.json"))
+    br["baseline"]["actual_billed_window"] = {"start": "2023-01-05", "end": "2024-01-04",
+                                              "days": 365}
+    with _fixture_321(json_docs={"behavior_rebuild.json": br}):
+        got = rt.resolve_token("ACTUAL_BILL_WINDOW")
+    assert got == "January 5, 2023–January 4, 2024", got
+    br["baseline"]["actual_billed_window"]["days"] = 364
+    with _fixture_321(json_docs={"behavior_rebuild.json": br}):
+        assert _refuses_321("ACTUAL_BILL_WINDOW"), "rendered a window whose day count disagrees"
+    del br["baseline"]["actual_billed_window"]
+    with _fixture_321(json_docs={"behavior_rebuild.json": br}):
+        assert _refuses_321("ACTUAL_BILL_WINDOW"), "rendered with no window recorded"
+    nem = copy.deepcopy(rt._json("nem3_grandfathering.json"))
+    nem["settlement_modeled"] = False
+    with _fixture_321(json_docs={"nem3_grandfathering.json": nem}):
+        assert rt._settlement_label() == "pre-settlement "
+    nem["settlement_modeled"] = True
+    with _fixture_321(json_docs={"nem3_grandfathering.json": nem}):
+        assert rt._settlement_label() == ""
+    return "the NPV sign, the bill window and the settlement label each follow their field"
 
 
 if __name__ == "__main__":

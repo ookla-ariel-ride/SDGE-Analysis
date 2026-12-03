@@ -1776,7 +1776,7 @@ def _sec9_teaser(ctx):
     # AND THE SECTION STILL HAS TO STATE A CONCLUSION when the household has
     # no EV (issue #147). This <summary> teaser is section 9's ONLY permitted
     # one-line conclusion -- the section carries no <p class="verdict"> -- and
-    # CLAUDE.md section 10 calls a section with none a bug. So the EV clause
+    # REPORT-REQUIREMENTS.md section 10 calls a section with none a bug. So the EV clause
     # is DROPPED rather than degraded to "not applicable", and the second
     # clause carries the sentence on its own: the overnight floor is measured
     # for every household, from an artifact that knows nothing about EVs, and
@@ -1865,7 +1865,7 @@ def _sec13_teaser(ctx):
     costs against one drawn at midday, whoever draws it. So the no-EV teaser
     states that instead -- a real measured finding in kg CO2/MWh rather than
     the kg CO2/yr an absent EV would have saved, and a conclusion rather than
-    a disclaimer, which is what CLAUDE.md section 10 requires of a <summary>.
+    a disclaimer, which is what REPORT-REQUIREMENTS.md section 10 requires of a <summary>.
     The NEM clause never depended on an EV and is unchanged for everyone."""
     nem = _json("nem3_grandfathering.json")["grandfathering_value_range_usd_per_yr"]
     carbon = _json("carbon_fullyear_results.json")
@@ -1880,11 +1880,11 @@ def _sec13_teaser(ctx):
             "SEC13_TEASER", "how much dirtier overnight grid power is than midday",
             sop_overnight_00_06=windows["sop_overnight_00_06"],
             solar_midday_10_14=windows["solar_midday_10_14"])
-        return (f"Modeled NEM 2.0 value is ${low:,.0f}–{high:,.0f}/yr; overnight grid power "
+        return (f"Modeled {_settlement_label()}NEM 2.0 value is ${low:,.0f}–{high:,.0f}/yr; overnight grid power "
                 f"runs {night - midday:,.0f} kg CO₂/MWh dirtier than midday")
     swing, = _figures("SEC13_TEASER", "how much dirtier overnight grid power is",
                       midday_cleaner_than_overnight_by=swing)
-    return (f"Modeled NEM 2.0 value is ${low:,.0f}–{high:,.0f}/yr; overnight grid "
+    return (f"Modeled {_settlement_label()}NEM 2.0 value is ${low:,.0f}–{high:,.0f}/yr; overnight grid "
             f"power runs {swing:.0f} kg CO₂/yr dirtier than midday for the same load")
 
 
@@ -2840,7 +2840,7 @@ _tok("S3_WHY_LEAD", kind="derived", get=_s3_why_lead,
 # of two.
 #
 # WHY IT NAMES SECTION 3 BY ITS HEADING INSTEAD OF WRITING THE SIGIL. The same
-# escaping: CLAUDE.md section 10 requires every "section N" reference in report
+# escaping: REPORT-REQUIREMENTS.md section 10 requires every "section N" reference in report
 # prose to be a real <a href="#sN"> link, and an escaped token value cannot
 # carry one. The sentence points at section 3 by that section's own heading
 # ("Rate plan comparison"), which needs no sigil and no link.
@@ -4381,7 +4381,7 @@ def _s8_verdict_short(ctx):
     # the proposed tariff path and installed price can settle its economics.
     return ("Defer rooftop expansion pending connection, settlement, and installed "
             f"price; keep healthy hardware. The array exports {exp_pct}% of production, with "
-            f"{bracket} of NEM 2.0 grandfathering")
+            f"{bracket} of {_settlement_label()}NEM 2.0 grandfathering")
 
 
 _tok("S8_VERDICT_SHORT", phrase=True, kind="derived", get=_s8_verdict_short,
@@ -5104,7 +5104,7 @@ _tok("METRIC_TARGET", kind="derived", dim="%", get=_metric_target,
 
 
 # ---- per-section one-line verdicts (issue #131) --------------------------
-# CLAUDE.md section 10 requires every h2 to open with its own one-line
+# REPORT-REQUIREMENTS.md section 10 requires every h2 to open with its own one-line
 # conclusion. Three mechanisms carry one, and every h2 uses exactly one of
 # them: an in-heading verdict ({{S4_VERDICT_SHORT}}, {{S8_VERDICT_SHORT}},
 # {{S11_VERDICT_SHORT}}), a <summary> .teaser ({{SEC9_TEASER}},
@@ -5118,7 +5118,7 @@ _tok("METRIC_TARGET", kind="derived", dim="%", get=_metric_target,
 #     (generate_report.py), so a tag, an entity, or a bare "&" would ship as
 #     "&amp;" rather than as markup;
 #   * the basic-tier ones (sections 0-7 and the Monday appendix) stay inside
-#     CLAUDE.md section 10's density cap -- 35 words to the first sentence
+#     REPORT-REQUIREMENTS.md section 10's density cap -- 35 words to the first sentence
 #     break, at most one parenthetical or em-dash aside before it;
 #   * a qualitative COMPARISON in the sentence is computed, not asserted, so
 #     it inverts rather than lies if the artifacts move.
@@ -6526,7 +6526,7 @@ def _s6_verdict(ctx):
     #     guard exists to prevent. Both gaps non-positive is exactly that
     #     case (whichever is larger is still a loss or a wash), and the
     #     clause has to say so instead of ranking them.
-    # Each branch is held to CLAUDE.md section 10's 35-word density cap on
+    # Each branch is held to REPORT-REQUIREMENTS.md section 10's 35-word density cap on
     # the whole sentence, including the branches today's data never takes:
     # the lead spends 18, leaving 17 for the tail.
     if policy_gap <= 0 and capacity_gap <= 0:
@@ -6620,7 +6620,7 @@ def _s7_verdict(ctx):
     # falls through to "faster than that", which is false. Three-way, so a tie
     # is a tie. `ratio` is compared, never re-divided, so the tie branch is
     # reachable on exactly the floats the > test rejected.
-    # Each branch is also held to CLAUDE.md section 10's 35-word density cap
+    # Each branch is also held to REPORT-REQUIREMENTS.md section 10's 35-word density cap
     # on the whole sentence, not just the one that renders today: 25 words of
     # lead leave 10 for the tail. "faster than the first unit" spent 11.
     #
@@ -6814,7 +6814,7 @@ def _s15_verdict(ctx):
     else:
         # "leave the load where it runs" rather than a second copy of
         # move_noun: the longest name the map returns would put this branch at
-        # 36 words, over CLAUDE.md section 10's cap, and the cap governs every
+        # 36 words, over REPORT-REQUIREMENTS.md section 10's cap, and the cap governs every
         # branch rather than the one that renders today.
         lead = ((f"leave the charger schedules alone; moving them into the "
                  f"{window} super-off-peak window costs a modeled {_usd0(-low)}/yr here")
@@ -6926,7 +6926,7 @@ _tok("ENV_SOURCES_DETAIL", kind="derived", get=_env_sources_detail,
               "data/carbon_fullyear_results.json:source"])
 
 
-# ---- provenance (CLAUDE.md section 11, verbatim-required) ----------------
+# ---- provenance (REPORT-REQUIREMENTS.md section 11, verbatim-required) ----------------
 # CONFIGURATION, NOT CONSTANTS (issue #135). These three names are published
 # verbatim in section 14, so they are a claim about how a PARTICULAR report was
 # produced. Hard-coding them made every reproduction assert this household's
@@ -9964,6 +9964,337 @@ _tok("BALCONY_PURCHASE_EXAMPLE", phrase=True, kind="derived", get=_balcony_purch
 
 _tok("BALCONY_STREAM_PRICE", kind="cited_constant", value=1399, fmt="usd0",
      sources=["EcoFlow U.S. STREAM Ultra variant 54376072413257; us.ecoflow.com/products/stream-ultra.js; checked 2026-10-23; equipment advertisement only"])
+
+
+# ---------------------------------------------------------------------------
+# Issue #321: limits the page states beside its figures.
+#
+# Each token below reads one committed artifact field and fails closed when
+# the field has a shape its sentence was not written for. None of them reads
+# an EV-only field, so each resolves for a household with no EV.
+# ---------------------------------------------------------------------------
+def _settlement_label():
+    """"pre-settlement " while data/nem3_grandfathering.json records that annual
+    settlement is not applied to its grandfathering value; empty once it is."""
+    return ("pre-settlement "
+            if _json("nem3_grandfathering.json").get("settlement_modeled") is False else "")
+
+
+_COUNT_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
+
+
+def _signed_usd2(token, value):
+    """Cents with an explicit sign on both directions, as the report prints a
+    net saving that can fall either side of zero: "+$59.52", "−$22.93"."""
+    if not _finite(value):
+        raise SystemExit(f"report_tokens: {token} cannot render {value!r} -- a signed "
+                          "saving needs a finite number")
+    if value > 0:
+        return f"+{_usd2(value)}"
+    if value < 0:
+        return f"−{_usd2(-value)}"
+    return _usd2(0)
+
+
+def _usd2_signed(v):
+    """Cents with the sign outside the sigil: "-$12.34", never "$-12.34".
+    The cents counterpart of _usd0_signed, for a saving whose sign the
+    artifact decides."""
+    if not _finite(v):
+        _no_sign_for_a_non_number("usd2_signed", v)
+    return f"-{_usd2(-v)}" if v < 0 else _usd2(abs(v))
+
+
+FORMATTERS["usd2_signed"] = _usd2_signed
+
+
+_tok("MC_NPV10_MEDIAN", kind="data_json", file="deep_results.json",
+     path=("monte_carlo", "npv10_at_4pct_median"), fmt="usd0_plus")
+
+
+# The utility tool's own annual totals (bundled generation), as captured on
+# 2026-07-24 and recorded in research/sdge-plan-comparison-capture.md's
+# "SDG&E tool" column. No data/ artifact carries them: the capture is a
+# screenshot of an account page. test_report_tokens.py holds this table to
+# that research file, so the two cannot drift apart silently.
+UTILITY_TOOL_CAPTURE = "research/sdge-plan-comparison-capture.md"
+UTILITY_TOOL_BUNDLED_USD = {
+    "EV-TOU-5": 4519.65,
+    "EV-TOU-2": 5464.92,
+    "TOU-DR1": 6373.78,
+    "TOU-DR2": 6621.44,
+}
+
+
+def _plan_tool_gaps():
+    """{plan: modeled bundled total / tool total - 1} for each plan both price."""
+    model = {r["plan"]: float(r["total"]) for r in _csv_rows("plan_results.csv")
+             if r["provider"] == "SDGE"}
+    missing = sorted(set(UTILITY_TOOL_BUNDLED_USD) - set(model))
+    if missing:
+        raise SystemExit("report_tokens: PLAN_TOOL_GAP_RANGE compares plans the utility "
+                          f"tool priced, and data/plan_results.csv has no SDGE row for {missing}")
+    gaps = {plan: model[plan] / tool - 1 for plan, tool in UTILITY_TOOL_BUNDLED_USD.items()}
+    if not all(_finite(g) for g in gaps.values()):
+        raise SystemExit("report_tokens: PLAN_TOOL_GAP_RANGE needs finite plan totals")
+    model_order = sorted(gaps, key=lambda p: model[p])
+    tool_order = sorted(gaps, key=lambda p: UTILITY_TOOL_BUNDLED_USD[p])
+    if model_order != tool_order:
+        raise SystemExit("report_tokens: PLAN_TOOL_GAP_RANGE sits in a sentence that says the "
+                          f"tool gives the same ranking, but the model orders {model_order} "
+                          f"and the tool orders {tool_order}")
+    return gaps
+
+
+def _plan_tool_gap_range(ctx):
+    gaps = _plan_tool_gaps()
+    low, high = min(gaps.values()), max(gaps.values())
+    if low <= 0:
+        raise SystemExit("report_tokens: PLAN_TOOL_GAP_RANGE sits in a sentence that says the "
+                          "modeled totals are above the tool's, and at least one is not "
+                          f"({ {p: round(g * 100, 2) for p, g in gaps.items()} })")
+    count = _COUNT_WORDS.get(len(gaps))
+    if count is None:
+        raise SystemExit("report_tokens: PLAN_TOOL_GAP_RANGE has no count word for "
+                          f"{len(gaps)} overlapping plans")
+    return (f"{low * 100:.1f}% to {high * 100:.1f}% above the tool totals on the "
+            f"{count} overlapping plans")
+
+
+_tok("PLAN_TOOL_GAP_RANGE", phrase=True, kind="derived", get=_plan_tool_gap_range,
+     sources=["data/plan_results.csv (SDGE total column)",
+              "research/sdge-plan-comparison-capture.md (SDG&E tool column)"])
+
+
+def _site_constraints(token):
+    site = _json("package_results.json").get("site_constraints")
+    if not isinstance(site, dict):
+        raise SystemExit(f"report_tokens: {token} needs data/package_results.json:"
+                          "site_constraints, and the artifact has none")
+    return site
+
+
+def _battery_site_limit(ctx):
+    """The site limit beside each hardware-only payback."""
+    token = "BATTERY_SITE_LIMIT"
+    site = _site_constraints(token)
+    fails = str(site.get("interconnection_verdict", "")).startswith("FAILS")
+    undetermined = (site.get("installed_payback_determined") is False
+                    and site.get("installed_payback_status") == "not_determined")
+    if not (fails and undetermined):
+        raise SystemExit(
+            f"report_tokens: {token} states that the load-side connection fails the panel "
+            "and that installed payback is not determined. data/package_results.json:"
+            f"site_constraints records interconnection_verdict "
+            f"{site.get('interconnection_verdict')!r} and installed_payback_status "
+            f"{site.get('installed_payback_status')!r}, which that sentence does not describe")
+    return ("The modeled load-side connection fails this panel as it stands. Installed "
+            "payback is not determined until a supported connection has a quote.")
+
+
+_tok("BATTERY_SITE_LIMIT", phrase=True, kind="derived", get=_battery_site_limit,
+     sources=["data/package_results.json:site_constraints.interconnection_verdict",
+              "data/package_results.json:site_constraints.installed_payback_status"])
+
+
+def _battery_site_limit_detail(ctx):
+    """Which panel tests fail, by how much, and what stays unpriced."""
+    token = "BATTERY_SITE_LIMIT_DETAIL"
+    site = _site_constraints(token)
+    failed = sorted(site.get("panel_tests_failed") or [])
+    open_tests = sorted(site.get("panel_tests_not_determined") or [])
+    routes = site.get("alternative_connections") or []
+    breaker, short = site.get("backfeed_breaker_a"), site.get("busbar_backfeed_shortfall_a")
+    shape_ok = (failed == ["busbar_120_percent_ampacity_leg", "sum_of_breakers_rule"]
+                and open_tests == ["busbar_120_percent_position_leg"]
+                and _finite(breaker, short) and breaker > 0 and short > 0
+                and len(routes) in _COUNT_WORDS
+                and site.get("alternative_connections_priced") is False
+                and site.get("connection_cost_usd") is None)
+    if not shape_ok:
+        raise SystemExit(
+            f"report_tokens: {token} names a failed busbar allowance, a failed "
+            "sum-of-breakers test, an undetermined breaker-position test and unpriced "
+            "alternative connections. data/package_results.json:site_constraints records "
+            f"failed={failed}, not determined={open_tests}, breaker={breaker!r} A, "
+            f"shortfall={short!r} A, {len(routes)} alternatives, priced="
+            f"{site.get('alternative_connections_priced')!r}, which that sentence does "
+            "not describe")
+    return (f"The {breaker:g} A battery breaker is {short:g} A over the 120% busbar allowance "
+            "of this panel, and the sum-of-breakers test also fails. The breaker-position test "
+            f"is not determined. The record lists {_COUNT_WORDS[len(routes)]} alternative "
+            "connections and prices none.")
+
+
+_tok("BATTERY_SITE_LIMIT_DETAIL", phrase=True, kind="derived",
+     get=_battery_site_limit_detail,
+     sources=["data/package_results.json:site_constraints.panel_tests_failed",
+              "data/package_results.json:site_constraints.panel_tests_not_determined",
+              "data/package_results.json:site_constraints.busbar_backfeed_shortfall_a",
+              "data/package_results.json:site_constraints.alternative_connections"])
+
+
+def _battery_evening_only_basis(ctx):
+    """Which load the evening-only payback uses, and what it compares with."""
+    token = "BATTERY_EVENING_ONLY_BASIS"
+    mid = _json("package_results.json")["packages"]["MID"]
+    basis = mid.get("payback_load_basis") or {}
+    comparison = mid.get("dispatch_policy_comparison") or {}
+    before, after = "baseline_load_before_free_fix", "load_after_free_fix"
+    evening, pre, post = (mid.get("battery_alone_payback_evening_only_yr"),
+                          mid.get("battery_alone_payback_yr"),
+                          mid.get("battery_alone_payback_post_fix_yr"))
+    shape_ok = (basis.get("battery_alone_payback_evening_only_yr") == before
+                and basis.get("battery_alone_payback_yr") == before
+                and basis.get("battery_alone_payback_post_fix_yr") == after
+                and comparison.get("evening_only_payback_after_free_fix_yr") is None
+                and comparison.get("evening_only_payback_after_free_fix_status")
+                == "not_determined"
+                and _finite(evening, pre, post) and min(evening, pre, post) > 0)
+    if not shape_ok:
+        raise SystemExit(
+            f"report_tokens: {token} states that the evening-only payback uses the load "
+            "before the free change and has no post-change value. data/package_results.json:"
+            f"packages.MID records payback_load_basis={basis!r} and "
+            "evening_only_payback_after_free_fix_status="
+            f"{comparison.get('evening_only_payback_after_free_fix_status')!r}, which that "
+            "sentence does not describe")
+    return (f"Evening-only dispatch takes about {evening:.1f} years on the load before the "
+            f"free change, so it compares with {pre:.1f} years, not {post:.1f}. Its payback "
+            "after the free change is not determined.")
+
+
+_tok("BATTERY_EVENING_ONLY_BASIS", phrase=True, kind="derived",
+     get=_battery_evening_only_basis,
+     sources=["data/package_results.json:packages.MID.payback_load_basis",
+              "data/package_results.json:packages.MID.dispatch_policy_comparison"])
+
+
+def _actual_bill_window(ctx):
+    """The service dates the actual annual bill covers, which differ from the
+    model window: "June 27, 2025–June 26, 2026"."""
+    window = _json("behavior_rebuild.json")["baseline"].get("actual_billed_window")
+    if not isinstance(window, dict):
+        raise SystemExit("report_tokens: ACTUAL_BILL_WINDOW needs data/behavior_rebuild.json:"
+                          "baseline.actual_billed_window, and the artifact has none")
+    start = dt.date.fromisoformat(window["start"])
+    end = dt.date.fromisoformat(window["end"])
+    if (end - start).days + 1 != window["days"]:
+        raise SystemExit("report_tokens: ACTUAL_BILL_WINDOW reads a window of "
+                          f"{(end - start).days + 1} days whose record says {window['days']!r}")
+    return f"{start:%B} {start.day}, {start.year}–{end:%B} {end.day}, {end.year}"
+
+
+_tok("ACTUAL_BILL_WINDOW", phrase=True, kind="derived", get=_actual_bill_window,
+     sources=["data/behavior_rebuild.json:baseline.actual_billed_window"])
+
+
+# ---- electrification on one June 2026 price basis ---------------------------
+def _hp_matched(token):
+    doc = _json("heat_pump_conversion.json")
+    basis = (doc.get("price_basis") or {}).get("matched_june2026_basis") or {}
+    if basis.get("single_rate_vintage") is not True:
+        raise SystemExit(f"report_tokens: {token} is labeled a one-vintage result, and "
+                          "data/heat_pump_conversion.json:price_basis.matched_june2026_basis "
+                          "does not record single_rate_vintage true")
+    return doc
+
+
+def _hp_matched_case(token, cop):
+    cases = _hp_matched(token)["payback_matched_june2026_basis"]
+    if cop not in cases:
+        raise SystemExit(f"report_tokens: {token} needs payback_matched_june2026_basis."
+                          f"{cop} in data/heat_pump_conversion.json")
+    return cases[cop]
+
+
+_HP_COPS = (("central_3.5", "3.5"), ("high_4.2", "4.2"), ("low_2.8", "2.8"))
+
+
+def _hp_matched_net_savings(ctx):
+    token = "HP_MATCHED_NET_SAVINGS"
+    parts = [f"{_signed_usd2(token, _hp_matched_case(token, key)['annual_net_savings_usd'])}"
+             f"/yr at COP {label}" for key, label in _HP_COPS]
+    return f"{parts[0]}, {parts[1]}, and {parts[2]}"
+
+
+def _hp_matched_sign_change(ctx):
+    """Which tested COP changes sign between the two price bases."""
+    token = "HP_MATCHED_SIGN_CHANGE"
+    flipped = [label for key, label in _HP_COPS
+               if _hp_matched_case(token, key)["net_savings_sign_changes_vs_published_basis"]]
+    if len(flipped) != 1:
+        raise SystemExit(f"report_tokens: {token} names the one tested COP whose net saving "
+                          f"changes sign on the matched basis, and {len(flipped)} do: {flipped}")
+    return f"COP {flipped[0]}"
+
+
+def _hp_matched_payback(which):
+    def get(ctx):
+        token = "HP_MATCHED_PAYBACK_" + ("STANDALONE" if which == "standalone" else "OVER_AC")
+        value = _hp_matched_case(token, "central_3.5")[which]["payback_years"]
+        if not _finite(value) or value <= 0:
+            raise SystemExit(f"report_tokens: {token} needs a positive payback, and "
+                              f"data/heat_pump_conversion.json records {value!r}")
+        return value
+    return get
+
+
+_tok("HP_MATCHED_GAS_SAVINGS", kind="derived", fmt="usd2_signed",
+     get=lambda ctx: _hp_matched("HP_MATCHED_GAS_SAVINGS")[
+         "gas_savings_annual_usd_matched_june2026_basis"],
+     sources=["data/heat_pump_conversion.json:gas_savings_annual_usd_matched_june2026_basis"])
+_tok("HP_MATCHED_NET_SAVINGS", phrase=True, kind="derived", get=_hp_matched_net_savings,
+     sources=["data/heat_pump_conversion.json:payback_matched_june2026_basis.<cop>."
+              "annual_net_savings_usd"])
+_tok("HP_MATCHED_SIGN_CHANGE", phrase=True, kind="derived", get=_hp_matched_sign_change,
+     sources=["data/heat_pump_conversion.json:payback_matched_june2026_basis.<cop>."
+              "net_savings_sign_changes_vs_published_basis"])
+_tok("HP_MATCHED_PAYBACK_STANDALONE", kind="derived", fmt="num1",
+     get=_hp_matched_payback("standalone"),
+     sources=["data/heat_pump_conversion.json:payback_matched_june2026_basis.central_3.5."
+              "standalone.payback_years"])
+_tok("HP_MATCHED_PAYBACK_OVER_AC", kind="derived", fmt="num1",
+     get=_hp_matched_payback("marginal_over_ac_replacement"),
+     sources=["data/heat_pump_conversion.json:payback_matched_june2026_basis.central_3.5."
+              "marginal_over_ac_replacement.payback_years"])
+
+
+def _endgame_matched(token):
+    doc = _json("all_electric_endgame.json")
+    basis = (doc.get("price_basis") or {}).get("matched_june2026_basis") or {}
+    if basis.get("single_rate_vintage") is not True or "matched_june2026_basis" not in doc:
+        raise SystemExit(f"report_tokens: {token} is labeled a one-vintage result, and "
+                          "data/all_electric_endgame.json does not carry a "
+                          "matched_june2026_basis with single_rate_vintage true")
+    return doc["matched_june2026_basis"]
+
+
+def _endgame_matched_value(token, needs_positive, *path):
+    """A matched-basis figure. A payback must be positive to be a length of
+    time; a saving may fall either side of zero and prints its own sign."""
+    def get(ctx):
+        value = _dig(_endgame_matched(token), path)
+        if not _finite(value) or (needs_positive and value <= 0):
+            raise SystemExit(f"report_tokens: {token} needs a {'positive' if needs_positive else 'finite'} figure at "
+                              "data/all_electric_endgame.json:matched_june2026_basis."
+                              f"{'.'.join(path)}, and the artifact records {value!r}")
+        return value
+    return get
+
+
+for _name, _fmt, _path in (
+        ("ENDGAME_MATCHED_SAVINGS", "usd2_signed",
+         ("complete_transition_payback", "combined_annual_net_savings_usd")),
+        ("ENDGAME_MATCHED_PAYBACK", "num1", ("complete_transition_payback", "payback_years")),
+        ("ENDGAME_MATCHED_NAIVE_SUM", "usd2_signed",
+         ("complete_transition_payback", "naive_summed_annual_net_savings_usd")),
+        ("ENDGAME_MATCHED_TIER_OVERLAP", "usd2_signed", ("tier_interaction_overstatement_usd",)),
+        ("ENDGAME_MATCHED_WH_NET", "usd2_signed", ("water_heater", "annual_net_savings_usd")),
+        ("ENDGAME_MATCHED_FURNACE_NET", "usd2_signed",
+         ("furnace_central_cop_3_5", "annual_net_savings_usd"))):
+    _tok(_name, kind="derived", fmt=_fmt, get=_endgame_matched_value(_name, _fmt == "num1", *_path),
+         sources=["data/all_electric_endgame.json:matched_june2026_basis." + ".".join(_path)])
 
 
 # ---------------------------------------------------------------------------

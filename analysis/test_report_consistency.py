@@ -1818,7 +1818,8 @@ def case_extra_results_trueup_ledger_matches_the_artifact():
     xr = json.loads(xr_path.read_text())
     tu = xr["trueup"]
 
-    m = re.search(r"The October 2025 year-to-date NEM ledger reconciles exactly:.*?\.(?=\s|<)", HTML, re.S)
+    m = re.search(r"The archived October 2025 year-to-date NEM ledger amounts are arithmetically "
+                  r"consistent:.*?\.(?=\s|<)", HTML, re.S)
     assert m, "§13 true-up ledger cross-check sentence not found in index.html"
     sentence = m.group(0)
     assert f"{_fmt_usd2(tu['charges'])} charges" in sentence, "trueup.charges not cited"
@@ -3036,7 +3037,7 @@ def case_sec12_teaser_is_rendered_verbatim():
     measured a {gain}% production gain" -- half of section 12's own
     conclusion -- while index.html's <summary> teaser stated a full verdict
     sentence (the gain AND whether a routine cleaning still pays for itself).
-    CLAUDE.md section 10 requires a <summary> teaser to carry the section's
+    REPORT-REQUIREMENTS.md section 10 requires a <summary> teaser to carry the section's
     whole one-line conclusion, so the token was extended to state both halves
     (built from the same cadence-model figures CLEANING_SINGLE_VALUE_RANGE
     already publishes) and the page now has to carry exactly what it renders.
@@ -5475,7 +5476,7 @@ def case_the_s2_verdict_locator_tolerates_inline_markup():
 
 
 # ---------------------------------------------------------------------------
-# Issue #131: CLAUDE.md section 10 requires every h2 to open with a one-line
+# Issue #131: REPORT-REQUIREMENTS.md section 10 requires every h2 to open with a one-line
 # conclusion, and the report carries one three different ways. The structural
 # half of these cases -- every conclusion PRESENT, none doubled, none over the
 # density cap -- is pure HTML and runs everywhere, in CI exactly as the chart
@@ -5486,7 +5487,9 @@ def case_the_s2_verdict_locator_tolerates_inline_markup():
 # or quietly passing. Nothing here is gated as a whole.
 # ---------------------------------------------------------------------------
 TEMPLATE_HTML = (ROOT / "report-template.html").read_text()
-CLAUDE_MD = (ROOT / "CLAUDE.md").read_text()
+# Sections 10 to 12 (report design, provenance, README structure) live in
+# REPORT-REQUIREMENTS.md; CLAUDE.md keeps only a pointer to them.
+REPORT_REQUIREMENTS_MD = (ROOT / "REPORT-REQUIREMENTS.md").read_text()
 
 _SECTION_H2_RE = re.compile(r'<h2 id="([^"]+)"[^>]*>(.*?)</h2>', re.S)
 _TEMPLATE_VERDICT_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]*VERDICT[A-Z0-9_]*\}\}")
@@ -5532,7 +5535,7 @@ def _in_heading_verdict_scaffold():
 #
 # The floor is the same for all THREE mechanisms. An in-heading verdict, a
 # <summary> .teaser and a <p class="verdict"> are interchangeable ways of
-# carrying the one conclusion CLAUDE.md section 10 requires, so an emptied
+# carrying the one conclusion REPORT-REQUIREMENTS.md section 10 requires, so an emptied
 # <p class="verdict"></p> has to fail exactly as a heading that lost its
 # verdict text does. Crediting the opening TAG alone (which is what the
 # paragraph and teaser mechanisms used to do) let a section keep its
@@ -5898,7 +5901,7 @@ def case_every_h2_section_opens_with_exactly_one_conclusion_line():
                  for sid, per_mech in line_counts.items() if sum(per_mech.values()) > 1}
         assert not extra, (
             f"{label} sections carrying MORE than one conclusion line: {extra} -- exactly "
-            "one per section (CLAUDE.md section 10). This counts ELEMENTS, not mechanism "
+            "one per section (REPORT-REQUIREMENTS.md section 10). This counts ELEMENTS, not mechanism "
             'kinds: two <p class="verdict"> paragraphs in one section are two conclusion '
             "lines even though they share a mechanism")
         stray = _conclusion_lines_outside_sections(doc)
@@ -5951,12 +5954,12 @@ def case_every_h2_section_opens_with_exactly_one_conclusion_line():
             f"{len(unresolved)} not compared -- {note}")
 
 
-# The density cap governs the BASIC tier only (CLAUDE.md section 10); the
+# The density cap governs the BASIC tier only (REPORT-REQUIREMENTS.md section 10); the
 # advanced tier is exempt because that audience reads for the derivation. The
 # boundary is read off the document itself rather than listed, so a section
 # moved across it is scoped correctly without editing this test.
 #
-# CLAUDE.md section 10 defines the break exactly: "35 words or fewer up to its
+# REPORT-REQUIREMENTS.md section 10 defines the break exactly: "35 words or fewer up to its
 # first sentence-ending period (a period followed by a space or the tag's end;
 # ignore periods glued to digits, as in `$264.10` or `91.5%` -- a human reader
 # skips those too)". Glued means BETWEEN digits, which is why the "followed by
@@ -5977,7 +5980,7 @@ def _lead_sentence(text):
 
 
 def _over_the_density_cap(label, text):
-    """A "Nw/Aa" complaint string when `text`'s lead sentence blows CLAUDE.md
+    """A "Nw/Aa" complaint string when `text`'s lead sentence blows REPORT-REQUIREMENTS.md
     section 10's 35-word / 1-aside cap, else None."""
     lead = _lead_sentence(text)
     words = len(lead.split())
@@ -6055,7 +6058,7 @@ def case_basic_tier_verdict_lines_stay_inside_the_density_cap():
 
     over = [o for o in over if o]
     assert not over, (
-        "basic-tier lead sentences over CLAUDE.md section 10's density cap "
+        "basic-tier lead sentences over REPORT-REQUIREMENTS.md section 10's density cap "
         f"(35 words, 1 aside): {over}")
     return (f"every one of the {len(basic_sections)} basic-tier sections' lead sentences "
             f"({len(lines)} .verdict, {len(headings)} in-heading, {len(teasers)} .teaser) "
@@ -6139,7 +6142,7 @@ def case_the_two_structural_guards_reject_the_defects_they_exist_to_catch():
         "a lead sentence ending on a figure is not being broken at its own period"
     assert _over_the_density_cap(".verdict", ends_on_a_figure) is None, \
         "a 9-word lead ending on a figure is reported over the 35-word density cap"
-    # The glued-to-digits exemption CLAUDE.md section 10 actually names survives.
+    # The glued-to-digits exemption REPORT-REQUIREMENTS.md section 10 actually names survives.
     glued = "It cost $264.10 over 91.5% of the days" + tail
     assert _lead_sentence("It cost $264.10 today.") == "It cost $264.10 today.", \
         "a period between two digits is being treated as a sentence break"
@@ -7004,7 +7007,7 @@ _FIXED_PROSE_ONE_LINE_TAGS = ("b", "h2", "h3", "li", "p", "span", "thead", "tr")
 _FIXED_PROSE_ONE_LINE_DIV_CLASSES = frozenset({"card", "note", "lbl", "big"})
 
 # The ONE deliberate multi-line prose element in today's template: the s14
-# provenance paragraph (CLAUDE.md section 11) opens here and closes two source
+# provenance paragraph (REPORT-REQUIREMENTS.md section 11) opens here and closes two source
 # lines later. Its continuation lines each carry enough fixed prose to be
 # checked individually, so nothing in it escapes the gate; anything else
 # spanning lines must be listed here deliberately or fail.
@@ -7152,22 +7155,22 @@ def case_template_fixed_prose_lines_all_appear_in_the_published_page():
 # ---------------------------------------------------------------------------
 # ISSUE #199: THE TOU PALETTE'S RANKING-SCALE REUSE IS A NAMED, CLOSED LIST.
 #
-# CLAUDE.md section 10 sanctions the TOU tokens (--sop/--offpeak/--onpeak)
+# REPORT-REQUIREMENTS.md section 10 sanctions the TOU tokens (--sop/--offpeak/--onpeak)
 # doing double duty as a good/neutral/bad ranking scale, and names the exact
 # selectors that use them that way. Naming a closed list is only worth
 # anything if nothing can drift off it silently, so this pins the list both
 # directions: every ranking-tinted selector in report-template.html must be
-# named in CLAUDE.md, and every selector CLAUDE.md names must still exist in
+# named in REPORT-REQUIREMENTS.md, and every selector it names must still exist in
 # report-template.html. A new ranking-tinted component (or a retired one) now
 # has to update the rule in the same change instead of leaving the list stale.
-_CLAUDE_MD_RANKING_BLOCK_RE = re.compile(
+_REQUIREMENTS_RANKING_BLOCK_RE = re.compile(
     r"Sanctioned second use.*?(?=\n- Signature element:)", re.S)
 
 
-def _claude_md_ranking_selectors():
-    m = _CLAUDE_MD_RANKING_BLOCK_RE.search(CLAUDE_MD)
+def _requirements_ranking_selectors():
+    m = _REQUIREMENTS_RANKING_BLOCK_RE.search(REPORT_REQUIREMENTS_MD)
     assert m, (
-        "CLAUDE.md section 10 no longer has the 'Sanctioned second use -- "
+        "REPORT-REQUIREMENTS.md section 10 no longer has the 'Sanctioned second use -- "
         "ranking scale' bullet issue #199 added (or its wording changed "
         "enough that this pin's anchor regex no longer finds it) -- "
         "re-anchor this pin, don't delete it")
@@ -7176,7 +7179,7 @@ def _claude_md_ranking_selectors():
                  for tok in re.split(r"[,/]", raw)
                  if tok.strip().startswith(("tr.", ".pill."))}
     assert selectors, (
-        "CLAUDE.md section 10's ranking-scale bullet named no tr./.pill. "
+        "REPORT-REQUIREMENTS.md section 10's ranking-scale bullet named no tr./.pill. "
         "selectors -- the backtick list format changed; update this pin's "
         "parser to match")
     return selectors
@@ -7203,22 +7206,22 @@ def _template_ranking_selectors():
     return selectors
 
 
-def case_ranking_scale_selectors_match_claude_md():
-    claude_selectors = _claude_md_ranking_selectors()
+def case_ranking_scale_selectors_match_report_requirements():
+    required_selectors = _requirements_ranking_selectors()
     template_selectors = _template_ranking_selectors()
-    missing_from_claude = template_selectors - claude_selectors
-    missing_from_template = claude_selectors - template_selectors
-    assert not missing_from_claude, (
-        f"report-template.html tints {sorted(missing_from_claude)} with a "
+    missing_from_requirements = template_selectors - required_selectors
+    missing_from_template = required_selectors - template_selectors
+    assert not missing_from_requirements, (
+        f"report-template.html tints {sorted(missing_from_requirements)} with a "
         "ranking color (--sop/--offpeak/--onpeak reused as good/neutral/bad) "
-        "but CLAUDE.md section 10's sanctioned list does not name them -- "
+        "but REPORT-REQUIREMENTS.md section 10's sanctioned list does not name them -- "
         "add the new component to the rule (issue #199)")
     assert not missing_from_template, (
-        f"CLAUDE.md section 10 names {sorted(missing_from_template)} as "
+        f"REPORT-REQUIREMENTS.md section 10 names {sorted(missing_from_template)} as "
         "ranking-scale selectors but report-template.html no longer has "
         "them -- update the rule to match the retired markup")
-    return (f"{len(claude_selectors)} ranking-scale selectors agree between "
-            "CLAUDE.md section 10 and report-template.html")
+    return (f"{len(required_selectors)} ranking-scale selectors agree between "
+            "REPORT-REQUIREMENTS.md section 10 and report-template.html")
 
 
 # The section-7 one-pipeline sentence, read OUT of the template instead of
@@ -8423,7 +8426,7 @@ CASES = [
     case_every_on_peak_bracket_on_the_page_is_the_rates_one,
     case_glossary_figures_match_the_artifacts_that_derive_them,
     case_template_fixed_prose_lines_all_appear_in_the_published_page,
-    case_ranking_scale_selectors_match_claude_md,
+    case_ranking_scale_selectors_match_report_requirements,
     case_live_template_markup_never_names_a_free_fix_the_household_lacks,
     case_the_free_fix_naming_guard_rejects_the_claims_it_exists_to_catch,
     case_the_fixed_prose_guard_rejects_the_drift_it_exists_to_catch,
@@ -8474,6 +8477,296 @@ def case_named_equipment_tables_match_their_cost_and_panel_denominators():
 
 
 CASES.append(case_named_equipment_tables_match_their_cost_and_panel_denominators)
+
+
+# ---------------------------------------------------------------------------
+# ISSUE #321: FIGURES AND LIMITS THE PAGE STATES BESIDE ITS HEADLINES.
+#
+# Each expectation below is built here from the committed artifact, with this
+# file's own formatting, and never through report_tokens.py. A page that
+# drops a limit, or keeps a figure its artifact no longer holds, fails.
+# ---------------------------------------------------------------------------
+def _data(name):
+    return json.loads((ROOT / "data" / name).read_text())
+
+
+def _long_date(iso):
+    d = dt.date.fromisoformat(iso.split(" ")[0])
+    return f"{calendar.month_name[d.month]} {d.day}, {d.year}"
+
+
+def _signed_cents(v):
+    return f"+${v:,.2f}" if v > 0 else (f"−${-v:,.2f}" if v < 0 else "$0.00")
+
+
+def _issue_321_expectations():
+    """[(what, sentence fragment the page must carry)]."""
+    out = []
+    # -- battery NPV (finding 9)
+    mc = _data("deep_results.json")["monte_carlo"]
+    out.append(("Monte Carlo median NPV",
+                f"Median ten-year NPV at a 4% discount is +${mc['npv10_at_4pct_median']:,}."))
+    out.append(("Monte Carlo attribution",
+                "The simulation varies only escalation, fade and installed price"))
+    # -- Powerwall site limit (finding 1)
+    pk = _data("package_results.json")
+    site, mid = pk["site_constraints"], pk["packages"]["MID"]
+    assert site["interconnection_verdict"].startswith("FAILS"), site["interconnection_verdict"]
+    assert site["installed_payback_status"] == "not_determined"
+    assert sorted(site["panel_tests_failed"]) == ["busbar_120_percent_ampacity_leg",
+                                                  "sum_of_breakers_rule"]
+    assert site["panel_tests_not_determined"] == ["busbar_120_percent_position_leg"]
+    assert site["alternative_connections_priced"] is False
+    count = {4: "four"}[len(site["alternative_connections"])]
+    out.append(("site limit",
+                "The modeled load-side connection fails this panel as it stands. Installed "
+                "payback is not determined until a supported connection has a quote."))
+    out.append(("site limit detail",
+                f"The {site['backfeed_breaker_a']:g} A battery breaker is "
+                f"{site['busbar_backfeed_shortfall_a']:g} A over the 120% busbar allowance of "
+                "this panel, and the sum-of-breakers test also fails. The breaker-position "
+                f"test is not determined. The record lists {count} alternative connections "
+                "and prices none."))
+    basis = mid["payback_load_basis"]
+    assert basis["battery_alone_payback_evening_only_yr"] == "baseline_load_before_free_fix"
+    assert mid["dispatch_policy_comparison"]["evening_only_payback_after_free_fix_yr"] is None
+    out.append(("evening-only basis",
+                f"Evening-only dispatch takes about {mid['battery_alone_payback_evening_only_yr']} "
+                "years on the load before the free change, so it compares with "
+                f"{mid['battery_alone_payback_yr']} years, not "
+                f"{mid['battery_alone_payback_post_fix_yr']}. Its payback after the free change "
+                "is not determined."))
+    # -- tariff stress (finding 2)
+    st = _data("tou_structure_stress.json")
+    assert st["settlement_modeled"] is False
+    assert st["scenarios_with_balance_below_fixed_charge"] == ["midday_sop_narrowed"]
+    sc = st["scenarios"]
+    mid_sc = sc["midday_sop_narrowed"]
+    out.append(("stress column label",
+                "<th>Change in signed annual credit balance before settlement (negative = lower)</th>"))
+    out.append(("stress negative balance",
+                "the implied post-package balance is "
+                f"−${-mid_sc['post_package_signed_balance_usd']:,.2f}. That is "
+                f"${-mid_sc['post_package_balance_minus_fixed_charge_usd']:,.2f} below the "
+                f"${st['annual_fixed_charge_usd']:,.2f} annual fixed charge, so it is not a "
+                "payable bill; the settled amount is not determined."))
+    out.append(("stress other balances",
+                "leave balances of "
+                f"${sc['onpeak_widened']['post_package_signed_balance_usd']:,.2f} and "
+                f"${sc['onpeak_shifted_later']['post_package_signed_balance_usd']:,.2f}, above that charge."))
+    out.append(("stress deltas",
+                f"lowers the balance by ${-sc['onpeak_widened']['total_package_impact_usd']:,.2f}/yr; "
+                "narrowing midday super-off-peak lowers it by "
+                f"${-mid_sc['total_package_impact_usd']:,.2f}/yr."))
+    # -- grandfathering (finding 3)
+    nem = _data("nem3_grandfathering.json")
+    rng = nem["grandfathering_value_range_usd_per_yr"]
+    assert nem["settlement_modeled"] is False and nem["settled_value"] == "not_determined"
+    assert rng["range_sources_count"] == 1
+    bracket = f"${rng['low']:,.2f}–${rng['high']:,.2f}/yr"
+    out.append(("grandfathering label, section 0", f"a pre-settlement scenario value of {bracket}"))
+    out.append(("grandfathering label, section 8", f"at a pre-settlement {bracket}"))
+    out.append(("grandfathering label, section 13 heading",
+                f"grandfathering value before settlement: {bracket}"))
+    out.append(("grandfathering range source",
+                f"The ${rng['range_width_usd_per_yr']:,.2f} width of the range has one source"))
+    out.append(("grandfathering settlement limit",
+                "are not modeled, so the settled value is not determined."))
+    cca = _data("cca_bundled_counterfactual.json")["direction_a_cca_repriced_at_bundled"]
+    out.append(("CCA excluded credits",
+                f"It excludes ${-cca['excluded_net_export_cca_credit_usd']:,.2f} of CEA export "
+                f"credits in {cca['excluded_net_export_cells']} net-export cells and "
+                f"${-cca['excluded_mixed_sign_cca_usd']:,.2f} in "
+                f"{cca['excluded_mixed_sign_cells']} mixed-sign cells"))
+    # -- EV shift (finding 5)
+    br = _data("behavior_rebuild.json")
+    if not br["detection"].get("not_applicable"):
+        a, b, c = (br["scenario_assumptions"][k] for k in "abc")
+        for s in (a, b):
+            assert s["kind"] == "compliance scenario"
+            assert s["trip_deadline_enforced"] is False
+            assert s["vehicle_availability_modeled"] is False
+        assert b["selection"] == "single seeded draw" and b["selection_draws_run"] == 1
+        assert c["movable_share_basis"] == "assumed" and c["appliances_identified"] is False
+        da, db = a["shift_delay"], b["shift_delay"]
+        hours = da["delay_hours_per_kwh"]
+        window = f"{_long_date(br['window']['start'])} to {_long_date(br['window']['end'])}"
+        out += [
+            ("EV compliance label",
+             "Both figures are compliance scenarios. The model applies the charger power cap "
+             "and conserves energy; it applies no trip deadline and no vehicle-availability check."),
+            ("EV sessions moved",
+             f"The full case moves {da['kwh_moved']:,.1f} kWh held by {da['pools_moved']} of the "
+             f"{a['sessions_detected']} sessions."),
+            ("EV delay distribution",
+             f"has a median of {hours['median']:g} hours, a 90th percentile of {hours['p90']:g} "
+             f"and a maximum of {hours['max']:g}."),
+            ("EV long delays",
+             f"It places {da['kwh_delayed_over_12h']:,.1f} kWh more than 12 hours later and "
+             f"{da['kwh_delayed_over_24h']:,.1f} kWh more than 24 hours later."),
+            ("EV backward placement",
+             f"places {da['kwh_placed_earlier_than_source']:,.1f} kWh earlier than its source."),
+            ("EV seeded draw",
+             f"It selects {b['sessions_selected']} of the {b['sessions_detected']} sessions, and "
+             f"{db['pools_moved']} of them hold the {db['kwh_moved']:,.1f} kWh it moves."),
+            ("house-load assumed share",
+             f"The {c['movable_share'] * 100:g}% house-load case moves "
+             f"{c['house_shift_delay']['kwh_moved']:,.1f} kWh on an assumed share, with no "
+             "appliance identified."),
+            ("session-count window",
+             f"{br['detection']['sessions']} charging sessions and "
+             f"{br['detection']['ev_kwh_total']:,.0f} kWh across the model window, {window}."),
+        ]
+    billed = br["baseline"]["actual_billed_window"]
+    assert billed["same_window_as_model"] is False
+    bill_window = f"{_long_date(billed['start'])}–{_long_date(billed['end'])}"
+    actual = f"${br['baseline']['actual_billed']:,}"
+    out += [
+        ("actual bill window, card", f"from a complete {billed['days']}-day bill audit, {bill_window}</div>"),
+        ("actual bill window, section 4", f"the actual {actual}/yr bill for {bill_window}."),
+        ("actual bill window, section 7", f"complete {billed['days']}-day audit, {bill_window}.</b>"),
+        ("actual bill window, free package", f"The {actual} actual covers {bill_window}, a different window"),
+        ("actual bill window, storage package",
+         f"The {actual} actual covers a different window, {bill_window}, and is not directly comparable"),
+        ("actual bill window, package math", f"the {actual} bill total for {bill_window} in"),
+        ("actual bill window, bill validation", f"total {actual} for {bill_window} ("),
+    ]
+    # -- electrification on one price basis (finding 10)
+    hp = _data("heat_pump_conversion.json")
+    endgame = _data("all_electric_endgame.json")
+    if hp.get("applicable") is False or endgame.get("applicable") is False:
+        # household.has_gas is false: both generators publish a stub, and the
+        # electrification section does not apply to this household.
+        return out + _issue_321_ledger_production_and_plan_expectations()
+    matched = hp["payback_matched_june2026_basis"]
+    assert hp["price_basis"]["matched_june2026_basis"]["single_rate_vintage"] is True
+    nets = [matched[k]["annual_net_savings_usd"] for k in ("central_3.5", "high_4.2", "low_2.8")]
+    flips = [k for k in matched if matched[k]["net_savings_sign_changes_vs_published_basis"]]
+    assert flips == ["low_2.8"], flips
+    gas = hp["gas_savings_annual_usd_matched_june2026_basis"]
+    eg = endgame["matched_june2026_basis"]
+    joint = eg["complete_transition_payback"]
+    out += [
+        ("mixed price basis",
+         "Electricity uses June 1, 2026 rates, so the published results mix rate dates."),
+        ("matched gas saving", f"the same gas costs ${gas:,.2f}/yr."),
+        ("matched furnace net savings",
+         f"with ${gas:,.2f} of avoided gas, the same cases give {_signed_cents(nets[0])}/yr at "
+         f"COP 3.5, {_signed_cents(nets[1])}/yr at COP 4.2, and {_signed_cents(nets[2])}/yr at "
+         "COP 2.8. The COP 2.8 case changes sign."),
+        ("matched basis limitation",
+         "That basis applies one June 2026 gas price to therms burned mostly in winter. It is "
+         "not a forecast"),
+        ("matched furnace paybacks",
+         "On the matched June 2026 basis they are "
+         f"{matched['central_3.5']['standalone']['payback_years']} and "
+         f"{matched['central_3.5']['marginal_over_ac_replacement']['payback_years']} years."),
+        ("matched final-step payback",
+         "On the matched June 2026 basis it is "
+         f"{matched['central_3.5']['standalone']['payback_years']} years."),
+        ("matched joint result",
+         "On the matched June 2026 basis the joint saving is "
+         f"${joint['combined_annual_net_savings_usd']:,.2f}/yr and the payback "
+         f"{joint['payback_years']} years; the conversion order is unchanged."),
+        ("matched naive sum",
+         f"On the matched basis the sum is ${eg['water_heater']['annual_net_savings_usd']:,.2f} "
+         f"plus ${eg['furnace_central_cop_3_5']['annual_net_savings_usd']:,.2f}, or "
+         f"${joint['naive_summed_annual_net_savings_usd']:,.2f}/yr, and the overlap is "
+         f"${eg['tier_interaction_overstatement_usd']:,.2f}/yr."),
+        ("matched over-AC payback",
+         f"({matched['central_3.5']['marginal_over_ac_replacement']['payback_years']} years on "
+         "the matched basis)"),
+    ]
+    assert eg["order_changes_vs_published_basis"] is False
+    return out + _issue_321_ledger_production_and_plan_expectations()
+
+
+def _issue_321_ledger_production_and_plan_expectations():
+    out = []
+    # -- bill corpus counts and the export's zero rows (finding 7)
+    mode = _data("bill_decomposition.json")["billing_mode"]
+    finding = mode["finding"]
+    out.append(("deferral count",
+                f"Each of the other {finding['statements_accruing']} contains a deferral sentence"))
+    out.append(("export reconciliation count",
+                f"All {finding['statements_scanned']} statements reconcile to that export with a "
+                f"${mode['billing_history_export_reconciliation']['max_abs_residual_usd']:,.2f} difference"))
+    changed = finding["what_changed_and_when"]["the_presentation_changed_on"]
+    early = [r for r in mode["billing_history_export_reconciliation"]["rows"]
+             if r["statement_date"] < changed]
+    nonzero = [r for r in early if r["export_current_charges_usd"] != 0]
+    assert len(nonzero) == 1, f"the page names one nonzero early export row; found {nonzero}"
+    row = nonzero[0]
+    assert row["export_current_charges_usd"] == row["california_climate_credit_usd"]
+    out.append(("export zero rows",
+                f"every statement through {_long_date(early[-1]['statement_date'])}, with one "
+                f"exception. The {_long_date(row['statement_date'])} row shows "
+                f"−${-row['export_current_charges_usd']:,.2f}, that statement's California "
+                "Climate Credit."))
+    # -- archived ledger (finding 11)
+    tu = _data("extra_results.json")["provenance"]
+    assert tu["keys"]["trueup"]["kind"] == "archived_record"
+    assert tu["trueup_arithmetic_check"]["equals_archived_net"] is True
+    out.append(("archived ledger",
+                "ledger amounts are arithmetically consistent: $1,005.31 charges less $492.91 "
+                f"credits equals ${tu['trueup_arithmetic_check']['charges_minus_credits_usd']:,.2f}. "
+                "They are an archived record; no committed bill artifact reproduces them."))
+    # -- production sources (finding 12)
+    spread = _data("uncertainty_results.json")["inputs"]["production_measurement_spread"]
+    assert spread["stats"]["source_independence"] == "not determined"
+    assert spread["stats"]["prod_sigma_status"].startswith("assumed sensitivity")
+    out.append(("assumed production sensitivity",
+                "an assumed production sensitivity. That sensitivity uses a standard deviation of "
+                f"{spread['sd'] * 100:.2f}%, the one annual difference between the PVOutput and "
+                "Enphase totals; it is not a measured error distribution, and the independence "
+                "of the two series is not determined."))
+    # -- plan tool agreement (finding 6). The tool column is read off this
+    # page's own section 3 table, the plan totals off the artifact.
+    with open(ROOT / "data" / "plan_results.csv", newline="") as f:
+        bundled = {r["plan"]: float(r["total"]) for r in csv.DictReader(f)
+                   if r["provider"] == "SDGE"}
+    tool = {}
+    for plan, cell in re.findall(r"<tr[^>]*><td>([A-Z0-9-]+)[^<]*</td>(?:<td>[^<]*</td>){3}"
+                                 r"<td>\$([\d,]+\.\d\d)",
+                                 HTML[HTML.index('<h2 id="s3">'):HTML.index('<h2 id="s4">')]):
+        tool[plan] = float(cell.replace(",", ""))
+    assert len(tool) == 4, f"section 3 should print four tool totals, found {tool}"
+    gaps = [bundled[p] / tool[p] - 1 for p in tool]
+    assert min(gaps) > 0
+    assert sorted(tool, key=tool.get) == sorted(tool, key=bundled.get), "tool and model rank differently"
+    span = f"{min(gaps) * 100:.1f}% to {max(gaps) * 100:.1f}% above the tool totals on the four overlapping plans"
+    out.append(("plan tool gap, section 3", f"The modeled bundled totals are {span}; the cause "
+                                            "of that difference is not determined."))
+    out.append(("plan tool gap, section 1", f"modeled bundled totals are {span} ("))
+    return out
+
+
+def case_issue_321_limits_and_figures_match_their_artifacts():
+    expectations = _issue_321_expectations()
+    missing = [(what, text) for what, text in expectations if text not in HTML]
+    assert not missing, (
+        "the report does not carry these artifact-derived statements:\n"
+        + "\n".join(f"  {what}: {text!r}" for what, text in missing))
+    # The site limit sits beside every post-change payback statement.
+    site = ("The modeled load-side connection fails this panel as it stands. Installed "
+            "payback is not determined until a supported connection has a quote.")
+    paragraphs = [m.group(0) for m in re.finditer(r"<(p|li|div class=\"card\")\b.*?</(?:p|li|div)>", HTML, re.S)]
+    lone = [p[:120] for p in paragraphs
+            if re.search(r"\b6\.1[ -]y(?:ea)?r", p) and "class=\"verdict\"" not in p
+            and "<td>" not in p and site not in p]
+    assert not lone, f"a 6.1-year payback statement stands without the site limit: {lone}"
+    assert HTML.count(site) >= 7, f"the site limit appears {HTML.count(site)} times"
+    # Retired wording must not return.
+    for old in ("within 1% on every overlapping plan", "reconciles exactly",
+                "the measured PVOutput–Enphase production spread",
+                "Escalation and dispatch policy drive the result",
+                "Annual bill change (negative = lower)"):
+        assert old not in HTML, f"superseded wording survives in the report: {old!r}"
+    return (f"{len(expectations)} artifact-derived statements are present, and every "
+            "6.1-year payback statement outside a verdict line or table carries the site limit")
+
+
+CASES.append(case_issue_321_limits_and_figures_match_their_artifacts)
 
 
 def main():
