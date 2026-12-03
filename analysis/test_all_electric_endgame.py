@@ -1797,10 +1797,13 @@ def case_build_threads_the_capped_daily_shape_into_the_joint_furnace_rebill():
     _, _, floor_therms_annual = A.floor_savings_by_period(iso)
     ann_wh_kwh_headline = (floor_therms_annual * hpc.KWH_PER_THERM * A.GAS_WH_UEF
                            / A.HPWH_UEF_SCENARIOS["central_3.88"])
+    # ... and the SAME statement schedule for the water heater's load.
+    wh_day_therms = A.water_heater_electric_schedule(
+        d, A.water_heater_statement_days(iso))["therms_by_electric_day"]
     capped_joint = A.joint_electric_cost_scenario(
-        d, furnace_iso_capped, furnace_cop, ann_wh_kwh_headline)
+        d, furnace_iso_capped, furnace_cop, ann_wh_kwh_headline, wh_day_therms)
     uncapped_joint = A.joint_electric_cost_scenario(
-        d, furnace_iso_uncapped, furnace_cop, ann_wh_kwh_headline)
+        d, furnace_iso_uncapped, furnace_cop, ann_wh_kwh_headline, wh_day_therms)
     assert round(joint["electric_cost_increase_usd"], 2) == round(capped_joint["electric_cost_increase_usd"], 2), (
         joint, capped_joint)
     assert capped_joint["electric_cost_increase_usd"] != uncapped_joint["electric_cost_increase_usd"], (
@@ -2104,8 +2107,9 @@ def case_water_heater_share_sensitivity_synthetic_never_reports_a_fourth_scenari
     benchmark_incompatibility_check fix) would leave CI green. This builds a
     small synthetic 12-period gas fixture (no household archive needed) and
     a synthetic electric frame (_synthetic_frame), with dryer/cooking
-    benchmark ranges deliberately set so their own high ends (70% + 50% =
-    120%) exceed 100% of the floor -- the SAME implausible-combination shape
+    benchmark ranges deliberately set so their own high ends (102.2 + 73 =
+    175.2 therms/yr) exceed the 146-therm floor (0.4 therms/day x 365 days,
+    none of it capped by a 20-therm statement) -- the SAME implausible-combination shape
     the real archive happens to exhibit, reproduced here archive-
     independently so this regression is caught even when the private
     archive is absent."""
@@ -2114,11 +2118,12 @@ def case_water_heater_share_sensitivity_synthetic_never_reports_a_fourth_scenari
         d = _synthetic_frame(n_days=10)
         iso = {"floor_therms_per_day": 0.4}
         result = A.water_heater_share_sensitivity(
-            iso, d, dryer_pct_of_floor_range=[50.0, 70.0],
-            cooking_pct_of_floor_range=[40.0, 50.0], headline_uef="central_3.88")
+            iso, d, dryer_therms_yr_range=[73.0, 102.2],
+            cooking_therms_yr_range=[58.4, 73.0], headline_uef="central_3.88",
+            regression_floor_therms_yr=146.0)
     assert set(result["scenarios"]) == {
-        "100pct_full_floor", "72pct_if_dryer_present_at_benchmark_low",
-        "21pct_if_dryer_present_at_benchmark_high"}, result["scenarios"]
+        "100pct_full_floor", "if_dryer_present_at_benchmark_low",
+        "if_dryer_present_at_benchmark_high"}, result["scenarios"]
     for key in result["scenarios"]:
         assert "residual" not in key, (
             "no impossible 0%-share/residual entry may appear among scenarios", key)
@@ -2140,7 +2145,9 @@ def case_water_heater_share_sensitivity_synthetic_never_reports_a_fourth_scenari
 @case
 def case_water_heater_share_sensitivity_reports_three_scenarios():
     """Issue #20: exactly THREE
-    live scenarios are reported -- 100%/72.3%/21.2% -- never a fourth
+    live scenarios are reported -- the whole 134.20-therm allocated floor,
+    and that floor less a 38-therm and a 108-therm dryer (96.20 and 26.20
+    therms: 71.68% and 19.52% of it) -- never a fourth
     "0%-share" scenario with its own $0.00/yr payback row. A prior version
     published such a scenario (the dryer's and cooking's own high-end
     benchmarks combined) as though a zero water-heater share were a live
@@ -2151,21 +2158,26 @@ def case_water_heater_share_sensitivity_reports_three_scenarios():
     d = br.load()
     iso = hpc.isolate_heating_therms()
     result = A.water_heater_share_sensitivity(
-        iso, d, dryer_pct_of_floor_range=[27.7, 78.8],
-        cooking_pct_of_floor_range=[29.2, 43.8], headline_uef="central_3.88")
+        iso, d, dryer_therms_yr_range=[38, 108],
+        cooking_therms_yr_range=[40, 60], headline_uef="central_3.88",
+        regression_floor_therms_yr=137)
     scenarios = result["scenarios"]
     assert set(scenarios) == {
-        "100pct_full_floor", "72pct_if_dryer_present_at_benchmark_low",
-        "21pct_if_dryer_present_at_benchmark_high"}, scenarios
+        "100pct_full_floor", "if_dryer_present_at_benchmark_low",
+        "if_dryer_present_at_benchmark_high"}, scenarios
     shares = {k: v["water_heater_share"] for k, v in scenarios.items()}
     assert shares["100pct_full_floor"] == 1.0
-    assert abs(shares["72pct_if_dryer_present_at_benchmark_low"] - 0.723) < 0.001
-    assert abs(shares["21pct_if_dryer_present_at_benchmark_high"] - 0.212) < 0.001
+    assert shares["if_dryer_present_at_benchmark_low"] == 0.7168, shares    # 96.20 / 134.20
+    assert shares["if_dryer_present_at_benchmark_high"] == 0.1952, shares   # 26.20 / 134.20
+    therms = {k: (v["dryer_therms_yr"], v["floor_therms_annual"]) for k, v in scenarios.items()}
+    assert therms == {"100pct_full_floor": (0.0, 134.2),
+                      "if_dryer_present_at_benchmark_low": (38.0, 96.2),
+                      "if_dryer_present_at_benchmark_high": (108.0, 26.2)}, therms
     assert "bound" not in result["basis"].lower() or "not a proven" in result["basis"].lower(), (
         "the basis text must not claim these scenarios are a proven bound")
     # a smaller share must give strictly smaller savings and a longer payback
     full = scenarios["100pct_full_floor"]
-    low = scenarios["21pct_if_dryer_present_at_benchmark_high"]
+    low = scenarios["if_dryer_present_at_benchmark_high"]
     assert low["floor_savings_annual_usd"] < full["floor_savings_annual_usd"]
     assert low["annual_net_savings_usd"] < full["annual_net_savings_usd"]
     assert (low["payback"]["central_install"]["payback_years"]
@@ -2177,10 +2189,11 @@ def case_water_heater_share_sensitivity_reports_three_scenarios():
 
 @case
 def case_benchmark_incompatibility_check_flags_implausible_on_real_archive():
-    """On this household's real 137-therm/yr floor, the dryer benchmark's
-    own high end (78.8% of the floor) plus the cooking benchmark's own high
-    end (43.8%, A.COOKING_THERMS_YR_RANGE = 40-60 therms/yr) together
-    exceed 100% of the floor (122.6%) -- benchmark_incompatibility_check
+    """The dryer benchmark's own high end (108 therms/yr) plus the cooking
+    benchmark's own high end (60, A.COOKING_THERMS_YR_RANGE = 40-60
+    therms/yr) total 168 therms/yr: more than the 134.20 floor therms the
+    statements hold and more than the regression's 137-therm floor (78.8% +
+    43.8% = 122.6% of it) -- benchmark_incompatibility_check
     must flag this as implausible for THIS (known-gas-water-heater)
     household, report the mechanical residual share (0.0) for
     transparency, and must NOT appear among `scenarios` or carry any
@@ -2189,13 +2202,19 @@ def case_benchmark_incompatibility_check_flags_implausible_on_real_archive():
     d = br.load()
     iso = hpc.isolate_heating_therms()
     result = A.water_heater_share_sensitivity(
-        iso, d, dryer_pct_of_floor_range=[27.7, 78.8],
-        cooking_pct_of_floor_range=[29.2, 43.8], headline_uef="central_3.88")
+        iso, d, dryer_therms_yr_range=[38, 108],
+        cooking_therms_yr_range=[40, 60], headline_uef="central_3.88",
+        regression_floor_therms_yr=137)
     check = result["benchmark_incompatibility_check"]
     assert check["verdict"] == "implausible_for_this_household", check
     assert check["mechanical_residual_water_heater_share"] == 0.0, check
     assert check["not_a_scenario"] is True
     assert "water heater" in check["note"].lower() and "known" in check["note"].lower()
+    assert (check["combined_therms_yr"], check["allocated_floor_therms_yr"],
+            check["regression_floor_therms_yr"]) == (168.0, 134.2, 137), check
+    assert (check["dryer_benchmark_high_pct_of_floor"], check["cooking_benchmark_high_pct_of_floor"],
+            check["combined_pct_of_floor"]) == (78.8, 43.8, 122.6), check
+    assert check["pct_of_floor_denominator"] == "regression_floor_therms_yr", check
     priced_fields = {"floor_savings_annual_usd", "electric_cost_increase_usd",
                      "annual_net_savings_usd", "payback", "water_heater_share"}
     assert not (priced_fields & set(check)), (
@@ -2219,8 +2238,9 @@ def case_benchmark_incompatibility_check_not_triggered_when_benchmarks_fit():
     d = br.load()
     iso = hpc.isolate_heating_therms()
     result = A.water_heater_share_sensitivity(
-        iso, d, dryer_pct_of_floor_range=[10.0, 20.0],
-        cooking_pct_of_floor_range=[5.0, 15.0], headline_uef="central_3.88")
+        iso, d, dryer_therms_yr_range=[13.7, 27.4],
+        cooking_therms_yr_range=[6.85, 20.55], headline_uef="central_3.88",
+        regression_floor_therms_yr=137)
     check = result["benchmark_incompatibility_check"]
     assert check["verdict"] == "not_triggered", check
     assert check["mechanical_residual_water_heater_share"] > 0.0, check
@@ -3083,8 +3103,8 @@ def case_sequencing_share_robustness_wired_into_build_on_real_archive():
     seq = out["sequencing_and_paybacks"]
     sr = seq["share_robustness"]
     assert set(sr["named_scenarios"]) == {
-        "100pct_full_floor", "72pct_if_dryer_present_at_benchmark_low",
-        "21pct_if_dryer_present_at_benchmark_high"}, sr
+        "100pct_full_floor", "if_dryer_present_at_benchmark_low",
+        "if_dryer_present_at_benchmark_high"}, sr
     assert sr["standalone_payback_ranking_same_across_named_scenarios"] is True, sr
     assert seq["standalone_payback_ranking"] == ["water_heater", "furnace"], seq
     assert seq["installation_order"] == "not_determined", seq
@@ -3100,7 +3120,7 @@ def case_sequencing_share_robustness_wired_into_build_on_real_archive():
             "water_heater" if wh_dominates else None), (key, entry)
         for retired in ("order", "last_step", "order_status"):
             assert retired not in entry, (key, retired)
-    low = sr["named_scenarios"]["21pct_if_dryer_present_at_benchmark_high"]
+    low = sr["named_scenarios"]["if_dryer_present_at_benchmark_high"]
     assert low["water_heater_annual_net_savings_usd"] < furnace_net, low
     assert low["annual_dominance"] == "does_not_hold", low
     assert sr["named_scenarios"]["100pct_full_floor"]["annual_dominance"] == "holds"
@@ -3120,7 +3140,7 @@ def case_sequencing_share_robustness_wired_into_build_on_real_archive():
 @case
 def case_sequencing_share_robustness_marginal_basis_wired_into_build_on_real_archive():
     """End to end on the furnace's marginal-over-AC-replacement cost. At the
-    21.2% share the furnace has the shorter payback, costs less ($4,098
+    high-dryer share the furnace has the shorter payback, costs less ($4,098
     against $4,200) and saves more per year: it dominates on the annual
     figures. The installation order there is still not_determined, as at the
     two higher shares, where the water heater has the shorter payback but
@@ -3132,14 +3152,14 @@ def case_sequencing_share_robustness_marginal_basis_wired_into_build_on_real_arc
     assert mb is not None, sr
     assert mb["furnace_payback_years_basis"] == "marginal_over_ac_replacement", mb
     assert mb["standalone_payback_ranking_same_across_named_scenarios"] is False, mb
-    lo = mb["named_scenarios"]["21pct_if_dryer_present_at_benchmark_high"]
+    lo = mb["named_scenarios"]["if_dryer_present_at_benchmark_high"]
     assert lo["standalone_payback_ranking"] == ["furnace", "water_heater"], lo
     assert lo["furnace_install_usd"] == out["furnace_conversion"]["install_cost_marginal_over_ac_usd"]
     assert lo["furnace_install_usd"] == 4098 and lo["water_heater_install_usd"] == 4200, lo
     assert lo["furnace_annual_net_savings_usd"] > lo["water_heater_annual_net_savings_usd"], lo
     assert lo["step_with_lower_cost_and_larger_annual_saving"] == "furnace", lo
     assert lo["installation_order"] == "not_determined", lo
-    for key in ("100pct_full_floor", "72pct_if_dryer_present_at_benchmark_low"):
+    for key in ("100pct_full_floor", "if_dryer_present_at_benchmark_low"):
         entry = mb["named_scenarios"][key]
         assert entry["standalone_payback_ranking"] == ["water_heater", "furnace"], entry
         assert entry["water_heater_install_usd"] > entry["furnace_install_usd"], entry
@@ -3149,7 +3169,7 @@ def case_sequencing_share_robustness_marginal_basis_wired_into_build_on_real_arc
     assert mb["crossover_water_heater_share"] > sr["crossover_water_heater_share"], (
         "the marginal-basis crossover share (a shorter furnace payback) must sit "
         "ABOVE the standalone-basis crossover share", sr, mb)
-    return (f"marginal basis: the furnace dominates annually at the 21.2% share and the order "
+    return (f"marginal basis: the furnace dominates annually at the high-dryer share and the order "
             f"is still not_determined (crossover at {mb['crossover_water_heater_share']:.4f} "
             f"share, vs {sr['crossover_water_heater_share']:.4f} on the standalone basis)")
 
@@ -3238,6 +3258,291 @@ def case_real_archive_residual_allocation_and_period_kinds():
     return (f"residual ${residual['residual_usd']} = printed less the joint saving; every statement's "
             "therms add back; December and January are 67.0 and 65.9 meter therms but 61 and 72 "
             "statement therms, under separate keys")
+
+
+def _two_statement_floor_fixture():
+    """Two 30-day statements, one flat price per therm (the 100-therm
+    allowance is never reached): April bills 20 therms, June bills 9.
+    At a 0.5-therm/day floor the regression wants 15 therms in each (30 a
+    year); April holds 15 and June only the 9 it billed, so the ALLOCATED
+    floor is 24 therms."""
+    rows, detail = [], []
+    for statement_date, period, therms in (
+            ("2025-05-02", "Apr 01, 2025 - Apr 30, 2025", 20.0),
+            ("2025-07-02", "Jun 01, 2025 - Jun 30, 2025", 9.0)):
+        rows.append((statement_date, period, therms, 50.0, 100.0))
+        detail += _single_segment_detail(
+            statement_date, period, period_days=30, therms=therms,
+            baseline_rate=2.0, nonbaseline_rate=2.4, energy_rate=0.5, other_fees_rate=0.12)
+    return _make_periods_df(rows), detail
+
+
+@case
+def case_named_dryer_therms_leave_the_allocated_floor_less_that_quantity():
+    """Hand calculation on _two_statement_floor_fixture(): the regression
+    floor is 30 therms, the allocated floor 24 (April 15 + June 9).
+      a 6-therm dryer leaves 24 - 6 = 18 therms: share 18/24 = 0.75,
+        April 15 x 0.75 = 11.25 and June 9 x 0.75 = 6.75
+      a 12-therm dryer leaves 24 - 12 = 12 therms: share 0.5
+    Every therm costs 2.00 + 0.50 + 0.12 = 2.62, so the three scenarios avoid
+    24 x 2.62 = 62.88, 18 x 2.62 = 47.16 and 12 x 2.62 = 31.44.
+    A percentage taken from the 30-therm regression floor (6/30 = 20%) and
+    applied to the 24 allocated therms would leave 19.2 and price a 4.8-therm
+    dryer. A dryer that takes the whole allocated floor stops the build."""
+    periods_df, detail = _two_statement_floor_fixture()
+    iso = {"floor_therms_per_day": 0.5}
+    with _GasDetailFixture(periods_df, detail):
+        assert abs(A.allocated_floor_therms(iso) - 24.0) < 1e-9
+        shares = A.water_heater_share_scenarios(iso, [6.0, 12.0])
+        assert shares == {
+            "100pct_full_floor": {"water_heater_share": 1.0, "dryer_therms_yr": 0.0},
+            "if_dryer_present_at_benchmark_low": {"water_heater_share": 0.75, "dryer_therms_yr": 6.0},
+            "if_dryer_present_at_benchmark_high": {"water_heater_share": 0.5, "dryer_therms_yr": 12.0},
+        }, shares
+        rows, usd, therms = A.floor_savings_by_period(iso, water_heater_share=0.75)
+        assert [r["floor_therms_attributed"] for r in rows] == [11.25, 6.75], rows
+        assert (therms, usd) == (18.0, 47.16), (therms, usd)
+        result = A.water_heater_share_sensitivity(
+            iso, _synthetic_frame(n_days=10), dryer_therms_yr_range=[6.0, 12.0],
+            cooking_therms_yr_range=[3.0, 5.0], headline_uef="central_3.88",
+            regression_floor_therms_yr=30.0)
+        for bad in (24.0, 25.0):
+            try:
+                A.water_heater_share_scenarios(iso, [6.0, bad])
+            except SystemExit as exc:
+                assert "zero-or-negative" in str(exc), exc
+            else:
+                raise AssertionError(f"a {bad}-therm dryer on a 24-therm floor was priced")
+    got = {k: (v["dryer_therms_yr"], v["allocated_floor_therms_yr"], v["floor_therms_annual"],
+               v["water_heater_share"], v["floor_savings_annual_usd"])
+           for k, v in result["scenarios"].items()}
+    assert got == {
+        "100pct_full_floor": (0.0, 24.0, 24.0, 1.0, 62.88),
+        "if_dryer_present_at_benchmark_low": (6.0, 24.0, 18.0, 0.75, 47.16),
+        "if_dryer_present_at_benchmark_high": (12.0, 24.0, 12.0, 0.5, 31.44),
+    }, got
+    check = result["benchmark_incompatibility_check"]
+    # 12 + 5 = 17 therms fit in the 24 allocated: residual share 1 - 17/24 = 0.292
+    assert (check["verdict"], check["mechanical_residual_water_heater_share"],
+            check["combined_therms_yr"]) == ("not_triggered", 0.292, 17.0), check
+    # the percentages are of the 30-therm regression floor, and are labeled so
+    assert (check["dryer_benchmark_high_pct_of_floor"], check["cooking_benchmark_high_pct_of_floor"],
+            check["pct_of_floor_denominator"]) == (40.0, 16.7, "regression_floor_therms_yr"), check
+    return ("a 6-therm dryer leaves 18 of 24 allocated floor therms ($47.16) and a 12-therm "
+            "dryer 12 ($31.44); the 30-therm regression floor sets no priced quantity")
+
+
+def _two_statement_schedule():
+    """Electric window 2026-01-05 to 2026-01-14 (_synthetic_frame). Statement
+    S1 holds 3 therms on each of 2025-01-05 and 2025-01-06, a year before the
+    window; S2 holds 1 therm on each of 2026-01-07 to 2026-01-10."""
+    s1 = [(dt.date(2025, 1, 5), 3.0), (dt.date(2025, 1, 6), 3.0)]
+    s2 = [(dt.date(2026, 1, 7) + dt.timedelta(days=i), 1.0) for i in range(4)]
+    return [("S1", s1), ("S2", s2)]
+
+
+@case
+def case_statement_therms_are_carried_into_the_electric_schedule():
+    """Hand calculation on _two_statement_schedule(), 10 therms in all,
+    converted at 10 kWh a therm (100 kWh):
+      S1's 6 therms land on 2026-01-05 and 2026-01-06, the window's days with
+        the same calendar date: 30 kWh each, 60 kWh for the statement
+      S2's 4 therms stay on their own dates: 10 kWh a day, 40 kWh
+      2026-01-11 to 2026-01-14 hold no statement day and get nothing
+    Read back from the series, S1 converts 60 / 10 = 6 therms and S2 4.
+    A load spread evenly over the ten days instead puts 10 kWh on every day:
+    S1's two days would convert 2 therms against the 6 its gas state removes,
+    and the per-statement check stops the build. A statement day with no
+    matching calendar date in the window stops it too."""
+    d = _synthetic_frame(n_days=10)
+    schedule = A.water_heater_electric_schedule(d, _two_statement_schedule())
+    by_day = schedule["therms_by_electric_day"]
+    assert {str(k): v for k, v in by_day.items() if v} == {
+        "2026-01-05": 3.0, "2026-01-06": 3.0, "2026-01-07": 1.0, "2026-01-08": 1.0,
+        "2026-01-09": 1.0, "2026-01-10": 1.0}, by_day
+    counts = [(s["statement_date"], s["therms"], s["days_on_the_same_date"],
+               s["days_on_the_same_calendar_date_of_the_electric_window"])
+              for s in schedule["by_statement"]]
+    assert counts == [("S1", 6.0, 0, 2), ("S2", 4.0, 4, 0)], counts
+
+    added, _ = A.build_wh_load_series(d, 100.0, by_day)
+    dates = d["dt"].dt.date
+    for key, series in added.items():
+        day_kwh = series.groupby(dates).sum()
+        got = [round(float(day_kwh[dt.date(2026, 1, 5) + dt.timedelta(days=i)]), 9) for i in range(10)]
+        assert got == [30.0, 30.0, 10.0, 10.0, 10.0, 10.0, 0.0, 0.0, 0.0, 0.0], (key, got)
+    jan5 = added["uniform"][dates == dt.date(2026, 1, 5)]
+    assert len(jan5) == 96 and abs(float(jan5.max()) - 30.0 / 96) < 1e-12 \
+        and abs(float(jan5.min()) - 30.0 / 96) < 1e-12, jan5.describe()
+
+    gas = [("S1", 6.0), ("S2", 4.0)]
+    state_rows = [{"statement_date": "S1", "water_heater_therms": 6.0},
+                  {"statement_date": "S2", "water_heater_therms": 4.0}]
+    electric = A.statement_electric_therms(d, added["uniform"], schedule, 10.0)
+    rows = A.statement_therms_comparison("water heater", gas, electric, 10.0, 10.0,
+                                         state_rows, "water_heater_therms")
+    assert [(r["gas_state_therms_removed"], r["electric_load_therms"], r["electric_load_kwh"],
+             r["difference_therms"]) for r in rows] == [(6.0, 6.0, 60.0, 0.0), (4.0, 4.0, 40.0, 0.0)], rows
+
+    even, _ = A.build_wh_load_series(d, 100.0)
+    spread = A.statement_electric_therms(d, even["uniform"], schedule, 10.0)
+    assert [round(e["electric_load_therms"], 9) for e in spread] == [2.0, 4.0], spread
+    try:
+        A.statement_therms_comparison("water heater", gas, spread, 10.0, 10.0,
+                                      state_rows, "water_heater_therms")
+    except SystemExit as exc:
+        assert "S1" in str(exc) and "not on one statement allocation" in str(exc), exc
+    else:
+        raise AssertionError("an evenly spread load passed the per-statement therm check")
+    # a gas state row that disagrees with the allocation stops the build as well
+    try:
+        A.statement_therms_comparison(
+            "water heater", gas, electric, 10.0, 10.0,
+            [{"statement_date": "S1", "water_heater_therms": 5.75}, state_rows[1]],
+            "water_heater_therms")
+    except SystemExit as exc:
+        assert "S1" in str(exc), exc
+    else:
+        raise AssertionError("a gas state row unlike the allocation passed the check")
+    try:
+        A.water_heater_electric_schedule(d, [("S3", [(dt.date(2025, 3, 1), 1.0)])])
+    except SystemExit as exc:
+        assert "no day with the same calendar date" in str(exc), exc
+    else:
+        raise AssertionError("a statement day with no destination in the electric window was placed")
+    try:
+        A.build_wh_load_series(d, 100.0, {dt.date(2025, 1, 5): 1.0})
+    except SystemExit as exc:
+        assert "days of the" in str(exc) and "electric window only" in str(exc), exc
+    else:
+        raise AssertionError("a schedule day outside the electric window was accepted")
+    return ("S1's 6 therms convert as 60 kWh on the two window days with its calendar dates and "
+            "S2's 4 as 40 kWh on its own; an even spread converts 2 therms for S1 and is refused")
+
+
+@case
+def case_flat_and_interval_estimates_are_described_as_different_conversions():
+    """The flat estimate's published kWh must be what its description says:
+    0.376 therms/day x 365 = 137.24 therms; x 0.8 = 109.792; x 29.3 kWh/therm
+    = 3,216.9; / COP 3.5 = 919.1 kWh, against 919 published. A 0.60 gas
+    efficiency would give 551 kWh and a whole floor 1,149: either stops the
+    build, as does a decomposition without the two inputs."""
+    A.check_flat_estimate_assumptions({"floor_therms_day": 0.376, "hpwh_kwh": 919})
+    for bad in ({"floor_therms_day": 0.376, "hpwh_kwh": 551},
+                {"floor_therms_day": 0.376, "hpwh_kwh": 1149},
+                {"hpwh_saving_yr": 205}):
+        try:
+            A.check_flat_estimate_assumptions(bad)
+        except SystemExit as exc:
+            assert "flat estimate" in str(exc), exc
+        else:
+            raise AssertionError(f"a flat estimate unlike its description passed: {bad}")
+    note = A.flat_vs_interval_gap_note(134.2, "central_3.88", -69.03)
+    for needed in ("price different conversions", "80% of the regression's non-heating floor",
+                   "efficiency 1)", "whole floor the statements hold (134.20 therms)",
+                   "efficiency of 0.6", "UEF of 3.88", "the $69.03 difference is not decomposed",
+                   "changes only the schedule"):
+        assert needed in note, (needed, note)
+    assert "SAME conversion" not in note and "same conversion" not in note, note
+    return "the gap note states each estimate's floor share and efficiency and that $69.03 is not decomposed"
+
+
+@case
+def case_real_archive_dryer_rows_statement_electricity_and_rounding_labels():
+    """End to end, against figures worked outside the generator.
+      dryer rows: the statements hold 134.20 floor therms, so a 38-therm
+        dryer leaves 96.20 and a 108-therm dryer 26.20, on the sensitivity
+        and the share robustness alike (both cost bases).
+      statement electricity: the 2026-06-01 statement's gas state removes
+        11.28 water-heater therms. Its 30 days, 2026-04-29 to 2026-05-28,
+        are re-read here from a freshly built uniform series: the kWh on
+        those days / (29.3 x 0.60 / 3.88 kWh per therm) must be 11.28, where
+        an even spread of 134.20 therms over 365 days gives 30 x 134.20 / 365
+        = 11.03. The 2025-07-30 statement's 32 days start 27 days before the
+        electric window; those 27 are placed on the window's same calendar
+        dates, and 365 - 27 = 338 statement days keep their date.
+      rounding: heating therms are quoted on the heat_pump_conversion.json
+        basis (141.05 allocated, 4.15 clipped on four statements, 205 -
+        141.05 - 4.15 = 59.80 on no statement)."""
+    _require_archive()
+    out = A.build()
+    wh = out["water_heater_conversion"]
+    scenarios = wh["water_heater_share_sensitivity"]["scenarios"]
+    assert wh["floor_therms_annual"] == 134.2, wh["floor_therms_annual"]
+    expected = {"100pct_full_floor": (0.0, 134.2, 1.0),
+                "if_dryer_present_at_benchmark_low": (38.0, 96.2, 0.7168),
+                "if_dryer_present_at_benchmark_high": (108.0, 26.2, 0.1952)}
+    for key, (dryer, left, share) in expected.items():
+        s = scenarios[key]
+        assert (s["dryer_therms_yr"], s["floor_therms_annual"], s["water_heater_share"],
+                s["allocated_floor_therms_yr"]) == (dryer, left, share, 134.2), (key, s)
+        assert round(s["allocated_floor_therms_yr"] - s["dryer_therms_yr"], 2) == s["floor_therms_annual"]
+        sr = out["sequencing_and_paybacks"]["share_robustness"]
+        for basis in (sr, sr["marginal_basis"]):
+            named = basis["named_scenarios"][key]
+            assert named["water_heater_share"] == share, (key, named)
+            assert named["water_heater_annual_net_savings_usd"] == s["annual_net_savings_usd"], (key, named, s)
+            assert named["water_heater_payback_years"] == s["payback"]["central_install"]["payback_years"]
+
+    alloc = out["therm_allocation"]
+    assert alloc["gas_and_electricity_use_the_same_therms_on_every_statement"] is True, alloc
+    wh_rows = alloc["by_appliance"]["water_heater"]["by_statement"]
+    state_rows = out["sequencing_and_paybacks"]["gas_states"]["by_statement"]
+    assert len(wh_rows) == len(state_rows) == 12
+    for row, state in zip(wh_rows, state_rows):
+        assert row["statement_date"] == state["statement_date"], (row, state)
+        assert row["gas_state_therms_removed"] == state["water_heater_therms"], (row, state)
+        assert abs(row["electric_load_therms"] - state["water_heater_therms"]) <= 0.01, (row, state)
+    for row, state in zip(alloc["by_appliance"]["furnace"]["by_statement"], state_rows):
+        assert row["gas_state_therms_removed"] == state["furnace_therms"], (row, state)
+        assert abs(row["electric_load_therms"] - state["furnace_therms"]) <= 0.01, (row, state)
+    june = next(r for r in wh_rows if r["statement_date"] == "2026-06-01")
+    assert (june["gas_state_therms_removed"], june["electric_load_therms"]) == (11.28, 11.28), june
+    assert round(30 * 134.20 / 365, 2) == 11.03
+    first = next(r for r in wh_rows if r["statement_date"] == "2025-07-30")
+    assert (first["statement_days"], first["days_on_the_same_date"],
+            first["days_on_the_same_calendar_date_of_the_electric_window"]) == (32, 5, 27), first
+    sched = alloc["water_heater_electric_schedule"]
+    assert (sched["statement_days"], sched["days_on_the_same_date"],
+            sched["days_on_the_same_calendar_date_of_the_electric_window"],
+            sched["electric_days_with_no_water_heater_load"]) == (365, 338, 27, 0), sched
+
+    d = br.load()
+    iso = hpc.isolate_heating_therms()
+    schedule = A.water_heater_electric_schedule(d, A.water_heater_statement_days(iso))
+    kwh_per_therm = 29.3 * 0.60 / 3.88
+    series, _ = A.build_wh_load_series(d, 134.20 * kwh_per_therm, schedule["therms_by_electric_day"])
+    dates = d["dt"].dt.date
+    for key, one in series.items():
+        in_june_statement = (dates >= dt.date(2026, 4, 29)) & (dates <= dt.date(2026, 5, 28))
+        assert round(float(one[in_june_statement].sum()) / kwh_per_therm, 2) == 11.28, key
+        assert abs(float(one.sum()) / kwh_per_therm - 134.20) < 1e-6, key
+    moved = (dates >= dt.date(2026, 6, 27)) & (dates <= dt.date(2026, 7, 23))
+    # 27 of the first statement's 32 days at 9 therms / 32 days
+    assert abs(float(series["uniform"][moved].sum()) / kwh_per_therm - 27 * 9.0 / 32) < 1e-3
+
+    rec = out["reconciliation"]
+    not_placed = rec["regression_heating_therms_not_allocated"]
+    assert (not_placed["allocated_heating_therms_yr"], not_placed["of_which_clipped_to_billed_therms_yr"],
+            not_placed["of_which_placed_on_no_statement_therms_yr"],
+            not_placed["not_allocated_therms_yr"]) == (141.05, 4.15, 59.8, 63.95), not_placed
+    assert not_placed["clipped_statements"] == [
+        "2025-10-29", "2026-04-30", "2026-06-01", "2026-06-30"], not_placed
+    assert "no statement and no rate" not in json.dumps(out), "clipped therms sit on dated statements"
+    assert "heat_pump_conversion.json" in not_placed["rounding"], not_placed
+    for states in (out["sequencing_and_paybacks"]["gas_states"],
+                   out["matched_june2026_basis"]["gas_states"]):
+        assert "rounded to a hundredth" in states["appliance_therms_rounding"], states
+    gap = rec["water_heater_vs_extended_results_gas_decomposition"]
+    assert gap["difference_decomposed"] is False and "different conversions" in gap["gap_note"], gap
+    assert (gap["old_estimate_assumptions"]["floor_share_converted"],
+            gap["old_estimate_assumptions"]["gas_water_heater_efficiency"],
+            gap["new_estimate_assumptions"]["floor_share_converted"],
+            gap["new_estimate_assumptions"]["gas_water_heater_efficiency"]) == (0.8, 1.0, 1.0, 0.6), gap
+    high = scenarios["if_dryer_present_at_benchmark_high"]
+    return (f"a 108-therm dryer leaves 26.20 therms (${high['floor_savings_annual_usd']} gas, "
+            f"{high['payback']['central_install']['payback_years']} yr); the 2026-06-01 statement "
+            "converts the 11.28 therms its gas state removes; heating therms quote one rounding basis")
 
 
 @case

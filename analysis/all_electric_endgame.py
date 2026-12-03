@@ -446,6 +446,14 @@ def third_end_use_gap(floor_therms_yr, cooking_fuel):
         "possible_cooking_pct_of_floor_range": [round(100 * lo_c_yr / floor_therms_yr, 1),
                                                 round(100 * hi_c_yr / floor_therms_yr, 1)],
         "possible_cooking_basis": COOKING_THERMS_YR_BASIS,
+        "pct_of_floor_denominator_therms_yr": floor_therms_yr,
+        "pct_of_floor_denominator": (
+            "the HDD regression's annual non-heating floor "
+            "(non_heating_floor_therms_yr). The share scenarios in "
+            "water_heater_conversion.water_heater_share_sensitivity do not use "
+            "these percentages: each subtracts the benchmark's therms from the "
+            "floor therms the statements hold "
+            "(water_heater_conversion.floor_therms_annual)"),
         "basis": ("external benchmark (HomeGuide/SlashPlan-class contractor "
                   "and DOE-adjacent usage guides, 2026), not measured for "
                   "this household and not evidence a dryer exists here -- "
@@ -824,14 +832,143 @@ WH_INCENTIVE_NOTE = ("SGIP (the CPUC program covering heat-pump water "
                      "list, re-cited not re-verified")
 
 
-def build_wh_load_series(d, ann_wh_kwh):
+ELECTRIC_SCHEDULE_RULE = (
+    "each statement day's allocated water-heater therms are converted to "
+    "electricity on that same date. The gas statements and the electric "
+    "interval year do not cover the same days: a statement day outside the "
+    "electric window is placed on the electric-window day with the same "
+    "calendar month and day. Each statement's replacement electricity is "
+    "therefore built from the therms its gas state removes")
+
+
+def water_heater_statement_days(iso, n_trailing=12, water_heater_share=1.0):
+    """[(statement_date, [(day, therms), ...]), ...]: the water heater's
+    allocated therms on every day of every statement in the fixed annual
+    window, from _floor_capped_days() with the arguments
+    floor_savings_by_period() and gas_removal_states() give it. These are the
+    therms the water-heater-removed gas state takes off each statement."""
+    trailing = _trailing_gas_periods(n_trailing)
+    floor_per_day = iso["floor_therms_per_day"]
+    return [(str(row["statement_date"]),
+             _floor_capped_days(row["period_start"], row["period_end"], floor_per_day,
+                                row["therms"], water_heater_share))
+            for _, row in trailing.iterrows()]
+
+
+def water_heater_electric_schedule(d, statement_days):
+    """Carries each statement's water-heater therms into the electric window
+    (ELECTRIC_SCHEDULE_RULE; CLAUDE.md section 1b: energy is moved to actual
+    destination intervals, not spread as an annual lump).
+
+    `statement_days` is water_heater_statement_days()'s output. A statement
+    day inside the electric window keeps its date. A day outside it goes to
+    the window's day with the same calendar month and day (29 February to
+    28 February when the window has no 29 February). The generator stops when
+    a day has no such destination.
+
+    Returns {"therms_by_electric_day": {date: therms},
+             "by_statement": [{"statement_date", "therms", "statement_days",
+                               "days_on_the_same_date",
+                               "days_on_the_same_calendar_date_of_the_electric_window",
+                               "placements": [(electric day, therms)]}]}.
+    Therms are unrounded; the placements of all statements sum to
+    therms_by_electric_day."""
+    electric_days = sorted(set(d["dt"].dt.date))
+    if not electric_days:
+        raise SystemExit("all_electric_endgame.py: d has no dates to place "
+                         "the water heater's load into")
+    in_window = set(electric_days)
+    by_month_day = {}
+    for day in electric_days:
+        by_month_day.setdefault((day.month, day.day), day)
+    therms_by_electric_day = dict.fromkeys(electric_days, 0.0)
+    by_statement = []
+    for statement_date, days in statement_days:
+        placements, same_date, same_calendar_date = [], 0, 0
+        for day, therms in days:
+            if day in in_window:
+                target = day
+                same_date += 1
+            else:
+                target = by_month_day.get((day.month, day.day))
+                if target is None and (day.month, day.day) == (2, 29):
+                    target = by_month_day.get((2, 28))
+                if target is None:
+                    raise SystemExit(
+                        f"all_electric_endgame.py: statement {statement_date} day "
+                        f"{day} has no day with the same calendar date in the "
+                        f"electric window ({electric_days[0]} to {electric_days[-1]}), "
+                        "so its water-heater therms cannot be converted to "
+                        "electricity on a real interval")
+                same_calendar_date += 1
+            therms_by_electric_day[target] += therms
+            placements.append((target, therms))
+        by_statement.append({
+            "statement_date": statement_date,
+            "therms": sum(t for _, t in days),
+            "statement_days": len(days),
+            "days_on_the_same_date": same_date,
+            "days_on_the_same_calendar_date_of_the_electric_window": same_calendar_date,
+            "placements": placements,
+        })
+    return {"therms_by_electric_day": therms_by_electric_day, "by_statement": by_statement}
+
+
+def furnace_statement_schedule(iso, n_trailing=12):
+    """The furnace's allocated heating therms per statement day, in the shape
+    water_heater_electric_schedule() returns, from
+    HPC.allocated_heating_days() with the arguments gas_removal_states() gives
+    it. heat_pump_conversion.build_hp_load_series() converts each day's
+    heating on that same date and nowhere else, so every placement keeps its
+    date: a statement day the electric window does not cover converts nothing,
+    and statement_therms_comparison() then reports the shortfall."""
+    by_day, by_statement = {}, []
+    for _, row in _trailing_gas_periods(n_trailing).iterrows():
+        context = f"{row['statement_date']} [{row['period']}]"
+        heat_days, _ = HPC.allocated_heating_days(
+            row["period_start"], row["period_end"], float(row["therms"]), iso, context)
+        for day, therms in heat_days:
+            by_day[day] = by_day.get(day, 0.0) + therms
+        by_statement.append({"statement_date": str(row["statement_date"]),
+                             "therms": sum(t for _, t in heat_days),
+                             "statement_days": len(heat_days),
+                             "placements": list(heat_days)})
+    return {"therms_by_electric_day": by_day, "by_statement": by_statement}
+
+
+def statement_electric_therms(d, series, schedule, kwh_per_therm):
+    """Per statement, the therms an added-load `series` actually converts:
+    the kWh the series holds on the electric days the statement's therms were
+    placed on, divided by `kwh_per_therm`. Read back from the SERIES that is
+    re-billed, not from the schedule it was built from, so it is evidence of
+    what the electric side prices. An electric day shared by two statement
+    days is split between them in proportion to their therms."""
+    day_kwh = series.groupby(d["dt"].dt.date).sum()
+    day_therms = schedule["therms_by_electric_day"]
+    out = []
+    for statement in schedule["by_statement"]:
+        kwh = sum(float(day_kwh.get(day, 0.0)) * therms / day_therms[day]
+                  for day, therms in statement["placements"] if day_therms[day] > 0)
+        out.append({"statement_date": statement["statement_date"],
+                    "electric_load_kwh": kwh,
+                    "electric_load_therms": kwh / kwh_per_therm})
+    return out
+
+
+def build_wh_load_series(d, ann_wh_kwh, day_therms=None):
     """Three added-Consumption Series (index-aligned to d), one per
     distribution scenario, mirroring heat_pump_conversion.build_hp_load_
     series's own solar-netting/interval-placement pattern but with a
-    DIFFERENT day-weighting: the water heater's own load runs at a roughly
-    constant daily rate (unlike HDD-driven heating), so each real calendar
-    day `d` covers gets an EQUAL share of ann_wh_kwh, not an HDD-weighted
-    one.
+    DIFFERENT day-weighting.
+
+    `day_therms` ({date: therms}, water_heater_electric_schedule()'s
+    therms_by_electric_day) gives each day the share of ann_wh_kwh its
+    allocated water-heater therms are of the year's: the statement allocation
+    the gas side removes, carried into the electric window. Only the
+    proportions are used, so a schedule built at a 100% share serves every
+    share. Without it each real calendar day `d` covers gets an EQUAL share
+    of ann_wh_kwh (a constant daily rate with no statement allocation
+    behind it); build() always supplies it.
 
       uniform         -- spread evenly across every interval of each day.
       super_off_peak  -- concentrated in each day's own super-off-peak
@@ -864,12 +1001,27 @@ def build_wh_load_series(d, ann_wh_kwh):
     if n_days == 0:
         raise SystemExit("all_electric_endgame.py: d has no dates to place "
                          "the water heater's load into")
-    kwh_per_day = ann_wh_kwh / n_days
+    if day_therms is None:
+        day_kwh = dict.fromkeys(unique_dates, ann_wh_kwh / n_days)
+    else:
+        outside = sorted(set(day_therms) - set(unique_dates))
+        total_therms = sum(day_therms.values())
+        if outside or total_therms <= 0 or min(day_therms.values()) < 0:
+            raise SystemExit(
+                "all_electric_endgame.py: the water heater's day schedule must "
+                "hold non-negative therms, some of them positive, on days of the "
+                f"electric window only (total {total_therms:g} therms; "
+                f"{len(outside)} days outside the window)")
+        day_kwh = {day: ann_wh_kwh * day_therms.get(day, 0.0) / total_therms
+                   for day in unique_dates}
     out = {"uniform": pd.Series(0.0, index=d.index),
            "super_off_peak": pd.Series(0.0, index=d.index),
            "on_peak": pd.Series(0.0, index=d.index)}
     fallback_days = {"super_off_peak": 0, "on_peak": 0}
     for day in unique_dates:
+        kwh_per_day = day_kwh[day]
+        if kwh_per_day == 0:
+            continue
         mask = dates == day
         n = int(mask.sum())
         out["uniform"].loc[mask] += kwh_per_day / n
@@ -892,7 +1044,7 @@ def build_wh_load_series(d, ann_wh_kwh):
     return out, fallback_days
 
 
-def wh_electric_cost_scenarios(d, floor_therms_yr):
+def wh_electric_cost_scenarios(d, floor_therms_yr, day_therms=None):
     """{uef_key: {dist_key: annual electric cost increase usd}}, same
     solar-absorb-first-then-grid-import netting and rates.bill_nem()
     re-billing pattern as heat_pump_conversion.electric_cost_scenarios --
@@ -909,15 +1061,15 @@ def wh_electric_cost_scenarios(d, floor_therms_yr):
             # water_heater_share=0.0 call site -- see the module-level
             # comment above water_heater_share_sensitivity()), but the
             # named shares here are COMPUTED from external benchmarks
-            # (dryer_pct_of_floor_range etc.), not constants, so a future
-            # benchmark update reaching 100% of the floor could reintroduce
-            # a zero share without this function's own signature changing.
+            # (water_heater_share_scenarios()), not constants, so a
+            # benchmark reaching the whole allocated floor would otherwise
+            # arrive here as a zero load.
             raise SystemExit(
                 f"all_electric_endgame.py: wh_electric_cost_scenarios got "
                 f"floor_therms_yr={floor_therms_yr:g}, giving a "
                 f"non-positive ann_wh_kwh for {uef_key} -- refusing to "
                 "price a zero-or-negative water-heating load")
-        added, fallback_days = build_wh_load_series(d, ann_wh_kwh)
+        added, fallback_days = build_wh_load_series(d, ann_wh_kwh, day_therms)
         scen = {}
         for dist_key, series in added.items():
             total_added = float(series.sum())
@@ -945,7 +1097,7 @@ def wh_electric_cost_scenarios(d, floor_therms_yr):
     return out, round(base_bill, 2)
 
 
-def joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh):
+def joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh, wh_day_therms=None):
     """The COMBINED furnace + water-heater added-load series, netted against
     solar and re-billed ONCE -- the correct joint electric-cost delta for
     `sequencing_and_paybacks`'s own complete-transition scenario (issue #20).
@@ -972,7 +1124,7 @@ def joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh):
     opens "cumulative headroom for furnace heat pump + water heater"); this
     function does not duplicate, weaken, or bypass that check."""
     furnace_added, ann_heat_kwh, _ = HPC.build_hp_load_series(d, furnace_iso, furnace_cop)
-    wh_added, _ = build_wh_load_series(d, ann_wh_kwh)
+    wh_added, _ = build_wh_load_series(d, ann_wh_kwh, wh_day_therms)
     combined = furnace_added["uniform"] + wh_added["uniform"]
     total_added = float(combined.sum())
     expected = ann_heat_kwh + ann_wh_kwh
@@ -1047,8 +1199,9 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
 # propagates that uncertainty through as explicit scenarios instead of
 # hiding it behind one number. 1.0 is the pure computation, kept because it
 # is the mechanically correct answer to "if the whole floor is water
-# heater"; the next two apply third_end_use_gap's OWN possible-dryer-
-# share-of-floor benchmark (27.7-78.8%), inverted (a household with no
+# heater"; the next two take third_end_use_gap's OWN possible-dryer therms
+# (38 and 108 therms/yr) off the ALLOCATED floor, the therms the statements
+# hold, so each row prices the dryer quantity it names (a household with no
 # dryer needs no such adjustment at all, hence 1.0 remains a real, live
 # possibility, not a straw-man ceiling).
 #
@@ -1056,7 +1209,7 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
 # fuel_evidence section already says gas COOKING might ALSO share this same
 # floor, unresolved by the same missing household.appliance_fuels answer --
 # if cooking is gas, the true water-heater share could sit below the
-# round-1 "low" scenario (21.2%), so calling those three a bound overstated
+# high-dryer scenario, so calling those three a bound overstated
 # the evidence. COOKING_THERMS_YR_RANGE (same evidentiary tier as the dryer
 # benchmark) sizes cooking's own possible claim on the floor the same way
 # the dryer benchmark already sizes the dryer's.
@@ -1091,8 +1244,65 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
 # floor value with no evidentiary basis just as much as it forbids an
 # impossible zero -- no source pins what the true minimum water-heater
 # share actually is, so any such number would itself be a guess).
-def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
-                                   cooking_pct_of_floor_range, headline_uef):
+DRYER_SCENARIO_KEYS = ("if_dryer_present_at_benchmark_low",
+                       "if_dryer_present_at_benchmark_high")
+FULL_FLOOR_SCENARIO_KEY = "100pct_full_floor"
+
+
+def allocated_floor_therms(iso, n_trailing=12):
+    """The UNROUNDED non-heating floor therms the fixed annual window's
+    statements hold: _floor_capped_days() at a 100% share, summed over the
+    statements floor_savings_by_period() and gas_removal_states() price.
+
+    This is the quantity every share of the floor is a share OF. The HDD
+    regression's annual floor (iso["hdd_regression"]["floor_therms_yr"]) is
+    larger wherever a statement billed less than the regression's daily floor
+    times its days, so a share of the regression floor is a different number
+    of therms from the same share of this one."""
+    trailing = _trailing_gas_periods(n_trailing)
+    floor_per_day = iso["floor_therms_per_day"]
+    return sum(
+        sum(f for _, f in _floor_capped_days(
+            row["period_start"], row["period_end"], floor_per_day, row["therms"]))
+        for _, row in trailing.iterrows())
+
+
+def water_heater_share_leaving(allocated_floor_therms_yr, other_use_therms_yr):
+    """The water heater's share of the allocated floor once
+    `other_use_therms_yr` of it belong to another appliance:
+    (allocated - other) / allocated, unrounded, so that share times the
+    allocated floor is exactly the allocated floor less the named therms.
+
+    Stops the generator when the named therms leave nothing: this household
+    runs a gas water heater, so a zero or negative remainder is not a case to
+    price."""
+    remaining = allocated_floor_therms_yr - other_use_therms_yr
+    if other_use_therms_yr < 0 or remaining <= 0:
+        raise SystemExit(
+            f"all_electric_endgame.py: {other_use_therms_yr:g} therms/yr of another "
+            f"gas use leave {remaining:.2f} of the {allocated_floor_therms_yr:.2f} "
+            "allocated floor therms for the water heater -- refusing to price a "
+            "zero-or-negative water-heating load")
+    return remaining / allocated_floor_therms_yr
+
+
+def water_heater_share_scenarios(iso, dryer_therms_yr_range):
+    """{scenario key: {"water_heater_share" (unrounded), "dryer_therms_yr"}} for
+    the three named scenarios. Each dryer scenario prices the dryer quantity
+    it names: the benchmark's therms come off the allocated floor
+    (allocated_floor_therms()), never a percentage of another quantity."""
+    lo_dryer, hi_dryer = dryer_therms_yr_range
+    allocated = allocated_floor_therms(iso)
+    out = {FULL_FLOOR_SCENARIO_KEY: {"water_heater_share": 1.0, "dryer_therms_yr": 0.0}}
+    for key, dryer in zip(DRYER_SCENARIO_KEYS, (lo_dryer, hi_dryer)):
+        out[key] = {"water_heater_share": water_heater_share_leaving(allocated, dryer),
+                    "dryer_therms_yr": float(dryer)}
+    return out
+
+
+def water_heater_share_sensitivity(iso, d, dryer_therms_yr_range,
+                                   cooking_therms_yr_range, headline_uef,
+                                   regression_floor_therms_yr, wh_day_therms=None):
     """AC3/AC4, Finding 2: floor_savings_annual_usd, electric cost, net
     savings and payback at explicit water-heater-share assumptions, each a
     REAL re-price (floor_savings_by_period + wh_electric_cost_scenarios
@@ -1103,26 +1313,41 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
     output to the scenarios that matter rather than a full UEF x
     distribution x share cross product no reader asked for.
 
-    Reports exactly THREE live scenarios (100%, 72.3%, 21.2%), plus a
-    separate, non-scenario `benchmark_incompatibility_check` -- see the
+    Reports exactly THREE live scenarios (the whole allocated floor, and the
+    allocated floor less the dryer benchmark's low-end and high-end therms),
+    plus a separate, non-scenario `benchmark_incompatibility_check` -- see the
     module-level comment immediately above this function (issue #20) for why a fourth
     "0%-share" scenario
-    is not published as a live payback outcome."""
-    lo_dryer_pct, hi_dryer_pct = dryer_pct_of_floor_range
-    lo_cooking_pct, hi_cooking_pct = cooking_pct_of_floor_range
-    shares = {
-        "100pct_full_floor": 1.0,
-        "72pct_if_dryer_present_at_benchmark_low": round(1 - lo_dryer_pct / 100, 3),
-        "21pct_if_dryer_present_at_benchmark_high": round(1 - hi_dryer_pct / 100, 3),
-    }
+    is not published as a live payback outcome.
+
+    Each dryer scenario removes the therms it names from the ALLOCATED floor
+    (water_heater_share_scenarios()), so `floor_therms_annual` is the
+    allocated floor less `dryer_therms_yr`. `regression_floor_therms_yr` is
+    used only to state the benchmarks as percentages of the regression's
+    floor in benchmark_incompatibility_check; no priced quantity uses it.
+    `wh_day_therms` is the electric-window schedule of the water heater's
+    statement therms (water_heater_electric_schedule()); every share scales
+    it in proportion."""
+    lo_dryer, hi_dryer = dryer_therms_yr_range
+    lo_cooking, hi_cooking = cooking_therms_yr_range
+    allocated = allocated_floor_therms(iso)
+    share_scenarios = water_heater_share_scenarios(iso, dryer_therms_yr_range)
     scenarios = {}
-    for key, share in shares.items():
+    for key, scenario in share_scenarios.items():
+        share = scenario["water_heater_share"]
         rows, savings_usd, therms_annual = floor_savings_by_period(iso, water_heater_share=share)
-        electric, _ = wh_electric_cost_scenarios(d, therms_annual)
+        if abs(therms_annual - (allocated - scenario["dryer_therms_yr"])) > 0.005 + 1e-9:
+            raise SystemExit(
+                f"all_electric_endgame.py: scenario {key} prices {therms_annual} "
+                f"water-heater therms, not the {allocated:.2f} allocated floor "
+                f"therms less the {scenario['dryer_therms_yr']:g} dryer therms it names")
+        electric, _ = wh_electric_cost_scenarios(d, therms_annual, wh_day_therms)
         electric_increase = electric[headline_uef]["uniform"]["electric_cost_increase_usd"]
         net_savings = round(savings_usd - electric_increase, 2)
         scenarios[key] = {
-            "water_heater_share": share,
+            "water_heater_share": round(share, 4),
+            "allocated_floor_therms_yr": round(allocated, 2),
+            "dryer_therms_yr": scenario["dryer_therms_yr"],
             "floor_therms_annual": therms_annual,
             "floor_savings_annual_usd": savings_usd,
             "electric_cost_increase_usd": electric_increase,
@@ -1137,10 +1362,21 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
             },
         }
 
+    hi_dryer_pct = round(100 * hi_dryer / regression_floor_therms_yr, 1)
+    hi_cooking_pct = round(100 * hi_cooking / regression_floor_therms_yr, 1)
     combined_hi_pct = round(hi_dryer_pct + hi_cooking_pct, 1)
-    residual_share = round(max(0.0, 1 - combined_hi_pct / 100), 3)
+    combined_hi_therms = hi_dryer + hi_cooking
+    # The share the two high ends would leave the water heater, on the floor
+    # the scenarios price.
+    residual_share = round(max(0.0, 1 - combined_hi_therms / allocated), 3)
     incompatible = residual_share <= 0.0
     benchmark_incompatibility_check = {
+        "dryer_benchmark_high_therms_yr": float(hi_dryer),
+        "cooking_benchmark_high_therms_yr": float(hi_cooking),
+        "combined_therms_yr": float(combined_hi_therms),
+        "allocated_floor_therms_yr": round(allocated, 2),
+        "regression_floor_therms_yr": regression_floor_therms_yr,
+        "pct_of_floor_denominator": "regression_floor_therms_yr",
         "dryer_benchmark_high_pct_of_floor": hi_dryer_pct,
         "cooking_benchmark_high_pct_of_floor": hi_cooking_pct,
         "combined_pct_of_floor": combined_hi_pct,
@@ -1148,12 +1384,13 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
         "verdict": "implausible_for_this_household" if incompatible else "not_triggered",
         "not_a_scenario": True,
         "note": ((
-            f"the dryer benchmark's own high end ({hi_dryer_pct}% of the "
-            f"floor) plus the cooking benchmark's own high end "
-            f"({hi_cooking_pct}% of the floor) together claim "
-            f"{combined_hi_pct}% of the floor -- "
-            f"{round(combined_hi_pct - 100, 1)} percentage points over "
-            "100%, i.e. more gas than the floor actually contains. This "
+            f"the dryer benchmark's own high end ({hi_dryer:g} therms/yr) plus "
+            f"the cooking benchmark's own high end ({hi_cooking:g} therms/yr) "
+            f"together claim {combined_hi_therms:g} therms/yr, more than the "
+            f"{allocated:.2f} floor therms the statements hold and more than "
+            f"the regression's {regression_floor_therms_yr:g}-therm floor "
+            f"({hi_dryer_pct}% plus {hi_cooking_pct}% = {combined_hi_pct}% of "
+            "the regression floor). This "
             "household is KNOWN to have a gas water heater today (the premise this "
             "study prices; gas_end_use_enumeration's own "
             "non_heating_floor.floor_composition: 'at minimum the water "
@@ -1168,10 +1405,10 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
             "payback scenario: no floor_savings/electric_cost/net_savings/"
             "payback is computed or published for it."
         ) if incompatible else (
-            f"the dryer benchmark's own high end ({hi_dryer_pct}% of the "
-            f"floor) plus the cooking benchmark's own high end "
-            f"({hi_cooking_pct}% of the floor) together claim "
-            f"{combined_hi_pct}% of the floor -- under 100%, so the two "
+            f"the dryer benchmark's own high end ({hi_dryer:g} therms/yr) plus "
+            f"the cooking benchmark's own high end ({hi_cooking:g} therms/yr) "
+            f"together claim {combined_hi_therms:g} therms/yr, less than the "
+            f"{allocated:.2f} floor therms the statements hold, so the two "
             "high-end benchmarks are not mutually incompatible on this "
             "household's own numbers and no incompatibility is flagged."
         )),
@@ -1188,7 +1425,13 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
                   "the 100pct scenario is the mechanically pure computation "
                   "(and remains live if this household has neither a gas "
                   "dryer nor gas cooking); the other two apply only the "
-                  "dryer benchmark, at its low and high end. A THIRD "
+                  "dryer benchmark, at its low and high end: each subtracts "
+                  "the benchmark's therms (dryer_therms_yr) from the "
+                  "allocated floor (allocated_floor_therms_yr, the floor "
+                  "therms the statements hold), so floor_therms_annual is "
+                  "what that dryer leaves the water heater and "
+                  "water_heater_share is their ratio. Every statement keeps "
+                  "that share of the floor it holds. A THIRD "
                   "external benchmark (typical gas cooking, "
                   "COOKING_THERMS_YR_RANGE) is not folded into a fourth "
                   "scenario here -- see benchmark_incompatibility_check "
@@ -1210,7 +1453,8 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
     }
 
 
-def _wh_net_savings_at_share(iso, d, share, headline_uef, base_bill=None, unit_uniform_series=None):
+def _wh_net_savings_at_share(iso, d, share, headline_uef, base_bill=None, unit_uniform_series=None,
+                             wh_day_therms=None):
     """The water heater's real-repriced annual net savings ($) at an
     ARBITRARY water_heater_share, restricted to the (headline_uef, uniform)
     basis this script's own headline figures already use -- a leaner
@@ -1227,9 +1471,12 @@ def _wh_net_savings_at_share(iso, d, share, headline_uef, base_bill=None, unit_u
     every trial.
 
     `unit_uniform_series` is an optional PRECOMPUTED build_wh_load_series()
-    "uniform" series for ann_wh_kwh=1.0. build_wh_load_series()'s own
+    "uniform" series for ann_wh_kwh=1.0 (built with the same `wh_day_therms`
+    schedule, when there is one). build_wh_load_series()'s own
     uniform allocation has no share-dependent branching at all (every
-    interval gets exactly `(1.0 / n_days) / n`, a pure per-day constant)
+    interval gets its day's fixed fraction of the year, divided by the day's
+    interval count; a share scales every statement's therms alike, so the
+    fractions do not move)
     -- so it is EXACTLY linear in ann_wh_kwh, and `unit_series *
     ann_wh_kwh` reproduces build_wh_load_series(d, ann_wh_kwh)["uniform"]
     exactly, not an approximation. build_wh_load_series() itself walks
@@ -1245,7 +1492,7 @@ def _wh_net_savings_at_share(iso, d, share, headline_uef, base_bill=None, unit_u
         base_bill = R.bill_nem(d, imp="Consumption", exp="Generation")
     ann_wh_kwh = therms_annual * HPC.KWH_PER_THERM * GAS_WH_UEF / HPWH_UEF_SCENARIOS[headline_uef]
     if unit_uniform_series is None:
-        added, _ = build_wh_load_series(d, 1.0)
+        added, _ = build_wh_load_series(d, 1.0, wh_day_therms)
         unit_uniform_series = added["uniform"]
     series = unit_uniform_series * ann_wh_kwh
     absorbed = pd.concat([d["Generation"], series], axis=1).min(axis=1)
@@ -1436,7 +1683,7 @@ def _share_robustness_on_basis(iso, d, headline_uef, wh_share_scenarios, furnace
             ranking = (["water_heater", "furnace"] if wh_pb <= furnace_pb
                        else ["furnace", "water_heater"])
         named[key] = {
-            "water_heater_share": share,
+            "water_heater_share": round(share, 4),
             "water_heater_annual_net_savings_usd": net,
             "water_heater_payback_years": pb,
             "water_heater_install_usd": WH_INSTALL_COST_CENTRAL_USD,
@@ -1472,7 +1719,7 @@ def _share_robustness_on_basis(iso, d, headline_uef, wh_share_scenarios, furnace
 def sequencing_share_robustness(iso, d, headline_uef, wh_share_scenarios, furnace_install_usd,
                                 furnace_annual_net_savings_usd, furnace_payback_years,
                                 furnace_payback_years_marginal=None,
-                                furnace_install_usd_marginal=None):
+                                furnace_install_usd_marginal=None, wh_day_therms=None):
     """The two steps' annual comparison at each water-heater-share scenario
     water_heater_share_sensitivity() reports, and where their standalone
     paybacks cross. The headline figures are computed at the 100% share,
@@ -1502,7 +1749,7 @@ def sequencing_share_robustness(iso, d, headline_uef, wh_share_scenarios, furnac
     base_bill = R.bill_nem(d, imp="Consumption", exp="Generation")
     # Computed ONCE and reused for every trial share below -- see
     # _wh_net_savings_at_share()'s docstring for why this is exact.
-    unit_uniform_series = build_wh_load_series(d, 1.0)[0]["uniform"]
+    unit_uniform_series = build_wh_load_series(d, 1.0, wh_day_therms)[0]["uniform"]
 
     standalone = _share_robustness_on_basis(
         iso, d, headline_uef, wh_share_scenarios, furnace_install_usd,
@@ -2017,6 +2264,7 @@ def gas_removal_states(iso, n_trailing=12, rate_override=None, water_heater_shar
         "statements": int(len(trailing)),
         "water_heater_share": water_heater_share,
         "appliance_therms": {key: round(value, 2) for key, value in placed.items()},
+        "appliance_therms_rounding": APPLIANCE_THERMS_ROUNDING_NOTE,
         "state_therms": {name: round(state_therms[name], 2) for name in GAS_STATES},
         "gas_charges_usd": {name: round(bill[name], 2) for name in GAS_STATES},
         "gas_savings_usd": {name: round(value, 2) for name, value in saving.items()},
@@ -2690,9 +2938,142 @@ RESIDUAL_NOT_VALUE_NOTE = (
     "bills (the floor's other uses and the therms the allocation places with "
     "neither appliance) plus the difference between the printed charges and "
     "the modeled as-billed state. It is not the value of the regression's "
-    "heating therms that the allocation does not place; those therms are an "
-    "annual estimate with no statement and no rate of their own, and their "
-    "dollar value is not determined")
+    "heating therms that the allocation does not place; no dollar value is "
+    "determined for those therms "
+    "(reconciliation.regression_heating_therms_not_allocated)")
+
+# The two artifacts round the same allocation at different points. Documents
+# quote the heat_pump_conversion.json basis, which the furnace's replacement
+# electricity is also built from.
+HEATING_THERMS_ROUNDING_NOTE = (
+    "allocated and clipped heating therms are quoted from "
+    "data/heat_pump_conversion.json (reconciled_heating_therms_yr and "
+    "therm_allocation.heating_therms_clipped_to_billed_yr), which sums its "
+    "statement rows after rounding each to a hundredth of a therm. "
+    "sequencing_and_paybacks.gas_states.appliance_therms rounds the unrounded "
+    "annual sums instead and can differ from these by a hundredth")
+APPLIANCE_THERMS_ROUNDING_NOTE = (
+    "each annual figure is the unrounded statement quantities summed, then "
+    "rounded to a hundredth of a therm. by_statement rounds each statement "
+    "first, so its columns can sum to a hundredth more or less. "
+    "data/heat_pump_conversion.json sums rounded statement rows "
+    "(reconciled_heating_therms_yr, "
+    "therm_allocation.heating_therms_clipped_to_billed_yr); quote heating "
+    "therms from that artifact")
+
+# What extended_findings.py's flat water-heater estimate assumes
+# (gas_decomposition.hpwh_kwh = floor x share x 29.3 / COP, with no gas
+# efficiency factor). check_flat_estimate_assumptions() stops the build when
+# data/extended_results.json no longer agrees with these.
+FLAT_ESTIMATE_FLOOR_SHARE = 0.8
+FLAT_ESTIMATE_GAS_EFFICIENCY = 1.0
+FLAT_ESTIMATE_HPWH_COP = 3.5
+FLAT_ESTIMATE_KWH_TOLERANCE = 2.0
+
+
+def check_flat_estimate_assumptions(gas_decomposition):
+    """Stops the build unless the flat estimate's published kWh
+    (gas_decomposition.hpwh_kwh) is what FLAT_ESTIMATE_* describe: the
+    regression floor (floor_therms_day x 365) times the floor share, times
+    29.3 kWh/therm and the gas efficiency, over the COP. The description in
+    the reconciliation is published only for an estimate it fits."""
+    try:
+        floor_therms = float(gas_decomposition["floor_therms_day"]) * 365
+        published_kwh = float(gas_decomposition["hpwh_kwh"])
+    except (KeyError, TypeError, ValueError):
+        raise SystemExit(
+            "all_electric_endgame.py: data/extended_results.json gas_decomposition "
+            "publishes hpwh_saving_yr without floor_therms_day and hpwh_kwh, so the "
+            "flat estimate's assumptions cannot be checked before describing them")
+    expected_kwh = (floor_therms * FLAT_ESTIMATE_FLOOR_SHARE * HPC.KWH_PER_THERM
+                    * FLAT_ESTIMATE_GAS_EFFICIENCY / FLAT_ESTIMATE_HPWH_COP)
+    # floor_therms_day is published to three decimals: half a unit of the last
+    # place over a year, converted, is under one kWh; hpwh_kwh is a whole kWh.
+    if abs(expected_kwh - published_kwh) > FLAT_ESTIMATE_KWH_TOLERANCE:
+        raise SystemExit(
+            "all_electric_endgame.py: data/extended_results.json gas_decomposition."
+            f"hpwh_kwh is {published_kwh:g}, not the {expected_kwh:.0f} kWh a "
+            f"{FLAT_ESTIMATE_FLOOR_SHARE:g} floor share at gas efficiency "
+            f"{FLAT_ESTIMATE_GAS_EFFICIENCY:g} and COP {FLAT_ESTIMATE_HPWH_COP:g} "
+            "gives -- the flat estimate's assumptions changed; update "
+            "FLAT_ESTIMATE_* to describe it")
+
+
+def flat_vs_interval_gap_note(allocated_floor_therms_yr, headline_uef, gap_usd):
+    """What each of the two water-heater estimates converts and at what
+    efficiency, and that nothing decomposes the difference between them."""
+    gap = ("the difference" if gap_usd is None
+           else f"the ${abs(gap_usd):.2f} difference")
+    return (
+        "the two estimates price different conversions. The flat estimate "
+        "(data/extended_results.json gas_decomposition.hpwh_saving_yr) converts "
+        f"{FLAT_ESTIMATE_FLOOR_SHARE:.0%} of the regression's non-heating floor, "
+        "treats every therm of gas input as delivered heat (gas water-heater "
+        f"efficiency {FLAT_ESTIMATE_GAS_EFFICIENCY:g}), and prices gas at one "
+        "flat rate per therm and the replacement electricity at one flat midday "
+        f"value per kWh, at a heat-pump COP of {FLAT_ESTIMATE_HPWH_COP:g}. The "
+        "interval estimate converts the whole floor the statements hold "
+        f"({allocated_floor_therms_yr:.2f} therms) at a gas water-heater "
+        f"efficiency of {GAS_WH_UEF:g} and a heat-pump UEF of "
+        f"{HPWH_UEF_SCENARIOS[headline_uef]:g}, prices gas at each statement's "
+        "printed tiered rates, and re-bills the added load on 15-minute "
+        "intervals under a uniform schedule. No matched calculation moves "
+        f"from one estimate to the other one input at a time, so {gap} is not "
+        "decomposed into floor share, efficiency, schedule and price. Within "
+        "the interval estimate alone, "
+        "water_heater_conversion.electric_cost_by_scenario changes only the "
+        "schedule")
+
+
+STATEMENT_THERMS_CHECK_BASIS = (
+    "per statement, the therms the appliance's gas state removes against the "
+    "therms its replacement electric load converts. The electric therms are "
+    "read back from the added-load series that is re-billed: the kWh it holds "
+    "on the days the statement's therms were placed on, divided by "
+    "kwh_per_therm. The generator stops if a statement's two figures differ "
+    "by more than the rounding of the annual total they are scaled from")
+
+
+def statement_therms_comparison(step, gas_statement_therms, electric_statements,
+                                annual_therms_unrounded, annual_therms_published,
+                                gas_state_rows, gas_row_key):
+    """[{statement_date, gas_state_therms_removed, electric_load_therms,
+    electric_load_kwh, difference_therms}] for one appliance, failing closed
+    when a statement's replacement electricity is not built from the therms
+    its gas state removes.
+
+    `gas_statement_therms` is [(statement_date, unrounded therms)] from the
+    allocation; `electric_statements` is statement_electric_therms()'s
+    reading of the re-billed series. The electric load is scaled from the
+    published (hundredth-of-a-therm) annual total, so a statement may differ
+    from the unrounded allocation by its share of that rounding and no more.
+    The rounded gas figure must equal the gas state's own published row."""
+    if [s for s, _ in gas_statement_therms] != [e["statement_date"] for e in electric_statements] \
+            or [s for s, _ in gas_statement_therms] != [r["statement_date"] for r in gas_state_rows]:
+        raise SystemExit(
+            f"all_electric_endgame.py: the {step}'s gas states and replacement "
+            "electricity do not cover the same statements")
+    rows = []
+    for (statement_date, gas_therms), electric, state_row in zip(
+            gas_statement_therms, electric_statements, gas_state_rows):
+        share = gas_therms / annual_therms_unrounded if annual_therms_unrounded > 0 else 0.0
+        allowed = abs(annual_therms_published - annual_therms_unrounded) * share + 1e-6
+        difference = electric["electric_load_therms"] - gas_therms
+        if abs(difference) > allowed or round(gas_therms, 2) != state_row[gas_row_key]:
+            raise SystemExit(
+                f"all_electric_endgame.py: on the {statement_date} statement the {step}'s "
+                f"gas state removes {state_row[gas_row_key]} therms "
+                f"({gas_therms:.4f} allocated) but its replacement electric load "
+                f"converts {electric['electric_load_therms']:.4f} -- the two fuels "
+                "are not on one statement allocation")
+        rows.append({
+            "statement_date": statement_date,
+            "gas_state_therms_removed": round(gas_therms, 2),
+            "electric_load_therms": round(electric["electric_load_therms"], 2),
+            "electric_load_kwh": round(electric["electric_load_kwh"], 1),
+            "difference_therms": round(difference, 4) + 0.0,
+        })
+    return rows
 
 
 def printed_less_modeled_residual(printed_charges_usd, joint_gas_saving_usd,
@@ -2843,7 +3224,11 @@ def build():
     enumeration = gas_end_use_enumeration(iso)
 
     floor_rows, floor_savings_annual, floor_therms_annual = floor_savings_by_period(iso)
-    electric, base_bill = wh_electric_cost_scenarios(d, floor_therms_annual)
+    # The statement allocation the gas side removes, carried into the electric
+    # window: every water-heater load below is built on this schedule.
+    wh_schedule = water_heater_electric_schedule(d, water_heater_statement_days(iso))
+    wh_day_therms = wh_schedule["therms_by_electric_day"]
+    electric, base_bill = wh_electric_cost_scenarios(d, floor_therms_annual, wh_day_therms)
 
     wh_paybacks = {}
     for uef_key in HPWH_UEF_SCENARIOS:
@@ -2864,10 +3249,11 @@ def build():
     headline_uef = "central_3.88"
     wh_headline = wh_paybacks[headline_uef]
 
+    third_gap = enumeration["third_end_use_gap"]
     share_sensitivity = water_heater_share_sensitivity(
-        iso, d, enumeration["third_end_use_gap"]["possible_dryer_pct_of_floor_range"],
-        enumeration["third_end_use_gap"]["possible_cooking_pct_of_floor_range"],
-        headline_uef)
+        iso, d, third_gap["possible_dryer_rough_magnitude_therms_yr"],
+        third_gap["possible_cooking_rough_magnitude_therms_yr"],
+        headline_uef, enumeration["non_heating_floor_therms_yr"], wh_day_therms)
 
     hpc_path = os.path.join(DATA, "heat_pump_conversion.json")
     if not os.path.exists(hpc_path):
@@ -2970,7 +3356,8 @@ def build():
             "it from the same private data before this script")
     ann_wh_kwh_headline = (floor_therms_annual * HPC.KWH_PER_THERM * GAS_WH_UEF
                            / HPWH_UEF_SCENARIOS[headline_uef])
-    joint_electric = joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh_headline)
+    joint_electric = joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh_headline,
+                                                  wh_day_therms)
     electric_interaction = electric_interaction_overstatement(
         wh_electric_increase_usd=wh_headline["annual_electric_cost_increase_usd"],
         furnace_electric_increase_usd=furnace_headline["annual_electric_cost_increase_usd"],
@@ -2999,8 +3386,12 @@ def build():
     # alone: repeat it at the SAME share scenarios water_heater_share_
     # sensitivity() reports, and state how the two standalone paybacks compare
     # across shares.
-    share_scenario_shares = {k: v["water_heater_share"]
-                             for k, v in share_sensitivity["scenarios"].items()}
+    share_scenario_shares = {
+        k: v["water_heater_share"] for k, v in water_heater_share_scenarios(
+            iso, third_gap["possible_dryer_rough_magnitude_therms_yr"]).items()}
+    if list(share_scenario_shares) != list(share_sensitivity["scenarios"]):
+        raise SystemExit("all_electric_endgame.py: the share robustness and the share "
+                         "sensitivity do not cover the same scenarios")
     sequencing["share_robustness"] = sequencing_share_robustness(
         iso, d, headline_uef, share_scenario_shares,
         furnace_install_usd=furnace_install_usd,
@@ -3008,13 +3399,17 @@ def build():
         furnace_payback_years=furnace_payback_years,
         furnace_payback_years_marginal=furnace_payback_years_marginal,
         furnace_install_usd_marginal=hpc_data["install_cost"]["marginal_over_ac_replacement_usd"],
+        wh_day_therms=wh_day_therms,
     )
 
     headroom = service_headroom_check()
 
     ext_path = os.path.join(DATA, "extended_results.json")
     ext_data = json.load(open(ext_path)) if os.path.exists(ext_path) else {}
-    old_hpwh_saving = ext_data.get("gas_decomposition", {}).get("hpwh_saving_yr")
+    flat_decomposition = ext_data.get("gas_decomposition", {})
+    old_hpwh_saving = flat_decomposition.get("hpwh_saving_yr")
+    if old_hpwh_saving is not None:
+        check_flat_estimate_assumptions(flat_decomposition)
 
     reconciled_heating_therms = hpc_data["reconciled_heating_therms_yr"]
     raw_heating_therms = iso["hdd_regression"]["heating_therms_yr"]
@@ -3055,15 +3450,62 @@ def build():
                 f"electric load is built from {rec['electric_load_therms']} therms "
                 f"({rec['electric_load_kwh']} kWh) -- the two fuels are not on one "
                 "allocation")
+    # The same equality statement by statement, read back from the series the
+    # electric side re-bills.
+    wh_series = build_wh_load_series(d, ann_wh_kwh_headline, wh_day_therms)[0]["uniform"]
+    wh_by_statement = statement_therms_comparison(
+        "water heater",
+        [(st["statement_date"], st["therms"]) for st in wh_schedule["by_statement"]],
+        statement_electric_therms(d, wh_series, wh_schedule, wh_kwh_per_therm),
+        allocated_floor_therms(iso), floor_therms_annual,
+        gas_states["by_statement"], "water_heater_therms")
+    for row, st in zip(wh_by_statement, wh_schedule["by_statement"]):
+        row["statement_days"] = st["statement_days"]
+        row["days_on_the_same_date"] = st["days_on_the_same_date"]
+        row["days_on_the_same_calendar_date_of_the_electric_window"] = st[
+            "days_on_the_same_calendar_date_of_the_electric_window"]
+    furnace_schedule = furnace_statement_schedule(iso)
+    furnace_series = HPC.build_hp_load_series(d, furnace_iso, furnace_cop)[0]["uniform"]
+    furnace_annual = sum(st["therms"] for st in furnace_schedule["by_statement"])
+    furnace_by_statement = statement_therms_comparison(
+        "furnace",
+        [(st["statement_date"], st["therms"]) for st in furnace_schedule["by_statement"]],
+        statement_electric_therms(d, furnace_series, furnace_schedule, furnace_kwh_per_therm),
+        furnace_annual, furnace_annual,
+        gas_states["by_statement"], "furnace_therms")
+    same_therms["water_heater"]["by_statement"] = wh_by_statement
+    same_therms["furnace"]["by_statement"] = furnace_by_statement
+    for rec in same_therms.values():
+        rec["largest_statement_difference_therms"] = max(
+            abs(r["difference_therms"]) for r in rec["by_statement"])
+    electric_days = sorted(wh_day_therms)
     therm_allocation = {
         "rule": HPC.ALLOCATION_RULE,
         "appliance_therms_yr": appliance_therms,
+        "appliance_therms_rounding": APPLIANCE_THERMS_ROUNDING_NOTE,
         "gas_and_electricity_use_the_same_therms": True,
+        "gas_and_electricity_use_the_same_therms_on_every_statement": True,
         "by_appliance": same_therms,
         "basis": ("for each appliance, the therms its gas state removes and the "
                   "therms its replacement electric load is built from, in the "
-                  "single-appliance and joint states alike; the generator stops "
-                  "if they differ by more than rounding"),
+                  "single-appliance and joint states alike, for the year and "
+                  "for each statement; the generator stops if they differ by "
+                  "more than rounding"),
+        "by_statement_basis": STATEMENT_THERMS_CHECK_BASIS,
+        "water_heater_electric_schedule": {
+            "rule": ELECTRIC_SCHEDULE_RULE,
+            "electric_window": [str(electric_days[0]), str(electric_days[-1])],
+            "statement_days": sum(r["statement_days"] for r in wh_by_statement),
+            "days_on_the_same_date": sum(r["days_on_the_same_date"] for r in wh_by_statement),
+            "days_on_the_same_calendar_date_of_the_electric_window": sum(
+                r["days_on_the_same_calendar_date_of_the_electric_window"]
+                for r in wh_by_statement),
+            "electric_days_with_no_water_heater_load": sum(
+                1 for v in wh_day_therms.values() if v == 0),
+            "applies_to": ("every water-heater electric figure: each UEF and "
+                           "schedule case, every share scenario, the standalone "
+                           "payback crossover and the joint re-bill"),
+        },
         "by_statement_source": "sequencing_and_paybacks.gas_states.by_statement",
     }
 
@@ -3085,28 +3527,64 @@ def build():
                           "(this script)",
             "gap_usd": (round(wh_headline["annual_net_savings_usd"] - old_hpwh_saving, 2)
                        if old_hpwh_saving is not None else None),
-            "gap_note": "the two are expected to differ -- they price the "
-                       "SAME conversion by genuinely different methods, one "
-                       "of them (this script's) at this repo's own "
-                       "established real-interval-billing rigor and one "
-                       "(extended_findings.py's) at a flat-rate proxy",
+            "gap_note": flat_vs_interval_gap_note(
+                round(allocated_floor_therms(iso), 2), headline_uef,
+                (round(wh_headline["annual_net_savings_usd"] - old_hpwh_saving, 2)
+                 if old_hpwh_saving is not None else None)),
+            "difference_decomposed": False,
+            "old_estimate_assumptions": {
+                "floor": "the HDD regression's annual non-heating floor",
+                "floor_share_converted": FLAT_ESTIMATE_FLOOR_SHARE,
+                "gas_water_heater_efficiency": FLAT_ESTIMATE_GAS_EFFICIENCY,
+                "heat_pump_water_heater_cop": FLAT_ESTIMATE_HPWH_COP,
+                "gas_price": "one flat rate per therm",
+                "electricity_price": "one flat midday value per kWh",
+            },
+            "new_estimate_assumptions": {
+                "floor": ("the floor therms the statements hold "
+                          "(water_heater_conversion.floor_therms_annual)"),
+                "floor_share_converted": 1.0,
+                "gas_water_heater_efficiency": GAS_WH_UEF,
+                "heat_pump_water_heater_uef": HPWH_UEF_SCENARIOS[headline_uef],
+                "gas_price": "each statement's printed tiered rates",
+                "electricity_price": ("the year re-billed on 15-minute intervals, "
+                                      "uniform schedule"),
+            },
         },
         "printed_charges_less_modeled_joint_saving": residual,
         "regression_heating_therms_not_allocated": {
             "regression_heating_therms_yr": raw_heating_therms,
             "allocated_heating_therms_yr": reconciled_heating_therms,
             "not_allocated_therms_yr": not_allocated_therms,
-            "of_which_clipped_to_billed_therms_yr": appliance_therms[
-                "furnace_clipped_to_billed"],
+            "of_which_clipped_to_billed_therms_yr": hpc_data["therm_allocation"][
+                "heating_therms_clipped_to_billed_yr"],
+            "rounding": HEATING_THERMS_ROUNDING_NOTE,
             "usd": ORDER_NOT_DETERMINED,
+            "of_which_placed_on_no_statement_therms_yr": round(
+                not_allocated_therms - hpc_data["therm_allocation"][
+                    "heating_therms_clipped_to_billed_yr"], 2),
+            "clipped_statements": [
+                r["statement_date"] for r in hpc_data["therm_allocation"][
+                    "statements_with_clipped_heating"]],
+            "clipped_statements_source": (
+                "data/heat_pump_conversion.json "
+                "therm_allocation.statements_with_clipped_heating"),
             "note": ("the HDD regression's annual heating estimate less the "
-                     "heating therms the allocation places on statements "
-                     "(day-level capacity cap, then the billed therms the floor "
-                     "leaves). These therms are credited to neither conversion "
-                     "step. They carry no statement and no rate, so their "
-                     "dollar value is not determined; "
-                     "printed_charges_less_modeled_joint_saving is a different "
-                     "quantity"),
+                     "heating therms the allocation places on statements. It "
+                     "has two parts. of_which_placed_on_no_statement_therms_yr "
+                     "is the regression's estimate less the day-level "
+                     "capacity-capped heating: the cap holds each day's "
+                     "heating to that day's metered therms less the daily "
+                     "floor, and what it rejects reaches no statement. "
+                     "of_which_clipped_to_billed_therms_yr is capped heating "
+                     "that exceeds the billed therms its statement has left "
+                     "after the floor: it is clipped on the dated statements "
+                     "in clipped_statements, whose billed therms are all "
+                     "allocated already, so this allocation establishes no "
+                     "further avoided charge for it. Neither part is credited "
+                     "to a conversion step and no dollar value is determined "
+                     "for either; printed_charges_less_modeled_joint_saving is "
+                     "a different quantity"),
         },
     }
 
