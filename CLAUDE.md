@@ -342,9 +342,12 @@ round to this protocol.
 - **Small units.** Review one generator change before the page and documents follow it.
 - **Runnable evidence.** The reviewer gets the public synthetic fixtures and may run the
   public suites in a scratch copy, so a claim arrives with a reproduction.
-- **Deeper reasoning for the final pass.** The last round before a merge runs the reviewer
-  at its highest reasoning setting (owner decision, 2026-12-03). Earlier rounds run at the
-  normal setting. State the setting with the reviewed commit.
+- **Final pass: deeper reasoning and a second model family.** The last round before a merge
+  runs the usual reviewer at its highest reasoning setting AND a second reviewer from a
+  different model family, on the same commit, scope and bar (owner decision, 2026-12-03).
+  Merge and de-duplicate the findings; a finding only one reviewer raises still gets a
+  check. The second reviewer receives tracked public files only, never `private/`.
+  State both reviewers' settings with the reviewed commit.
 - **Dispositions follow verification.** Record "fixed" on the issue only after a reviewer
   (not the fixing agent, not the parent) confirms it on the commit that contains the fix.
 
