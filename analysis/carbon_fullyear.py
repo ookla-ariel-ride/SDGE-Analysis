@@ -632,13 +632,13 @@ def main():
                        "all sources incl. imports) / mean(CAISO demand MW); uncovered days "
                        "use the month-hour mean of covered days in the same calendar month; "
                        "applied to the household's 15-min data by date and hour"),
-            "legacy_seasonal_days": ("4 original days (one per season) that seeded the very "
-                                     "first carbon_timing.py study; kept as a fallback in "
-                                     "carbon_results.json for build_covered_from_raw() to "
-                                     "reuse ONLY if the raw cache is ever missing one of "
+            "legacy_seasonal_days": ("4 seasonal sample days (one per season) from "
+                                     "carbon_timing.py, held in carbon_results.json "
+                                     "as a fallback that build_covered_from_raw() "
+                                     "reuses ONLY if the raw cache is missing one of "
                                      "these 4 exact dates -- with a full 365-day raw cache "
-                                     "in place this fallback does not trigger, since every "
-                                     "one of those 4 dates now has its own raw CAISO file"),
+                                     "in place this fallback does not trigger, since every one of those "
+                                     "4 dates has its own raw CAISO file"),
             "public_intensity_table": "data/caiso_hourly_intensity.csv"},
         "coverage": {
             "analysis_year": f"{YEAR_START} .. {YEAR_END} (365 days)",
@@ -660,8 +660,7 @@ def main():
                 "whole day rather than just the one hour that is actually bad, and "
                 "it falls back to that March's month-hour mean like any other "
                 "uncovered day; the other 23 real hours of that date go unused as "
-                "a result. This is a real finding from this run's own raw files, "
-                "not merely the two-day approximation anticipated going in.")},
+                "a result. This is read from this run's own raw files.")},
         "label": label,
         "intensity_kg_per_mwh": {
             "annual_avg_by_hour": [round(x, 1) for x in annual],

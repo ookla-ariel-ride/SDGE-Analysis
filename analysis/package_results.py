@@ -755,9 +755,11 @@ out = {
         },
     },
     "site_constraints": site_constraints,
-    "superseded": ("additive cross-model splicing (behavior + battery from different "
-                   "engines) replaced by the integrated pipeline; package payback "
-                   "framings that credit free behavior to hardware remain invalid"),
+    "method_constraints": ("package figures come from the integrated pipeline (behavior "
+                           "+ battery in one simulation, re-billed end to end), not "
+                           "from additive cross-model splicing of different "
+                           "engines; package payback framings that credit free "
+                           "behavior to hardware are invalid"),
 }
 
 with open(DATA / "package_results.json", "w") as f:

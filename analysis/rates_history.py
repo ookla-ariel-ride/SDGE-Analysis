@@ -1469,8 +1469,7 @@ def _vintage_rows():
                      "" if p["bsc_total"] is None
                      else f"{p['bsc_total'] / p['days']:.5f}", "",
                      "absent" if p["bsc_total"] is None else "derived",
-                     "no base_services_charge line parsed for this period — "
-                     "SETTLED, no longer an OPEN question (issue #7): the charge "
+                     "no base_services_charge line parsed for this period: the charge "
                      "did not exist before 2025-10-01, when SDG&E replaced the "
                      "flat Monthly Service Fee with this per-day charge under "
                      "CPUC Resolution E-5355 (confirmed against the bill corpus); "

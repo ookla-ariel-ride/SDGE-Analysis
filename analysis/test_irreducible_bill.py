@@ -1806,6 +1806,46 @@ def case_package_nbc_uses_separate_positive_interval_quantity():
     return 'NBC changes independently of conserved gross-import totals'
 
 
+@case
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/irreducible_bill.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "irreducible_bill.json" for p in (here, *here.parents)
+                 if (p / "data" / "irreducible_bill.json").exists()), None)
+    assert path is not None, "data/irreducible_bill.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
+
+
 def main():
     listed = [c.__name__ for c in CASES]
     assert len(listed) == len(set(listed)), \

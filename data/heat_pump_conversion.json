@@ -3,7 +3,7 @@
  "baseline_electric_bill_usd": 4901.38,
  "basis": "furnace therms isolated two ways and cross-checked; heat pump kWh added into real 15-minute intervals and the whole measured year re-billed with rates.bill_nem() (canonical NEM engine, never a lump-sum multiply); gas savings priced at each real billing period's own realized $/therm",
  "cooling_side": {
-  "seer2_note": "2026 federal minimum residential ducted efficiency is 14.3 SEER2/11.7 EER2 (the exact baseline the CZ7 cost-effectiveness study above uses for its new-AC comparison, Table 8); mid-tier units run 16-18 SEER2, high-efficiency 19-21+ SEER2. Coastal San Diego's mild summers mean the cooling-side efficiency delta between a heat pump's cooling mode and a same-tier standalone AC is small and not separately quantified here -- a secondary term, per this issue's own scope.",
+  "seer2_note": "2026 federal minimum residential ducted efficiency is 14.3 SEER2/11.7 EER2 (the exact baseline the CZ7 cost-effectiveness study above uses for its new-AC comparison, Table 8); mid-tier units run 16-18 SEER2, high-efficiency 19-21+ SEER2. Coastal San Diego's mild summers mean the cooling-side efficiency delta between a heat pump's cooling mode and a same-tier standalone AC is small and not separately quantified here -- a secondary term.",
   "treatment": "roughly a wash vs a like-for-like AC replacement, not separately re-billed"
  },
  "discount_rates": [
@@ -555,7 +555,7 @@
     "payback",
     "sensitivity_table"
    ],
-   "note": "the two fuels are priced at different vintages, so the net saving is not a one-vintage projection (CLAUDE.md section 9)",
+   "note": "the two fuels are priced at different vintages, so the net saving is not a one-vintage projection",
    "single_rate_vintage": false
   }
  },

@@ -138,13 +138,13 @@ FROZEN_KEYS = ("phantom", "price_map", "nbt", "cleaning", "trueup", "ev_fleet")
 # still quotes verbatim, trading one undocumented disagreement for another.
 RETIRED_EVENING_BASE_SAVE_USD = 1743
 RETIRED_EVENING_BASE_SAVE_SOURCE = (
-    "TECHNICAL.md section 3.8/3.11: an earlier value of behavior_rebuild.py's "
-    "own evening-only-dispatch-after-EV-behavior-shift marginal (currently "
-    "$1,753/yr, not $1,743 -- NOT battery_dispatch_policies.json's own, "
+    "TECHNICAL.md section 3.8/3.11: a dated constant that the live pipeline "
+    "does not reproduce. behavior_rebuild.py's own "
+    "evening-only-dispatch-after-EV-behavior-shift marginal is $1,753/yr, "
+    "not $1,743, and this is NOT battery_dispatch_policies.json's own, "
     "different, pw3.evening.save scenario, which has no EV-behavior shift "
-    "applied first). This figure predates whatever later change moved "
-    "$1,743 to $1,753 and is frozen, not re-derived, so the committed "
-    "ladder below never silently moves)")
+    "applied first. The constant is frozen, not re-derived, so the ladder "
+    "below does not move")
 
 
 def _escalation_ladder(save1, cost=14500, fade=0.01, disc=0.05):
@@ -415,7 +415,7 @@ def build_provenance(existing, escalation_key="escalation"):
                       "provenance.upstream_artifacts)"),
         "archived_inputs": [
             f"RETIRED_EVENING_BASE_SAVE_USD = {RETIRED_EVENING_BASE_SAVE_USD}, a dated "
-            "constant in the script that the live pipeline no longer reproduces"],
+            "constant in the script that the live pipeline does not reproduce"],
     }
     keys[PROVENANCE_KEY] = {
         "kind": "calculated",
@@ -458,7 +458,7 @@ def build():
             f"investigated and either added to FROZEN_KEYS (if it is another "
             f"one-time measurement with no other source, like the other six) "
             f"or given its own real generator -- it cannot be silently passed "
-            f"through unvalidated (Codex review, issue #34, pass 2).")
+            f"through unvalidated.")
 
     # THE CURRENT LADDER'S SEED IS READ, NOT TYPED (issue #240). This sentence
     # exists to tell a reader that the retired ladder below and the published one
@@ -470,8 +470,8 @@ def build():
     published_marginal = _published_post_behavior_marginal()
     escalation = _escalation_ladder(RETIRED_EVENING_BASE_SAVE_USD)
     escalation["basis"] = (
-        f"RETIRED variant: $14,500 installed, the superseded "
-        f"${RETIRED_EVENING_BASE_SAVE_USD:,}/yr evening-only base saving "
+        f"ARCHIVED variant, not the published ladder: $14,500 installed, an "
+        f"archived ${RETIRED_EVENING_BASE_SAVE_USD:,}/yr evening-only base saving "
         f"({RETIRED_EVENING_BASE_SAVE_SOURCE}), 1%/yr capacity fade, 5% "
         f"discount. The CURRENT published ladder (report section 13) is "
         f"data/battery_dispatch_policies.json -> "

@@ -940,8 +940,8 @@ def case_build_runs_end_to_end_on_the_real_archive_and_the_identity_holds():
     # reporting an unsupported ~20% "rate vintage" headline.
     assert abs(result["total_vintage_effect"]) < abs(result["generation_tou_window_effect"]), (
         "total_vintage_effect is no longer smaller than generation_tou_window_effect "
-        "on the real archive -- this is the exact relationship the Codex review found "
-        "inverted (generation miscounted as vintage); check "
+        "on the real archive -- an inverted relationship means generation is "
+        "miscounted as vintage; check "
         "_verify_cca_generation_rate_flat()'s evidence and the generation/"
         "fixed-charge split before trusting this result")
     # CEA's generation rate vintage is proven zero, by evidence -- confirm build()
@@ -997,6 +997,46 @@ def case_nbc_diagnostic_does_not_treat_raw_consumption_as_printed_usage():
     assert out['mean_abs_nbc_kwh_diff'] == .375
     assert out['material'] is None
     return 'unlike-candidate diagnostic stays distinct from positive-net NBC residuals'
+
+
+@case
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/reprice_by_vintage.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "reprice_by_vintage.json" for p in (here, *here.parents)
+                 if (p / "data" / "reprice_by_vintage.json").exists()), None)
+    assert path is not None, "data/reprice_by_vintage.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
 
 
 def main():

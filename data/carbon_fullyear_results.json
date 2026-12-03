@@ -7,7 +7,7 @@
   ],
   "fetched": "2026-08-01",
   "method": "per covered day: hourly kg CO2/MWh = 1000 * mean(total CO2 mT/h, all sources incl. imports) / mean(CAISO demand MW); uncovered days use the month-hour mean of covered days in the same calendar month; applied to the household's 15-min data by date and hour",
-  "legacy_seasonal_days": "4 original days (one per season) that seeded the very first carbon_timing.py study; kept as a fallback in carbon_results.json for build_covered_from_raw() to reuse ONLY if the raw cache is ever missing one of these 4 exact dates -- with a full 365-day raw cache in place this fallback does not trigger, since every one of those 4 dates now has its own raw CAISO file",
+  "legacy_seasonal_days": "4 seasonal sample days (one per season) from carbon_timing.py, held in carbon_results.json as a fallback that build_covered_from_raw() reuses ONLY if the raw cache is missing one of these 4 exact dates -- with a full 365-day raw cache in place this fallback does not trigger, since every one of those 4 dates has its own raw CAISO file",
   "public_intensity_table": "data/caiso_hourly_intensity.csv"
  },
  "coverage": {
@@ -384,7 +384,7 @@
   "missing_dates": [
    "2026-03-08"
   ],
-  "coverage_achieved": "364/365 days fetched directly from CAISO's public per-day history endpoints (private/1-raw-data/caiso_raw/, gitignored local archive); no proxy/allowlist barrier was encountered fetching this full year. Fall-back day 2025-11-02 IS covered, with a documented approximation (see caveats). Spring-forward day 2026-03-08 has a genuinely BLANK (not merely unused) 02:00 hour in CAISO's own raw files for both co2 and demand -- every 5-minute row that hour is empty -- so the existing all-24-hours validity check drops the whole day rather than just the one hour that is actually bad, and it falls back to that March's month-hour mean like any other uncovered day; the other 23 real hours of that date go unused as a result. This is a real finding from this run's own raw files, not merely the two-day approximation anticipated going in."
+  "coverage_achieved": "364/365 days fetched directly from CAISO's public per-day history endpoints (private/1-raw-data/caiso_raw/, gitignored local archive); no proxy/allowlist barrier was encountered fetching this full year. Fall-back day 2025-11-02 IS covered, with a documented approximation (see caveats). Spring-forward day 2026-03-08 has a genuinely BLANK (not merely unused) 02:00 hour in CAISO's own raw files for both co2 and demand -- every 5-minute row that hour is empty -- so the existing all-24-hours validity check drops the whole day rather than just the one hour that is actually bad, and it falls back to that March's month-hour mean like any other uncovered day; the other 23 real hours of that date go unused as a result. This is read from this run's own raw files."
  },
  "label": "measured",
  "intensity_kg_per_mwh": {

@@ -1,6 +1,6 @@
 {
  "applicable": true,
- "basis": "furnace figures cited directly from heat_pump_conversion.json (issues #1/#109), not recomputed; water-heater figures built by reusing heat_pump_conversion.py's own segment-tier gas-pricing helpers for the non-heating floor and its own real-interval electric-rebilling pattern; service-headroom figures reused from service_headroom.json (issue #6) and its own physical_fit() function",
+ "basis": "furnace figures cited directly from heat_pump_conversion.json, not recomputed; water-heater figures built by reusing heat_pump_conversion.py's own segment-tier gas-pricing helpers for the non-heating floor and its own real-interval electric-rebilling pattern; service-headroom figures reused from service_headroom.json and its own physical_fit() function",
  "fixed_charge_check": {
   "bill_evidence": [
    {
@@ -67,7 +67,7 @@
     "payback_years": 165.6
    }
   },
-  "source": "data/heat_pump_conversion.json (issues #1/#109, reused directly)"
+  "source": "data/heat_pump_conversion.json (reused directly)"
  },
  "gas_end_use_enumeration": {
   "annual_total_therms_meter": 342,
@@ -100,7 +100,7 @@
   },
   "third_end_use_gap": {
    "basis": "external benchmark (HomeGuide/SlashPlan-class contractor and DOE-adjacent usage guides, 2026), not measured for this household and not evidence a dryer exists here -- sizes the possibility only, for the case where it does. Not separable from other shares of the 137-therm/yr floor with the single, unsplit gas meter this household has. The cooking benchmark above sizes a SECOND, independent possibility the same way -- both can in principle draw on the SAME floor at once, see water_heater_share_sensitivity's own benchmark_incompatibility_check.",
-   "gap": "NOT DETERMINED whether a third gas end use (cooking, and/or a clothes dryer) remains unconverted after the water-heater and furnace steps this issue's own body names -- household.appliance_fuels, the one public-ok source for this household's own fuel mix, was never answered. If either is gas, the meter cannot actually be removed after just those two conversions.",
+   "gap": "NOT DETERMINED whether a third gas end use (cooking, and/or a clothes dryer) remains unconverted after the water-heater and furnace steps priced here -- household.appliance_fuels, the one public-ok source for this household's own fuel mix, was never answered. If either is gas, the meter cannot actually be removed after just those two conversions.",
    "not_priced_here": true,
    "possible_cooking_basis": "typical 4-burner gas range/cooktop annual usage -- chefsresource.com ('How Many Therms Does a Gas Stove Use?') and prodhut.com, both 2026, corroborated in order of magnitude by a separate monthly-usage-pattern estimate (learnmetrics.com, 3-10 therms/month = 36-120 therms/yr, 2026); consumer/contractor-guide tier evidence, the SAME evidentiary standard DRYER_THERMS_PER_MONTH_RANGE above already uses, not a primary utility or DOE study -- not measured for this household and not evidence that cooking here is gas",
    "possible_cooking_pct_of_floor_range": [
@@ -119,7 +119,7 @@
     38,
     108
    ],
-   "recommendation": "answer household.appliance_fuels directly (a single interview question, DATA-SOURCES-CHEATSHEET.md section E1) to resolve this before treating either conversion as sufficient to remove the gas meter; a fully costed gas-to-electric dryer conversion, if one turns out to be needed, is out of this issue's own scope box and is a good candidate for a follow-up issue."
+   "recommendation": "answer household.appliance_fuels directly (a single interview question, DATA-SOURCES-CHEATSHEET.md section E1) to resolve this before treating either conversion as sufficient to remove the gas meter; a fully costed gas-to-electric dryer conversion, if one turns out to be needed, is not part of this study."
   }
  },
  "joint_electric_cost_scenario": {
@@ -466,7 +466,7 @@
  },
  "meter_removal_research": {
   "future_reconnection_cost": {
-   "confidence": "not determined -- flagged explicitly per CLAUDE.md section 0 rather than guessed",
+   "confidence": "not determined -- stated as such rather than guessed",
    "finding": "NOT DETERMINED. A gas meter fully removed (not merely capped) and later wanted again is, functionally, a NEW gas service installation, not a same-day reconnection: SDG&E's own 'Schedule SE' (Service Establishment Charge) tariff governs new/re-instituted service, and a secondary source cited a $5.85 SEC figure, but this could not be verified against a current, fetchable SDG&E tariff PDF during this research, and it is not clear that figure (if current) covers the full real cost of restoring gas to a fully-capped/removed line (a licensed plumber's line inspection/pressure test and a permit are the typical real-world requirements for bringing a capped gas line back into service, per general industry practice, not an SDG&E-specific citation).",
    "what_would_settle_it": "SDG&E's own current Gas Rules tariff book (Rule 11 and Schedule SE), or a direct call to SDG&E's tariff line (858-654-1748 / tariffbook@sdge.com, found via sdge.com/rates-and-regulations/current-and-effective-tariffs, 2026-08)"
   },
@@ -563,7 +563,7 @@
     "sequencing_and_paybacks",
     "reconciliation"
    ],
-   "note": "the two fuels are priced at different vintages, so these net savings and paybacks are not a one-vintage projection (CLAUDE.md section 9)",
+   "note": "the two fuels are priced at different vintages, so these net savings and paybacks are not a one-vintage projection",
    "single_rate_vintage": false
   }
  },
@@ -578,7 +578,7 @@
    "heating_savings_usd": 417.31,
    "note": "heat_pump_conversion.py's own module docstring already documents that its day-level capacity cap excludes 59.81 therms/yr of HDD-regression heating signal it cannot pin to a specific real day (205 raw vs 145.19 reconciled) -- this script quantifies that gap in DOLLARS for the first time, by comparing the trailing-12-statement billed total against the TRUE joint gas savings from removing both the floor and the heating slice together, not the naive sum of the two steps' own independently-computed marginal savings",
    "resolution": "not credited to either conversion step, conservatively, matching heat_pump_conversion.py's own treatment of the underlying therms",
-   "tier_interaction_correction_note": "unattributed_usd is trailing_12_billed_total_usd minus floor_savings_usd minus heating_savings_usd PLUS this tier_interaction_overstatement_usd (Finding 1, Codex review pass, issue #20 round 3): floor_savings_usd and heating_savings_usd are each computed as if it alone were removed from the original bill (tier_interaction_overstatement()'s own docstring), so naively subtracting both from the billed total double-subtracts the shared nonbaseline-tier dollars they both reach into -- the same overstatement complete_transition_payback already corrects for (sequencing_and_paybacks). Adding it back here turns the naive, double-subtracted residual into the TRUE unattributed gap: billed total minus the joint (not summed) gas savings from removing both.",
+   "tier_interaction_correction_note": "unattributed_usd is trailing_12_billed_total_usd minus floor_savings_usd minus heating_savings_usd PLUS this tier_interaction_overstatement_usd: floor_savings_usd and heating_savings_usd are each computed as if it alone were removed from the original bill (tier_interaction_overstatement()'s own docstring), so naively subtracting both from the billed total double-subtracts the shared nonbaseline-tier dollars they both reach into -- the same overstatement complete_transition_payback already corrects for (sequencing_and_paybacks). Adding it back here turns the naive, double-subtracted residual into the TRUE unattributed gap: billed total minus the joint (not summed) gas savings from removing both.",
    "tier_interaction_overstatement_usd": 30.32,
    "trailing_12_billed_total_usd": 922.34,
    "unattributed_therms_yr": 59.81,
@@ -588,18 +588,18 @@
    "gap_note": "the two are expected to differ -- they price the SAME conversion by genuinely different methods, one of them (this script's) at this repo's own established real-interval-billing rigor and one (extended_findings.py's) at a flat-rate proxy",
    "gap_usd": -69.03,
    "new_estimate_net_usd_yr": 135.97,
-   "new_method": "real 15-minute intervals, solar absorbed first, whole year re-billed with rates.bill_nem() (this script, CLAUDE.md section 1b)",
+   "new_method": "real 15-minute intervals, solar absorbed first, whole year re-billed with rates.bill_nem() (this script)",
    "old_estimate_net_usd_yr": 205,
    "old_method": "flat 'midday solar timer' rate estimate (extended_findings.py's gas_decomposition), not real-interval billed"
   }
  },
  "sequencing_and_paybacks": {
-  "basis": "`order` ranks the two steps by standalone simple payback, shorter first; `order_status` says whether that ranking is a supported installation order. AC1's own finding (a genuinely $0 fixed gas charge on this rate) makes the issue's own 'credit the meter-release value only to the final step' rule trivially satisfied either way -- crediting $0 to whichever step is last changes nothing, so there is no fixed-charge-driven reason to sequence one way over the other, unlike a rate WITH a real per-meter charge would produce. This order is derived from the 100%-water-heater-share basis alone -- see this section's own share_robustness (added separately, in build()) for whether it survives the water-heater-share uncertainty water_heater_share_sensitivity establishes.",
+  "basis": "`order` ranks the two steps by standalone simple payback, shorter first; `order_status` says whether that ranking is a supported installation order. fixed_charge_check's finding (a genuinely $0 fixed gas charge on this rate) makes the rule 'credit the meter-release value only to the final step' trivially satisfied either way -- crediting $0 to whichever step is last changes nothing, so there is no fixed-charge-driven reason to sequence one way over the other, unlike a rate WITH a real per-meter charge would produce. This order is derived from the 100%-water-heater-share basis alone -- see this section's own share_robustness (added separately, in build()) for whether it survives the water-heater-share uncertainty water_heater_share_sensitivity establishes.",
   "complete_transition_payback": {
    "combined_annual_net_savings_usd": 193.29,
    "combined_install_usd": 18729,
    "combined_savings_basis": "directly priced: the both-removed gas state's saving less one joint electric rebill",
-   "electric_interaction_note": "combined_annual_net_savings_usd also subtracts this correction -- see electric_interaction_overstatement() (Finding 1, Codex adversarial review, issue #20 round 2): summing each step's own independently-rebilled electric-cost increase can understate the joint cost across monthly-energy or physical interval NBC zero boundaries. Physical overlap alone does not imply a positive dollar interaction.",
+   "electric_interaction_note": "combined_annual_net_savings_usd also subtracts this correction -- see electric_interaction_overstatement(): summing each step's own independently-rebilled electric-cost increase can understate the joint cost across monthly-energy or physical interval NBC zero boundaries. Physical overlap alone does not imply a positive dollar interaction.",
    "electric_interaction_overstatement_usd": 0.08,
    "naive_summed_annual_net_savings_usd": 223.69,
    "npv": {
@@ -608,13 +608,13 @@
    },
    "payback_years": 96.9,
    "standalone_sum_less_corrections_usd": 193.29,
-   "tier_interaction_note": "the two standalone GAS savings summed, less the joint gas saving, each a difference between directly priced states on one segment-total series (gas_removal_states()). It covers all three per-therm charges: the shared top of the Gas Service tier ladder, and the flat charges where the two removals together exceed a segment's billed therms. combined_annual_net_savings_usd is priced directly; naive_summed_annual_net_savings_usd less this correction and electric_interaction_overstatement_usd is the cross-check, standalone_sum_less_corrections_usd (CLAUDE.md section 9: composite figures must not silently add numbers from two separate models).",
+   "tier_interaction_note": "the two standalone GAS savings summed, less the joint gas saving, each a difference between directly priced states on one segment-total series (gas_removal_states()). It covers all three per-therm charges: the shared top of the Gas Service tier ladder, and the flat charges where the two removals together exceed a segment's billed therms. combined_annual_net_savings_usd is priced directly; naive_summed_annual_net_savings_usd less this correction and electric_interaction_overstatement_usd is the cross-check, standalone_sum_less_corrections_usd (composite figures must not silently add numbers from two separate models).",
    "tier_interaction_overstatement_usd": 30.32
   },
   "final_step_alone_payback": {
    "identical_because_credit_is_zero": true,
    "install_usd": 14529,
-   "note": "reported both ways per the issue's own AC7 text, making the 'only the last step gets it' framing checkable -- with fixed_charge_release_usd=0.0 (AC1's own finding) the two are numerically identical, which is the correct, checkable outcome of that rule on THIS rate, not a shortcut around it",
+   "note": "reported both ways, making the 'only the last step gets it' framing checkable -- with fixed_charge_release_usd=0.0 (fixed_charge_check's finding) the two are numerically identical, which is the correct, checkable outcome of that rule on THIS rate, not a shortcut around it",
    "savings_basis": "standalone",
    "savings_basis_note": "this is the last step's STANDALONE payback: its saving as if it were the only conversion. It is not the payback of the last step taken after the first; that sequenced figure is sequenced_step_paybacks.by_order[chosen_order].final_step",
    "step": "furnace",
@@ -913,7 +913,7 @@
    }
   },
   "share_robustness": {
-   "basis": "at each water-heater share scenario: the standalone simple payback ranking of the two steps, and whether that ranking is a supported installation order (its first step costs no more and saves no less than the other). The true share is not verified and could sit below every scenario shown. Checked against the furnace's STANDALONE install cost (the basis of combined_install, CLAUDE.md section 2); marginal_basis repeats the check against the furnace's marginal-over-AC-replacement install cost, a different hypothetical and not a second combined-savings figure",
+   "basis": "at each water-heater share scenario: the standalone simple payback ranking of the two steps, and whether that ranking is a supported installation order (its first step costs no more and saves no less than the other). The true share is not verified and could sit below every scenario shown. Checked against the furnace's STANDALONE install cost (the basis of combined_install); marginal_basis repeats the check against the furnace's marginal-over-AC-replacement install cost, a different hypothetical and not a second combined-savings figure",
    "crossover_establishes_installation_order": false,
    "crossover_kind": "standalone_payback_crossover",
    "crossover_note": "a standalone payback crossover: the water_heater_share at which the water heater's standalone central-install simple payback equals the furnace's 165.6-year standalone simple payback, found by bisection on the same real-interval gas/electric re-pricing the named scenarios use. Below it the furnace has the shorter standalone payback. It ranks two standalone paybacks and does not establish which appliance should be installed first; see each named scenario's order_status.",
@@ -1077,10 +1077,10 @@
  },
  "service_headroom_check": {
   "ampacity_verdict": "not_determined",
-  "basis": "furnace heat pump reuses the existing A/C circuit (service_headroom.json's own heat_pump_replaces_ac case, verdict 'pass') -- that verdict credits the outgoing A/C's own removed demand against the historical summer coincident PEAK the panel's spare capacity is measured from; it says nothing about the incoming heat pump's own equipment ampacity (MCA), which this check never subtracts because no specific heat-pump model is selected anywhere in this issue's own furnace analysis (heat_pump_conversion.py prices a COP bracket, not one nameplate unit). The water heater's own new 30 A/240 V circuit, whose code load IS fixed and known, is checked against the SAME panel-wide spare capacity heat_pump_only's own case already establishes (fixed_added_load_a=0, i.e. before any new 240 V load); what is left after that subtraction is a CEILING on the furnace heat pump's own MCA, not a verified combined installation -- see known_gap",
+  "basis": "furnace heat pump reuses the existing A/C circuit (service_headroom.json's own heat_pump_replaces_ac case, verdict 'pass') -- that verdict credits the outgoing A/C's own removed demand against the historical summer coincident PEAK the panel's spare capacity is measured from; it says nothing about the incoming heat pump's own equipment ampacity (MCA), which this check never subtracts because no specific heat-pump model is selected anywhere in the furnace analysis (heat_pump_conversion.py prices a COP bracket, not one nameplate unit). The water heater's own new 30 A/240 V circuit, whose code load IS fixed and known, is checked against the SAME panel-wide spare capacity heat_pump_only's own case already establishes (fixed_added_load_a=0, i.e. before any new 240 V load); what is left after that subtraction is a CEILING on the furnace heat pump's own MCA, not a verified combined installation -- see known_gap",
   "hard_blocker": true,
-  "hard_blocker_note": "PHYSICAL PANEL SPACE, not ampacity, is the binding constraint: only 1 free full-size space(s) remain and a new 240 V water-heater circuit needs 2 -- this fails regardless of how much amperage headroom the ampacity check above shows. The furnace conversion frees no space of its own (it reuses the A/C's existing circuit), so it does not relieve this blocker either. Resolving it (a subpanel, tandem-breaker consolidation, or removing another circuit) is outside this issue's own scope box.",
-  "known_gap": "TWO gaps, not one. (1) service_headroom.json's own cases are built from a SUMMER coincident-peak measurement window (issue #6's own gross-load reconstruction); a water heater and a space-heating heat pump both draw the most in WINTER, a season the underlying measurement window does not cover -- the same already-documented gap heat_pump_conversion.py's own module docstring names for the furnace's added load. This check inherits that gap rather than resolving it. (2) No specific furnace heat-pump model has been selected anywhere in this issue's own analysis -- heat_pump_conversion.py prices a COP bracket (COP_SCENARIOS: 2.8/3.5/4.2), not one nameplate unit -- so spare_after_water_heater_a is a CEILING on the largest heat-pump MCA that would still fit, not a verified combined installation: this check cannot certify that any real unit fits (ampacity_verdict is 'not_determined' whenever that ceiling is non-negative). The one exception is a genuine 'fail': if spare_after_water_heater_a is already negative on BOTH bases, even a zero-amp heat pump would not fit, which holds regardless of gap (2). What would settle gap (2): a specific heat-pump model's nameplate MCA, checked against spare_after_water_heater_a.",
+  "hard_blocker_note": "PHYSICAL PANEL SPACE, not ampacity, is the binding constraint: only 1 free full-size space(s) remain and a new 240 V water-heater circuit needs 2 -- this fails regardless of how much amperage headroom the ampacity check above shows. The furnace conversion frees no space of its own (it reuses the A/C's existing circuit), so it does not relieve this blocker either. Resolving it (a subpanel, tandem-breaker consolidation, or removing another circuit) is not analyzed here.",
+  "known_gap": "TWO gaps, not one. (1) service_headroom.json's own cases are built from a SUMMER coincident-peak measurement window (service_headroom.py's gross-load reconstruction); a water heater and a space-heating heat pump both draw the most in WINTER, a season the underlying measurement window does not cover -- the same already-documented gap heat_pump_conversion.py's own module docstring names for the furnace's added load. This check inherits that gap rather than resolving it. (2) No specific furnace heat-pump model has been selected anywhere in this analysis -- heat_pump_conversion.py prices a COP bracket (COP_SCENARIOS: 2.8/3.5/4.2), not one nameplate unit -- so spare_after_water_heater_a is a CEILING on the largest heat-pump MCA that would still fit, not a verified combined installation: this check cannot certify that any real unit fits (ampacity_verdict is 'not_determined' whenever that ceiling is non-negative). The one exception is a genuine 'fail': if spare_after_water_heater_a is already negative on BOTH bases, even a zero-amp heat pump would not fit, which holds regardless of gap (2). What would settle gap (2): a specific heat-pump model's nameplate MCA, checked against spare_after_water_heater_a.",
   "physical_fit_basis": "spaces_free=1 (data/service_headroom.json, panel occupancy); a 240 V circuit needs 2 adjacent full-size spaces -- service_headroom.physical_fit() called directly, not reimplemented",
   "physical_fit_verdict": "fail",
   "spare_after_water_heater_a": {
@@ -1243,7 +1243,7 @@
    "low_usd": 2800,
    "note": "general contractor-pricing guides (Angi, Fixr, HomeGuide, hotwater.com / A.O. Smith), 2026 -- not a CA-specific engineering study the way heat_pump_conversion.py's furnace figure is; central is Angi's own quoted installed average ($4,200), low/high are Fixr's/hotwater.com's own quoted brackets ($2,800-$8,000)"
   },
-  "not_verified_caveat": "payback below (and every figure derived from it, including sequencing_and_paybacks) is the PURE 100%-water-heater computation and is NOT VERIFIED against this household's own actual appliance fuel mix, which is not determined (see cooking_fuel_evidence). See water_heater_share_sensitivity for the same figures propagated across explicit, illustrative water-heater-share scenarios (NOT a proven bound -- the true share could be lower still) rather than asserting this one as the true answer -- CLAUDE.md section 0 (no false precision on an unverified input).",
+  "not_verified_caveat": "payback below (and every figure derived from it, including sequencing_and_paybacks) is the PURE 100%-water-heater computation and is NOT VERIFIED against this household's own actual appliance fuel mix, which is not determined (see cooking_fuel_evidence). See water_heater_share_sensitivity for the same figures propagated across explicit, illustrative water-heater-share scenarios (NOT a proven bound -- the true share could be lower still) rather than asserting this one as the true answer (no false precision on an unverified input).",
   "payback": {
    "central_3.88": {
     "annual_electric_cost_increase_usd": 224.41,
@@ -1326,14 +1326,14 @@
   },
   "upper_bound_caveat": "floor_savings_annual_usd prices the WHOLE non-heating floor, which may include other gas end uses besides the water heater (gas_end_use_enumeration.non_heating_floor.floor_composition: not determined from committed public data) -- a HPWH replaces only the water-heater share, which cannot be separated from this household's single, unsplit gas meter, so this is an UPPER BOUND on the water heater step's own true gas savings, not a precise water-heater-only figure",
   "water_heater_share_sensitivity": {
-   "basis": "household.appliance_fuels was never answered at intake, so the floor's own composition beyond 'at least the water heater' is NOT DETERMINED (see gas_end_use_enumeration). These are ILLUSTRATIVE scenarios built from external, uncited-to-this-household usage benchmarks (a typical gas dryer and a typical gas range/cooktop), NOT a proven mathematical bound on the water heater's own true share: the 100pct scenario is the mechanically pure computation (and remains live if this household has neither a gas dryer nor gas cooking); the other two apply only the dryer benchmark, at its low and high end. A THIRD external benchmark (typical gas cooking, COOKING_THERMS_YR_RANGE) is not folded into a fourth scenario here -- see benchmark_incompatibility_check below, which shows the dryer's and cooking's own high ends together would claim more of the floor than exists, which is evidence those two specific high-end assumptions can't both hold at once for a household known to run a gas water heater, not evidence the water heater itself uses no gas. The true water-heater share -- and the true payback -- could still be lower than every scenario shown here (an even heavier dryer or cooking load, or another unlisted gas end use, cannot be ruled out from these benchmarks), or could be the full 100pct if this household has neither. Report the range as illustrative, not as a settled bracket, per CLAUDE.md section 0.",
+   "basis": "household.appliance_fuels was never answered at intake, so the floor's own composition beyond 'at least the water heater' is NOT DETERMINED (see gas_end_use_enumeration). These are ILLUSTRATIVE scenarios built from external, uncited-to-this-household usage benchmarks (a typical gas dryer and a typical gas range/cooktop), NOT a proven mathematical bound on the water heater's own true share: the 100pct scenario is the mechanically pure computation (and remains live if this household has neither a gas dryer nor gas cooking); the other two apply only the dryer benchmark, at its low and high end. A THIRD external benchmark (typical gas cooking, COOKING_THERMS_YR_RANGE) is not folded into a fourth scenario here -- see benchmark_incompatibility_check below, which shows the dryer's and cooking's own high ends together would claim more of the floor than exists, which is evidence those two specific high-end assumptions can't both hold at once for a household known to run a gas water heater, not evidence the water heater itself uses no gas. The true water-heater share -- and the true payback -- could still be lower than every scenario shown here (an even heavier dryer or cooking load, or another unlisted gas end use, cannot be ruled out from these benchmarks), or could be the full 100pct if this household has neither. Report the range as illustrative, not as a settled bracket.",
    "benchmark_incompatibility_check": {
     "combined_pct_of_floor": 122.6,
     "cooking_benchmark_high_pct_of_floor": 43.8,
     "dryer_benchmark_high_pct_of_floor": 78.8,
     "mechanical_residual_water_heater_share": 0.0,
     "not_a_scenario": true,
-    "note": "the dryer benchmark's own high end (78.8% of the floor) plus the cooking benchmark's own high end (43.8% of the floor) together claim 122.6% of the floor -- 22.6 percentage points over 100%, i.e. more gas than the floor actually contains. This household is KNOWN to have a gas water heater today (this issue's own body; gas_end_use_enumeration's own non_heating_floor.floor_composition: 'at minimum the water heater'), so a scenario claiming the water heater's own share is exactly zero would assert something already known false, not merely unverified. The correct reading is the reverse: these two SPECIFIC external, uncited-to-this-household high-end benchmarks cannot BOTH be true simultaneously for this household -- at most one applies at its own high end here, or both apply at less than their own high ends -- not that the water heater consumes zero gas. This is NOT a payback scenario: no floor_savings/electric_cost/net_savings/payback is computed or published for it.",
+    "note": "the dryer benchmark's own high end (78.8% of the floor) plus the cooking benchmark's own high end (43.8% of the floor) together claim 122.6% of the floor -- 22.6 percentage points over 100%, i.e. more gas than the floor actually contains. This household is KNOWN to have a gas water heater today (the premise this study prices; gas_end_use_enumeration's own non_heating_floor.floor_composition: 'at minimum the water heater'), so a scenario claiming the water heater's own share is exactly zero would assert something already known false, not merely unverified. The correct reading is the reverse: these two SPECIFIC external, uncited-to-this-household high-end benchmarks cannot BOTH be true simultaneously for this household -- at most one applies at its own high end here, or both apply at less than their own high ends -- not that the water heater consumes zero gas. This is NOT a payback scenario: no floor_savings/electric_cost/net_savings/payback is computed or published for it.",
     "verdict": "implausible_for_this_household"
    },
    "headline_uef": "central_3.88",

@@ -570,8 +570,7 @@ out["tornado_battery"] = {
     "levers": tor,
     "ranked_by_swing": sorted(tor, key=lambda k: -tor[k]["swing_yr"]),
     "dsgs_excluded_note": (
-        f"DSGS VPP revenue is NOT one of the levers above (issue #10 Finding 1): "
-        f"the backtested ${DSGS_NET_20PCT_USD:.2f} (20% reserve, primary) / "
+        f"DSGS VPP revenue is NOT one of the levers above: the backtested ${DSGS_NET_20PCT_USD:.2f} (20% reserve, primary) / "
         f"${DSGS_NET_0PCT_SENS_USD:.2f} (0%-reserve sensitivity) union-scenario "
         "figures cover only the observed 2025-07-24..2025-10-30 window, not a "
         "full year, so folding them into BATT_COST / (G + dsgs_dollars) would "

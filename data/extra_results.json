@@ -46,7 +46,7 @@
    "payback_yr": 6.2,
    "npv10": 6973
   },
-  "basis": "RETIRED variant: $14,500 installed, the superseded $1,743/yr evening-only base saving (TECHNICAL.md section 3.8/3.11: an earlier value of behavior_rebuild.py's own evening-only-dispatch-after-EV-behavior-shift marginal (currently $1,753/yr, not $1,743 -- NOT battery_dispatch_policies.json's own, different, pw3.evening.save scenario, which has no EV-behavior shift applied first). This figure predates whatever later change moved $1,743 to $1,753 and is frozen, not re-derived, so the committed ladder below never silently moves)), 1%/yr capacity fade, 5% discount. The CURRENT published ladder (report section 13) is data/battery_dispatch_policies.json -> escalation_published_pw3_post_behavior, rebased on the post-behavior $2,378/yr marginal -- the two ladders disagree by design, not by drift; see TECHNICAL.md section 3.11."
+  "basis": "ARCHIVED variant, not the published ladder: $14,500 installed, an archived $1,743/yr evening-only base saving (TECHNICAL.md section 3.8/3.11: a dated constant that the live pipeline does not reproduce. behavior_rebuild.py's own evening-only-dispatch-after-EV-behavior-shift marginal is $1,753/yr, not $1,743, and this is NOT battery_dispatch_policies.json's own, different, pw3.evening.save scenario, which has no EV-behavior shift applied first. The constant is frozen, not re-derived, so the ladder below does not move), 1%/yr capacity fade, 5% discount. The CURRENT published ladder (report section 13) is data/battery_dispatch_policies.json -> escalation_published_pw3_post_behavior, rebased on the post-behavior $2,378/yr marginal -- the two ladders disagree by design, not by drift; see TECHNICAL.md section 3.11."
  },
  "price_map": {
   "S_on": {
@@ -247,7 +247,7 @@
     "kind": "calculated",
     "statement": "recomputed each run by analysis/extra_results.py _escalation_ladder(); its basis sentence reads the current marginal from battery_dispatch_policies.json (the copy read is recorded in provenance.upstream_artifacts)",
     "archived_inputs": [
-     "RETIRED_EVENING_BASE_SAVE_USD = 1743, a dated constant in the script that the live pipeline no longer reproduces"
+     "RETIRED_EVENING_BASE_SAVE_USD = 1743, a dated constant in the script that the live pipeline does not reproduce"
     ]
    },
    "provenance": {
@@ -260,7 +260,7 @@
    "files": {
     "battery_dispatch_policies.json": {
      "read_from": "data/battery_dispatch_policies.json",
-     "sha256": "ce1f295b323f197f76cdae0e407160cba5bc395fd446011ca76cad9831681a0d",
+     "sha256": "4ce69c4ab94e0d292f731f88d11a49ab5451ee07808082a8d8e5c10c0b658b16",
      "matches_committed_copy": true,
      "written_by": "battery_dispatch_policies.py"
     },

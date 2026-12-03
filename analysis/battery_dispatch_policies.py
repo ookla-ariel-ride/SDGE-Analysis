@@ -899,7 +899,9 @@ _ESCALATION_SEED_NOTE = {
 # as notes.ev_exclusion. Two strings rather than one because the rule itself is
 # two rules (issue #147): a household with no EV has no spillover to exclude, and
 # an artifact that claimed one would be describing a filter that never ran.
-EV_EXCLUSION_NOTE_EV = ">=2.5 kW outside on-peak = EV spillover, never battery-served"
+EV_EXCLUSION_NOTE_EV = (
+    ">=2.5 kW whole-interval import outside on-peak is never battery-served "
+    "(a power threshold on the interval, not an EV detection)")
 EV_EXCLUSION_NOTE_NO_EV = (
     "no EV-spillover exclusion applied: household.has_ev is false, so every "
     "import outside super-off-peak is battery-servable, including ordinary "

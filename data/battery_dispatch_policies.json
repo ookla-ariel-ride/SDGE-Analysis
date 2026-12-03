@@ -146,7 +146,7 @@
  "escalation_note": "seeded from the post-EV-fix battery marginal (the decision-relevant figure)",
  "notes": {
   "engine": "rates.bill_nem (monthly per-period NEM netting, NBC on positive physical interval net)",
-  "ev_exclusion": ">=2.5 kW outside on-peak = EV spillover, never battery-served",
+  "ev_exclusion": ">=2.5 kW whole-interval import outside on-peak is never battery-served (a power threshold on the interval, not an EV detection)",
   "rte": 0.9,
   "power_kw": 11.5,
   "charge_kw_bare_unit": 5.0,

@@ -609,7 +609,7 @@ def battery_marginal_under_real_nbt(d, credit_lookups):
         "method": ("Same battery physical dispatch as nbt_2039 "
                   "(bp.run_batt(d, imp0, gen0, 13.5, PUBLISHED_POLICY, "
                   "charge_kw=bp.CHARGE_KW) -- 5 kW charge / 11.5 kW discharge, "
-                  "Tesla's own datasheet, issue #40); both the "
+                  "Tesla's own datasheet); both the "
                   "no-battery and with-battery series billed through this "
                   "script's own bill_nbt() (real hourly NBT export schedule, "
                   f"tariff year {TARIFF_YEAR} only -- a snapshot, not a "
@@ -697,8 +697,8 @@ def main():
 
     old_bracket = {"low_usd_yr": 1772, "high_usd_yr": 2268,
                   "source": "data/extra_results.json nbt.gf_value (flat 3c/5c/8c "
-                            "export credit; NOT modified by this script, see "
-                            "issue #34)"}
+                            "export credit; an archived record, NOT modified by this "
+                            "script)"}
 
     results = {
         "window": {"start": str(d["dt"].min()), "end": str(d["dt"].max()),
@@ -711,12 +711,10 @@ def main():
         "rate_table_provenance": {
             "path": str(RATE_CSV.relative_to(ROOT)),
             "sha256": hashlib.sha256(RATE_CSV.read_bytes()).hexdigest(),
-            "note": ("A Codex review finding: --build-rates and the normal "
-                     "run are two separate invocations, so a rate-table "
-                     "refresh that regenerates the CSV but skips (or fails "
-                     "during) the follow-up normal run would leave this JSON "
-                     "computed from a STALE table with no way to detect it. "
-                     "This digest ties this JSON to the EXACT csv bytes it "
+            "note": ("--build-rates and the normal run are two separate invocations, so "
+                     "a rate-table refresh that regenerates the CSV but skips (or "
+                     "fails during) the normal run that follows would leave this "
+                     "JSON computed from a STALE table. This digest ties this JSON to the EXACT csv bytes it "
                      "was computed from -- a mismatch against the committed "
                      "CSV's current hash means this JSON is stale and must "
                      "be regenerated; see "
@@ -824,9 +822,9 @@ def main():
                      "alternative would be instead, so the reader can see "
                      "the range rather than one figure presented as certain."),
         },
-        "old_bracket_for_context": old_bracket,
-        "mechanism_of_change_from_old_bracket": (
-            "The old bracket applied ONE flat export credit (3c/5c/8c, an "
+        "archived_flat_credit_bracket": old_bracket,
+        "why_it_differs_from_archived_flat_credit_bracket": (
+            "The archived flat-credit bracket applies ONE flat export credit (3c/5c/8c, an "
             "assumed sensitivity range) to every export kWh all year. The real "
             "SDG&E-published hourly schedule varies far more (see "
             "export_credit_shape) and is lowest exactly when this household's "
@@ -871,7 +869,7 @@ def main():
     gf_range = results["grandfathering_value_range_usd_per_yr"]
     print(f"grandfathering value range (incl. generation-component uncertainty): "
           f"${gf_range['low']:,.2f}-${gf_range['high']:,.2f}/yr "
-          f"(old bracket for context: ${old_bracket['low_usd_yr']:,}-"
+          f"(archived flat-credit bracket for context: ${old_bracket['low_usd_yr']:,}-"
           f"${old_bracket['high_usd_yr']:,}/yr)")
 
     recon = results["battery_marginal_reconciliation_vs_nbt_2039"]

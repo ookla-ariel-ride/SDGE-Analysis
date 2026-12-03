@@ -1251,8 +1251,8 @@ def _build_notes(per_period, agg):
             "NOT a vintage effect (see generation_rate_vintage_is_zero_by_evidence) "
             "-- it is a quantified measurement of the SAME TOU-window-shape "
             "confound this script's residual_concentration note already documents "
-            "for delivery/PCIA/NBC, now determined for generation dollars "
-            "specifically instead of folded into 'not determined.' "
+            "for delivery/PCIA/NBC, determined for generation dollars specifically "
+            "rather than folded into 'not determined.' "
             "billing_model_nem.load() assigns every historical 15-minute interval's "
             "TOU period via rates.period_at()'s CURRENT window shape, applied "
             "uniformly to every historical date; the real statements billed "
@@ -1262,11 +1262,10 @@ def _build_notes(per_period, agg):
             f"gap: generation_clean_tou_effect (${generation_clean_tou_effect:+.2f}) "
             "is real billed TOU-cell generation dollars ONLY -- the CIP adder and "
             "the state surcharge tax are subtracted out first (see cip_adder_usd_"
-            "explanation and state_surcharge_tax_usd_explanation; a Codex review "
-            "finding: an earlier version of this script compared the FULL real "
-            "generation total, both adders included, against the TOU-only model, "
-            "silently folding two real-but-unmodeled line items into a figure "
-            "billed as a pure TOU-window-shape effect) -- minus the continuous-"
+            "explanation and state_surcharge_tax_usd_explanation; comparing the FULL "
+            "real generation total, both adders included, against the TOU-only "
+            "model would fold two real-but-unmodeled line items into a figure "
+            "presented as a pure TOU-window-shape effect) -- minus the continuous-"
             "window, current-vintage-priced CEA model of them "
             "(_continuous_current_vintage_components()). "
             f"generation_tou_window_effect adds delivery_pcia_restart_artifact_usd "
@@ -1321,9 +1320,8 @@ def _build_notes(per_period, agg):
             "real NEM credit bmn.bill() applies differently. This artifact folds "
             "into generation_tou_window_effect (not fixed_charge_vintage_effect, "
             "which has no restart-scope sensitivity at all: BSC*days is linear in "
-            "day-count). An earlier diagnostic (negative_bucket_mechanics_gap_usd, "
-            "retired) tried to compute this per negative bucket using a UDC+CEA "
-            "'credit-rate' placeholder and OVERSTATED it by about $6.66 by folding "
+            "day-count). A per-negative-bucket computation using a UDC+CEA "
+            "'credit-rate' placeholder OVERSTATES it by about $6.66 by folding "
             "in part of generation's own effect; this figure is instead the direct, "
             "actual difference between the per-period-summed and continuous-window "
             "delivery/PCIA totals. delivery_vintage_effect is NOT affected: both "
@@ -1337,7 +1335,7 @@ def _build_notes(per_period, agg):
             "Charge from then on -- both from bill_periods_electric.csv's "
             "fixed_charge_total) minus a continuous-window model of BSC*days at "
             "today's rate. SDG&E's fixed-charge structure genuinely changed "
-            "(settled, issue #7, CPUC Resolution E-5355), so this is a real "
+            "(CPUC Resolution E-5355), so this is a real "
             "structural billing difference, cleanly isolated with no restart-scope "
             "sensitivity (BSC*days is linear in day-count)."),
         pcia_nbc_vintage_limitation=(
@@ -1391,8 +1389,8 @@ def _build_notes(per_period, agg):
         out_of_scope=(
             "Sourcing historical PCIA/NBC rates by any means beyond what "
             "rates_history.py already provides is out of scope for this script "
-            "(issue #27, 'independent oracle for historical rate vintages'). "
-            "CEA generation rate vintage is NOT in this category any more -- it "
+            "(it needs an independent oracle for historical rate vintages). "
+            "CEA generation rate vintage is NOT in this category -- it "
             "is determined, by direct evidence, to be zero (see "
             "generation_rate_vintage_is_zero_by_evidence)."),
     )
@@ -1425,7 +1423,7 @@ def build():
 
     return dict(
         meta=dict(
-            issue="#30 -- reprice the billed year at its own tariff vintages",
+            study="reprice the billed year at its own tariff vintages",
             bill_window=[str(periods[0]["start"]), str(periods[-1]["end"])],
             native_window=[str((NATIVE_WINDOW_END
                                - dt.timedelta(days=NATIVE_WINDOW_DAYS)).date()),

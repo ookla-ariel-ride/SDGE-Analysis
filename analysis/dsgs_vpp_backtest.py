@@ -220,7 +220,7 @@ a multi-tenant billing arrangement, not this household's individual tariff), and
 has zero hits. Also checked Olivine's DSGS Option 3 FAQ (already fetched above) -- no NEM
 mention there either. Consistent with this repo's own finding on the actual NEM 2.0
 grandfathering forfeiture mechanism (nem3_grandfathering.py, issue #9, citing SDG&E's
-tariff Schedule NEM Special Condition 7(b) / D.16-04-020): forfeiture is triggered by
+tariff Schedule NEM-ST Special Condition 9(b), sheet 27 / D.16-04-020): forfeiture is triggered by
 ADDING GENERATING OR STORAGE EQUIPMENT beyond a nameplate threshold, not by enrolling
 already-installed equipment in a demand-response/VPP program. No source found that DSGS
 enrollment itself has any grandfathering effect -- a searched, sourced absence, not an
@@ -634,11 +634,10 @@ def per_aggregation_sensitivity(d, xlsx_path=RAW_XLSX, reserve_frac=BACKUP_RESER
             "estimate of what this household would actually have earned -- this "
             "range is what a real single-aggregation household could have earned "
             "instead, at the same 20% reserve. The prestaged_* fields are the same "
-            "range for the event-aware SOC pre-staging sensitivity (issue #53): "
+            "range for the event-aware SOC pre-staging sensitivity: "
             "each aggregation's own prestaged figure uses ONLY that aggregation's "
             "own calendar for foreknowledge, never the union -- this is the "
-            "realizable pre-staging range. NOTE (Codex adversarial review, issue "
-            "#53, third pass): the union-calendar prestaged headline it is being "
+            "realizable pre-staging range. NOTE: the union-calendar prestaged headline it is being "
             "compared against is an inclusive event-FREQUENCY scenario, not a "
             "proven bound on dollar economics in either direction -- do not read "
             "this range as bracketing a ceiling the union headline over-states; "
@@ -1137,8 +1136,7 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
             "'Test Capacity' or 'Test Non-Capacity' -- a mandatory monthly test "
             "dispatch, not a real grid emergency."),
         "finding_2026_enrollment_eligibility": (
-            "CORRECTED (issue #10 third adversarial review): the restriction is on "
-            "AGGREGATORS, not individual households. The CEC's own DSGS Program "
+            "The restriction is on AGGREGATORS, not individual households. The CEC's own DSGS Program "
             "Guidelines, Fifth Edition (TN 269649, Section II.C.1 and Appendix A, "
             "the authoritative source, not just Olivine's FAQ paraphrase) state: "
             "'participation in the 2026 program season is limited to storage VPP "
@@ -1146,10 +1144,9 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
             "aggregators of bi-directional EVSEs.' This freezes WHICH AGGREGATORS "
             "(e.g. Tesla's VPP program) may participate at all in 2026 -- it does "
             "NOT say a new household's battery cannot join an aggregator that "
-            "itself already qualifies. An earlier version of this artifact wrongly "
-            "concluded the household 'could not join at all' by conflating the "
-            "aggregator-level restriction with a household-level one -- that claim "
-            "is retracted as unsupported by the source. What the source DOES "
+            "itself already qualifies. The source does NOT support a conclusion that "
+            "the household 'could not join at all': that reading conflates the "
+            "aggregator-level restriction with a household-level one. What the source DOES "
             "additionally establish: each qualifying aggregator's total 2026 "
             "compensation is CAPPED at its own October 2025 pro-rata share of "
             "available program funds (Appendix A) -- so adding new participant "
@@ -1171,8 +1168,9 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
             "'grandfath'; its 4 'NEM' hits are all the unrelated term 'VNEM' "
             "(Virtual Net Energy Metering, a multi-tenant billing arrangement). "
             "Olivine's DSGS Option 3 FAQ has no NEM mention either. Consistent with "
-            "nem3_grandfathering.py's (issue #9) finding that NEM 2.0 forfeiture "
-            "(SDG&E tariff Schedule NEM Special Condition 7(b), D.16-04-020) is "
+            "nem3_grandfathering.py's finding that NEM 2.0 forfeiture "
+            "(SDG&E tariff Schedule NEM-ST Special Condition 9(b), sheet 27; "
+            "D.16-04-020) is "
             "triggered by ADDING generating/storage equipment past a nameplate "
             "threshold, not by enrolling existing equipment in a demand-response "
             "program. No source found that DSGS enrollment itself has any "
@@ -1211,7 +1209,7 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
         },
         "partial_months_note": (
             f"Month(s) {partial_months} have event hours on BOTH sides of the "
-            "measured-window boundary (issue #10 Codex review Finding 2): DSGS's own "
+            "measured-window boundary: DSGS's own "
             "Monthly DC is an LMP-weighted average over ALL of a month's event hours, "
             "and this household's pre-window hours in that same month cannot be "
             "replayed (no measured load exists for them). Pricing only the in-window "
@@ -1219,15 +1217,15 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
             "partial month as a complete settlement, so these month(s) are EXCLUDED "
             "from monthly_gross_usd/net revenue entirely -- their dispatch/miss-rate "
             "outcomes for the in-window hours that DO exist are still reported in "
-            "hour_detail (AC2 requires every in-window event to be replayed, and that "
-            "simulation is valid; only the monthly CAPACITY PAYMENT computation is not), "
+            "hour_detail (every in-window event is replayed, and that simulation is "
+            "valid; only the monthly CAPACITY PAYMENT computation is not), "
             "but they contribute $0 to gross/net revenue. The opportunity-cost figure "
             "feeding net revenue is computed from a SEPARATE dispatch run that excludes "
-            "these month(s)' event-forcing entirely (a third adversarial/Codex review "
-            "pass found the opportunity cost was still drawing on the full event set, "
-            "netting a partial month's bill effect against zero revenue for it) -- so "
+            "these month(s)' event-forcing entirely (an opportunity cost drawn on the "
+            "full event set would net a partial month's bill effect against zero "
+            "revenue for it) -- so "
             "hour_detail's per-hour figures for an excluded month reflect the FULL "
-            "event-forced dispatch (for AC2), while gross/net revenue reflect the "
+            "event-forced dispatch (every in-window event replayed), while gross/net revenue reflect the "
             "PRICED-months-only dispatch (for consistency)."
             if partial_months else
             "No month has event hours on both sides of the measured-window boundary "
@@ -1290,7 +1288,7 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
         "prestaged_sensitivity": {
             "modeled": True,
             "description": (
-                "ADDITIVE sensitivity (issue #53), NOT a replacement for the "
+                "ADDITIVE sensitivity, NOT a replacement for the "
                 "reserve_20pct reactive figures above, which are unchanged by this "
                 "field's presence. Same event-hour-only 20% reserve floor and the "
                 "same event calendar/measured load as reserve_20pct, but with "
@@ -1311,11 +1309,9 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
                 "individual enrolled customer is told (see run_batt_vpp()'s "
                 "module-level DECISION RECORD comment for the citation and the "
                 "confirmed-vs-modeled distinction in full). CARRIES THE SAME "
-                "UNION-CALENDAR CAVEAT AS THE REACTIVE HEADLINE ABOVE, PRECISELY "
-                "STATED (Codex adversarial review, issue #53, second pass -- an "
-                "EARLIER version of this note incorrectly called this field's own "
-                "net_usd/delta an 'upper bound' on foresight benefit; that claim was "
-                "NOT proven and is retracted): the union calendar (module "
+                "UNION-CALENDAR CAVEAT AS THE REACTIVE HEADLINE ABOVE, PRECISELY STATED "
+                "(this field's own net_usd/delta is NOT a proven 'upper bound' on "
+                "foresight benefit): the union calendar (module "
                 "docstring's 'inclusive upper bound on event FREQUENCY') bounds only "
                 "the CANDIDATE EVENT COUNT, never the resulting dollar economics --"
                 " net_usd here reflects a REAL trade-off (event-hour revenue gained "
@@ -1365,7 +1361,7 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
             },
         },
         "total_discharge_kwh_note": (
-            "AC4's 'kWh exported' figure: total battery discharge across the "
+            "The 'kWh exported' figure: total battery discharge across the "
             "in-window event hours (event-forced discharge -- which this dispatch "
             "model routes entirely to export, see run_batt_vpp -- plus any "
             "concurrent ordinary/BAU discharge that hour). This matches the CEC's "
@@ -1452,19 +1448,19 @@ def per_aggregation_sensitivity_or_preserved(d):
         if isinstance(preserved, dict) and "prestaged_net_usd_min" not in preserved:
             preserved = dict(preserved)
             preserved["prestaged_range_pending_archive_regeneration"] = (
-                "The preserved per-aggregation range above predates issue #53's "
-                "prestaged_sensitivity field. It does NOT yet include a "
+                "The preserved per-aggregation range above carries no "
+                "prestaged_sensitivity figures. It does NOT include a "
                 "prestaged_net_usd_min/max range, so the union calendar's "
                 "prestaged_sensitivity headline elsewhere in this artifact has "
-                "no realizable single-aggregation counterpart computed yet -- "
+                "no realizable single-aggregation counterpart computed -- "
                 "that headline reflects an inclusive UNION calendar (more "
                 "candidate event hours than any single real household saw), "
                 "which bounds event FREQUENCY only, not the resulting dollar "
                 "economics (a real household's own smaller, more selectively-"
                 "timed calendar is not proven to earn less). Do not treat "
                 "net_usd/delta_vs_reactive as a ceiling on realizable benefit "
-                "until a future run with the private raw CEC archive present "
-                "recomputes this field.")
+                "until a run with the private raw CEC archive present computes this "
+                "field.")
         return _stamp_preserved(preserved)
     return (
         "NOT COMPUTED: needs the private raw CEC archive "

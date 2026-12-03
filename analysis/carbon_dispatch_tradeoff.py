@@ -693,16 +693,15 @@ def compute():
                 "this, but the absolute $/kg penalty figures reflect these "
                 "SPECIFIC heuristic policies as implemented, not a bound on "
                 "what a jointly re-optimized, throughput-matched carbon-vs-"
-                "cost tradeoff would show -- issue #8 asked for a second "
-                "policy and a union of the two, not a joint re-optimization, "
-                "and this script does not claim to be one.",
+                "cost tradeoff would show -- this script runs a second policy and a "
+                "union of the two, not a joint re-optimization, and does not claim "
+                "to be one.",
             f"Intensity measured on {n_covered}/365 real CAISO days; "
                 f"{len(interpolated_dates)} day(s) ({', '.join(interpolated_dates)}) "
                 "use the month-hour mean of covered days in the same calendar "
                 "month, identical to carbon_fullyear.py's own treatment.",
             "All three runs share one battery model (13.5 kWh usable, 11.5 kW "
-                "discharge / 5 kW charge -- Tesla's own datasheet, issue #40 -- "
-                "90% round-trip efficiency) and one billing engine "
+                "discharge / 5 kW charge -- Tesla's own datasheet -- 90% round-trip efficiency) and one billing engine "
                 "(rates.bill_nem); the discharge/charge DECISION differs "
                 "between them by design, but (see the throughput caveat above) "
                 "that decision difference also changes how much load each "

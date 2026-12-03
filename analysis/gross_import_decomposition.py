@@ -288,13 +288,11 @@ def production_block():
             "average daily output) / (the trailing year's own average daily "
             "output) -- a dimensionless ratio, computed from the SAME 29 "
             "measured days used for the 2026 figures above, not a different "
-            "window (an earlier draft picked a differently-dated 32-day "
-            "window to match 2024's day count and found that choice "
+            "window (a differently-dated 32-day window chosen to match 2024's day count "
             "introduces MORE noise than it removes: shifting which specific "
             "days are sampled swings the ratio enough to flip the "
             "decomposition's two endpoint errors to opposite signs, which "
-            "amplifies rather than shrinks the error on the resulting delta; "
-            "adversarial review pass 1, finding 1, follow-up). That ratio is "
+            "amplifies rather than shrinks the error on the resulting delta). That ratio is "
             "then applied to 2024's OWN average daily output (2024's exact "
             "calendar-year PVOutput total / 2024's own day count, "
             "data/pvoutput_yearly_2020-2025.csv) times PERIOD_2024's exact "
@@ -370,7 +368,7 @@ def consumption_block(bill, prod):
             "The saved SAM exports do not establish sensing provenance, "
             "so a directly measured 2024 gross-load figure is not determined."),
         "limitation": (
-            "AC3's 'trended over the same window' is only fully achievable "
+            "A trend 'over the same window' is only fully achievable "
             "for the 2026 side (saved SAM series). The 2024 side is bill-identity-"
             "estimated, not measured. What would settle it: a 2024 SAM 8760 "
             "load series with checked sensing provenance and aligned timestamps."),
@@ -578,13 +576,12 @@ def decomposition_block(bill, prod, cons, hourly):
         "method": (
             "Hourly counterfactual against a SHARED REAL 32-day template "
             "(TEMPLATE_START..TEMPLATE_END, May 25-June 25 2026 -- matching "
-            "PERIOD_2024's own day count and calendar span exactly; Codex "
-            "review pass 2, finding 1: an earlier draft scaled the ACTUAL "
-            "29-day 2026 billed window's hourly vector to represent a 32-day "
-            "total, compressing 3 missing days into 29 real hours and "
-            "distorting the nonlinear max(0, load-production) overlap the "
-            "whole method depends on). BOTH years -- not just 2024 -- are "
-            "now back-solved relative to this SAME neutral template: for "
+            "PERIOD_2024's own day count and calendar span exactly; scaling the ACTUAL "
+            "29-day 2026 billed window's hourly vector to represent a 32-day total "
+            "would compress 3 missing days into 29 real hours and distort the "
+            "nonlinear max(0, load-production) overlap the "
+            "whole method depends on). BOTH years -- not just 2024 -- are back-solved "
+            "relative to this SAME neutral template: for "
             "each year, consumption is PINNED by an exact accounting "
             "identity (year's gross consumption = year's bill-exact net_kwh "
             "+ production_scale * the template's own total production), so "
@@ -596,10 +593,9 @@ def decomposition_block(bill, prod, cons, hourly):
             "calibrated to the 2026 printed NBC endpoint. Its transfer to other "
             "corners is assumed; the fit does not isolate a resolution-only cause. The "
             "Separate weather/seasonal-rate-based production estimate "
-            "(AC1, production_block) is reported separately for the AC1 "
-            "requirement, not as an input the decomposition's accuracy "
+            "(production_block) is reported separately, not as an input the decomposition's accuracy "
             "depends on -- and NOT as a numeric cross-check on the solved "
-            "ratio (Codex review pass 3, finding 1: that ratio is fit "
+            "ratio (that ratio is fit "
             "against unequal-length bill targets and is not a day-count-"
             "clean rate quantity; see production_scale_backsolved_not_a_"
             "clean_rate_comparison for why). A Shapley/telescoping "
@@ -617,7 +613,7 @@ def decomposition_block(bill, prod, cons, hourly):
         "production_scale_estimated_from_weather": round(production_scale_estimated, 5),
         "production_scale_backsolved_from_bill": round(production_scale_backsolved, 5),
         "production_scale_backsolved_not_a_clean_rate_comparison": (
-            "Codex review pass 3, finding 1: production_scale_2026_vs_template "
+            "production_scale_2026_vs_template "
             "and production_scale_2024_vs_template are each fit so a "
             "NONLINEAR modeled NBC-usage equation (sum(max(0, load-production))) "
             "matches that year's OWN bill total, using the SAME 32-day "
@@ -636,9 +632,8 @@ def decomposition_block(bill, prod, cons, hourly):
             "production-rate comparison, or cross-checked numerically "
             "against production_scale_estimated_from_weather (which IS "
             "already day-count-normalized, via a different, rate-based "
-            "method) -- an earlier draft did exactly that and reported a "
-            "specific 'agreement' percentage this contamination makes "
-            "meaningless. The Shapley DECOMPOSITION itself (consumption_"
+            "method) -- this contamination makes any 'agreement' percentage from such a "
+            "cross-check meaningless. The Shapley DECOMPOSITION itself (consumption_"
             "term_kwh, production_term_kwh below) is NOT affected by this: "
             "it is computed directly from the four well-defined corners, "
             "each exact by construction against its own bill, and does not "
@@ -678,8 +673,7 @@ def decomposition_block(bill, prod, cons, hourly):
             "increase is overwhelmingly a CONSUMPTION story: the consumption "
             "term accounts for essentially all of the observed change. "
             "IMPORTANT: this specific split is NOT uniquely identified by "
-            "the available data (adversarial review pass 2, finding 1) -- "
-            "see decomposition_identifiability_robustness_check for how much "
+            "the available data -- see decomposition_identifiability_robustness_check for how much "
             "the production term can move under a materially different, "
             "still-defensible shape assumption. Read this scenario's exact "
             "numbers as ONE plausible decomposition consistent with both "
@@ -1175,7 +1169,7 @@ def build():
 
     return {
         "meta": {
-            "issue": "#16 -- modeled attribution of printed NBC-usage growth",
+            "study": "modeled attribution of printed NBC-usage growth",
             "quantity_scope": "Legacy gross_kwh fields are printed NBC usage, not raw Consumption. Decomposition terms conditionally attribute that target difference. Legacy export_kwh is NBC usage minus signed net: approximate interval-net exports under NBC semantics and bill rounding. Existing live production/weather history needs quality checks before another study window.",
             "bill_periods_compared": {"period_2024": PERIOD_2024, "period_2026": PERIOD_2026},
             "normalization_basis": (

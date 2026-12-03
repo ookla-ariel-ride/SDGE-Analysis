@@ -256,8 +256,8 @@ def case_super_off_peak_charges_from_surplus_and_never_discharges():
 @case
 def case_ev_exclusion_note_states_what_each_household_did():
     """notes.ev_exclusion is a claim about this run. On a no-EV household it
-    must not claim an EV exclusion, and on an EV household it must keep the
-    string the committed artifact has always carried."""
+    must not claim an EV exclusion, and on an EV household it must state the
+    rule as a 2.5 kW whole-interval threshold, without calling the load EV."""
     was = br.EV_ANALYSIS
     try:
         br.EV_ANALYSIS = True
@@ -266,8 +266,12 @@ def case_ev_exclusion_note_states_what_each_household_did():
         without = B.ev_exclusion_note()
     finally:
         br.EV_ANALYSIS = was
-    assert with_ev == ">=2.5 kW outside on-peak = EV spillover, never battery-served", \
-        f"the EV household's note changed: {with_ev!r}"
+    assert (">=2.5 kW" in with_ev and "outside on-peak" in with_ev
+            and "never battery-served" in with_ev), (
+        f"the EV household's note no longer states the rule: {with_ev!r}")
+    assert "ev spillover" not in with_ev.lower() and "not an EV detection" in with_ev, (
+        "the note must state the rule as a power threshold; it must not call "
+        f"the excluded load EV: {with_ev!r}")
     assert without != with_ev, (
         "a no-EV household publishes the EV household's exclusion note, which "
         f"describes a filter that did not run: {without!r}")
@@ -746,6 +750,46 @@ def case_nbc_charge_and_discharge_cross_physical_zero():
     assert abs(discharge[0]['value'] - R.energy('W', 'on') - R.NBC) < 1e-10
     assert abs(discharge[1]['value'] - R.credit('W', 'on')) < 1e-10
     return 'solar capture incurs NBC and discharge splits at both physical and monthly zero'
+
+
+@case
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/battery_dispatch_policies.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "battery_dispatch_policies.json" for p in (here, *here.parents)
+                 if (p / "data" / "battery_dispatch_policies.json").exists()), None)
+    assert path is not None, "data/battery_dispatch_policies.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
 
 
 def main():

@@ -424,7 +424,7 @@ def third_end_use_gap(floor_therms_yr, cooking_fuel):
     return {
         "gap": ("NOT DETERMINED whether a third gas end use (cooking, and/or "
                 "a clothes dryer) remains unconverted after the water-heater "
-                "and furnace steps this issue's own body names -- "
+                "and furnace steps priced here -- "
                 "household.appliance_fuels, the one public-ok source for "
                 "this household's own fuel mix, was never answered. If "
                 "either is gas, the meter cannot actually be removed after "
@@ -458,9 +458,7 @@ def third_end_use_gap(floor_therms_yr, cooking_fuel):
                            "before treating either conversion as sufficient "
                            "to remove the gas meter; a fully costed "
                            "gas-to-electric dryer conversion, if one turns "
-                           "out to be needed, is out of this issue's own "
-                           "scope box and is a good candidate for a "
-                           "follow-up issue."),
+                           "out to be needed, is not part of this study."),
         "not_priced_here": True,
     }
 
@@ -1150,8 +1148,8 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
             f"{combined_hi_pct}% of the floor -- "
             f"{round(combined_hi_pct - 100, 1)} percentage points over "
             "100%, i.e. more gas than the floor actually contains. This "
-            "household is KNOWN to have a gas water heater today (this "
-            "issue's own body; gas_end_use_enumeration's own "
+            "household is KNOWN to have a gas water heater today (the premise this "
+            "study prices; gas_end_use_enumeration's own "
             "non_heating_floor.floor_composition: 'at minimum the water "
             "heater'), so a scenario claiming the water heater's own share "
             "is exactly zero would assert something already known false, "
@@ -1199,8 +1197,7 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
                   "cooking load, or another unlisted gas end use, cannot be "
                   "ruled out from these benchmarks), or could be the full "
                   "100pct if this household has neither. Report the range "
-                  "as illustrative, not as a settled bracket, per CLAUDE.md "
-                  "section 0."),
+                  "as illustrative, not as a settled bracket."),
         "headline_uef": headline_uef,
         "scenarios": scenarios,
         "benchmark_incompatibility_check": benchmark_incompatibility_check,
@@ -1466,8 +1463,8 @@ def sequencing_share_robustness(iso, d, headline_uef, wh_share_scenarios, furnac
                   "is a supported installation order (its first step costs no "
                   "more and saves no less than the other). The true share is "
                   "not verified and could sit below every scenario shown. "
-                  "Checked against the furnace's STANDALONE install cost (the "
-                  "basis of combined_install, CLAUDE.md section 2)" + (
+                  "Checked against the furnace's STANDALONE install cost (the basis "
+                  "of combined_install)" + (
                       "; marginal_basis repeats the check against the "
                       "furnace's marginal-over-AC-replacement install cost, a "
                       "different hypothetical and not a second combined-"
@@ -1573,8 +1570,7 @@ def service_headroom_check():
                   "capacity is measured from; it says nothing about the "
                   "incoming heat pump's own equipment ampacity (MCA), "
                   "which this check never subtracts because no specific "
-                  "heat-pump model is selected anywhere in this issue's "
-                  "own furnace analysis (heat_pump_conversion.py prices a "
+                  "heat-pump model is selected anywhere in the furnace analysis (heat_pump_conversion.py prices a "
                   "COP bracket, not one nameplate unit). The water "
                   "heater's own new 30 A/240 V circuit, whose code load IS "
                   "fixed and known, is checked against the SAME panel-wide "
@@ -1605,12 +1601,11 @@ def service_headroom_check():
             "The furnace conversion frees no space of its own (it reuses "
             "the A/C's existing circuit), so it does not relieve this "
             "blocker either. Resolving it (a subpanel, tandem-breaker "
-            "consolidation, or removing another circuit) is outside this "
-            "issue's own scope box." if physical_fit == "fail" else
+            "consolidation, or removing another circuit) is not analyzed here." if physical_fit == "fail" else
             "no physical-space blocker found"),
         "known_gap": ("TWO gaps, not one. (1) service_headroom.json's own "
                       "cases are built from a SUMMER coincident-peak "
-                      "measurement window (issue #6's own gross-load "
+                      "measurement window (service_headroom.py's gross-load "
                       "reconstruction); a water heater and a space-heating "
                       "heat pump both draw the most in WINTER, a season "
                       "the underlying measurement window does not cover -- "
@@ -1618,8 +1613,7 @@ def service_headroom_check():
                       "conversion.py's own module docstring names for the "
                       "furnace's added load. This check inherits that gap "
                       "rather than resolving it. (2) No specific furnace "
-                      "heat-pump model has been selected anywhere in this "
-                      "issue's own analysis -- heat_pump_conversion.py "
+                      "heat-pump model has been selected anywhere in this analysis -- heat_pump_conversion.py "
                       "prices a COP bracket (COP_SCENARIOS: 2.8/3.5/4.2), "
                       "not one nameplate unit -- so spare_after_water_"
                       "heater_a is a CEILING on the largest heat-pump MCA "
@@ -1708,8 +1702,7 @@ METER_REMOVAL_RESEARCH = {
                    "bringing a capped gas line back into service, per "
                    "general industry practice, not an SDG&E-specific "
                    "citation).",
-        "confidence": "not determined -- flagged explicitly per CLAUDE.md "
-                      "section 0 rather than guessed",
+        "confidence": "not determined -- stated as such rather than guessed",
         "what_would_settle_it": ("SDG&E's own current Gas Rules tariff book "
                                  "(Rule 11 and Schedule SE), or a direct "
                                  "call to SDG&E's tariff line "
@@ -2278,10 +2271,10 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
             sequenced["order_comparison"]["not_determined_missing_inputs"],
         "basis": ("`order` ranks the two steps by standalone simple "
                   "payback, shorter first; `order_status` says whether that "
-                  "ranking is a supported installation order. AC1's own finding (a "
-                  "genuinely $0 fixed gas charge on this rate) makes the "
-                  "issue's own 'credit the meter-release value only to the "
-                  "final step' rule trivially satisfied either way -- "
+                  "ranking is a supported installation order. fixed_charge_check's "
+                  "finding (a genuinely $0 fixed gas charge on this rate) makes the "
+                  "rule 'credit the meter-release value only to the final step' "
+                  "trivially satisfied either way -- "
                   "crediting $0 to whichever step is last changes nothing, "
                   "so there is no fixed-charge-driven reason to sequence "
                   "one way over the other, unlike a rate WITH a real "
@@ -2314,14 +2307,12 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
                 "combined_annual_net_savings_usd is priced directly; "
                 "naive_summed_annual_net_savings_usd less this correction "
                 "and electric_interaction_overstatement_usd is the "
-                "cross-check, standalone_sum_less_corrections_usd (CLAUDE.md "
-                "section 9: composite figures must not silently add numbers "
+                "cross-check, standalone_sum_less_corrections_usd (composite figures must not silently add numbers "
                 "from two separate models)."),
             "electric_interaction_overstatement_usd": electric_interaction["overstatement_usd"],
             "electric_interaction_note": (
                 "combined_annual_net_savings_usd also subtracts this "
-                "correction -- see electric_interaction_overstatement() "
-                "(Finding 1, Codex adversarial review, issue #20 round 2): "
+                "correction -- see electric_interaction_overstatement(): "
                 "summing each step's own independently-rebilled electric-"
                 "cost increase can understate the joint cost across monthly-energy "
                 "or physical interval NBC zero boundaries. Physical overlap "
@@ -2341,10 +2332,9 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
             "without_fixed_charge_credit": final_step_without_credit,
             "identical_because_credit_is_zero": (
                 final_step_with_credit["payback_years"] == final_step_without_credit["payback_years"]),
-            "note": ("reported both ways per the issue's own AC7 text, "
-                     "making the 'only the last step gets it' framing "
+            "note": ("reported both ways, making the 'only the last step gets it' framing "
                      "checkable -- with fixed_charge_release_usd=0.0 "
-                     "(AC1's own finding) the two are numerically "
+                     "(fixed_charge_check's finding) the two are numerically "
                      "identical, which is the correct, checkable outcome "
                      "of that rule on THIS rate, not a shortcut around it"),
         },
@@ -2813,7 +2803,7 @@ def build():
             "new_estimate_net_usd_yr": wh_headline["annual_net_savings_usd"],
             "new_method": "real 15-minute intervals, solar absorbed first, "
                           "whole year re-billed with rates.bill_nem() "
-                          "(this script, CLAUDE.md section 1b)",
+                          "(this script)",
             "gap_usd": (round(wh_headline["annual_net_savings_usd"] - old_hpwh_saving, 2)
                        if old_hpwh_saving is not None else None),
             "gap_note": "the two are expected to differ -- they price the "
@@ -2843,8 +2833,7 @@ def build():
             "tier_interaction_correction_note": (
                 "unattributed_usd is trailing_12_billed_total_usd minus "
                 "floor_savings_usd minus heating_savings_usd PLUS this "
-                "tier_interaction_overstatement_usd (Finding 1, Codex review "
-                "pass, issue #20 round 3): floor_savings_usd and "
+                "tier_interaction_overstatement_usd: floor_savings_usd and "
                 "heating_savings_usd are each computed as if it alone were "
                 "removed from the original bill (tier_interaction_"
                 "overstatement()'s own docstring), so naively subtracting "
@@ -2883,18 +2872,18 @@ def build():
                 "single_rate_vintage": False,
                 "note": ("the two fuels are priced at different vintages, so "
                          "these net savings and paybacks are not a one-vintage "
-                         "projection (CLAUDE.md section 9)"),
+                         "projection"),
             },
             HPC.MATCHED_BASIS_NAME: matched_basis["price_basis"],
         },
         HPC.MATCHED_BASIS_NAME: matched_basis["result"],
-        "basis": ("furnace figures cited directly from heat_pump_"
-                  "conversion.json (issues #1/#109), not recomputed; water-"
+        "basis": ("furnace figures cited directly from heat_pump_conversion.json, "
+                  "not recomputed; water-"
                   "heater figures built by reusing heat_pump_conversion.py's "
                   "own segment-tier gas-pricing helpers for the non-heating "
                   "floor and its own real-interval electric-rebilling "
                   "pattern; service-headroom figures reused from "
-                  "service_headroom.json (issue #6) and its own "
+                  "service_headroom.json and its own "
                   "physical_fit() function"),
         "fixed_charge_check": fixed_charge_check,
         "gas_end_use_enumeration": enumeration,
@@ -2921,8 +2910,7 @@ def build():
                 "sensitivity for the same figures propagated across "
                 "explicit, illustrative water-heater-share scenarios (NOT "
                 "a proven bound -- the true share could be lower still) "
-                "rather than asserting this one as the true answer -- "
-                "CLAUDE.md section 0 (no false precision on an unverified "
+                "rather than asserting this one as the true answer (no false precision on an unverified "
                 "input)."),
             "baseline_electric_bill_usd": base_bill,
             "electric_cost_by_scenario": electric,
@@ -2941,8 +2929,7 @@ def build():
             "water_heater_share_sensitivity": share_sensitivity,
         },
         "furnace_conversion": {
-            "source": "data/heat_pump_conversion.json (issues #1/#109, "
-                      "reused directly)",
+            "source": "data/heat_pump_conversion.json (reused directly)",
             "gas_savings_annual_usd": hpc_data["gas_savings_annual_usd"],
             "install_cost_standalone_usd": furnace_install_usd,
             "install_cost_marginal_over_ac_usd":

@@ -331,8 +331,8 @@ def case_grandfathering_value_is_in_the_right_ballpark_vs_the_old_bracket():
     result = json.loads(NG.RESULTS_JSON.read_text())
     lo = result["grandfathering_value_range_usd_per_yr"]["low"]
     hi = result["grandfathering_value_range_usd_per_yr"]["high"]
-    old_lo = result["old_bracket_for_context"]["low_usd_yr"]
-    old_hi = result["old_bracket_for_context"]["high_usd_yr"]
+    old_lo = result["archived_flat_credit_bracket"]["low_usd_yr"]
+    old_hi = result["archived_flat_credit_bracket"]["high_usd_yr"]
     assert 0 < lo <= hi, (lo, hi)
     assert lo > old_lo / 5 and hi < old_hi * 5, (
         f"new range ${lo}-${hi} is >5x away from the old ${old_lo}-${old_hi} "
@@ -621,6 +621,46 @@ def case_rate_loader_refuses_duplicate_nonnumeric_nonfinite_and_invalid_domains(
         finally:
             NG.RATE_CSV = original
     return 'all malformed domains, duplicate keys, nonfinite/nonnumeric rates and missing components/vintages refused'
+
+
+@case
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/nem3_grandfathering.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "nem3_grandfathering.json" for p in (here, *here.parents)
+                 if (p / "data" / "nem3_grandfathering.json").exists()), None)
+    assert path is not None, "data/nem3_grandfathering.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
 
 
 def main():

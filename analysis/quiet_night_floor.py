@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Price the always-on load (issue #17): what does the quiet-night floor cost,
+"""Price the always-on load: what does the quiet-night floor cost,
 and what is cutting it worth?
 
 Context (verify against sources, don't trust -- CLAUDE.md section 0). TECHNICAL.md
@@ -388,8 +388,8 @@ def night_floor_series(d):
         "selection_caveat": (
             "the floor is measured on the subsample of nights whose 1-5am "
             "window never crossed the exclusion gate -- an "
-            f"{round(100 * excluded_nights / nights_total, 1) if nights_total else 0}% "
-            "exclusion rate (PR #77 review, finding 4). 'excluded_high_demand' "
+            f"{round(100 * excluded_nights / nights_total, 1) if nights_total else 0}% exclusion rate."
+            " 'excluded_high_demand' "
             "names the MEASURED behavior (a high-power interval occurred), "
             "not a cause: an EV charging session is the obvious candidate on "
             "this household (see confidence_labels.load_cause), but a "
@@ -1288,7 +1288,7 @@ def battery_interaction(d, consumption, generation, new_consumption, new_generat
 # no-EV household the confound it describes cannot arise and a caveat that
 # still described it would be about a filter the dispatch never applied.
 _BATTERY_CAVEAT_EV = (
-    "small confound (PR #77 review nitpick): run_batt's published "
+    "small confound: run_batt's published "
     "EV-spillover gate (kw = imp*4 >= 2.5 kW is treated as "
     "non-battery-servable house/EV load) is evaluated on EACH "
     "series' OWN import values, so some intervals become "
@@ -1326,10 +1326,8 @@ def confidence_labels():
         "load_cause": ("attested, not measured -- the owner identifies the "
                       "floor as home-lab computer systems (report prose, "
                       "index.html section 13; NOT independently recorded in "
-                      "any structured data file or TECHNICAL.md -- corrected "
-                      "citation, PR #77 review finding 3 caught an earlier "
-                      "version wrongly pointing this at TECHNICAL.md 3.11, "
-                      "which contains no such attribution either); this "
+                      "any structured data file or in TECHNICAL.md, whose section 3.11 "
+                      "contains no such attribution); this "
                       "script does not verify that with a plug-meter study "
                       "or device-level monitoring, and reports the load's "
                       "cost regardless of cause"),
@@ -1399,7 +1397,7 @@ def main():
                               "confidence_labels.pricing"),
             "price_map_source": ("rates.allin()/rates.credit(), cross-checked "
                                  "against the committed data/extra_results.json "
-                                 "price_map (issue #17's cited source) to within "
+                                 "price_map to within "
                                  f"${PRICE_MAP_TOL}/kWh"),
             "price_map": computed_price_map,
             "method_a_price_map": method_a,
@@ -1433,8 +1431,7 @@ def main():
                     "method (a), -PCIA/kWh) and strips PCIA from a reduce "
                     "kWh sitting inside an already net-negative bucket "
                     "(overvalued by method (a), +PCIA/kWh) -- see "
-                    "gap_decomposition for the exact kWh on each side and "
-                    "CLAUDE.md section 0. This pcia_effect_usd accounts for "
+                    "gap_decomposition for the exact kWh on each side. This pcia_effect_usd accounts for "
                     f"${decomposition['pcia_effect_usd']} of the "
                     f"${gap_usd} total gap. The SECONDARY, smaller "
                     "contributor is the sign_flip_residual_usd "
@@ -1443,22 +1440,18 @@ def main():
                     "year and the counterfactual are nonlinear and not "
                     "decomposed further -- see sign_flip_buckets for exactly "
                     f"which {len(flips)} bucket(s), totalling {flipped_kwh} "
-                    "kWh, those are. An earlier version of this module and "
-                    "artifact named sign flips as the SOLE cause of this gap; "
-                    "an independent review (PR #77) showed that explanation "
-                    "was wrong -- the sign-flip term alone is smaller than "
-                    "the total gap and can carry the opposite sign -- and "
-                    "this explanation replaces it, verified against a "
-                    "fixture with zero sign flips and a nonzero gap the PCIA "
-                    "mechanism alone predicts "
+                    "kWh, those are. Sign flips are NOT the sole cause of this gap: the "
+                    "sign-flip term alone is smaller than the total gap and can "
+                    "carry the opposite sign. The PCIA mechanism is verified "
+                    "against a fixture with zero sign flips and a nonzero gap the "
+                    "PCIA mechanism alone predicts "
                     "(test_quiet_night_floor.case_reconciliation_gap_is_"
                     "explained_by_pcia_not_sign_flips)."),
                 "scope_of_agreement": (
                     "what this reconciliation does and does not prove: both "
                     "methods start from the IDENTICAL _split_floor allocation "
                     "and draw every rate constant from the SAME rates.py "
-                    "module, so their agreement (or this small, now-explained "
-                    "gap) validates only the NETTING/AGGREGATION treatment "
+                    "module, so their agreement (or this small, explained gap) validates only the NETTING/AGGREGATION treatment "
                     "(monthly re-bill vs. flat per-interval pricing) -- it "
                     "does not independently validate the rate constants "
                     "themselves (both methods would inherit an error in "
@@ -1475,11 +1468,9 @@ def main():
         "notes": {
             "engine": "rates.bill_nem (monthly per-period NEM netting, NBC on positive physical interval net)",
             "quiet_night_method": (
-                "a NEW, independently-designed per-night rule (PR #77 review, "
-                "finding 3 -- an earlier version wrongly cited this as "
-                "inherited from TECHNICAL.md 3.11, which documents no "
-                "extraction rule at all, only the phantom key's result "
-                "values): 1-5am median import power per calendar night, "
+                "an independently-designed per-night rule (NOT inherited from "
+                "TECHNICAL.md 3.11, which documents no extraction rule at all, only "
+                "the phantom key's result values): 1-5am median import power per calendar night, "
                 "excluding any night whose max 1-5am power >= 2 kW. This "
                 "per-night rule is NOT the same as TECHNICAL.md 3.5 item 2's "
                 "existing per-INTERVAL rule (deep_analyses.py: 3-5am window, "

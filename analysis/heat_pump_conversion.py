@@ -1685,8 +1685,7 @@ def build():
                 r["statement_date"] for r in gas_rows if r["heating_therms_attributed"] > 0],
             "single_rate_vintage": False,
             "note": ("the two fuels are priced at different vintages, so the "
-                     "net saving is not a one-vintage projection (CLAUDE.md "
-                     "section 9)"),
+                     "net saving is not a one-vintage projection"),
         },
         MATCHED_BASIS_NAME: matched_block,
     }
@@ -1720,8 +1719,7 @@ def build():
                            "mean the cooling-side efficiency delta between a "
                            "heat pump's cooling mode and a same-tier "
                            "standalone AC is small and not separately "
-                           "quantified here -- a secondary term, per this "
-                           "issue's own scope."),
+                           "quantified here -- a secondary term."),
         },
         "install_cost": {
             "note": INSTALL_COST_NOTE,
