@@ -9567,6 +9567,17 @@ def _no_ev_behavior(doc):
         node = doc["scenarios"][key]
         node["label"] = label
         node["kwh_moved"] = node["house_kwh_moved"]
+    # scenario_assumptions follows the same branch in behavior_rebuild.py: the
+    # EV rungs are stubs, and the house-load rungs carry no EV scenario under
+    # them and no trip or vehicle flags.
+    assumptions = doc["scenario_assumptions"]
+    for key in ("a", "b"):
+        assumptions[key] = _no_ev_stub(
+            "the EV-only shift scenario does not apply to this household")
+    for key in ("c", "d"):
+        assumptions[key]["includes_scenario"] = None
+        assumptions[key].pop("trip_deadline_enforced", None)
+        assumptions[key].pop("vehicle_availability_modeled", None)
     battery = doc["battery"]
     battery.pop("marginal_after_scenario_a", None)
     battery.pop("double_count_avoided", None)
@@ -10839,10 +10850,17 @@ _EV_VOCABULARY = re.compile(r"\bEVs?\b(?!-TOU)|\bcharger\b|\bcharging\b|"
 # The success-metrics heading separates that check from hypothetical batteries.
 # The cohesive report adds the portable purchase action before this check, so
 # its displayed step number changes from 3 to 4; its no-EV contract stays intact.
+# The free-win card label now ends with {{FREE_FIX_SCENARIO_LIMIT}} (issue #321):
+# the card states what its saving is a scenario of. The token follows the
+# scenario packages.LOW prices, so a household with no EV reads the house-load
+# form of the sentence, which names no charger and no vehicle.
 _EV_HOUSEHOLD_LITERALS = (
     ("section 0's free-win card",
      '<div class="card"><div class="big">$1,222/yr</div><div class="lbl">Free win: '
-     'fully super-off-peak EV charging (session-level, 100% compliance)</div></div>'),
+     'fully super-off-peak EV charging (session-level, 100% compliance). The '
+     'free-change saving is an unrestricted compliance scenario: the model applies no '
+     'trip deadline and no vehicle-availability check. The saving from a specific '
+     'charging schedule with actual departures is not determined.</div></div>'),
     ("the Monday appendix's first instruction",
      "<h3>1 · Check EV charging ($0)</h3>"),
     ("the Monday appendix's success-metrics heading",
@@ -12880,7 +12898,7 @@ def case_the_poison_harness_does_not_claim_findings_it_does_not_close():
 #     A short repeated number is not flagged, and neither is a figure repeated
 #     in a DIFFERENT CONTAINER. The live example of the latter is the lifetime
 #     table, which prints the first year's value in both the annual and the
-#     cumulative cell (report-template.html:868) -- and be precise about WHICH
+#     cumulative cell (report-template.html:875) -- and be precise about WHICH
 #     rule spares it, because there are two and only one of them is load-
 #     bearing. Today's FIRST_YEAR_VALUE happens to be 7 characters, one under
 #     _SEAM_MIN_ECHO, so the length floor would exclude it anyway; that is an
@@ -13229,7 +13247,7 @@ _SEAM_INLINE_TAGS = frozenset((
 # or list items are not one run of text however few characters of markup the
 # author put between them, so the echo rule does not compare ACROSS one at all
 # -- not "at a distance", not at all. That is what spares the lifetime table's
-# cumulative column (report-template.html:868, which prints FIRST_YEAR_VALUE in
+# cumulative column (report-template.html:875, which prints FIRST_YEAR_VALUE in
 # both the annual and the cumulative cell) no matter how long that value grows,
 # and it does so without a second threshold to tune.
 #
@@ -13399,7 +13417,7 @@ _SEAM_CLASSES = ("doubled-sigil", "missing-unit", "echoed-phrase")
 #
 # ONE STATED LIMIT: a marker cannot separate two occurrences of the SAME token
 # on the SAME line. Several template lines print a token twice -- the lifetime
-# table's row (report-template.html:868, FIRST_YEAR_VALUE in both the annual
+# table's row (report-template.html:875, FIRST_YEAR_VALUE in both the annual
 # and the cumulative cell) is the one this file has reason to name elsewhere --
 # and none of them is allowlisted, so an entry for one would excuse both.
 # Line numbers are the next granularity down and they do not help here either.
@@ -16183,14 +16201,14 @@ def case_the_lifetime_tables_cumulative_cell_is_not_an_echo():
     clear the floor, and a case that passed only because of the floor fails.
 
     The line number is pinned too. Three contextual comments in this file name
-    report-template.html:868 as this row. Keep those citations synchronized
+    report-template.html:875 as this row. Keep those citations synchronized
     when template edits move it."""
     text = rt.TEMPLATE.read_text()
     row = _seam_template_line("FIRST_YEAR_VALUE", text)
     lineno = text.splitlines().index(row) + 1
-    assert lineno == 868, (
+    assert lineno == 875, (
         f"the lifetime table's repeated-value row is report-template.html:{lineno}, "
-        "not 868. Update the three contextual comments that name that line -- "
+        "not 875. Update the three contextual comments that name that line -- "
         "the class 3 explanation, container-boundary policy, and allowlist "
         "limitation -- in the same edit, which is what this assertion exists to force")
     assert row.count("{{FIRST_YEAR_VALUE}}") == 2, (
@@ -18202,54 +18220,139 @@ def case_utility_tool_table_equals_the_research_capture():
     return f"all {len(captured)} tool totals equal the capture note's own column"
 
 
-def _package_fixture_321(**site_changes):
+_AMPACITY_321 = "busbar_120_percent_ampacity_leg"
+_POSITION_321 = "busbar_120_percent_position_leg"
+_SUM_RULE_321 = "sum_of_breakers_rule"
+
+
+def _package_fixture_321(failed=(_SUM_RULE_321, _AMPACITY_321), undecided=(_POSITION_321,),
+                         status="fail", quote=False, **site_changes):
+    """A site record written by hand. `status` is stated, never computed
+    here, so a fixture can also hold a record that contradicts itself."""
     doc = copy.deepcopy(rt._json("package_results.json"))
+    determined = status == "pass" and quote
     doc["site_constraints"] = {
-        "interconnection_verdict": "FAILS as the panel stands",
+        "interconnection_verdict": "fixture verdict text, which no token reads",
         "backfeed_breaker_a": 40.0,
         "busbar_backfeed_shortfall_a": 15.0,
-        "panel_tests_failed": ["sum_of_breakers_rule", "busbar_120_percent_ampacity_leg"],
-        "panel_tests_not_determined": ["busbar_120_percent_position_leg"],
+        "panel_tests_failed": list(failed),
+        "panel_tests_not_determined": list(undecided),
         "alternative_connections": ["a", "b", "c"],
         "alternative_connections_priced": False,
         "connection_cost_usd": None,
-        "installed_payback_determined": False,
-        "installed_payback_status": "not_determined",
+        "load_side_connection_status": status,
+        "connection_quote_present": quote,
+        "installed_payback_determined": determined,
+        "installed_payback_status": "determined" if determined else "not_determined",
     }
     doc["site_constraints"].update(site_changes)
     return doc
 
 
+def _site_tokens_321(**fixture):
+    with _fixture_321(json_docs={"package_results.json": _package_fixture_321(**fixture)}):
+        return (rt.resolve_token("BATTERY_SITE_LIMIT"),
+                rt.resolve_token("BATTERY_SITE_LIMIT_DETAIL"))
+
+
+_NO_QUOTE_321 = "Installed payback is not determined until a supported connection has a quote."
+
+
 @case
-def case_site_limit_tokens_state_the_recorded_limit_and_refuse_any_other_record():
-    with _fixture_321(json_docs={"package_results.json": _package_fixture_321()}):
-        short = rt.resolve_token("BATTERY_SITE_LIMIT")
-        detail = rt.resolve_token("BATTERY_SITE_LIMIT_DETAIL")
+def case_site_limit_tokens_render_every_panel_status_the_generator_can_write():
+    """One hand-written record per branch: the panel fails, is undetermined,
+    passes without a quote, and passes with one. The household record is the
+    first; the other three belong to households this repository has not
+    seen, and each must still get a true sentence instead of a refusal."""
+    # 1. Both busbar tests fail-or-undetermined as on the committed page.
+    short, detail = _site_tokens_321()
     assert short == ("The modeled load-side connection fails this panel as it stands. "
-                     "Installed payback is not determined until a supported connection has "
-                     "a quote."), short
+                     + _NO_QUOTE_321), short
     assert detail == ("The 40 A battery breaker is 15 A over the 120% busbar allowance of this "
                       "panel, and the sum-of-breakers test also fails. The breaker-position "
                       "test is not determined. The record lists three alternative connections "
                       "and prices none."), detail
+    # 2. Ampacity passes, position fails: still a failed connection, and the
+    #    detail must not print an allowance overrun that did not happen.
+    short, detail = _site_tokens_321(failed=(_POSITION_321,), undecided=(),
+                                     busbar_backfeed_shortfall_a=0.0)
+    assert short.startswith("The modeled load-side connection fails this panel"), short
+    assert detail == ("The 40 A battery breaker is within the 120% busbar allowance of this "
+                      "panel, and the sum-of-breakers test also passes. The breaker-position "
+                      "test fails. The record lists three alternative connections and prices "
+                      "none."), detail
+    # 3. Not determined: ampacity passes, position unknown.
+    short, detail = _site_tokens_321(failed=(_SUM_RULE_321,), undecided=(_POSITION_321,),
+                                     status="not_determined", busbar_backfeed_shortfall_a=-5.0,
+                                     alternative_connections=["a"])
+    assert short == ("Whether the modeled load-side connection fits this panel is not "
+                     "determined. " + _NO_QUOTE_321), short
+    assert detail == ("The 40 A battery breaker is within the 120% busbar allowance of this "
+                      "panel, and the sum-of-breakers test fails. The breaker-position test is "
+                      "not determined. The record lists one alternative connection and prices "
+                      "none."), detail
+    # 3b. Every test undetermined.
+    short, detail = _site_tokens_321(failed=(), status="not_determined",
+                                     undecided=(_AMPACITY_321, _POSITION_321, _SUM_RULE_321),
+                                     busbar_backfeed_shortfall_a=None, alternative_connections=[])
+    assert short.startswith("Whether the modeled load-side connection fits"), short
+    assert detail == ("Whether the 40 A battery breaker fits the 120% busbar allowance of this "
+                      "panel is not determined, and the sum-of-breakers test is also not "
+                      "determined. The breaker-position test is not determined. The record "
+                      "lists no alternative connection."), detail
+    # 4. The panel passes and no quote exists: the payback stays undetermined.
+    short, detail = _site_tokens_321(failed=(), undecided=(), status="pass",
+                                     busbar_backfeed_shortfall_a=0.0)
+    assert short == ("The modeled load-side connection passes both busbar tests for this panel. "
+                     "Installed payback is not determined until that connection has a quote."), short
+    assert "not determined" in short and "fails" not in short
+    assert detail.startswith("The 40 A battery breaker is within the 120% busbar allowance of "
+                             "this panel, and the sum-of-breakers test also passes. The "
+                             "breaker-position test passes."), detail
+    # 5. The panel passes and a quote is on record.
+    short, _detail = _site_tokens_321(failed=(), undecided=(), status="pass", quote=True)
+    assert short == ("The modeled load-side connection passes both busbar tests for this panel, "
+                     "and the record holds a quote for that connection."), short
+    assert "not determined" not in short
+    return "both site tokens render fail, not determined, pass without a quote and pass with one"
+
+
+@case
+def case_site_limit_tokens_refuse_a_record_that_contradicts_itself_or_is_missing():
     refused = []
-    for token, change in (
-            ("BATTERY_SITE_LIMIT", {"interconnection_verdict": "PASSES"}),
-            ("BATTERY_SITE_LIMIT", {"installed_payback_determined": True,
+    for token, fixture in (
+            # status disagrees with the two busbar legs
+            ("BATTERY_SITE_LIMIT", {"status": "pass"}),
+            ("BATTERY_SITE_LIMIT", {"failed": (), "undecided": (), "status": "fail"}),
+            ("BATTERY_SITE_LIMIT", {"status": "maybe"}),
+            # determined without a quote, and a quote with a failed panel called determined
+            ("BATTERY_SITE_LIMIT", {"failed": (), "undecided": (), "status": "pass",
+                                    "installed_payback_determined": True,
                                     "installed_payback_status": "determined"}),
-            ("BATTERY_SITE_LIMIT_DETAIL", {"panel_tests_failed": ["sum_of_breakers_rule"]}),
-            ("BATTERY_SITE_LIMIT_DETAIL", {"panel_tests_not_determined": []}),
+            ("BATTERY_SITE_LIMIT", {"quote": True, "installed_payback_determined": True,
+                                    "installed_payback_status": "determined"}),
+            ("BATTERY_SITE_LIMIT", {"connection_quote_present": None}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"failed": ("a_test_nobody_defined",)}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"failed": (_AMPACITY_321,),
+                                           "undecided": (_AMPACITY_321,)}),
             ("BATTERY_SITE_LIMIT_DETAIL", {"alternative_connections_priced": True}),
             ("BATTERY_SITE_LIMIT_DETAIL", {"connection_cost_usd": 2500.0}),
-            ("BATTERY_SITE_LIMIT_DETAIL", {"busbar_backfeed_shortfall_a": 0.0})):
-        with _fixture_321(json_docs={"package_results.json": _package_fixture_321(**change)}):
-            assert _refuses_321(token), f"{token} rendered over {change}"
-        refused.append(change)
+            # a failed allowance with no positive overrun
+            ("BATTERY_SITE_LIMIT_DETAIL", {"busbar_backfeed_shortfall_a": 0.0}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"backfeed_breaker_a": None})):
+        with _fixture_321(json_docs={"package_results.json": _package_fixture_321(**fixture)}):
+            assert _refuses_321(token), f"{token} rendered over {fixture}"
+        refused.append(fixture)
+    # A record from before the status field existed, and no record at all.
+    old = _package_fixture_321()
+    del old["site_constraints"]["load_side_connection_status"]
     absent = copy.deepcopy(rt._json("package_results.json"))
     absent.pop("site_constraints", None)
-    with _fixture_321(json_docs={"package_results.json": absent}):
-        assert _refuses_321("BATTERY_SITE_LIMIT"), "rendered with no site record at all"
-    return f"both site-limit tokens render the fixture and refuse {len(refused) + 1} other records"
+    for doc in (old, absent):
+        with _fixture_321(json_docs={"package_results.json": doc}):
+            assert _refuses_321("BATTERY_SITE_LIMIT"), "rendered with a missing site record"
+            assert _refuses_321("BATTERY_SITE_LIMIT_DETAIL")
+    return f"the site tokens refuse {len(refused) + 2} contradictory or missing records"
 
 
 @case
@@ -18288,10 +18391,13 @@ def case_evening_only_basis_names_its_load_and_refuses_a_changed_basis():
     return "BATTERY_EVENING_ONLY_BASIS renders the fixture and refuses three changed bases"
 
 
-@case
-def case_matched_basis_electrification_tokens_read_the_matched_keys_only():
+def _matched_docs_321():
+    """Hand-written furnace and joint artifacts on an available matched basis.
+    Each published-basis figure is 9999 so a token that reads the wrong key
+    prints it."""
     hp = {"applicable": True,
-          "price_basis": {"matched_june2026_basis": {"single_rate_vintage": True}},
+          "price_basis": {"matched_june2026_basis": {"status": "available",
+                                                     "single_rate_vintage": True}},
           "gas_savings_annual_usd": 9999.0,
           "gas_savings_annual_usd_matched_june2026_basis": 1234.5,
           "payback": {"central_3.5": {"standalone": {"payback_years": 9999.0}}},
@@ -18304,56 +18410,352 @@ def case_matched_basis_electrification_tokens_read_the_matched_keys_only():
                            "net_savings_sign_changes_vs_published_basis": False},
               "low_2.8": {"annual_net_savings_usd": -0.5,
                           "net_savings_sign_changes_vs_published_basis": True}}}
+
+    def steps(first, incremental, joint, years, status="payback"):
+        return {"chosen_order": "water_heater_then_furnace", "by_order": {
+            "water_heater_then_furnace": {
+                "first_step": {"step": "water_heater", "annual_net_savings_usd": first},
+                "final_step": {"step": "furnace", "savings_basis": "incremental",
+                               "annual_incremental_net_savings_usd": incremental,
+                               "payback_years": years, "status": status},
+                "joint_annual_net_savings_usd": joint,
+                "step_savings_add_back_to_joint": True}}}
     eg = {"applicable": True,
-          "price_basis": {"matched_june2026_basis": {"single_rate_vintage": True}},
+          "price_basis": {"matched_june2026_basis": {"status": "available",
+                                                     "single_rate_vintage": True}},
+          # Published: 80.00 + 20.00 = 100.00; a 5,000 install / 20.00 = 250.0 yr.
+          "sequencing_and_paybacks": {
+              "sequenced_step_paybacks": steps(80.0, 20.0, 100.0, 250.0)},
+          # Matched: 80.00 + (-2.30) = 77.70, so the final step never repays.
           "matched_june2026_basis": {
+              "status": "available",
               "complete_transition_payback": {"combined_annual_net_savings_usd": 77.7,
                                               "payback_years": 241.07,
                                               "naive_summed_annual_net_savings_usd": 90.0},
               "tier_interaction_overstatement_usd": 12.3,
               "water_heater": {"annual_net_savings_usd": 80.0},
-              "furnace_central_cop_3_5": {"annual_net_savings_usd": 10.0}}}
-    expected = {
-        "HP_MATCHED_GAS_SAVINGS": "$1,234.50",
-        "HP_MATCHED_NET_SAVINGS": ("+$10.00/yr at COP 3.5, +$1,050.50/yr at COP 4.2, "
-                                   "and −$0.50/yr at COP 2.8"),
-        "HP_MATCHED_SIGN_CHANGE": "COP 2.8",
-        "HP_MATCHED_PAYBACK_STANDALONE": "300.0",
-        "HP_MATCHED_PAYBACK_OVER_AC": "80.1",
-        "ENDGAME_MATCHED_SAVINGS": "$77.70",
-        "ENDGAME_MATCHED_PAYBACK": "241.1",
-        "ENDGAME_MATCHED_NAIVE_SUM": "$90.00",
-        "ENDGAME_MATCHED_TIER_OVERLAP": "$12.30",
-        "ENDGAME_MATCHED_WH_NET": "$80.00",
-        "ENDGAME_MATCHED_FURNACE_NET": "$10.00",
-    }
-    docs = {"heat_pump_conversion.json": hp, "all_electric_endgame.json": eg}
-    with _fixture_321(json_docs=docs):
-        got = {name: rt.resolve_token(name) for name in expected}
+              "furnace_central_cop_3_5": {"annual_net_savings_usd": 10.0},
+              "sequenced_step_paybacks": steps(80.0, -2.3, 77.7, None, "no_payback")}}
+    return hp, eg
+
+
+_MATCHED_TOKENS_321 = {
+    "HP_MATCHED_GAS_SAVINGS": "$1,234.50/yr",
+    "HP_MATCHED_NET_SAVINGS": ("+$10.00/yr at COP 3.5, +$1,050.50/yr at COP 4.2, "
+                               "and −$0.50/yr at COP 2.8"),
+    "HP_MATCHED_SIGN_CHANGE": "The COP 2.8 case changes sign.",
+    "HP_MATCHED_PAYBACK_STANDALONE": "300.0 years",
+    "HP_MATCHED_PAYBACK_OVER_AC": "80.1 years",
+    "ENDGAME_MATCHED_SAVINGS": "$77.70/yr",
+    "ENDGAME_MATCHED_PAYBACK": "241.1 years",
+    "ENDGAME_MATCHED_NAIVE_SUM": "$90.00/yr",
+    "ENDGAME_MATCHED_TIER_OVERLAP": "$12.30/yr",
+    "ENDGAME_MATCHED_WH_NET": "$80.00",
+    "ENDGAME_MATCHED_FURNACE_NET": "$10.00",
+    "ENDGAME_MATCHED_FINAL_STEP_SAVINGS": "-$2.30/yr",
+    "ENDGAME_MATCHED_FINAL_STEP_PAYBACK": "no payback (no positive annual saving)",
+}
+_FINAL_STEP_TOKENS_321 = {
+    "ENDGAME_FINAL_STEP_NAME": "the furnace",
+    "ENDGAME_FINAL_STEP_SAVINGS": "$20.00/yr",
+    "ENDGAME_FINAL_STEP_PAYBACK": "250.0 years",
+}
+_HP_321, _EG_321 = "heat_pump_conversion.json", "all_electric_endgame.json"
+
+
+def _resolve_321(names, hp, eg):
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        return {name: rt.resolve_token(name) for name in names}
+
+
+@case
+def case_matched_basis_electrification_tokens_read_the_matched_keys_only():
+    hp, eg = _matched_docs_321()
+    expected = {**_MATCHED_TOKENS_321, **_FINAL_STEP_TOKENS_321}
+    got = _resolve_321(expected, hp, eg)
     assert got == expected, {k: (got[k], expected[k]) for k in expected if got[k] != expected[k]}
-    # Not labeled one vintage: every matched token refuses.
-    mixed_hp = copy.deepcopy(hp)
-    mixed_hp["price_basis"]["matched_june2026_basis"]["single_rate_vintage"] = False
-    mixed_eg = copy.deepcopy(eg)
-    mixed_eg["price_basis"]["matched_june2026_basis"]["single_rate_vintage"] = False
-    with _fixture_321(json_docs={"heat_pump_conversion.json": mixed_hp,
-                                 "all_electric_endgame.json": mixed_eg}):
-        for name in expected:
-            assert _refuses_321(name), f"{name} rendered on a basis not labeled one vintage"
-    # No tested COP, or two, changing sign: the sign sentence has no subject.
-    for flips in ((False, False, False), (True, False, True)):
-        doc = copy.deepcopy(hp)
-        for key, flag in zip(("central_3.5", "high_4.2", "low_2.8"), flips):
-            doc["payback_matched_june2026_basis"][key][
+    # Not labeled one vintage, or carrying no status at all: every matched
+    # token refuses, because neither record is one the three states describe.
+    for change in ({"single_rate_vintage": False}, {"status": None}, {"status": "partial"}):
+        mixed_hp, mixed_eg = _matched_docs_321()
+        mixed_hp["price_basis"]["matched_june2026_basis"].update(change)
+        mixed_eg["price_basis"]["matched_june2026_basis"].update(change)
+        with _fixture_321(json_docs={_HP_321: mixed_hp, _EG_321: mixed_eg}):
+            for name in _MATCHED_TOKENS_321:
+                assert _refuses_321(name), f"{name} rendered over a matched basis with {change}"
+    # The joint artifact's label says available and its block does not.
+    hp, eg = _matched_docs_321()
+    eg["matched_june2026_basis"]["status"] = "unavailable"
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("ENDGAME_MATCHED_SAVINGS"), "rendered over two disagreeing statuses"
+    return f"{len(expected)} matched-basis and final-step tokens render the hand fixture"
+
+
+@case
+def case_matched_basis_tokens_render_unavailable_and_not_applicable_instead_of_raising():
+    """A gas household with no statement covering the rate date, and a
+    household with no gas, each get a report. The fixtures are the shapes
+    heat_pump_conversion.py and all_electric_endgame.py write for them."""
+    why = "no gas statement covers the electricity rate date"
+    hp, eg = _matched_docs_321()
+    for doc in (hp, eg):
+        doc["price_basis"]["matched_june2026_basis"] = {"status": "unavailable",
+                                                        "reason": why, "keys": []}
+    del hp["gas_savings_annual_usd_matched_june2026_basis"]
+    del hp["payback_matched_june2026_basis"]
+    eg["matched_june2026_basis"] = {"status": "unavailable", "reason": why}
+    got = _resolve_321(_MATCHED_TOKENS_321, hp, eg)
+    unavailable = f"not determined on the matched basis — {why}"
+    assert set(got.values()) == {unavailable}, got
+    # The published final-step tokens do not depend on the matched basis.
+    assert _resolve_321(_FINAL_STEP_TOKENS_321, hp, eg) == _FINAL_STEP_TOKENS_321
+    # No gas service: the stub both generators write.
+    reason = "household.has_gas is false"
+    stub = {"applicable": False, "reason": reason,
+            "price_basis": {"matched_june2026_basis": {"status": "not_applicable",
+                                                       "reason": reason, "keys": []}}}
+    eg_stub = dict(stub, matched_june2026_basis={"status": "not_applicable", "reason": reason})
+    names = {**_MATCHED_TOKENS_321, **_FINAL_STEP_TOKENS_321}
+    got = _resolve_321(names, stub, eg_stub)
+    assert set(got.values()) == {f"not applicable to this household — {reason}"}, got
+    return (f"{len(names)} tokens render 'not applicable' for a no-gas household, and "
+            f"{len(_MATCHED_TOKENS_321)} render 'not determined' on an unavailable basis")
+
+
+@case
+def case_matched_sign_change_renders_no_one_and_several_reversals():
+    keys = ("central_3.5", "high_4.2", "low_2.8")
+    expected = {
+        (False, False, False): "No tested case changes sign.",
+        (False, False, True): "The COP 2.8 case changes sign.",
+        (False, True, False): "The COP 4.2 case changes sign.",
+        (True, False, True): "The COP 3.5 and COP 2.8 cases change sign.",
+        (True, True, True): "The COP 3.5, COP 4.2 and COP 2.8 cases change sign.",
+    }
+    for flips, sentence in expected.items():
+        hp, eg = _matched_docs_321()
+        for key, flag in zip(keys, flips):
+            hp["payback_matched_june2026_basis"][key][
                 "net_savings_sign_changes_vs_published_basis"] = flag
-        with _fixture_321(json_docs={"heat_pump_conversion.json": doc}):
-            assert _refuses_321("HP_MATCHED_SIGN_CHANGE"), f"rendered with flips {flips}"
-    # A matched payback with no positive saving has no length of time.
-    doc = copy.deepcopy(hp)
-    doc["payback_matched_june2026_basis"]["central_3.5"]["standalone"]["payback_years"] = None
-    with _fixture_321(json_docs={"heat_pump_conversion.json": doc}):
-        assert _refuses_321("HP_MATCHED_PAYBACK_STANDALONE"), "rendered a null payback"
-    return f"{len(expected)} matched-basis tokens render the fixture and refuse unlabeled bases"
+        got = _resolve_321(["HP_MATCHED_SIGN_CHANGE"], hp, eg)["HP_MATCHED_SIGN_CHANGE"]
+        assert got == sentence, (flips, got)
+    # A flag that is not true or false is not a count of anything.
+    hp, eg = _matched_docs_321()
+    del hp["payback_matched_june2026_basis"]["high_4.2"][
+        "net_savings_sign_changes_vs_published_basis"]
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("HP_MATCHED_SIGN_CHANGE"), "rendered with a missing sign record"
+    return f"HP_MATCHED_SIGN_CHANGE renders {len(expected)} sign-reversal counts"
+
+
+@case
+def case_payback_tokens_render_no_payback_and_the_final_step_checks_its_own_basis():
+    no_payback = "no payback (no positive annual saving)"
+    # Matched furnace paybacks with no positive saving.
+    hp, eg = _matched_docs_321()
+    central = hp["payback_matched_june2026_basis"]["central_3.5"]
+    central["standalone"] = {"payback_years": None, "note": "no positive annual savings"}
+    central["marginal_over_ac_replacement"] = {"payback_years": None}
+    eg["matched_june2026_basis"]["complete_transition_payback"]["payback_years"] = None
+    got = _resolve_321(["HP_MATCHED_PAYBACK_STANDALONE", "HP_MATCHED_PAYBACK_OVER_AC",
+                        "ENDGAME_MATCHED_PAYBACK"], hp, eg)
+    assert set(got.values()) == {no_payback}, got
+    # The published final step with no positive saving: 80.00 + (-5.00) = 75.00.
+    hp, eg = _matched_docs_321()
+    order = eg["sequencing_and_paybacks"]["sequenced_step_paybacks"]["by_order"][
+        "water_heater_then_furnace"]
+    order["final_step"].update(annual_incremental_net_savings_usd=-5.0, payback_years=None,
+                               status="no_payback")
+    order["joint_annual_net_savings_usd"] = 75.0
+    got = _resolve_321(_FINAL_STEP_TOKENS_321, hp, eg)
+    assert got == {"ENDGAME_FINAL_STEP_NAME": "the furnace",
+                   "ENDGAME_FINAL_STEP_SAVINGS": "-$5.00/yr",
+                   "ENDGAME_FINAL_STEP_PAYBACK": no_payback}, got
+    # Records the final-step sentence does not describe.
+    refused = 0
+    for change in ({"savings_basis": "standalone"}, {"status": "payback"},
+                   {"status": "unknown"}, {"payback_years": 12.0}):
+        hp, eg = _matched_docs_321()
+        order = eg["sequencing_and_paybacks"]["sequenced_step_paybacks"]["by_order"][
+            "water_heater_then_furnace"]
+        order["final_step"].update(annual_incremental_net_savings_usd=-5.0, payback_years=None,
+                                   status="no_payback")
+        order["final_step"].update(change)
+        with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+            assert _refuses_321("ENDGAME_FINAL_STEP_PAYBACK"), f"rendered over {change}"
+        refused += 1
+    hp, eg = _matched_docs_321()
+    eg["sequencing_and_paybacks"]["sequenced_step_paybacks"]["by_order"][
+        "water_heater_then_furnace"]["step_savings_add_back_to_joint"] = False
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("ENDGAME_FINAL_STEP_SAVINGS"), "rendered steps that do not add back"
+    del eg["sequencing_and_paybacks"]["sequenced_step_paybacks"]
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("ENDGAME_FINAL_STEP_SAVINGS"), "rendered with no sequenced record"
+    # The committed artifact: 14,529 / 57.84 = 251.19 and 14,529 / 30.20 = 481.09.
+    live = {n: rt.resolve_token(n) for n in ("ENDGAME_FINAL_STEP_SAVINGS",
+            "ENDGAME_FINAL_STEP_PAYBACK", "ENDGAME_MATCHED_FINAL_STEP_SAVINGS",
+            "ENDGAME_MATCHED_FINAL_STEP_PAYBACK")}
+    assert live == {"ENDGAME_FINAL_STEP_SAVINGS": "$57.84/yr",
+                    "ENDGAME_FINAL_STEP_PAYBACK": "251.2 years",
+                    "ENDGAME_MATCHED_FINAL_STEP_SAVINGS": "$30.20/yr",
+                    "ENDGAME_MATCHED_FINAL_STEP_PAYBACK": "481.1 years"}, live
+    return f"no-payback renders at four sites and the final step refuses {refused + 2} records"
+
+
+def _shift_doc_321():
+    """behavior_rebuild.json with hand-written scenario assumptions."""
+    doc = copy.deepcopy(rt._json("behavior_rebuild.json"))
+    limits = {"kind": "compliance scenario", "trip_deadline_enforced": False,
+              "vehicle_availability_modeled": False,
+              "constraints_enforced": ["destination power cap per 15-minute interval",
+                                       "energy conservation"]}
+    delay = {"pools_moved": 40, "kwh_moved": 1500.0,
+             "delay_hours_per_kwh": {"min": -3.0, "median": 9.25, "p90": 14.0, "max": 30.5},
+             "kwh_delayed_over_12h": 200.5, "kwh_delayed_over_24h": 12.0,
+             "kwh_placed_earlier_than_source": 7.5, "kwh_placed_by_backward_search": 7.5}
+    doc["scenario_assumptions"] = {
+        "a": dict(limits, selection="all detected sessions", sessions_detected=1200,
+                  shift_delay=dict(delay)),
+        "b": dict(limits, selection="single seeded draw", selection_probability=0.6,
+                  selection_draws_run=1, sessions_detected=1200, sessions_selected=700,
+                  shift_delay=dict(delay, pools_moved=25, kwh_moved=1000.0)),
+        "c": {"kind": "compliance scenario", "movable_share": 0.4,
+              "movable_share_basis": "assumed", "appliances_identified": False,
+              "deadline_enforced": False, "trip_deadline_enforced": False,
+              "vehicle_availability_modeled": False,
+              "house_shift_delay": {"kwh_moved": 321.0}},
+    }
+    doc["scenarios"]["b"] = dict(doc["scenarios"]["b"], sessions_selected=700, sessions_moved=25)
+    return doc
+
+
+def _shift_tokens_321(doc, names):
+    with _fixture_321(json_docs={"behavior_rebuild.json": doc}):
+        return {name: rt.resolve_token(name) for name in names}
+
+
+_SHIFT_TOKENS_321 = ("EV_SHIFT_COMPLIANCE_BASIS", "EV_SHIFT_DELAY_FULL",
+                     "EV_SHIFT_PARTIAL_DRAW", "HOUSE_SHIFT_BASIS")
+
+
+@case
+def case_shift_assumption_tokens_state_the_recorded_limits_and_delays():
+    doc = _shift_doc_321()
+    got = _shift_tokens_321(doc, _SHIFT_TOKENS_321)
+    assert got == {
+        "EV_SHIFT_COMPLIANCE_BASIS": (
+            "Both figures are compliance scenarios. The model applies the charger power cap "
+            "and conserves energy; it applies no trip deadline and no vehicle-availability "
+            "check."),
+        "EV_SHIFT_DELAY_FULL": (
+            "The full case moves 1,500.0 kWh held by 40 of the 1,200 sessions. Per moved kWh, "
+            "the delay from source to destination interval has a median of 9.25 hours, a 90th "
+            "percentile of 14 and a maximum of 30.5. It places 200.5 kWh more than 12 hours "
+            "later and 12.0 kWh more than 24 hours later. A backward search from the end of "
+            "the window places 7.5 kWh earlier than its source."),
+        "EV_SHIFT_PARTIAL_DRAW": (
+            "The 60% figure is one seeded draw; it is not an average across draws. It selects "
+            "700 of the 1,200 sessions, and 25 of them hold the 1,000.0 kWh it moves."),
+        "HOUSE_SHIFT_BASIS": ("The 40% house-load case moves 321.0 kWh on an assumed share, "
+                              "with no appliance identified."),
+    }, got
+    # Nothing placed earlier, and earlier energy that is not all from the backward search.
+    doc["scenario_assumptions"]["a"]["shift_delay"].update(
+        kwh_placed_earlier_than_source=0.0, kwh_placed_by_backward_search=0.0)
+    full = _shift_tokens_321(doc, ["EV_SHIFT_DELAY_FULL"])["EV_SHIFT_DELAY_FULL"]
+    assert full.endswith("24 hours later. It places no energy earlier than its source."), full
+    doc["scenario_assumptions"]["a"]["shift_delay"].update(
+        kwh_placed_earlier_than_source=9.0, kwh_placed_by_backward_search=4.0)
+    full = _shift_tokens_321(doc, ["EV_SHIFT_DELAY_FULL"])["EV_SHIFT_DELAY_FULL"]
+    assert full.endswith("It places 9.0 kWh earlier than its source; a backward search from "
+                         "the end of the window places 4.0 kWh."), full
+    # A scenario that moved nothing carries no delay distribution at all.
+    doc["scenario_assumptions"]["a"]["shift_delay"] = {"pools_moved": 0, "kwh_moved": 0.0}
+    full = _shift_tokens_321(doc, ["EV_SHIFT_DELAY_FULL"])["EV_SHIFT_DELAY_FULL"]
+    assert full == "The full case moves no energy, so it has no delay to report.", full
+    return "four shift tokens render the hand fixture and three delay variants"
+
+
+@case
+def case_shift_assumption_tokens_render_a_no_ev_household_and_refuse_changed_limits():
+    # No EV: behavior_rebuild.py publishes scenarios a and b as stubs.
+    doc = _shift_doc_321()
+    stub = {"not_applicable": True, "reason": "household.has_ev is false"}
+    doc["scenario_assumptions"]["a"] = dict(stub)
+    doc["scenario_assumptions"]["b"] = dict(stub)
+    del doc["scenario_assumptions"]["c"]["trip_deadline_enforced"]
+    del doc["scenario_assumptions"]["c"]["vehicle_availability_modeled"]
+    got = _shift_tokens_321(doc, _SHIFT_TOKENS_321)
+    absent = "not applicable to this household — household.has_ev is false"
+    assert [got[n] for n in _SHIFT_TOKENS_321[:3]] == [absent] * 3, got
+    assert got["HOUSE_SHIFT_BASIS"].startswith("The 40% house-load case moves 321.0 kWh"), got
+    refused = 0
+    for token, key, change in (
+            ("EV_SHIFT_COMPLIANCE_BASIS", "a", {"trip_deadline_enforced": True}),
+            ("EV_SHIFT_COMPLIANCE_BASIS", "b", {"vehicle_availability_modeled": True}),
+            ("EV_SHIFT_COMPLIANCE_BASIS", "a", {"constraints_enforced": ["energy conservation"]}),
+            ("EV_SHIFT_PARTIAL_DRAW", "b", {"selection_draws_run": 50}),
+            ("EV_SHIFT_PARTIAL_DRAW", "b", {"selection": "mean of draws"}),
+            # the scenario block's own counts disagree with the assumptions block
+            ("EV_SHIFT_PARTIAL_DRAW", "b", {"sessions_selected": 701}),
+            ("HOUSE_SHIFT_BASIS", "c", {"movable_share_basis": "measured"}),
+            ("HOUSE_SHIFT_BASIS", "c", {"appliances_identified": True})):
+        doc = _shift_doc_321()
+        doc["scenario_assumptions"][key].update(change)
+        with _fixture_321(json_docs={"behavior_rebuild.json": doc}):
+            assert _refuses_321(token), f"{token} rendered over {key} {change}"
+        refused += 1
+    doc = _shift_doc_321()
+    del doc["scenario_assumptions"]
+    with _fixture_321(json_docs={"behavior_rebuild.json": doc}):
+        assert _refuses_321("EV_SHIFT_DELAY_FULL"), "rendered with no assumptions record"
+    return f"three EV tokens answer a no-EV household and {refused + 1} changed records are refused"
+
+
+@case
+def case_free_fix_scenario_limit_follows_the_scenario_the_low_package_prices():
+    def docs(key, has_ev=True, **changes):
+        package = copy.deepcopy(rt._json("package_results.json"))
+        package["packages"]["LOW"]["free_fix_scenario"] = key
+        shift = _shift_doc_321()
+        if not has_ev:
+            stub = {"not_applicable": True, "reason": "household.has_ev is false"}
+            shift["detection"] = dict(stub)
+            shift["scenario_assumptions"]["a"] = dict(stub)
+            shift["scenario_assumptions"]["b"] = dict(stub)
+            del shift["scenario_assumptions"]["c"]["trip_deadline_enforced"]
+            del shift["scenario_assumptions"]["c"]["vehicle_availability_modeled"]
+        shift["scenario_assumptions"][key].update(changes)
+        return {"package_results.json": package, "behavior_rebuild.json": shift}
+
+    def limit(*args, **kwargs):
+        with _fixture_321(json_docs=docs(*args, **kwargs)):
+            return rt.resolve_token("FREE_FIX_SCENARIO_LIMIT")
+    ev = limit("a")
+    assert ev == ("The free-change saving is an unrestricted compliance scenario: the model "
+                  "applies no trip deadline and no vehicle-availability check. The saving from "
+                  "a specific charging schedule with actual departures is not determined."), ev
+    house = limit("c", has_ev=False)
+    assert house == ("The free-change saving is a compliance scenario on an assumed share of "
+                     "house load: the model identifies no appliance and applies no deadline. "
+                     "The saving from a specific appliance schedule is not determined."), house
+    assert "charging" not in house and "vehicle" not in house
+    both = limit("c")
+    assert both == ("The free-change saving is an unrestricted compliance scenario: the model "
+                    "applies no trip deadline and no vehicle-availability check, and it moves "
+                    "an assumed share of house load with no appliance identified. The saving "
+                    "from a specific schedule is not determined."), both
+    refused = 0
+    for args, kwargs in ((("a",), {"trip_deadline_enforced": True}),
+                         (("a",), {"kind": "forecast"}),
+                         (("c",), {"appliances_identified": True}),
+                         (("c",), {"has_ev": False, "deadline_enforced": True}),
+                         (("c",), {"vehicle_availability_modeled": True})):
+        with _fixture_321(json_docs=docs(*args, **kwargs)):
+            assert _refuses_321("FREE_FIX_SCENARIO_LIMIT"), f"rendered over {args} {kwargs}"
+        refused += 1
+    return f"FREE_FIX_SCENARIO_LIMIT renders three scenarios and refuses {refused} changed records"
 
 
 @case

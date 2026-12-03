@@ -10074,56 +10074,151 @@ def _site_constraints(token):
     return site
 
 
+_SITE_STATUSES = ("pass", "fail", "not_determined")
+# The three panel tests analysis/package_results.py copies from
+# data/service_headroom.json. A name outside this set is a record this
+# module has no sentence for.
+_SITE_AMPACITY = "busbar_120_percent_ampacity_leg"
+_SITE_POSITION = "busbar_120_percent_position_leg"
+_SITE_SUM_RULE = "sum_of_breakers_rule"
+_SITE_TESTS = (_SITE_AMPACITY, _SITE_POSITION, _SITE_SUM_RULE)
+_SITE_VERB = {"pass": "passes", "fail": "fails", "not_determined": "is not determined"}
+
+
+def _site_panel_tests(token, site):
+    """{test: "pass" | "fail" | "not_determined"} from the two published
+    lists, checked against load_side_connection_status.
+
+    ONE DERIVED FROM THE OTHER: package_results.py computes the status from
+    the two busbar legs ("fail" if either fails, "pass" only if both pass).
+    A record whose status disagrees with its own lists contradicts itself, and
+    no sentence here describes it."""
+    failed, undecided = site.get("panel_tests_failed"), site.get("panel_tests_not_determined")
+    status = site.get("load_side_connection_status")
+    if not isinstance(failed, list) or not isinstance(undecided, list):
+        raise SystemExit(
+            f"report_tokens: {token} needs data/package_results.json:site_constraints."
+            "panel_tests_failed and panel_tests_not_determined as lists, and the artifact "
+            f"records {failed!r} and {undecided!r}")
+    unknown = sorted((set(failed) | set(undecided)) - set(_SITE_TESTS))
+    both = sorted(set(failed) & set(undecided))
+    if unknown or both:
+        raise SystemExit(
+            f"report_tokens: {token} reads three panel tests ({', '.join(_SITE_TESTS)}). "
+            f"data/package_results.json:site_constraints names {unknown} outside them and "
+            f"lists {both} as both failed and not determined")
+    tests = {name: ("fail" if name in failed else
+                    "not_determined" if name in undecided else "pass")
+             for name in _SITE_TESTS}
+    legs = (tests[_SITE_AMPACITY], tests[_SITE_POSITION])
+    derived = ("fail" if "fail" in legs else
+               "pass" if legs == ("pass", "pass") else "not_determined")
+    if status not in _SITE_STATUSES or status != derived:
+        raise SystemExit(
+            f"report_tokens: {token} needs data/package_results.json:site_constraints."
+            f"load_side_connection_status to be one of {list(_SITE_STATUSES)} and to follow "
+            f"from the two busbar legs. The artifact records {status!r}, and its legs "
+            f"({legs[0]}, {legs[1]}) give {derived!r}. Regenerate it with "
+            "analysis/package_results.py")
+    return tests, status
+
+
 def _battery_site_limit(ctx):
-    """The site limit beside each hardware-only payback."""
+    """The site limit beside each hardware-only payback.
+
+    Panel suitability and the connection quote are two separate records
+    (data/package_results.json:site_constraints.load_side_connection_status
+    and connection_quote_present), and an installed payback needs both. Each
+    combination the generator can write has its own sentence, so a household
+    whose panel passes still gets a report, and still does not get an
+    installed payback without a quote."""
     token = "BATTERY_SITE_LIMIT"
     site = _site_constraints(token)
-    fails = str(site.get("interconnection_verdict", "")).startswith("FAILS")
-    undetermined = (site.get("installed_payback_determined") is False
-                    and site.get("installed_payback_status") == "not_determined")
-    if not (fails and undetermined):
+    _tests, status = _site_panel_tests(token, site)
+    quote, determined = site.get("connection_quote_present"), site.get("installed_payback_determined")
+    payback_status = site.get("installed_payback_status")
+    if not isinstance(quote, bool) or not isinstance(determined, bool):
         raise SystemExit(
-            f"report_tokens: {token} states that the load-side connection fails the panel "
-            "and that installed payback is not determined. data/package_results.json:"
-            f"site_constraints records interconnection_verdict "
-            f"{site.get('interconnection_verdict')!r} and installed_payback_status "
-            f"{site.get('installed_payback_status')!r}, which that sentence does not describe")
-    return ("The modeled load-side connection fails this panel as it stands. Installed "
-            "payback is not determined until a supported connection has a quote.")
+            f"report_tokens: {token} needs data/package_results.json:site_constraints."
+            "connection_quote_present and installed_payback_determined as true or false, "
+            f"and the artifact records {quote!r} and {determined!r}")
+    expected = status == "pass" and quote
+    if determined != expected or payback_status != ("determined" if expected
+                                                    else "not_determined"):
+        raise SystemExit(
+            f"report_tokens: {token} states an installed payback as determined only with "
+            "a passing load-side connection and a quote for it. data/package_results.json:"
+            f"site_constraints records load_side_connection_status {status!r}, "
+            f"connection_quote_present {quote!r}, installed_payback_determined "
+            f"{determined!r} and installed_payback_status {payback_status!r}, which "
+            "contradict each other")
+    if status == "fail":
+        return ("The modeled load-side connection fails this panel as it stands. Installed "
+                "payback is not determined until a supported connection has a quote.")
+    if status == "not_determined":
+        return ("Whether the modeled load-side connection fits this panel is not determined. "
+                "Installed payback is not determined until a supported connection has a "
+                "quote.")
+    if not quote:
+        return ("The modeled load-side connection passes both busbar tests for this panel. "
+                "Installed payback is not determined until that connection has a quote.")
+    return ("The modeled load-side connection passes both busbar tests for this panel, and "
+            "the record holds a quote for that connection.")
 
 
 _tok("BATTERY_SITE_LIMIT", phrase=True, kind="derived", get=_battery_site_limit,
-     sources=["data/package_results.json:site_constraints.interconnection_verdict",
+     sources=["data/package_results.json:site_constraints.load_side_connection_status",
+              "data/package_results.json:site_constraints.connection_quote_present",
               "data/package_results.json:site_constraints.installed_payback_status"])
 
 
 def _battery_site_limit_detail(ctx):
-    """Which panel tests fail, by how much, and what stays unpriced."""
+    """Each panel test's result, the size of a busbar shortfall, and what
+    stays unpriced. Built from the published lists, so it states whichever
+    combination of passed, failed and undetermined tests the record holds."""
     token = "BATTERY_SITE_LIMIT_DETAIL"
     site = _site_constraints(token)
-    failed = sorted(site.get("panel_tests_failed") or [])
-    open_tests = sorted(site.get("panel_tests_not_determined") or [])
-    routes = site.get("alternative_connections") or []
+    tests, _status = _site_panel_tests(token, site)
+    routes = site.get("alternative_connections")
     breaker, short = site.get("backfeed_breaker_a"), site.get("busbar_backfeed_shortfall_a")
-    shape_ok = (failed == ["busbar_120_percent_ampacity_leg", "sum_of_breakers_rule"]
-                and open_tests == ["busbar_120_percent_position_leg"]
-                and _finite(breaker, short) and breaker > 0 and short > 0
-                and len(routes) in _COUNT_WORDS
-                and site.get("alternative_connections_priced") is False
-                and site.get("connection_cost_usd") is None)
-    if not shape_ok:
+    if (not isinstance(routes, list) or not _finite(breaker) or breaker <= 0
+            or site.get("alternative_connections_priced") is not False
+            or site.get("connection_cost_usd") is not None):
         raise SystemExit(
-            f"report_tokens: {token} names a failed busbar allowance, a failed "
-            "sum-of-breakers test, an undetermined breaker-position test and unpriced "
-            "alternative connections. data/package_results.json:site_constraints records "
-            f"failed={failed}, not determined={open_tests}, breaker={breaker!r} A, "
-            f"shortfall={short!r} A, {len(routes)} alternatives, priced="
-            f"{site.get('alternative_connections_priced')!r}, which that sentence does "
-            "not describe")
-    return (f"The {breaker:g} A battery breaker is {short:g} A over the 120% busbar allowance "
-            "of this panel, and the sum-of-breakers test also fails. The breaker-position test "
-            f"is not determined. The record lists {_COUNT_WORDS[len(routes)]} alternative "
-            "connections and prices none.")
+            f"report_tokens: {token} names the battery breaker and says that no alternative "
+            "connection is priced. data/package_results.json:site_constraints records "
+            f"breaker={breaker!r} A, alternatives={routes!r}, priced="
+            f"{site.get('alternative_connections_priced')!r} and connection_cost_usd="
+            f"{site.get('connection_cost_usd')!r}, which that sentence does not describe")
+    ampacity, position, sum_rule = (tests[_SITE_AMPACITY], tests[_SITE_POSITION],
+                                    tests[_SITE_SUM_RULE])
+    if ampacity == "fail":
+        # A failed allowance has a size, and the sentence prints it.
+        if not _finite(short) or short <= 0:
+            raise SystemExit(
+                f"report_tokens: {token} states by how many amperes the breaker exceeds the "
+                "120% busbar allowance. data/package_results.json:site_constraints lists "
+                f"that test as failed with busbar_backfeed_shortfall_a {short!r}, which is "
+                "not a positive amount")
+        first = (f"The {breaker:g} A battery breaker is {short:g} A over the 120% busbar "
+                 "allowance of this panel")
+    elif ampacity == "pass":
+        first = (f"The {breaker:g} A battery breaker is within the 120% busbar allowance of "
+                 "this panel")
+    else:
+        first = (f"Whether the {breaker:g} A battery breaker fits the 120% busbar allowance "
+                 "of this panel is not determined")
+    also = "also " if sum_rule == ampacity else ""
+    verb = (f"{also}{_SITE_VERB[sum_rule]}" if sum_rule != "not_determined"
+            else f"is {also}not determined")
+    if not routes:
+        listed = "The record lists no alternative connection."
+    else:
+        count = _COUNT_WORDS.get(len(routes), str(len(routes)))
+        noun = "connection" if len(routes) == 1 else "connections"
+        listed = f"The record lists {count} alternative {noun} and prices none."
+    return (f"{first}, and the sum-of-breakers test {verb}. The breaker-position test "
+            f"{_SITE_VERB[position]}. {listed}")
 
 
 _tok("BATTERY_SITE_LIMIT_DETAIL", phrase=True, kind="derived",
@@ -10190,20 +10285,75 @@ _tok("ACTUAL_BILL_WINDOW", phrase=True, kind="derived", get=_actual_bill_window,
 
 
 # ---- electrification on one June 2026 price basis ---------------------------
-def _hp_matched(token):
-    doc = _json("heat_pump_conversion.json")
-    basis = (doc.get("price_basis") or {}).get("matched_june2026_basis") or {}
+#
+# The matched comparison has three recorded states, and each has a rendering:
+#   available       the figures exist and every token below prints its own;
+#   unavailable     a gas household with no gas statement that covers the
+#                   electricity rate date: the token says "not determined"
+#                   and gives the artifact's reason;
+#   not_applicable  no gas service: the artifact's own reason, as every other
+#                   gas token renders it.
+# A state outside those three, or an available block that is not labeled one
+# rate vintage, is a record no sentence here describes, and stays a refusal.
+_MATCHED_BASIS = "matched_june2026_basis"
+_NO_PAYBACK = "no payback (no positive annual saving)"
+
+
+def _matched_state(token, file):
+    """(document, None) when `file` carries matched figures, or (None,
+    phrase) when its matched comparison is unavailable or does not apply."""
+    doc = _json(file)
+    applies, reason = _applicability(doc)
+    if not applies:
+        return None, _does_not_apply(reason)
+    basis = (doc.get("price_basis") or {}).get(_MATCHED_BASIS)
+    status = basis.get("status") if isinstance(basis, dict) else None
+    if status == "not_applicable":
+        return None, _does_not_apply(str(basis.get("reason", "")).strip())
+    if status == "unavailable":
+        why = str(basis.get("reason", "")).strip()
+        return None, "not determined on the matched basis" + (f" — {why}" if why else "")
+    if status != "available":
+        raise SystemExit(
+            f"report_tokens: {token} needs data/{file}:price_basis.{_MATCHED_BASIS}.status "
+            "to be available, unavailable or not_applicable, and the artifact records "
+            f"{status!r}. Regenerate it with its generator")
     if basis.get("single_rate_vintage") is not True:
         raise SystemExit(f"report_tokens: {token} is labeled a one-vintage result, and "
-                          "data/heat_pump_conversion.json:price_basis.matched_june2026_basis "
-                          "does not record single_rate_vintage true")
-    return doc
+                          f"data/{file}:price_basis.{_MATCHED_BASIS} does not record "
+                          "single_rate_vintage true")
+    return doc, None
 
 
-def _hp_matched_case(token, cop):
-    cases = _hp_matched(token)["payback_matched_june2026_basis"]
+def _matched_token(file, fn):
+    """A token get() that prints `fn(token, document)` on an available matched
+    basis and the state's own phrase otherwise."""
+    def bind(token):
+        def get(ctx):
+            doc, phrase = _matched_state(token, file)
+            return phrase if doc is None else fn(token, doc)
+        return get
+    return bind
+
+
+def _matched_money(token, value, unit=""):
+    if not _finite(value):
+        raise SystemExit(f"report_tokens: {token} needs a finite amount, and the artifact "
+                          f"records {value!r}")
+    return f"{_usd2_signed(value)}{unit}"
+
+
+def _matched_payback(token, node):
+    """"244.1 years", or the no-payback phrase when the record says that no
+    positive saving exists to repay the cost."""
+    years = _payback_or_never(token, "the matched-basis payback", node)
+    return _NO_PAYBACK if years is None else f"{years:.1f} years"
+
+
+def _hp_matched_case(token, doc, cop):
+    cases = doc.get(f"payback_{_MATCHED_BASIS}") or {}
     if cop not in cases:
-        raise SystemExit(f"report_tokens: {token} needs payback_matched_june2026_basis."
+        raise SystemExit(f"report_tokens: {token} needs payback_{_MATCHED_BASIS}."
                           f"{cop} in data/heat_pump_conversion.json")
     return cases[cop]
 
@@ -10211,90 +10361,396 @@ def _hp_matched_case(token, cop):
 _HP_COPS = (("central_3.5", "3.5"), ("high_4.2", "4.2"), ("low_2.8", "2.8"))
 
 
-def _hp_matched_net_savings(ctx):
-    token = "HP_MATCHED_NET_SAVINGS"
-    parts = [f"{_signed_usd2(token, _hp_matched_case(token, key)['annual_net_savings_usd'])}"
+def _hp_matched_net_savings(token, doc):
+    parts = [f"{_signed_usd2(token, _hp_matched_case(token, doc, key)['annual_net_savings_usd'])}"
              f"/yr at COP {label}" for key, label in _HP_COPS]
     return f"{parts[0]}, {parts[1]}, and {parts[2]}"
 
 
-def _hp_matched_sign_change(ctx):
-    """Which tested COP changes sign between the two price bases."""
-    token = "HP_MATCHED_SIGN_CHANGE"
-    flipped = [label for key, label in _HP_COPS
-               if _hp_matched_case(token, key)["net_savings_sign_changes_vs_published_basis"]]
-    if len(flipped) != 1:
-        raise SystemExit(f"report_tokens: {token} names the one tested COP whose net saving "
-                          f"changes sign on the matched basis, and {len(flipped)} do: {flipped}")
-    return f"COP {flipped[0]}"
+def _hp_matched_sign_change(token, doc):
+    """Which tested COP cases change sign between the two price bases: none,
+    one, or several. A whole sentence, because its verb follows the count."""
+    flags = [(label, _hp_matched_case(token, doc, key).get(
+        "net_savings_sign_changes_vs_published_basis")) for key, label in _HP_COPS]
+    if any(not isinstance(flag, bool) for _label, flag in flags):
+        raise SystemExit(f"report_tokens: {token} needs a true or false sign-change record "
+                          f"for every tested COP, and the artifact records {flags}")
+    flipped = [f"COP {label}" for label, flag in flags if flag]
+    if not flipped:
+        return "No tested case changes sign."
+    if len(flipped) == 1:
+        return f"The {flipped[0]} case changes sign."
+    return f"The {', '.join(flipped[:-1])} and {flipped[-1]} cases change sign."
 
 
-def _hp_matched_payback(which):
-    def get(ctx):
-        token = "HP_MATCHED_PAYBACK_" + ("STANDALONE" if which == "standalone" else "OVER_AC")
-        value = _hp_matched_case(token, "central_3.5")[which]["payback_years"]
-        if not _finite(value) or value <= 0:
-            raise SystemExit(f"report_tokens: {token} needs a positive payback, and "
-                              f"data/heat_pump_conversion.json records {value!r}")
-        return value
-    return get
+_HP_FILE, _ENDGAME_FILE = "heat_pump_conversion.json", "all_electric_endgame.json"
+
+for _name, _fn, _source in (
+        ("HP_MATCHED_GAS_SAVINGS",
+         lambda token, doc: _matched_money(
+             token, doc.get(f"gas_savings_annual_usd_{_MATCHED_BASIS}"), "/yr"),
+         "gas_savings_annual_usd_matched_june2026_basis"),
+        ("HP_MATCHED_NET_SAVINGS", _hp_matched_net_savings,
+         "payback_matched_june2026_basis.<cop>.annual_net_savings_usd"),
+        ("HP_MATCHED_SIGN_CHANGE", _hp_matched_sign_change,
+         "payback_matched_june2026_basis.<cop>.net_savings_sign_changes_vs_published_basis"),
+        ("HP_MATCHED_PAYBACK_STANDALONE",
+         lambda token, doc: _matched_payback(
+             token, _hp_matched_case(token, doc, "central_3.5").get("standalone")),
+         "payback_matched_june2026_basis.central_3.5.standalone.payback_years"),
+        ("HP_MATCHED_PAYBACK_OVER_AC",
+         lambda token, doc: _matched_payback(
+             token, _hp_matched_case(token, doc, "central_3.5").get(
+                 "marginal_over_ac_replacement")),
+         "payback_matched_june2026_basis.central_3.5.marginal_over_ac_replacement."
+         "payback_years")):
+    # A money token declares its dimension; a sentence or a duration is a phrase.
+    _tok(_name, kind="derived", get=_matched_token(_HP_FILE, _fn)(_name),
+         **({"dim": "$"} if _name == "HP_MATCHED_GAS_SAVINGS" else {"phrase": True}),
+         sources=[f"data/{_HP_FILE}:price_basis.matched_june2026_basis.status",
+                  f"data/{_HP_FILE}:{_source}"])
 
 
-_tok("HP_MATCHED_GAS_SAVINGS", kind="derived", fmt="usd2_signed",
-     get=lambda ctx: _hp_matched("HP_MATCHED_GAS_SAVINGS")[
-         "gas_savings_annual_usd_matched_june2026_basis"],
-     sources=["data/heat_pump_conversion.json:gas_savings_annual_usd_matched_june2026_basis"])
-_tok("HP_MATCHED_NET_SAVINGS", phrase=True, kind="derived", get=_hp_matched_net_savings,
-     sources=["data/heat_pump_conversion.json:payback_matched_june2026_basis.<cop>."
-              "annual_net_savings_usd"])
-_tok("HP_MATCHED_SIGN_CHANGE", phrase=True, kind="derived", get=_hp_matched_sign_change,
-     sources=["data/heat_pump_conversion.json:payback_matched_june2026_basis.<cop>."
-              "net_savings_sign_changes_vs_published_basis"])
-_tok("HP_MATCHED_PAYBACK_STANDALONE", kind="derived", fmt="num1",
-     get=_hp_matched_payback("standalone"),
-     sources=["data/heat_pump_conversion.json:payback_matched_june2026_basis.central_3.5."
-              "standalone.payback_years"])
-_tok("HP_MATCHED_PAYBACK_OVER_AC", kind="derived", fmt="num1",
-     get=_hp_matched_payback("marginal_over_ac_replacement"),
-     sources=["data/heat_pump_conversion.json:payback_matched_june2026_basis.central_3.5."
-              "marginal_over_ac_replacement.payback_years"])
+def _endgame_matched(token, doc):
+    """The joint artifact's matched block, whose own status must agree with
+    the price-basis label _matched_state already read."""
+    block = doc.get(_MATCHED_BASIS)
+    if not isinstance(block, dict) or block.get("status") != "available":
+        raise SystemExit(
+            f"report_tokens: {token} needs data/{_ENDGAME_FILE}:{_MATCHED_BASIS} with "
+            "status available, because its price_basis label says the matched figures "
+            f"exist. The artifact records {block.get('status') if isinstance(block, dict) else block!r}")
+    return block
 
 
-def _endgame_matched(token):
-    doc = _json("all_electric_endgame.json")
-    basis = (doc.get("price_basis") or {}).get("matched_june2026_basis") or {}
-    if basis.get("single_rate_vintage") is not True or "matched_june2026_basis" not in doc:
-        raise SystemExit(f"report_tokens: {token} is labeled a one-vintage result, and "
-                          "data/all_electric_endgame.json does not carry a "
-                          "matched_june2026_basis with single_rate_vintage true")
-    return doc["matched_june2026_basis"]
+def _endgame_matched_money(unit, *path):
+    return lambda token, doc: _matched_money(
+        token, _dig(_endgame_matched(token, doc), path), unit)
 
 
-def _endgame_matched_value(token, needs_positive, *path):
-    """A matched-basis figure. A payback must be positive to be a length of
-    time; a saving may fall either side of zero and prints its own sign."""
-    def get(ctx):
-        value = _dig(_endgame_matched(token), path)
-        if not _finite(value) or (needs_positive and value <= 0):
-            raise SystemExit(f"report_tokens: {token} needs a {'positive' if needs_positive else 'finite'} figure at "
-                              "data/all_electric_endgame.json:matched_june2026_basis."
-                              f"{'.'.join(path)}, and the artifact records {value!r}")
-        return value
-    return get
+for _name, _fn, _path in (
+        ("ENDGAME_MATCHED_SAVINGS", _endgame_matched_money(
+            "/yr", "complete_transition_payback", "combined_annual_net_savings_usd"),
+         "complete_transition_payback.combined_annual_net_savings_usd"),
+        ("ENDGAME_MATCHED_PAYBACK",
+         lambda token, doc: _matched_payback(
+             token, _endgame_matched(token, doc).get("complete_transition_payback")),
+         "complete_transition_payback.payback_years"),
+        ("ENDGAME_MATCHED_NAIVE_SUM", _endgame_matched_money(
+            "/yr", "complete_transition_payback", "naive_summed_annual_net_savings_usd"),
+         "complete_transition_payback.naive_summed_annual_net_savings_usd"),
+        ("ENDGAME_MATCHED_TIER_OVERLAP", _endgame_matched_money(
+            "/yr", "tier_interaction_overstatement_usd"),
+         "tier_interaction_overstatement_usd"),
+        ("ENDGAME_MATCHED_WH_NET", _endgame_matched_money(
+            "", "water_heater", "annual_net_savings_usd"),
+         "water_heater.annual_net_savings_usd"),
+        ("ENDGAME_MATCHED_FURNACE_NET", _endgame_matched_money(
+            "", "furnace_central_cop_3_5", "annual_net_savings_usd"),
+         "furnace_central_cop_3_5.annual_net_savings_usd")):
+    _tok(_name, kind="derived", get=_matched_token(_ENDGAME_FILE, _fn)(_name),
+         **({"phrase": True} if _name == "ENDGAME_MATCHED_PAYBACK" else {"dim": "$"}),
+         sources=[f"data/{_ENDGAME_FILE}:price_basis.matched_june2026_basis.status",
+                  f"data/{_ENDGAME_FILE}:matched_june2026_basis.{_path}"])
 
 
-for _name, _fmt, _path in (
-        ("ENDGAME_MATCHED_SAVINGS", "usd2_signed",
-         ("complete_transition_payback", "combined_annual_net_savings_usd")),
-        ("ENDGAME_MATCHED_PAYBACK", "num1", ("complete_transition_payback", "payback_years")),
-        ("ENDGAME_MATCHED_NAIVE_SUM", "usd2_signed",
-         ("complete_transition_payback", "naive_summed_annual_net_savings_usd")),
-        ("ENDGAME_MATCHED_TIER_OVERLAP", "usd2_signed", ("tier_interaction_overstatement_usd",)),
-        ("ENDGAME_MATCHED_WH_NET", "usd2_signed", ("water_heater", "annual_net_savings_usd")),
-        ("ENDGAME_MATCHED_FURNACE_NET", "usd2_signed",
-         ("furnace_central_cop_3_5", "annual_net_savings_usd"))):
-    _tok(_name, kind="derived", fmt=_fmt, get=_endgame_matched_value(_name, _fmt == "num1", *_path),
-         sources=["data/all_electric_endgame.json:matched_june2026_basis." + ".".join(_path)])
+# ---- the final conversion step, priced after the first ----------------------
+#
+# The last appliance converts a home whose other appliance is already
+# electric. Its saving is the joint saving less the first step's saving, so
+# the two steps add back to the joint result. Its STANDALONE payback (the
+# saving as if it were the only conversion) is a different figure and has its
+# own tokens. data/all_electric_endgame.json states both, on both price bases.
+def _final_step(token, sequenced):
+    """The chosen order's final step, with the two records that make it a
+    final-step figure checked: its saving is incremental, and the two step
+    savings add back to the joint saving."""
+    if not isinstance(sequenced, dict):
+        raise SystemExit(f"report_tokens: {token} needs sequenced_step_paybacks in "
+                          f"data/{_ENDGAME_FILE}, and the artifact has none. Regenerate it "
+                          "with analysis/all_electric_endgame.py")
+    order = (sequenced.get("by_order") or {}).get(sequenced.get("chosen_order"))
+    step = order.get("final_step") if isinstance(order, dict) else None
+    if not isinstance(step, dict):
+        raise SystemExit(f"report_tokens: {token} needs sequenced_step_paybacks.by_order."
+                          f"{sequenced.get('chosen_order')!r}.final_step in "
+                          f"data/{_ENDGAME_FILE}")
+    years, status = step.get("payback_years"), step.get("status")
+    consistent = ((status == "payback" and _finite(years) and years > 0)
+                  or (status == "no_payback" and years is None))
+    if (step.get("savings_basis") != "incremental"
+            or order.get("step_savings_add_back_to_joint") is not True or not consistent):
+        raise SystemExit(
+            f"report_tokens: {token} states the final step's incremental saving, which "
+            f"adds back to the joint saving. data/{_ENDGAME_FILE} records savings_basis "
+            f"{step.get('savings_basis')!r}, step_savings_add_back_to_joint "
+            f"{order.get('step_savings_add_back_to_joint')!r}, status {status!r} and "
+            f"payback_years {years!r}, which that sentence does not describe")
+    return step
+
+
+def _final_step_figure(which):
+    def fn(token, sequenced):
+        step = _final_step(token, sequenced)
+        if which == "name":
+            label = _ENDGAME_STEP_LABEL.get(step.get("step"))
+            if label is None:
+                raise SystemExit(f"report_tokens: {token} has no name for the step "
+                                  f"{step.get('step')!r}")
+            return label
+        if which == "savings":
+            return _matched_money(token, step.get("annual_incremental_net_savings_usd"), "/yr")
+        return _NO_PAYBACK if step["status"] == "no_payback" else f"{step['payback_years']:.1f} years"
+    return fn
+
+
+_FINAL_STEP_PATH = "sequenced_step_paybacks.by_order[chosen_order].final_step"
+
+for _name, _which, _field in (
+        ("ENDGAME_FINAL_STEP_NAME", "name", "step"),
+        ("ENDGAME_FINAL_STEP_SAVINGS", "savings", "annual_incremental_net_savings_usd"),
+        ("ENDGAME_FINAL_STEP_PAYBACK", "payback", "payback_years")):
+    _tok(_name, kind="derived", **({"dim": "$"} if _which == "savings" else {"phrase": True}),
+         get=_gas_or_not_applicable(
+             _ENDGAME_FILE,
+             (lambda name, which: lambda node: _final_step_figure(which)(
+                 name, node.get("sequenced_step_paybacks")))(_name, _which),
+             "sequencing_and_paybacks"),
+         sources=[f"data/{_ENDGAME_FILE}:sequencing_and_paybacks.{_FINAL_STEP_PATH}.{_field}"])
+
+for _name, _which, _field in (
+        ("ENDGAME_MATCHED_FINAL_STEP_SAVINGS", "savings",
+         "annual_incremental_net_savings_usd"),
+        ("ENDGAME_MATCHED_FINAL_STEP_PAYBACK", "payback", "payback_years")):
+    _tok(_name, kind="derived", **({"dim": "$"} if _which == "savings" else {"phrase": True}),
+         get=_matched_token(
+             _ENDGAME_FILE,
+             (lambda which: lambda token, doc: _final_step_figure(which)(
+                 token, _endgame_matched(token, doc).get("sequenced_step_paybacks")))(_which))(
+                     _name),
+         sources=[f"data/{_ENDGAME_FILE}:price_basis.matched_june2026_basis.status",
+                  f"data/{_ENDGAME_FILE}:matched_june2026_basis.{_FINAL_STEP_PATH}.{_field}"])
+
+
+# ---- what the shift scenarios assume, and how late they place energy ---------
+#
+# data/behavior_rebuild.json:scenario_assumptions states, per scenario, which
+# limits the model enforces and how far it moves each kWh. These tokens carry
+# those records into fixed template markup, so a regenerated page states them
+# without a prose block having to retype a figure. A household with no EV has
+# stubs at scenarios a and b, and each EV token renders the stub's own reason.
+_SHIFT_CONSTRAINTS = ["destination power cap per 15-minute interval", "energy conservation"]
+
+
+def _shift_assumptions(token, key):
+    """(node, None) for a scenario's assumptions, or (None, phrase) when the
+    artifact publishes that scenario as not applicable."""
+    assumptions = _json("behavior_rebuild.json").get("scenario_assumptions")
+    node = assumptions.get(key) if isinstance(assumptions, dict) else None
+    if not isinstance(node, dict):
+        raise SystemExit(
+            f"report_tokens: {token} needs data/behavior_rebuild.json:scenario_assumptions."
+            f"{key}, and the artifact has none. Regenerate it with "
+            "analysis/behavior_rebuild.py")
+    applies, reason = _applicability(node)
+    return (node, None) if applies else (None, _does_not_apply(reason))
+
+
+def _ev_scenario_is_unrestricted(node):
+    return (node.get("kind") == "compliance scenario"
+            and node.get("trip_deadline_enforced") is False
+            and node.get("vehicle_availability_modeled") is False)
+
+
+def _ev_shift_compliance_basis(ctx):
+    token = "EV_SHIFT_COMPLIANCE_BASIS"
+    nodes = []
+    for key in ("a", "b"):
+        node, phrase = _shift_assumptions(token, key)
+        if node is None:
+            return phrase
+        nodes.append(node)
+    if not all(_ev_scenario_is_unrestricted(n)
+               and n.get("constraints_enforced") == _SHIFT_CONSTRAINTS for n in nodes):
+        raise SystemExit(
+            f"report_tokens: {token} states that both EV scenarios enforce the power cap "
+            "and energy conservation, and no trip deadline or vehicle-availability check. "
+            "data/behavior_rebuild.json:scenario_assumptions records "
+            f"{[{k: n.get(k) for k in ('kind', 'trip_deadline_enforced', 'vehicle_availability_modeled', 'constraints_enforced')} for n in nodes]}, "
+            "which that sentence does not describe")
+    return ("Both figures are compliance scenarios. The model applies the charger power cap "
+            "and conserves energy; it applies no trip deadline and no vehicle-availability "
+            "check.")
+
+
+def _shift_delay_sentences(token, delay, subject):
+    """The delay sentences for one scenario's shift_delay record. A scenario
+    that moved no energy has no delay distribution, and says so."""
+    moved = delay.get("kwh_moved")
+    if not _finite(moved) or moved < 0:
+        raise SystemExit(f"report_tokens: {token} needs a non-negative kwh_moved, and "
+                          f"data/behavior_rebuild.json records {moved!r}")
+    if moved == 0:
+        return f"{subject} moves no energy, so it has no delay to report."
+    hours = delay.get("delay_hours_per_kwh") or {}
+    figures = (hours.get("median"), hours.get("p90"), hours.get("max"),
+               delay.get("kwh_delayed_over_12h"), delay.get("kwh_delayed_over_24h"),
+               delay.get("kwh_placed_earlier_than_source"),
+               delay.get("kwh_placed_by_backward_search"))
+    if not _finite(*figures):
+        raise SystemExit(f"report_tokens: {token} needs the delay distribution of a "
+                          "scenario that moved energy, and data/behavior_rebuild.json "
+                          f"records {figures}")
+    median, p90, longest, over12, over24, earlier, backward = figures
+    if earlier == 0:
+        early = "It places no energy earlier than its source."
+    elif earlier == backward:
+        early = ("A backward search from the end of the window places "
+                 f"{earlier:,.1f} kWh earlier than its source.")
+    else:
+        early = (f"It places {earlier:,.1f} kWh earlier than its source; a backward search "
+                 f"from the end of the window places {backward:,.1f} kWh.")
+    return (f"Per moved kWh, the delay from source to destination interval has a median of "
+            f"{median:g} hours, a 90th percentile of {p90:g} and a maximum of {longest:g}. "
+            f"It places {over12:,.1f} kWh more than 12 hours later and {over24:,.1f} kWh "
+            f"more than 24 hours later. {early}")
+
+
+def _ev_shift_delay_full(ctx):
+    token = "EV_SHIFT_DELAY_FULL"
+    node, phrase = _shift_assumptions(token, "a")
+    if node is None:
+        return phrase
+    delay = node.get("shift_delay") or {}
+    pools, detected, moved = (delay.get("pools_moved"), node.get("sessions_detected"),
+                              delay.get("kwh_moved"))
+    if not _finite(pools, detected, moved) or not 0 <= pools <= detected:
+        raise SystemExit(f"report_tokens: {token} needs the sessions that hold moved energy "
+                          "to be a count within the detected sessions, and "
+                          f"data/behavior_rebuild.json records {pools!r} of {detected!r}")
+    if moved == 0:
+        return _shift_delay_sentences(token, delay, "The full case")
+    return (f"The full case moves {moved:,.1f} kWh held by {pools:,} of the {detected:,} "
+            f"sessions. {_shift_delay_sentences(token, delay, 'The full case')}")
+
+
+def _ev_shift_partial_draw(ctx):
+    token = "EV_SHIFT_PARTIAL_DRAW"
+    node, phrase = _shift_assumptions(token, "b")
+    if node is None:
+        return phrase
+    delay = node.get("shift_delay") or {}
+    scenario = _json("behavior_rebuild.json")["scenarios"]["b"]
+    # The scenario block is a stub wherever the assumptions block is; an
+    # artifact that stubs only one of the two still gets the stub's answer.
+    applies, reason = _applicability(scenario)
+    if not applies:
+        return _does_not_apply(reason)
+    share, selected, detected, pools, moved = (
+        node.get("selection_probability"), node.get("sessions_selected"),
+        node.get("sessions_detected"), delay.get("pools_moved"), delay.get("kwh_moved"))
+    shape_ok = (node.get("selection") == "single seeded draw"
+                and node.get("selection_draws_run") == 1
+                and _finite(share, selected, detected, pools, moved)
+                and 0 <= pools <= selected <= detected
+                # One derived from the other: the scenario block repeats both counts.
+                and scenario.get("sessions_selected") == selected
+                and scenario.get("sessions_moved") == pools)
+    if not shape_ok:
+        raise SystemExit(
+            f"report_tokens: {token} states one seeded draw, the sessions it selects and "
+            "the selected sessions that hold moved energy. data/behavior_rebuild.json "
+            f"records selection {node.get('selection')!r}, draws "
+            f"{node.get('selection_draws_run')!r}, selected {selected!r} of {detected!r}, "
+            f"moved pools {pools!r}, and scenarios.b counts "
+            f"{scenario.get('sessions_selected')!r} and {scenario.get('sessions_moved')!r}, "
+            "which that sentence does not describe")
+    return (f"The {share * 100:g}% figure is one seeded draw; it is not an average across "
+            f"draws. It selects {selected:,} of the {detected:,} sessions, and {pools:,} of "
+            f"them hold the {moved:,.1f} kWh it moves.")
+
+
+def _house_shift_basis(ctx):
+    token = "HOUSE_SHIFT_BASIS"
+    node, phrase = _shift_assumptions(token, "c")
+    if node is None:
+        return phrase
+    share = node.get("movable_share")
+    moved = (node.get("house_shift_delay") or {}).get("kwh_moved")
+    if (node.get("movable_share_basis") != "assumed"
+            or node.get("appliances_identified") is not False
+            or not _finite(share, moved)):
+        raise SystemExit(
+            f"report_tokens: {token} states an assumed house-load share with no appliance "
+            "identified. data/behavior_rebuild.json:scenario_assumptions.c records basis "
+            f"{node.get('movable_share_basis')!r}, appliances_identified "
+            f"{node.get('appliances_identified')!r}, share {share!r} and kWh {moved!r}, "
+            "which that sentence does not describe")
+    return (f"The {share * 100:g}% house-load case moves {moved:,.1f} kWh on an assumed "
+            "share, with no appliance identified.")
+
+
+def _free_fix_scenario_limit(ctx):
+    """What the free-change saving is, beside each place the page states it.
+
+    The saving belongs to the scenario packages.LOW prices. That scenario
+    moves energy to any later cheap interval with room. It is not the saving
+    of one charging schedule or one appliance timer, and the sentence says
+    so. Three renderings, by what the scenario moves."""
+    token = "FREE_FIX_SCENARIO_LIMIT"
+    key = _free_fix_scenario_key(token)
+    _fix_name, _noun, moves_ev, _short = _free_fix_move(token, key)
+    node, _phrase = _shift_assumptions(token, key)
+    if node is None or node.get("kind") != "compliance scenario":
+        raise SystemExit(
+            f"report_tokens: {token} calls the free change a compliance scenario, and "
+            f"data/behavior_rebuild.json:scenario_assumptions.{key} does not record one")
+    house = key in ("c", "d")
+    if moves_ev and not _ev_scenario_is_unrestricted(node):
+        raise SystemExit(
+            f"report_tokens: {token} states that the model applies no trip deadline and no "
+            f"vehicle-availability check. data/behavior_rebuild.json:scenario_assumptions."
+            f"{key} records trip_deadline_enforced {node.get('trip_deadline_enforced')!r} "
+            f"and vehicle_availability_modeled {node.get('vehicle_availability_modeled')!r}")
+    if house and not (node.get("movable_share_basis") == "assumed"
+                      and node.get("appliances_identified") is False
+                      and node.get("deadline_enforced") is False):
+        raise SystemExit(
+            f"report_tokens: {token} states an assumed house-load share with no appliance "
+            f"and no deadline. data/behavior_rebuild.json:scenario_assumptions.{key} "
+            f"records basis {node.get('movable_share_basis')!r}, appliances_identified "
+            f"{node.get('appliances_identified')!r} and deadline_enforced "
+            f"{node.get('deadline_enforced')!r}")
+    if not house:
+        return ("The free-change saving is an unrestricted compliance scenario: the model "
+                "applies no trip deadline and no vehicle-availability check. The saving "
+                "from a specific charging schedule with actual departures is not "
+                "determined.")
+    if moves_ev:
+        return ("The free-change saving is an unrestricted compliance scenario: the model "
+                "applies no trip deadline and no vehicle-availability check, and it moves "
+                "an assumed share of house load with no appliance identified. The saving "
+                "from a specific schedule is not determined.")
+    return ("The free-change saving is a compliance scenario on an assumed share of house "
+            "load: the model identifies no appliance and applies no deadline. The saving "
+            "from a specific appliance schedule is not determined.")
+
+
+_tok("EV_SHIFT_COMPLIANCE_BASIS", phrase=True, kind="derived", get=_ev_shift_compliance_basis,
+     sources=["data/behavior_rebuild.json:scenario_assumptions.a",
+              "data/behavior_rebuild.json:scenario_assumptions.b"])
+_tok("EV_SHIFT_DELAY_FULL", phrase=True, kind="derived", get=_ev_shift_delay_full,
+     sources=["data/behavior_rebuild.json:scenario_assumptions.a.shift_delay",
+              "data/behavior_rebuild.json:scenario_assumptions.a.sessions_detected"])
+_tok("EV_SHIFT_PARTIAL_DRAW", phrase=True, kind="derived", get=_ev_shift_partial_draw,
+     sources=["data/behavior_rebuild.json:scenario_assumptions.b",
+              "data/behavior_rebuild.json:scenarios.b.sessions_selected",
+              "data/behavior_rebuild.json:scenarios.b.sessions_moved"])
+_tok("HOUSE_SHIFT_BASIS", phrase=True, kind="derived", get=_house_shift_basis,
+     sources=["data/behavior_rebuild.json:scenario_assumptions.c"])
+_tok("FREE_FIX_SCENARIO_LIMIT", phrase=True, kind="derived", get=_free_fix_scenario_limit,
+     sources=["data/package_results.json:packages.LOW.free_fix_scenario",
+              "data/behavior_rebuild.json:scenario_assumptions.<that scenario>"])
 
 
 # ---------------------------------------------------------------------------

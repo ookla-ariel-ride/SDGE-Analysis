@@ -1704,6 +1704,78 @@ def case_generated_chart_arrays_match_their_committed_artifacts():
 
 
 @case
+def case_generated_output_carries_the_stress_table_and_the_ev_shift_diagnostics():
+    """Issue #321: a regenerated page keeps the tariff stress table, its
+    settlement diagnostic and the EV shift-delay facts. The prose provider in
+    this run writes a figure-free fragment, so every figure checked here
+    reached the page through a data block or a token, never through a prose
+    block. Each expected string is formatted here from the artifact."""
+    html = _generated_html()
+    data = rt.ROOT / "data"
+    stress = json.loads((data / "tou_structure_stress.json").read_text())
+
+    def cell(v):
+        return "$0.00" if round(v, 2) == 0 else f"{'+' if v > 0 else '&minus;'}${abs(v):,.2f}"
+
+    start = html.index('<details id="s7-billing">')
+    block = html[start:html.index("</details>", start)]
+    assert stress["settlement_modeled"] is False
+    assert ("<th>Change in signed annual credit balance before settlement "
+            "(negative = lower)</th>") in block
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", block[block.index("<tbody>"):], re.S)
+    assert len(rows) == len(stress["scenarios"]), (len(rows), len(stress["scenarios"]))
+    for (key, sc), row in zip(stress["scenarios"].items(), rows):
+        cells = [re.sub(r"<[^>]+>", "", c) for c in re.findall(r"<td>(.*?)</td>", row, re.S)]
+        want = [cell(sc[f]) for f in ("baseline_delta_usd", "behavior_save_delta_usd",
+                                      "battery_marginal_delta_usd", "total_package_impact_usd")]
+        assert cells[2:] == want, f"{key}: generated row {cells[2:]} is not the artifact's {want}"
+    fixed = stress["annual_fixed_charge_usd"]
+    assert ("Each figure is a change in the signed annual credit balance before settlement. "
+            "None is a payable bill or a payable-bill reduction.") in block
+    for key in stress["scenarios_with_balance_below_fixed_charge"]:
+        sc = stress["scenarios"][key]
+        balance = sc["post_package_signed_balance_usd"]
+        sign = "−" if balance < 0 else ""
+        assert (f"the implied post-package balance is {sign}${abs(balance):,.2f}. That is "
+                f"${-sc['post_package_balance_minus_fixed_charge_usd']:,.2f} below the "
+                f"${fixed:,.2f} annual fixed charge, so it is not a payable bill; the settled "
+                "amount is not determined.") in block, f"{key}: settlement diagnostic missing"
+    assert stress["scenarios_with_balance_below_fixed_charge"], (
+        "this household's artifact names a scenario below the fixed charge; the check above "
+        "would otherwise prove nothing")
+
+    rebuild = json.loads((data / "behavior_rebuild.json").read_text())
+    if rebuild["detection"].get("not_applicable"):
+        raise SkipCase("this household has no EV, so there is no EV shift to diagnose")
+    a, b = (rebuild["scenario_assumptions"][k] for k in "ab")
+    delay = a["shift_delay"]
+    hours = delay["delay_hours_per_kwh"]
+    s9 = html[html.index('<h2 id="s9">'):html.index('<h2 id="s10">')]
+    for sentence in (
+            "it applies no trip deadline and no vehicle-availability check.",
+            f"The full case moves {delay['kwh_moved']:,.1f} kWh held by {delay['pools_moved']} "
+            f"of the {a['sessions_detected']} sessions.",
+            f"has a median of {hours['median']:g} hours, a 90th percentile of {hours['p90']:g} "
+            f"and a maximum of {hours['max']:g}.",
+            f"It places {delay['kwh_delayed_over_12h']:,.1f} kWh more than 12 hours later and "
+            f"{delay['kwh_delayed_over_24h']:,.1f} kWh more than 24 hours later.",
+            f"places {delay['kwh_placed_earlier_than_source']:,.1f} kWh earlier than its source.",
+            f"It selects {b['sessions_selected']} of the {b['sessions_detected']} sessions, and "
+            f"{b['shift_delay']['pools_moved']} of them hold the "
+            f"{b['shift_delay']['kwh_moved']:,.1f} kWh it moves."):
+        assert sentence in s9, f"the regenerated section 9 does not carry {sentence!r}"
+    limit = "The saving from a specific charging schedule with actual departures is not determined."
+    for name, (first, last) in (("free-win card", ('<div class="cards">', '<h2 id="s1">')),
+                                ("package summary", ('<h2 id="s7">', '<div class="grid3">')),
+                                ("Monday appendix", ('<h2 id="s15">', "<h3>2 · "))):
+        at = html.index(first)
+        assert limit in html[at:html.index(last, at)], (
+            f"the regenerated {name} states the free-change saving without its scenario limit")
+    return (f"the regenerated page carries {len(rows)} stress rows with the settlement "
+            "diagnostic, the EV shift-delay facts and the scenario limit at three fixed sites")
+
+
+@case
 def case_generated_output_contains_only_report_tokens_style_provenance():
     """Since the Codex pass-3 fix, the whole fixed review-claim sentence is
     replaced (rewrite_provenance_sentence) rather than just its two tool-

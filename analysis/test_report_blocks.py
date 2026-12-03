@@ -825,6 +825,15 @@ _QUALIFIER_ACCOUNTED = {
      "water_heater_share_sensitivity", "basis"):
         ("HPWH_SHARE_CAVEAT states this basis's own conclusion -- illustrative "
          "scenarios, not a proven bound, true share could be lower still", None),
+    ("s10#4", "all_electric_endgame.json",
+     "sequencing_and_paybacks.sequenced_step_paybacks", "basis"):
+        ("the basis is that the final step is priced at its incremental saving, joint "
+         "minus the first step; the TODO states exactly that and forbids calling the "
+         "standalone payback a final-step payback", "incremental saving"),
+    ("s10#4", "all_electric_endgame.json",
+     "matched_june2026_basis.sequenced_step_paybacks", "basis"):
+        ("the same basis on the matched price vintage; the same TODO sentence governs "
+         "both final-step pairs", "incremental saving"),
     ("s10#4", "heat_pump_conversion.json", "(root)", "basis"):
         ("states how the furnace therms were isolated and re-billed -- method "
          "provenance, not a condition on the payback", None),
@@ -1288,6 +1297,147 @@ def case_named_equipment_block_has_one_owner_and_preserves_the_bundle_basis():
     assert rb._equipment_years(None) == 'No simple payback'
     assert output in (rt.ROOT / 'index.html').read_text()
     return 'one data builder renders all named tables and keeps price/model limits beside them'
+
+
+# ---------------------------------------------------------------------------
+# The tariff-structure stress block (issue #321). The fixtures are written by
+# hand and the expected cells are typed here, so the builder is held to
+# formatting and arithmetic it did not produce.
+# ---------------------------------------------------------------------------
+def _stress_scenario(label, precedent, deltas, balance, fixed=300.0):
+    base, behavior, battery, total = deltas
+    return {"label": label, "precedent": precedent, "baseline_delta_usd": base,
+            "behavior_save_delta_usd": behavior, "battery_marginal_delta_usd": battery,
+            "total_package_impact_usd": total, "post_package_signed_balance_usd": balance,
+            "post_package_balance_minus_fixed_charge_usd": round(balance - fixed, 2),
+            "post_package_balance_below_fixed_charge": balance < fixed}
+
+
+def _stress_doc(**scenarios):
+    return {"settlement_modeled": False, "annual_fixed_charge_usd": 300.0,
+            "scenarios": scenarios,
+            "scenarios_with_balance_below_fixed_charge": [
+                k for k, v in scenarios.items() if v["post_package_balance_below_fixed_charge"]],
+            "worst_scenario": {"key": "onpeak_shifted_later"}}
+
+
+def _render_stress(doc):
+    real = rt._json
+    rt._json = lambda name: doc if name == "tou_structure_stress.json" else real(name)
+    try:
+        return rb._s7_tariff_stress()
+    finally:
+        rt._json = real
+
+
+def _stress_refuses(doc):
+    try:
+        _render_stress(doc)
+    except SystemExit as e:
+        assert "report_blocks" in str(e), e
+        return True
+    return False
+
+
+@case
+def case_tariff_stress_block_renders_rows_and_each_settlement_branch():
+    widened = _stress_scenario("ignored", "historically motivated",
+                               (-10.0, 2.5, 0.0, -12.5), 1000.0)
+    later = _stress_scenario("ignored", "historically motivated",
+                             (1234.5, -0.004, 3.0, 20.0), 450.25)
+    narrowed = _stress_scenario("ignored", "measured, in-corpus",
+                                (-50.0, 1.0, -2.0, -47.0), -20.5)
+    # A scenario and a precedent class this module has no label for.
+    novel = _stress_scenario("Weekend <b>window</b>", "new & untested",
+                             (1.0, 1.0, 1.0, 1.0), 299.99)
+    out = _render_stress(_stress_doc(onpeak_widened=widened, onpeak_shifted_later=later,
+                                     midday_sop_narrowed=narrowed))
+    assert out.count("<tr") == 4 and out.startswith('<table class="evidence">'), out
+    assert ("<tr><td>On-peak widened (5h→7h)</td><td>historically motivated</td>"
+            "<td>&minus;$10.00</td><td>+$2.50</td><td>$0.00</td><td>&minus;$12.50</td></tr>") in out
+    # The largest increase is the marked row; a change that rounds to zero prints no sign.
+    assert ('<tr class="win"><td><b>On-peak shifted 1h later</b></td>'
+            "<td>historically motivated</td><td>+$1,234.50</td><td>$0.00</td><td>+$3.00</td>"
+            "<td><b>+$20.00</b></td></tr>") in out
+    assert "<td>earlier schedule observed in bills</td>" in out
+    assert ("<th>Change in signed annual credit balance before settlement "
+            "(negative = lower)</th>") in out
+    # ONE scenario below the fixed charge: 300.00 - (-20.50) = 320.50.
+    one = ("<p>Each figure is a change in the signed annual credit balance before settlement. "
+           "None is a payable bill or a payable-bill reduction. In the narrowed-midday case, "
+           "the implied post-package balance is −$20.50. That is $320.50 below the $300.00 "
+           "annual fixed charge, so it is not a payable bill; the settled amount is not "
+           "determined. The model applies no annual true-up, credit forfeiture or minimum "
+           "charge. The widened and later cases leave balances of $1,000.00 and $450.25, "
+           "above that charge.</p>")
+    assert out.endswith(one), out[out.index("<p>"):]
+    # NONE below.
+    out = _render_stress(_stress_doc(onpeak_widened=widened, onpeak_shifted_later=later))
+    assert out.endswith(
+        "<p>Each figure is a change in the signed annual credit balance before settlement. "
+        "None is a payable bill or a payable-bill reduction. No tested case leaves a "
+        "post-package balance below the $300.00 annual fixed charge. The model applies no "
+        "annual true-up, credit forfeiture or minimum charge.</p>"), out[out.index("<p>"):]
+    # SEVERAL below, one above, and the unknown scenario: 300.00 - 299.99 = 0.01.
+    out = _render_stress(_stress_doc(onpeak_widened=widened, midday_sop_narrowed=narrowed,
+                                     weekend_window=novel))
+    assert ("<tr><td>Weekend &lt;b&gt;window&lt;/b&gt;</td><td>new &amp; untested</td>") in out
+    assert "<b>window</b>" not in out, "an artifact label reached the page unescaped"
+    assert ("In the narrowed-midday case, the implied post-package balance is −$20.50. That is "
+            "$320.50 below the $300.00 annual fixed charge, so it is not a payable bill; the "
+            "settled amount is not determined. In the Weekend &lt;b&gt;window&lt;/b&gt; case, "
+            "the implied post-package balance is $299.99. That is $0.01 below the $300.00 "
+            "annual fixed charge") in out
+    assert out.endswith("The widened case leaves a balance of $1,000.00, above that charge.</p>")
+    # ALL below: there is no remaining case to describe.
+    out = _render_stress(_stress_doc(midday_sop_narrowed=narrowed))
+    assert out.endswith("credit forfeiture or minimum charge.</p>") and "leave" not in out
+    return "the stress block renders its rows and zero, one, several and all balances below the charge"
+
+
+@case
+def case_tariff_stress_block_refuses_records_its_labels_do_not_describe():
+    def doc(**changes):
+        d = _stress_doc(
+            onpeak_widened=_stress_scenario("w", "hypothetical", (1.0, 1.0, 1.0, 3.0), 500.0),
+            midday_sop_narrowed=_stress_scenario("n", "hypothetical", (1.0, 1.0, 1.0, 3.0), -5.0))
+        d.update(changes)
+        return d
+    assert not _stress_refuses(doc())
+    refused = 0
+    for change in ({"settlement_modeled": True}, {"scenarios": {}},
+                   {"annual_fixed_charge_usd": None},
+                   {"scenarios_with_balance_below_fixed_charge": []}):
+        assert _stress_refuses(doc(**change)), f"rendered over {change}"
+        refused += 1
+    for field, value in (("post_package_balance_below_fixed_charge", False),
+                         ("total_package_impact_usd", float("nan")),
+                         ("baseline_delta_usd", "12"),
+                         ("post_package_balance_minus_fixed_charge_usd", -1.0)):
+        d = doc()
+        d["scenarios"]["midday_sop_narrowed"][field] = value
+        assert _stress_refuses(d), f"rendered with {field}={value!r}"
+        refused += 1
+    return f"the stress block refuses {refused} records its labels do not describe"
+
+
+@case
+def case_tariff_stress_block_is_classified_data_and_the_page_carries_its_output():
+    blocks = {b.id: b for b in rb.validate_classification()}
+    owners = [bid for bid, b in blocks.items() if "tou_structure_stress.json" in b.text]
+    assert owners == ["s7#11"], owners
+    assert rb.CLASSIFICATION["s7#11"] == "data"
+    assert rb.DATA_BUILDERS["s7#11"] is rb._s7_tariff_stress
+    assert rb.CLASSIFICATION["s7#12"] == "prose" and "Recommendation" not in blocks["s7#12"].text
+    assert "{{BATTERY_SITE_LIMIT}}" in blocks["s7#12"].text, "s7#12 is no longer the recommendation"
+    output = rb._s7_tariff_stress()
+    page = (rt.ROOT / "index.html").read_text()
+    assert output in page, "index.html does not carry the stress block as the builder renders it"
+    # The committed artifact, by this file's arithmetic: 289.60 - (-97.01) = 386.61 from
+    # the two displayed figures; the artifact's own unrounded difference prints 386.62.
+    assert "−$97.01. That is $386.62 below the $289.60 annual fixed charge" in output
+    assert output.count("<tr") == 5
+    return "s7#11 is the one stress block, data-classified, and index.html carries its exact output"
 
 
 def main():

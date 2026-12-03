@@ -300,7 +300,10 @@ CLASSIFICATION = {
     # --- s7 The decision: three packages ---------------------------------
     "s7#1": "prose", "s7#2": "prose", "s7#3": "prose", "s7#4": "prose",
     "s7#5": "prose", "s7#6": "prose", "s7#7": "prose", "s7#8": "prose",
-    "s7#9": "prose", "s7#10": "prose", "s7#11": "prose",
+    "s7#9": "prose", "s7#10": "prose",
+    "s7#11": "data",   # tariff-structure stress rows and settlement diagnostic --
+                        # tou_structure_stress.json
+    "s7#12": "prose",  # the recommendation
 
     "s6#1": "data",  # common-assumption decision comparison
 
@@ -1350,6 +1353,154 @@ def _equipment_section():
         sensitivity_table, prices_close))
 
 
+# ---------------------------------------------------------------------------
+# The tariff-structure stress table (section 7), with its settlement
+# diagnostic. Every figure comes from data/tou_structure_stress.json.
+#
+# The labels below are this module's own wording for the artifact's scenario
+# keys and precedent classes, like _DISPATCH_POLICY_LABELS. A scenario or a
+# precedent class the maps do not know renders the artifact's own text,
+# escaped, so a new scenario still gets a row.
+# ---------------------------------------------------------------------------
+_STRESS_ROW_LABELS = {
+    "onpeak_widened": "On-peak widened (5h→7h)",
+    "onpeak_shifted_later": "On-peak shifted 1h later",
+    "midday_sop_narrowed": "Midday super-off-peak narrowed",
+    "summer_extended": "Summer extended one month",
+}
+_STRESS_CASE_NAMES = {
+    "onpeak_widened": "widened",
+    "onpeak_shifted_later": "later",
+    "midday_sop_narrowed": "narrowed-midday",
+    "summer_extended": "summer-extension",
+}
+_STRESS_PRECEDENT_LABELS = {
+    "measured, in-corpus": "earlier schedule observed in bills",
+}
+_STRESS_COLUMNS = ("baseline_delta_usd", "behavior_save_delta_usd",
+                   "battery_marginal_delta_usd", "total_package_impact_usd")
+_STRESS_HEADINGS = ("Scenario", "Precedent", "Baseline Δ", "Behavior-save Δ",
+                    "Battery-marginal Δ",
+                    "Change in signed annual credit balance before settlement "
+                    "(negative = lower)")
+
+
+def _stress_number(value, what):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value \
+            or value in (float("inf"), float("-inf")):
+        raise SystemExit(f"report_blocks: the tariff stress table needs a finite {what}, and "
+                         f"data/tou_structure_stress.json records {value!r}")
+    return value
+
+
+def _stress_delta(value, what):
+    """A signed change in cents, as a table cell: "+$21.84", "&minus;$500.48"."""
+    value = _stress_number(value, what)
+    if round(value, 2) == 0:
+        return "$0.00"
+    return f"{'+' if value > 0 else '&minus;'}${abs(value):,.2f}"
+
+
+def _stress_balance(value, what):
+    """A signed balance in running prose: "$777.83", "−$97.01"."""
+    value = _stress_number(value, what)
+    return f"{'−' if round(value, 2) < 0 else ''}${abs(value):,.2f}"
+
+
+def _stress_join(items):
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _stress_case_name(key, scenario):
+    return _STRESS_CASE_NAMES.get(key) or _esc(scenario.get("label", key))
+
+
+def _s7_tariff_stress():
+    """The stress table and the settlement diagnostic under it.
+
+    The figures are changes in a signed balance before settlement, and the
+    table says so only while the artifact records settlement_modeled false. A
+    post-package balance below the annual fixed charge is not a payable bill;
+    each such scenario gets its own sentence, whether there are none, one or
+    several."""
+    doc = rt._json("tou_structure_stress.json")
+    scenarios = doc.get("scenarios")
+    if doc.get("settlement_modeled") is not False or not isinstance(scenarios, dict) \
+            or not scenarios:
+        raise SystemExit(
+            "report_blocks: the tariff stress table labels every figure a signed balance "
+            "before settlement. data/tou_structure_stress.json records settlement_modeled "
+            f"{doc.get('settlement_modeled')!r} and "
+            f"{len(scenarios) if isinstance(scenarios, dict) else 0} scenarios, which that "
+            "label does not describe")
+    fixed = _stress_number(doc.get("annual_fixed_charge_usd"), "annual fixed charge")
+    largest = (doc.get("worst_scenario") or {}).get("key")
+    rows, below, above = [], [], []
+    for key, sc in scenarios.items():
+        label = _STRESS_ROW_LABELS.get(key) or _esc(sc.get("label", key))
+        precedent = sc.get("precedent", "")
+        precedent = _STRESS_PRECEDENT_LABELS.get(precedent) or _esc(precedent)
+        cells = [_stress_delta(sc.get(col), f"{key}.{col}") for col in _STRESS_COLUMNS]
+        balance = _stress_number(sc.get("post_package_signed_balance_usd"),
+                                 f"{key}.post_package_signed_balance_usd")
+        flagged = sc.get("post_package_balance_below_fixed_charge")
+        # One derived from the other: the flag restates balance < fixed charge.
+        if flagged is not (round(balance, 2) < round(fixed, 2)):
+            raise SystemExit(
+                f"report_blocks: data/tou_structure_stress.json:scenarios.{key} records a "
+                f"post-package balance of {balance!r} against a fixed charge of {fixed!r} "
+                f"and post_package_balance_below_fixed_charge {flagged!r}, which contradict "
+                "each other")
+        (below if flagged else above).append((key, sc, balance))
+        if key == largest:
+            rows.append(f'<tr class="win"><td><b>{label}</b></td><td>{precedent}</td>'
+                        + "".join(f"<td>{c}</td>" for c in cells[:-1])
+                        + f"<td><b>{cells[-1]}</b></td></tr>")
+        else:
+            rows.append(f"<tr><td>{label}</td><td>{precedent}</td>"
+                        + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
+    if sorted(k for k, _sc, _b in below) != sorted(
+            doc.get("scenarios_with_balance_below_fixed_charge") or []):
+        raise SystemExit(
+            "report_blocks: data/tou_structure_stress.json lists "
+            f"{doc.get('scenarios_with_balance_below_fixed_charge')!r} as below the fixed "
+            f"charge, and its scenario flags give {[k for k, _sc, _b in below]}")
+    fixed_text = f"${fixed:,.2f}"
+    parts = ["Each figure is a change in the signed annual credit balance before settlement. "
+             "None is a payable bill or a payable-bill reduction."]
+    for key, sc, balance in below:
+        # The artifact's own difference, taken from unrounded inputs; the two
+        # displayed figures can differ from it by a cent.
+        gap = -_stress_number(sc.get("post_package_balance_minus_fixed_charge_usd"),
+                              f"{key}.post_package_balance_minus_fixed_charge_usd")
+        if gap <= 0 or abs(gap - (fixed - balance)) > 0.011:
+            raise SystemExit(
+                f"report_blocks: data/tou_structure_stress.json:scenarios.{key} records a "
+                f"balance {balance!r}, a fixed charge {fixed!r} and a difference of "
+                f"{-gap!r}, which do not agree")
+        parts.append(
+            f"In the {_stress_case_name(key, sc)} case, the implied post-package balance is "
+            f"{_stress_balance(balance, 'balance')}. That is ${gap:,.2f} below "
+            f"the {fixed_text} annual fixed charge, so it is not a payable bill; the settled "
+            "amount is not determined.")
+    if not below:
+        parts.append(f"No tested case leaves a post-package balance below the {fixed_text} "
+                     "annual fixed charge.")
+    parts.append("The model applies no annual true-up, credit forfeiture or minimum charge.")
+    if below and above:
+        names = _stress_join([_stress_case_name(k, sc) for k, sc, _b in above])
+        amounts = _stress_join([_stress_balance(b, "balance") for _k, _sc, b in above])
+        noun, verb, what = (("case", "leaves", "a balance") if len(above) == 1
+                            else ("cases", "leave", "balances"))
+        parts.append(f"The {names} {noun} {verb} {what} of {amounts}, above that charge.")
+    head = "".join(f"<th>{h}</th>" for h in _STRESS_HEADINGS)
+    return "\n".join((
+        '<table class="evidence">',
+        f"<thead><tr>{head}</tr></thead>",
+        "<tbody>", *rows, "</tbody>", "</table>",
+        f'<p>{" ".join(parts)}</p>'))
+
+
 DATA_BUILDERS = {
     "balcony-solar#3": _balcony_chart_tables,
 
@@ -1390,6 +1541,7 @@ DATA_BUILDERS = {
     "s13#1": _empty,
     "s14#15": _empty,
     "s3#2": _s3_plan_rows,
+    "s7#11": _s7_tariff_stress,
     "s4#2": _s4_battery_plan_rows,
     "s6#3": _s6_arbitrage_rows,
     "s6#6": _s6_dispatch_rows,
