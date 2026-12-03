@@ -2073,10 +2073,24 @@ def _matched_basis_fixture():
     return old, detail, dates, iso
 
 
-def _matched_hpc_data(rates=None):
+_MATCHED_SELECTION = {
+    "rule": hpc.MATCHED_STATEMENT_RULE,
+    "electricity_rate_effective_date": "2026-06-01",
+    "electricity_rate_date_source": hpc.ELECTRICITY_RATE_DATE_SOURCE,
+    "statement_date": "2026-06-30",
+    "matched_by": "service_period_contains_rate_date",
+    "service_period_start": "2026-05-29",
+    "service_period_end": "2026-06-26",
+    "days_from_service_period_end_to_rate_date": 0,
+}
+
+
+def _matched_hpc_data(rates=None, selection=None):
     name = hpc.MATCHED_BASIS_NAME
     return {
         "price_basis": {name: {
+            "status": "available",
+            "gas_statement_selection": dict(selection or _MATCHED_SELECTION),
             "gas_rates_usd_per_therm": dict(rates or _MATCHED_RATES),
             "gas": "one set of rates, applied to the same heating therms",
             "limitation": "not a forecast"}},
@@ -2144,7 +2158,22 @@ def case_matched_june2026_basis_combines_both_steps_by_hand():
     basis = got["price_basis"]
     assert basis["gas_rates_usd_per_therm"] == _MATCHED_RATES, basis
     assert basis["single_rate_vintage"] is True and basis["electricity"], basis
-    return "matched combined saving $146.10/yr and 128.2 yr payback match the hand calculation"
+    assert basis["status"] == "available" and r["status"] == "available", (basis, r)
+    assert basis["gas_statement_selection"] == _MATCHED_SELECTION, basis
+    assert basis["quantity_basis"] == ("The matched case freezes prices and retains "
+                                       "historical quantities and tier positions."), basis
+    # Sequenced, water heater first: the furnace adds 146.10 - 133.60 = 12.50
+    # (its standalone 50.00 less 36.50 tier and 1.00 electric interaction);
+    # 14529 / 12.50 = 1162.3 yr, against 14529 / 50 = 290.6 yr standalone.
+    q = r["sequenced_step_paybacks"]
+    final = q["by_order"]["water_heater_then_furnace"]["final_step"]
+    assert q["chosen_order"] == "water_heater_then_furnace", q
+    assert final["annual_incremental_net_savings_usd"] == 12.5, final
+    assert final["payback_years"] == 1162.3 and final["savings_basis"] == "incremental", final
+    assert r["furnace_central_cop_3_5"]["savings_basis"] == "standalone"
+    assert r["furnace_central_cop_3_5"]["standalone"]["payback_years"] == 290.6
+    return ("matched combined saving $146.10/yr and 128.2 yr payback match the hand "
+            "calculation; the furnace as final step adds $12.50/yr (1162.3 yr)")
 
 
 @case
@@ -2167,6 +2196,16 @@ def case_matched_june2026_basis_reports_a_sign_change_and_a_reorder():
     assert c["net_savings_sign_changes_vs_published_basis"] is True, c
     assert got["order"] == ["furnace", "water_heater"], got["order"]
     assert got["order_changes_vs_published_basis"] is True
+    # Furnace first earns its standalone 50.00. The water heater then adds
+    # -53.90 - 50.00 = -103.90 (its standalone -66.40 less 37.50 interaction):
+    # no payback. 50.00 + (-103.90) = -53.90, the joint result.
+    q = got["sequenced_step_paybacks"]
+    chosen = q["by_order"]["furnace_then_water_heater"]
+    assert q["chosen_order"] == "furnace_then_water_heater", q
+    assert chosen["final_step"]["annual_incremental_net_savings_usd"] == -103.9, chosen
+    assert chosen["final_step"]["payback_years"] is None, chosen
+    assert chosen["final_step"]["status"] == "no_payback", chosen
+    assert chosen["step_savings_sum_usd"] == -53.9, chosen
     return "a negative matched result reports no payback, a sign change and the new order"
 
 
@@ -2176,7 +2215,11 @@ def case_matched_june2026_basis_fails_closed_on_a_stale_furnace_artifact():
     now must not be combined with a freshly priced water heater."""
     old, detail, dates, iso = _matched_basis_fixture()
     stale = _matched_hpc_data({**_MATCHED_RATES, "energy_rate": 0.9})
-    for hpc_data in (stale, {}):
+    other_statement = _matched_hpc_data(
+        selection={**_MATCHED_SELECTION, "statement_date": "2026-06-12"})
+    unavailable = {"price_basis": {hpc.MATCHED_BASIS_NAME: {
+        "status": "unavailable", "reason": "x", "keys": []}}}
+    for hpc_data in (stale, other_statement, unavailable, {}):
         with _GasDetailFixture(old, detail, statement_dates=dates):
             try:
                 A.matched_june2026_basis(
@@ -2188,6 +2231,220 @@ def case_matched_june2026_basis_fails_closed_on_a_stale_furnace_artifact():
             else:
                 raise AssertionError("a stale or unlabelled furnace artifact was combined")
     return "a furnace artifact at different gas rates, or without the label, aborts"
+
+
+@case
+def case_matched_june2026_basis_mirrors_an_unavailable_furnace_basis():
+    """No statement near June 2026: the twelve fixture months alone. Both the
+    CSV and the furnace artifact say unavailable, so the endgame block carries
+    that status and reason and no figure. A furnace artifact still saying
+    available against that CSV is stale and aborts."""
+    old, detail, _, _, dates, iso = _annual_window_fixture()
+    args = ({"annual_electric_cost_increase_usd": 300.0, "annual_net_savings_usd": 125.72},
+            14529, {"overstatement_usd": 1.0}, 146.0, _PUBLISHED_SEQUENCING)
+    with _GasDetailFixture(old, detail, statement_dates=dates):
+        now = hpc.matched_gas_rate_basis()
+        assert now["status"] == "unavailable", now
+        hpc_data = {"price_basis": {hpc.MATCHED_BASIS_NAME: {
+            "status": "unavailable", "reason": now["reason"], "keys": []}}}
+        got = A.matched_june2026_basis(iso, hpc_data, *args)
+        try:
+            A.matched_june2026_basis(iso, _matched_hpc_data(), *args)
+        except SystemExit as exc:
+            assert "stale" in str(exc), exc
+        else:
+            raise AssertionError("an available furnace artifact was accepted against an "
+                                 "unavailable CSV")
+    assert got["result"] == {"status": "unavailable", "reason": now["reason"]}, got["result"]
+    basis = got["price_basis"]
+    assert basis["status"] == "unavailable" and basis["keys"] == [], basis
+    assert "single_rate_vintage" not in basis and "gas_rates_usd_per_therm" not in basis, basis
+    return "an unavailable matched gas basis is mirrored with its reason and no figure"
+
+
+@case
+def case_not_applicable_matched_block_when_has_gas_is_false():
+    real = A.HAS_GAS
+    A.HAS_GAS = False
+    try:
+        out = A.build()
+    finally:
+        A.HAS_GAS = real
+    na = {"status": "not_applicable", "reason": "household.has_gas is false"}
+    assert out == {"applicable": False, "reason": "household.has_gas is false",
+                   "price_basis": {"matched_june2026_basis": {**na, "keys": []}},
+                   "matched_june2026_basis": na}, out
+    return "a no-gas household gets a not_applicable matched block, not a missing key"
+
+
+# ---------------------------------------------------------------------------
+# Issue #321 round 2 -- each step priced in sequence
+# ---------------------------------------------------------------------------
+_SEQ_STEPS = {"water_heater": {"install_usd": 4000, "annual_net_savings_usd": 200.0},
+              "furnace": {"install_usd": 14000, "annual_net_savings_usd": 50.0}}
+
+
+@case
+def case_sequenced_final_step_uses_incremental_not_standalone_saving():
+    """Water heater 200.00 standalone at 4000; furnace 50.00 standalone at
+    14000; interaction 15.00 + 5.00 = 20.00, so the joint saving is 230.00.
+
+    Water heater first: 4000 / 200 = 20.0 yr. The furnace then adds
+    230 - 200 = 30.00, not its standalone 50.00: 14000 / 30 = 466.7 yr
+    (standalone 14000 / 50 = 280.0 yr). 200 + 30 = 230.
+    Furnace first: 14000 / 50 = 280.0 yr. The water heater then adds
+    230 - 50 = 180.00: 4000 / 180 = 22.2 yr. 50 + 180 = 230."""
+    result = A.sequencing_and_paybacks(
+        fixed_charge_verdict_is_zero=True,
+        wh_install_usd=4000, wh_annual_net_savings_usd=200.0, wh_payback_years=20.0,
+        furnace_install_usd=14000, furnace_annual_net_savings_usd=50.0,
+        furnace_payback_years=280.0,
+        tier_interaction={"overstatement_usd": 15.0},
+        electric_interaction={"overstatement_usd": 5.0})
+    assert result["complete_transition_payback"]["combined_annual_net_savings_usd"] == 230.0
+    q = result["sequenced_step_paybacks"]
+    assert q["chosen_order"] == "water_heater_then_furnace", q
+    assert set(q["by_order"]) == {"water_heater_then_furnace", "furnace_then_water_heater"}
+    wf = q["by_order"]["water_heater_then_furnace"]
+    assert wf["first_step"]["step"] == "water_heater", wf
+    assert wf["first_step"]["savings_basis"] == "standalone", wf
+    assert wf["first_step"]["annual_net_savings_usd"] == 200.0, wf
+    assert wf["first_step"]["payback_years"] == 20.0, wf
+    assert wf["final_step"]["step"] == "furnace", wf
+    assert wf["final_step"]["savings_basis"] == "incremental", wf
+    assert wf["final_step"]["annual_incremental_net_savings_usd"] == 30.0, wf
+    assert wf["final_step"]["standalone_annual_net_savings_usd"] == 50.0, wf
+    assert wf["final_step"]["standalone_minus_incremental_usd"] == 20.0, wf
+    assert wf["final_step"]["install_usd"] == 14000, wf
+    assert wf["final_step"]["payback_years"] == 466.7, wf
+    assert wf["final_step"]["status"] == "payback", wf
+    assert wf["step_savings_sum_usd"] == 230.0 == wf["joint_annual_net_savings_usd"], wf
+    fw = q["by_order"]["furnace_then_water_heater"]
+    assert fw["first_step"]["payback_years"] == 280.0, fw
+    assert fw["final_step"]["annual_incremental_net_savings_usd"] == 180.0, fw
+    assert fw["final_step"]["payback_years"] == 22.2, fw
+    assert fw["step_savings_sum_usd"] == 230.0, fw
+    # The existing figure stays the standalone one and says so.
+    alone = result["final_step_alone_payback"]
+    assert alone["savings_basis"] == "standalone", alone
+    assert alone["without_fixed_charge_credit"]["payback_years"] == 280.0, alone
+    return ("the furnace as final step repays in 466.7 yr on its $30 incremental saving, "
+            "not the 280.0 yr of its $50 standalone saving; both orders add back to $230")
+
+
+@case
+def case_sequenced_order_comparison_supports_the_cheaper_higher_saving_first_step():
+    """Same fixture. The water heater first step costs 4000 against 14000 and
+    saves 200 against 50: it costs no more and saves no less, so the order
+    holds whatever the time between steps."""
+    q = A.sequenced_step_paybacks(_SEQ_STEPS, ["water_heater", "furnace"], 230.0, 20.0, 0.0)
+    c = q["order_comparison"]
+    assert (c["chosen_order"], c["alternative_order"]) == (
+        "water_heater_then_furnace", "furnace_then_water_heater"), c
+    assert c["chosen_first_step_costs_no_more"] is True, c
+    assert c["chosen_first_step_saves_no_less"] is True, c
+    assert c["chosen_order_holds_under_incremental_accounting"] == "supported", c
+    assert (c["chosen_first_step_payback_years"], c["alternative_first_step_payback_years"]) == (
+        20.0, 280.0), c
+    assert (c["chosen_final_step_incremental_payback_years"],
+            c["alternative_final_step_incremental_payback_years"]) == (466.7, 22.2), c
+    return "water heater first is supported: its first step is cheaper and saves more"
+
+
+@case
+def case_sequenced_order_comparison_is_not_determined_without_dominance():
+    """Step a: 1000 for 100/yr (10.0 yr). Step b: 3000 for 240/yr (12.5 yr).
+    No interaction, joint 340. a goes first by payback, but b's first step
+    saves more (240 > 100) while costing more: which order is ahead depends
+    on the time between steps. Final steps: b adds 340 - 100 = 240
+    (3000 / 240 = 12.5 yr); a adds 340 - 240 = 100 (1000 / 100 = 10.0 yr)."""
+    steps = {"a": {"install_usd": 1000, "annual_net_savings_usd": 100.0},
+             "b": {"install_usd": 3000, "annual_net_savings_usd": 240.0}}
+    q = A.sequenced_step_paybacks(steps, ["a", "b"], 340.0, 0.0, 0.0)
+    c = q["order_comparison"]
+    assert c["chosen_first_step_costs_no_more"] is True, c
+    assert c["chosen_first_step_saves_no_less"] is False, c
+    assert c["chosen_order_holds_under_incremental_accounting"] == "not_determined", c
+    assert q["by_order"]["a_then_b"]["final_step"]["payback_years"] == 12.5
+    assert q["by_order"]["b_then_a"]["final_step"]["payback_years"] == 10.0
+    return "without a cheaper-and-higher-saving first step the order is not determined"
+
+
+@case
+def case_sequenced_final_step_with_no_positive_incremental_saving_has_no_payback():
+    """Water heater 200.00, furnace 15.00 standalone, interaction 20.00:
+    joint 195.00. The furnace as final step adds 195 - 200 = -5.00: no
+    payback. With interaction exactly 15.00 the joint is 200.00 and the
+    furnace adds 0.00: also no payback. Both still add back to the joint."""
+    steps = {"water_heater": {"install_usd": 4000, "annual_net_savings_usd": 200.0},
+             "furnace": {"install_usd": 14000, "annual_net_savings_usd": 15.0}}
+    for interaction, joint, incremental in ((20.0, 195.0, -5.0), (15.0, 200.0, 0.0)):
+        q = A.sequenced_step_paybacks(
+            steps, ["water_heater", "furnace"], joint, interaction, 0.0)
+        final = q["by_order"]["water_heater_then_furnace"]["final_step"]
+        assert final["annual_incremental_net_savings_usd"] == incremental, final
+        assert final["payback_years"] is None and final["status"] == "no_payback", final
+        assert "npv" not in final and "no payback" in final["note"], final
+        assert q["by_order"]["water_heater_then_furnace"]["step_savings_sum_usd"] == joint
+        assert q["order_comparison"]["chosen_final_step_incremental_payback_years"] is None
+    return "a final step adding -$5.00 or $0.00 a year reports payback null, status no_payback"
+
+
+@case
+def case_sequenced_steps_fail_closed_when_they_do_not_add_back_to_the_joint():
+    """Standalone 200 + 50 with a stated 20.00 interaction is 230.00. A joint
+    saving of 225.00 cannot be reconciled with that interaction: the furnace
+    increment would be 25.00 from the joint but 30.00 from the corrections.
+    A one-cent rounding difference (229.99) is accepted."""
+    try:
+        A.sequenced_step_paybacks(_SEQ_STEPS, ["water_heater", "furnace"], 225.0, 20.0, 0.0)
+    except SystemExit as exc:
+        assert "disagree by more than a cent" in str(exc), exc
+    else:
+        raise AssertionError("step savings that do not add back to the joint were published")
+    q = A.sequenced_step_paybacks(_SEQ_STEPS, ["water_heater", "furnace"], 229.99, 20.0, 0.0)
+    wf = q["by_order"]["water_heater_then_furnace"]
+    assert wf["final_step"]["annual_incremental_net_savings_usd"] == 29.99, wf
+    assert wf["step_savings_sum_usd"] == 229.99, wf
+    try:
+        A.sequenced_step_paybacks(_SEQ_STEPS, ["water_heater", "dryer"], 230.0, 20.0, 0.0)
+    except SystemExit as exc:
+        assert "exactly two steps" in str(exc), exc
+    else:
+        raise AssertionError("an order naming an unknown step was accepted")
+    return "a $5 gap between the joint saving and its corrections aborts; one cent passes"
+
+
+@case
+def case_real_archive_sequenced_final_step_on_both_price_bases():
+    """Independent check from the artifact's own published figures: on each
+    basis the furnace's final-step saving is the joint saving minus the water
+    heater's, and its payback is the furnace install cost over that."""
+    _require_archive()
+    out = A.build()
+    furnace_cost = out["furnace_conversion"]["install_cost_standalone_usd"]
+    pub = out["sequencing_and_paybacks"]
+    m = out["matched_june2026_basis"]
+    cases = (
+        (pub, out["water_heater_conversion"]["payback"]["central_3.88"]["annual_net_savings_usd"],
+         out["furnace_conversion"]["payback_central_cop_3_5"]),
+        (m, m["water_heater"]["annual_net_savings_usd"], m["furnace_central_cop_3_5"]),
+    )
+    seen = []
+    for block, wh_net, furnace in cases:
+        joint = block["complete_transition_payback"]["combined_annual_net_savings_usd"]
+        q = block["sequenced_step_paybacks"]
+        assert q["chosen_order"] == "water_heater_then_furnace", q["chosen_order"]
+        final = q["by_order"]["water_heater_then_furnace"]["final_step"]
+        want = round(joint - wh_net, 2)
+        assert final["annual_incremental_net_savings_usd"] == want, (final, want)
+        assert final["payback_years"] == round(furnace_cost / want, 1), final
+        assert final["payback_years"] > furnace["standalone"]["payback_years"], final
+        assert final["standalone_annual_net_savings_usd"] == furnace["annual_net_savings_usd"]
+        assert q["order_comparison"]["chosen_order_holds_under_incremental_accounting"] == "supported"
+        seen.append(f"${want}/yr -> {final['payback_years']} yr")
+    assert pub["final_step_alone_payback"]["savings_basis"] == "standalone"
+    return "furnace as final step: published " + seen[0] + "; matched " + seen[1]
 
 
 @case
@@ -2206,6 +2463,8 @@ def case_real_archive_matched_basis_is_added_beside_the_published_keys():
     assert c["combined_annual_net_savings_usd"] == expected, (c, expected)
     assert out["price_basis"]["published_result"]["single_rate_vintage"] is False
     assert out["price_basis"]["matched_june2026_basis"]["single_rate_vintage"] is True
+    assert out["price_basis"]["matched_june2026_basis"]["status"] == "available"
+    assert m["status"] == "available"
     return (f"matched combined ${c['combined_annual_net_savings_usd']}/yr beside "
             f"published ${pub['combined_annual_net_savings_usd']}/yr")
 

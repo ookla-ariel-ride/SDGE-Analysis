@@ -156,6 +156,7 @@
    "net_savings_change_vs_published_basis_usd": -27.14,
    "net_savings_sign_changes_vs_published_basis": false,
    "published_basis_annual_net_savings_usd": 86.66,
+   "savings_basis": "standalone",
    "source": "data/heat_pump_conversion.json payback_matched_june2026_basis (reused directly)",
    "standalone": {
     "npv": {
@@ -172,6 +173,102 @@
   ],
   "order_changes_vs_published_basis": false,
   "scope": "headline scenario only: water heater at the headline UEF, central install cost and 100% water-heater share; furnace at central COP 3.5, standalone install cost. The share sensitivity, share robustness and reconciliation sections are published-basis only.",
+  "sequenced_step_paybacks": {
+   "basis": "each step priced in sequence: the first step at its standalone saving, the final step at its incremental saving (joint saving minus the first step's saving), so the two step savings add back to the joint saving. Standalone install costs for both steps. Simple payback is install cost divided by that step's saving; a non-positive saving has no payback.",
+   "by_order": {
+    "furnace_then_water_heater": {
+     "final_step": {
+      "annual_incremental_net_savings_usd": 93.88,
+      "install_usd": 4200,
+      "npv": {
+       "4pct": -3156,
+       "5pct": -3226
+      },
+      "payback_years": 44.7,
+      "savings_basis": "incremental",
+      "standalone_annual_net_savings_usd": 123.2,
+      "standalone_minus_incremental_usd": 29.32,
+      "status": "payback",
+      "step": "water_heater"
+     },
+     "first_step": {
+      "annual_net_savings_usd": 59.52,
+      "install_usd": 14529,
+      "npv": {
+       "4pct": -13867,
+       "5pct": -13911
+      },
+      "payback_years": 244.1,
+      "savings_basis": "standalone",
+      "status": "payback",
+      "step": "furnace"
+     },
+     "joint_annual_net_savings_usd": 153.4,
+     "order": [
+      "furnace",
+      "water_heater"
+     ],
+     "step_savings_add_back_to_joint": true,
+     "step_savings_sum_usd": 153.4
+    },
+    "water_heater_then_furnace": {
+     "final_step": {
+      "annual_incremental_net_savings_usd": 30.2,
+      "install_usd": 14529,
+      "npv": {
+       "4pct": -14193,
+       "5pct": -14216
+      },
+      "payback_years": 481.1,
+      "savings_basis": "incremental",
+      "standalone_annual_net_savings_usd": 59.52,
+      "standalone_minus_incremental_usd": 29.32,
+      "status": "payback",
+      "step": "furnace"
+     },
+     "first_step": {
+      "annual_net_savings_usd": 123.2,
+      "install_usd": 4200,
+      "npv": {
+       "4pct": -2830,
+       "5pct": -2921
+      },
+      "payback_years": 34.1,
+      "savings_basis": "standalone",
+      "status": "payback",
+      "step": "water_heater"
+     },
+     "joint_annual_net_savings_usd": 153.4,
+     "order": [
+      "water_heater",
+      "furnace"
+     ],
+     "step_savings_add_back_to_joint": true,
+     "step_savings_sum_usd": 153.4
+    }
+   },
+   "chosen_order": "water_heater_then_furnace",
+   "fixed_charge_release_usd": 0.0,
+   "interaction_overstatement_usd": 29.32,
+   "order_comparison": {
+    "alternative_final_step_incremental_payback_years": 44.7,
+    "alternative_first_step_annual_net_savings_usd": 59.52,
+    "alternative_first_step_install_usd": 14529,
+    "alternative_first_step_payback_years": 244.1,
+    "alternative_order": "furnace_then_water_heater",
+    "chosen_final_step_incremental_payback_years": 481.1,
+    "chosen_first_step_annual_net_savings_usd": 123.2,
+    "chosen_first_step_costs_no_more": true,
+    "chosen_first_step_install_usd": 4200,
+    "chosen_first_step_payback_years": 34.1,
+    "chosen_first_step_saves_no_less": true,
+    "chosen_order": "water_heater_then_furnace",
+    "chosen_order_holds_under_incremental_accounting": "supported",
+    "note": "both orders end at the same joint saving and combined cost; they differ only while one step is done. The chosen order is supported when its first step costs no more and saves no less than the other order's first step. Otherwise the better order depends on the time between the two steps, which is not an input here.",
+    "same_joint_saving_and_combined_install_in_both_orders": true
+   }
+  },
+  "status": "available",
   "tier_interaction_overstatement_usd": 29.24,
   "water_heater": {
    "annual_electric_cost_increase_usd": 224.41,
@@ -256,11 +353,23 @@
     "nonbaseline_rate": 2.37832,
     "other_fees_rate": 0.15104
    },
+   "gas_statement_selection": {
+    "days_from_service_period_end_to_rate_date": 0,
+    "electricity_rate_date_source": "analysis/rates.py module docstring, the 'effective M/D/YYYY' provenance line",
+    "electricity_rate_effective_date": "2026-06-01",
+    "matched_by": "service_period_contains_rate_date",
+    "rule": "the gas statement whose printed service period contains the electricity rate effective date; if none contains it, the latest statement whose service period ends before that date, but only when the date falls within one further cycle of that statement's own length, that is, when the containing statement would be the next one and is not in the corpus; the statement issue date is not used",
+    "service_period_end": "2026-06-26",
+    "service_period_start": "2026-05-29",
+    "statement_date": "2026-06-30"
+   },
    "keys": [
     "matched_june2026_basis"
    ],
    "limitation": "not a forecast of future winter gas prices: the Gas Energy Charge reprices within most billing cycles in this corpus, and this basis applies one observed June 2026 value to therms burned mostly in winter. Which basis better predicts a future year is not determined; a dated winter gas tariff on the same vintage as the electric rates would settle it.",
-   "single_rate_vintage": true
+   "quantity_basis": "The matched case freezes prices and retains historical quantities and tier positions.",
+   "single_rate_vintage": true,
+   "status": "available"
   },
   "published_result": {
    "electricity": "rates.bill_nem() at the frozen June 2026 tariff constants in analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective 2026-06-01), applied to every interval of the measured year",
@@ -321,6 +430,8 @@
    "identical_because_credit_is_zero": true,
    "install_usd": 14529,
    "note": "reported both ways per the issue's own AC7 text, making the 'only the last step gets it' framing checkable -- with fixed_charge_release_usd=0.0 (AC1's own finding) the two are numerically identical, which is the correct, checkable outcome of that rule on THIS rate, not a shortcut around it",
+   "savings_basis": "standalone",
+   "savings_basis_note": "this is the last step's STANDALONE payback: its saving as if it were the only conversion. It is not the payback of the last step taken after the first; that sequenced figure is sequenced_step_paybacks.by_order[chosen_order].final_step",
    "step": "furnace",
    "with_fixed_charge_credit": {
     "npv": {
@@ -344,6 +455,101 @@
    "water_heater",
    "furnace"
   ],
+  "sequenced_step_paybacks": {
+   "basis": "each step priced in sequence: the first step at its standalone saving, the final step at its incremental saving (joint saving minus the first step's saving), so the two step savings add back to the joint saving. Standalone install costs for both steps. Simple payback is install cost divided by that step's saving; a non-positive saving has no payback.",
+   "by_order": {
+    "furnace_then_water_heater": {
+     "final_step": {
+      "annual_incremental_net_savings_usd": 107.15,
+      "install_usd": 4200,
+      "npv": {
+       "4pct": -3009,
+       "5pct": -3088
+      },
+      "payback_years": 39.2,
+      "savings_basis": "incremental",
+      "standalone_annual_net_savings_usd": 135.97,
+      "standalone_minus_incremental_usd": 28.82,
+      "status": "payback",
+      "step": "water_heater"
+     },
+     "first_step": {
+      "annual_net_savings_usd": 86.66,
+      "install_usd": 14529,
+      "npv": {
+       "4pct": -13565,
+       "5pct": -13629
+      },
+      "payback_years": 167.7,
+      "savings_basis": "standalone",
+      "status": "payback",
+      "step": "furnace"
+     },
+     "joint_annual_net_savings_usd": 193.81,
+     "order": [
+      "furnace",
+      "water_heater"
+     ],
+     "step_savings_add_back_to_joint": true,
+     "step_savings_sum_usd": 193.81
+    },
+    "water_heater_then_furnace": {
+     "final_step": {
+      "annual_incremental_net_savings_usd": 57.84,
+      "install_usd": 14529,
+      "npv": {
+       "4pct": -13886,
+       "5pct": -13929
+      },
+      "payback_years": 251.2,
+      "savings_basis": "incremental",
+      "standalone_annual_net_savings_usd": 86.66,
+      "standalone_minus_incremental_usd": 28.82,
+      "status": "payback",
+      "step": "furnace"
+     },
+     "first_step": {
+      "annual_net_savings_usd": 135.97,
+      "install_usd": 4200,
+      "npv": {
+       "4pct": -2688,
+       "5pct": -2789
+      },
+      "payback_years": 30.9,
+      "savings_basis": "standalone",
+      "status": "payback",
+      "step": "water_heater"
+     },
+     "joint_annual_net_savings_usd": 193.81,
+     "order": [
+      "water_heater",
+      "furnace"
+     ],
+     "step_savings_add_back_to_joint": true,
+     "step_savings_sum_usd": 193.81
+    }
+   },
+   "chosen_order": "water_heater_then_furnace",
+   "fixed_charge_release_usd": 0.0,
+   "interaction_overstatement_usd": 28.82,
+   "order_comparison": {
+    "alternative_final_step_incremental_payback_years": 39.2,
+    "alternative_first_step_annual_net_savings_usd": 86.66,
+    "alternative_first_step_install_usd": 14529,
+    "alternative_first_step_payback_years": 167.7,
+    "alternative_order": "furnace_then_water_heater",
+    "chosen_final_step_incremental_payback_years": 251.2,
+    "chosen_first_step_annual_net_savings_usd": 135.97,
+    "chosen_first_step_costs_no_more": true,
+    "chosen_first_step_install_usd": 4200,
+    "chosen_first_step_payback_years": 30.9,
+    "chosen_first_step_saves_no_less": true,
+    "chosen_order": "water_heater_then_furnace",
+    "chosen_order_holds_under_incremental_accounting": "supported",
+    "note": "both orders end at the same joint saving and combined cost; they differ only while one step is done. The chosen order is supported when its first step costs no more and saves no less than the other order's first step. Otherwise the better order depends on the time between the two steps, which is not an input here.",
+    "same_joint_saving_and_combined_install_in_both_orders": true
+   }
+  },
   "share_robustness": {
    "basis": "checks whether the headline sequencing order (water heater first, furnace last, computed on the 100%-water-heater-share basis) survives the SAME share uncertainty water_heater_share_sensitivity() already establishes -- the true share is not verified and could sit below every scenario shown there. Checked against the furnace's own STANDALONE install-cost basis (matching combined_install's own basis above, CLAUDE.md section 2) by default; a SECOND check against the furnace's own marginal-over-AC-replacement install-cost basis is also reported below (marginal_basis) -- that basis is NOT the one combined_install actually uses, so marginal_basis is a diagnostic on a different hypothetical, not a second combined-savings figure",
    "crossover_note": "the water_heater_share below which the water heater's own central-install payback would exceed the furnace's own 167.7-year standalone payback, reversing the published order, found by bisection on the SAME real-interval gas/electric re-pricing this section's own named scenarios use (not a linear extrapolation)",

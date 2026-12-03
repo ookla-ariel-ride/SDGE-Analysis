@@ -93,6 +93,7 @@ staged usage.csv); writes data/heat_pump_conversion.json.
 import datetime as dt
 import json
 import os
+import re
 import sys
 
 import numpy as np
@@ -676,10 +677,25 @@ def load_gas_detail():
 # gas rates: the rates in force on the last day of the gas statement that
 # covers June 2026, read from data/bill_gas_detail.csv -- never typed here.
 #
-# The reference statement is the 2026-06-30 statement (May 29 - Jun 26, 2026):
-# its period ends on the same day (2026-06-26) as the last electric billing
-# period rates.py's own frozen windows were audited against. For each charge
-# type the LAST chronological segment is the rate in force on that day.
+# The reference statement is SELECTED, never typed: it is the gas statement
+# whose printed service period contains the date the electric model's own
+# rates took effect (rates.py's provenance line, read by
+# electricity_rate_effective_date()), or failing that the latest statement
+# whose service period ends before that date -- accepted only when the date
+# lies within one further cycle of that statement's own length (the
+# containing statement is simply the next one, not yet in the corpus). An
+# older statement's rates are a different vintage and are never used: that
+# case is "unavailable". A statement's ISSUE date
+# is a property of one household's billing cycle and plays no part: another
+# household on a different cycle covers the same tariff month under a
+# different issue date. For each charge type the LAST chronological segment
+# of the selected statement is the rate in force on its period's last day.
+#
+# When no statement qualifies, or the selected one does not print all four
+# rates, the matched comparison is written as status "unavailable" with the
+# reason -- the published result does not depend on it, so the generator
+# does not abort. A missing rate is never priced as zero and never borrowed
+# from another statement. A no-gas household gets status "not_applicable".
 #
 # What this basis is NOT: a forecast of next winter's gas price. The Gas
 # Energy Charge is a commodity rate that this corpus shows repricing within
@@ -688,50 +704,182 @@ def load_gas_detail():
 # projection -- the matched basis only removes the vintage mismatch.
 # ---------------------------------------------------------------------------
 MATCHED_BASIS_NAME = "matched_june2026_basis"
-MATCHED_BASIS_GAS_STATEMENT = "2026-06-30"
+MATCHED_STATUS_AVAILABLE = "available"
+MATCHED_STATUS_UNAVAILABLE = "unavailable"
+MATCHED_STATUS_NOT_APPLICABLE = "not_applicable"
+NO_GAS_REASON = "household.has_gas is false"
+ELECTRICITY_RATE_DATE_SOURCE = (
+    "analysis/rates.py module docstring, the 'effective M/D/YYYY' provenance line")
+MATCHED_STATEMENT_RULE = (
+    "the gas statement whose printed service period contains the electricity "
+    "rate effective date; if none contains it, the latest statement whose "
+    "service period ends before that date, but only when the date falls "
+    "within one further cycle of that statement's own length, that is, when "
+    "the containing statement would be the next one and is not in the corpus; "
+    "the statement issue date is not used")
+MATCHED_QUANTITY_BASIS = (
+    "The matched case freezes prices and retains historical quantities and "
+    "tier positions.")
+
+
+def electricity_rate_effective_date(doc=None):
+    """The date the electric model's frozen rates took effect, read from
+    rates.py's own provenance line ("effective 6/1/2026") rather than typed
+    here. Fails closed if rates.py no longer states one date: the matched
+    basis must not guess which vintage the electric side is on."""
+    doc = R.__doc__ if doc is None else doc
+    found = sorted(set(re.findall(r"effective (\d{1,2})/(\d{1,2})/(\d{4})", doc or "")))
+    if len(found) != 1:
+        raise SystemExit(
+            "heat_pump_conversion.py: analysis/rates.py's docstring states "
+            f"{len(found)} 'effective M/D/YYYY' dates, not exactly one -- the "
+            "electricity rate vintage date the matched gas basis is selected "
+            "by cannot be read (issue #321)")
+    month, day, year = (int(x) for x in found[0])
+    return dt.date(year, month, day)
+
+
+ELECTRICITY_RATE_EFFECTIVE_DATE = electricity_rate_effective_date()
 ELECTRICITY_PRICE_BASIS = (
     "rates.bill_nem() at the frozen June 2026 tariff constants in "
     "analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective "
-    "2026-06-01), applied to every interval of the measured year")
+    f"{ELECTRICITY_RATE_EFFECTIVE_DATE.isoformat()}), applied to every "
+    "interval of the measured year")
 
 
-def matched_gas_rate_basis(statement_date=MATCHED_BASIS_GAS_STATEMENT):
-    """The four gas $/therm rates in force on the LAST day of `statement_date`'s
-    own billing period, read from data/bill_gas_detail.csv: the last
-    chronological segment of each charge type (parse_bills.py writes segments
-    in calendar order, segment 0 first). Fails closed if the statement, a
-    charge type, or a needed rate is absent -- a missing rate must never be
-    priced as zero or silently replaced by another statement's."""
-    detail = load_gas_detail().get(statement_date)
-    if not detail:
-        raise SystemExit(
-            f"heat_pump_conversion.py: bill_gas_detail.csv has no rows for "
-            f"statement {statement_date}, the matched-basis reference "
-            "statement (issue #321) -- the matched June 2026 gas basis "
-            "cannot be derived; run parse_bills.py or restore the statement")
+def _parse_service_period(text):
+    """(start, end) dates of a printed 'Mon DD, YYYY - Mon DD, YYYY' period."""
+    start, end = (dt.datetime.strptime(part.strip(), "%b %d, %Y").date()
+                  for part in str(text).split(" - "))
+    return start, end
+
+
+def select_matched_gas_statement(statement_periods, rate_date):
+    """Pick the matched-basis statement by SERVICE COVERAGE of `rate_date`.
+
+    `statement_periods` is {statement_date_str: (period_start, period_end)}.
+    Returns a selection record. `statement_date` is None, with a `reason`,
+    when no statement qualifies: every service period starts after
+    `rate_date`, more than one period contains it, or the latest earlier
+    period ended at least one of its own cycle lengths before `rate_date`
+    (so its rates are an older vintage, not the adjacent cycle's)."""
+    record = {
+        "rule": MATCHED_STATEMENT_RULE,
+        "electricity_rate_effective_date": rate_date.isoformat(),
+        "electricity_rate_date_source": ELECTRICITY_RATE_DATE_SOURCE,
+        "statement_date": None,
+    }
+    containing = sorted(stmt for stmt, (start, end) in statement_periods.items()
+                        if start <= rate_date <= end)
+    if len(containing) > 1:
+        record["reason"] = (
+            f"{len(containing)} gas statements' service periods contain "
+            f"{rate_date.isoformat()} ({', '.join(containing)}); which one "
+            "carries the matched rates is not determined")
+        return record
+    if containing:
+        chosen, matched_by = containing[0], "service_period_contains_rate_date"
+    else:
+        earlier = sorted((end, stmt) for stmt, (start, end) in statement_periods.items()
+                         if end < rate_date)
+        if not earlier:
+            record["reason"] = (
+                "no gas statement's service period contains, or ends before, "
+                f"the electricity rate effective date {rate_date.isoformat()}")
+            return record
+        chosen, matched_by = earlier[-1][1], "latest_service_period_ending_before_rate_date"
+        start, end = statement_periods[chosen]
+        gap_days, cycle_days = (rate_date - end).days, (end - start).days + 1
+        if gap_days > cycle_days:
+            record["reason"] = (
+                f"the latest gas statement before the electricity rate effective "
+                f"date {rate_date.isoformat()} is {chosen}, whose {cycle_days}-day "
+                f"service period ended {gap_days} days earlier ({end.isoformat()}); "
+                "that is more than one cycle away, so its rates are not the same "
+                "vintage")
+            return record
+    start, end = statement_periods[chosen]
+    record.update({
+        "statement_date": chosen,
+        "matched_by": matched_by,
+        "service_period_start": start.isoformat(),
+        "service_period_end": end.isoformat(),
+        "days_from_service_period_end_to_rate_date": max(0, (rate_date - end).days),
+    })
+    return record
+
+
+def matched_gas_rate_basis(rate_date=None):
+    """The four gas $/therm rates in force on the LAST day of the selected
+    statement's own billing period, read from data/bill_gas_detail.csv: the
+    last chronological segment of each charge type (parse_bills.py writes
+    segments in calendar order, segment 0 first). The statement is chosen by
+    select_matched_gas_statement().
+
+    Returns {"status": "available", "rates_usd_per_therm", "source_rows",
+    "statement_selection"} or {"status": "unavailable", "reason",
+    "statement_selection"}. Unavailable covers: no qualifying statement, a
+    missing charge type, or a rate the selected statement does not print --
+    a missing rate is never priced as zero or replaced by another
+    statement's."""
+    rate_date = ELECTRICITY_RATE_EFFECTIVE_DATE if rate_date is None else rate_date
+    all_detail = load_gas_detail()
+    statement_periods = {}
+    for stmt, by_type in all_detail.items():
+        printed = sorted({seg["period"] for segs in by_type.values() for seg in segs})
+        if len(printed) != 1:
+            raise SystemExit(
+                f"heat_pump_conversion.py: statement {stmt} carries {len(printed)} "
+                "different printed service periods in bill_gas_detail.csv -- "
+                "run parse_bills.py (issue #321)")
+        statement_periods[stmt] = _parse_service_period(printed[0])
+    selection = select_matched_gas_statement(statement_periods, rate_date)
+
+    def unavailable(reason):
+        return {"status": MATCHED_STATUS_UNAVAILABLE, "reason": reason,
+                "statement_selection": {k: v for k, v in selection.items() if k != "reason"}}
+
+    statement_date = selection["statement_date"]
+    if statement_date is None:
+        return unavailable(selection["reason"])
+    detail = all_detail[statement_date]
     rates, rows = {}, []
     for charge_type, columns in (("gas_service", ("baseline_rate", "nonbaseline_rate")),
                                  ("gas_energy", ("energy_rate",)),
                                  ("other_fees", ("other_fees_rate",))):
         segs = detail.get(charge_type)
         if not segs:
-            raise SystemExit(
-                f"heat_pump_conversion.py: statement {statement_date} has no "
-                f"{charge_type} segment in bill_gas_detail.csv -- the matched "
-                "June 2026 gas basis cannot be derived (issue #321)")
+            return unavailable(
+                f"statement {statement_date} has no {charge_type} segment in "
+                "data/bill_gas_detail.csv, so the matched gas basis cannot take "
+                "all four rates from one statement")
         last = segs[-1]
         for col in columns:
             value = last[col]
             if value is None or pd.isna(value):
-                raise SystemExit(
-                    f"heat_pump_conversion.py: statement {statement_date} "
-                    f"{charge_type} segment {last['segment']} prints no {col} "
-                    "-- the matched June 2026 gas basis needs all four rates "
-                    "from one statement (issue #321)")
+                return unavailable(
+                    f"statement {statement_date} {charge_type} segment "
+                    f"{int(last['segment'])} prints no {col}, so the matched gas "
+                    "basis cannot take all four rates from one statement")
             rates[col] = float(value)
         rows.append({"statement_date": statement_date, "charge_type": charge_type,
                      "segment": int(last["segment"]), "columns": list(columns)})
-    return {"rates_usd_per_therm": rates, "source_rows": rows}
+    return {"status": MATCHED_STATUS_AVAILABLE, "rates_usd_per_therm": rates,
+            "source_rows": rows, "statement_selection": selection}
+
+
+def matched_basis_status_block(status, reason):
+    """The price_basis entry for a matched comparison that carries no
+    figures: 'unavailable' (a gas household without a usable statement) or
+    'not_applicable' (no gas service)."""
+    return {"status": status, "reason": reason, "keys": []}
+
+
+def not_applicable_artifact():
+    """The whole artifact for a household without gas service."""
+    return {"applicable": False, "reason": NO_GAS_REASON,
+            "price_basis": {MATCHED_BASIS_NAME: matched_basis_status_block(
+                MATCHED_STATUS_NOT_APPLICABLE, NO_GAS_REASON)}}
 
 
 def _apply_rate_override(segs, rate_override, columns):
@@ -1347,7 +1495,7 @@ def sensitivity_table(iso, electric, gas_realized_rate_avg, gas_rows):
 
 def build():
     if not HAS_GAS:
-        return {"applicable": False, "reason": "household.has_gas is false"}
+        return not_applicable_artifact()
 
     d = BR.load()
     iso = isolate_heating_therms()
@@ -1426,16 +1574,58 @@ def build():
     # with gas re-priced at one June 2026 set of rates so both fuels share a
     # vintage. Added ALONGSIDE the published figures above, which are unchanged.
     matched = matched_gas_rate_basis()
-    matched_rows, matched_gas_savings_annual, _, matched_day_heat = gas_savings_by_period(
-        iso, rate_override=matched["rates_usd_per_therm"])
-    if matched_day_heat != day_heat_therms:
-        raise SystemExit(
-            "heat_pump_conversion.py: the matched-basis run attributed different "
-            "heating therms than the published run -- a rate override must "
-            "change prices only, never quantities (issue #321)")
-    matched_paybacks = matched_basis_paybacks(
-        paybacks, matched_gas_savings_annual, INSTALL_COST_STANDALONE_USD,
-        INSTALL_COST_MARGINAL_USD, DISCOUNT_RATES, NPV_HORIZON_YEARS)
+    matched_figures = {}
+    if matched["status"] == MATCHED_STATUS_AVAILABLE:
+        matched_rows, matched_gas_savings_annual, _, matched_day_heat = gas_savings_by_period(
+            iso, rate_override=matched["rates_usd_per_therm"])
+        if matched_day_heat != day_heat_therms:
+            raise SystemExit(
+                "heat_pump_conversion.py: the matched-basis run attributed different "
+                "heating therms than the published run -- a rate override must "
+                "change prices only, never quantities (issue #321)")
+        matched_figures = {
+            f"gas_savings_annual_usd_{MATCHED_BASIS_NAME}": matched_gas_savings_annual,
+            f"gas_realized_rate_avg_usd_per_therm_{MATCHED_BASIS_NAME}": round(
+                sum(r["gas_savings_usd"] for r in matched_rows)
+                / sum(r["heating_therms_attributed"] for r in matched_rows
+                      if r["heating_therms_attributed"] > 0), 4),
+            f"payback_{MATCHED_BASIS_NAME}": matched_basis_paybacks(
+                paybacks, matched_gas_savings_annual, INSTALL_COST_STANDALONE_USD,
+                INSTALL_COST_MARGINAL_USD, DISCOUNT_RATES, NPV_HORIZON_YEARS),
+        }
+        matched_block = {
+            "status": MATCHED_STATUS_AVAILABLE,
+            "keys": [f"gas_savings_annual_usd_{MATCHED_BASIS_NAME}",
+                     f"gas_realized_rate_avg_usd_per_therm_{MATCHED_BASIS_NAME}",
+                     f"payback_{MATCHED_BASIS_NAME}"],
+            "electricity": ELECTRICITY_PRICE_BASIS,
+            "gas": (f"the rates in force on the last day of the "
+                    f"{matched['statement_selection']['statement_date']} gas "
+                    "statement's billing "
+                    "period (the last chronological segment of each charge "
+                    "type in data/bill_gas_detail.csv), applied to the same "
+                    "heating therms, periods and tier positions as the "
+                    "published result"),
+            "quantity_basis": MATCHED_QUANTITY_BASIS,
+            "gas_statement_selection": matched["statement_selection"],
+            "gas_rates_usd_per_therm": matched["rates_usd_per_therm"],
+            "gas_rate_source": "data/bill_gas_detail.csv",
+            "gas_rate_source_rows": matched["source_rows"],
+            "single_rate_vintage": True,
+            "limitation": ("not a forecast of future winter gas prices: the "
+                           "Gas Energy Charge reprices within most billing "
+                           "cycles in this corpus, and this basis applies one "
+                           "observed June 2026 value to therms burned mostly "
+                           "in winter. Which basis better predicts a future "
+                           "year is not determined; a dated winter gas tariff "
+                           "on the same vintage as the electric rates would "
+                           "settle it."),
+        }
+    else:
+        matched_block = {
+            **matched_basis_status_block(matched["status"], matched["reason"]),
+            "gas_statement_selection": matched["statement_selection"],
+        }
     price_basis = {
         "published_result": {
             "keys": ["gas_savings_annual_usd", "gas_savings_by_period",
@@ -1453,41 +1643,13 @@ def build():
                      "net saving is not a one-vintage projection (CLAUDE.md "
                      "section 9)"),
         },
-        MATCHED_BASIS_NAME: {
-            "keys": [f"gas_savings_annual_usd_{MATCHED_BASIS_NAME}",
-                     f"gas_realized_rate_avg_usd_per_therm_{MATCHED_BASIS_NAME}",
-                     f"payback_{MATCHED_BASIS_NAME}"],
-            "electricity": ELECTRICITY_PRICE_BASIS,
-            "gas": (f"the rates in force on the last day of the "
-                    f"{MATCHED_BASIS_GAS_STATEMENT} gas statement's billing "
-                    "period (the last chronological segment of each charge "
-                    "type in data/bill_gas_detail.csv), applied to the same "
-                    "heating therms, periods and tier positions as the "
-                    "published result"),
-            "gas_rates_usd_per_therm": matched["rates_usd_per_therm"],
-            "gas_rate_source": "data/bill_gas_detail.csv",
-            "gas_rate_source_rows": matched["source_rows"],
-            "single_rate_vintage": True,
-            "limitation": ("not a forecast of future winter gas prices: the "
-                           "Gas Energy Charge reprices within most billing "
-                           "cycles in this corpus, and this basis applies one "
-                           "observed June 2026 value to therms burned mostly "
-                           "in winter. Which basis better predicts a future "
-                           "year is not determined; a dated winter gas tariff "
-                           "on the same vintage as the electric rates would "
-                           "settle it."),
-        },
+        MATCHED_BASIS_NAME: matched_block,
     }
 
     out = {
         "applicable": True,
         "price_basis": price_basis,
-        f"gas_savings_annual_usd_{MATCHED_BASIS_NAME}": matched_gas_savings_annual,
-        f"gas_realized_rate_avg_usd_per_therm_{MATCHED_BASIS_NAME}": round(
-            sum(r["gas_savings_usd"] for r in matched_rows)
-            / sum(r["heating_therms_attributed"] for r in matched_rows
-                  if r["heating_therms_attributed"] > 0), 4),
-        f"payback_{MATCHED_BASIS_NAME}": matched_paybacks,
+        **matched_figures,
         "basis": ("furnace therms isolated two ways and cross-checked; heat "
                   "pump kWh added into real 15-minute intervals and the "
                   "whole measured year re-billed with rates.bill_nem() "

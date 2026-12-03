@@ -509,13 +509,25 @@
     "nonbaseline_rate": 2.37832,
     "other_fees_rate": 0.15104
    },
+   "gas_statement_selection": {
+    "days_from_service_period_end_to_rate_date": 0,
+    "electricity_rate_date_source": "analysis/rates.py module docstring, the 'effective M/D/YYYY' provenance line",
+    "electricity_rate_effective_date": "2026-06-01",
+    "matched_by": "service_period_contains_rate_date",
+    "rule": "the gas statement whose printed service period contains the electricity rate effective date; if none contains it, the latest statement whose service period ends before that date, but only when the date falls within one further cycle of that statement's own length, that is, when the containing statement would be the next one and is not in the corpus; the statement issue date is not used",
+    "service_period_end": "2026-06-26",
+    "service_period_start": "2026-05-29",
+    "statement_date": "2026-06-30"
+   },
    "keys": [
     "gas_savings_annual_usd_matched_june2026_basis",
     "gas_realized_rate_avg_usd_per_therm_matched_june2026_basis",
     "payback_matched_june2026_basis"
    ],
    "limitation": "not a forecast of future winter gas prices: the Gas Energy Charge reprices within most billing cycles in this corpus, and this basis applies one observed June 2026 value to therms burned mostly in winter. Which basis better predicts a future year is not determined; a dated winter gas tariff on the same vintage as the electric rates would settle it.",
-   "single_rate_vintage": true
+   "quantity_basis": "The matched case freezes prices and retains historical quantities and tier positions.",
+   "single_rate_vintage": true,
+   "status": "available"
   },
   "published_result": {
    "electricity": "rates.bill_nem() at the frozen June 2026 tariff constants in analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective 2026-06-01), applied to every interval of the measured year",

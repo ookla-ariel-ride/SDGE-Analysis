@@ -132,7 +132,11 @@ crediting $0 to whichever step is last changes nothing, so sequencing here is ch
 cost-effectiveness (whichever step's own marginal economics are better goes first) rather than
 on a fixed-charge-driven order. `final_step_alone_payback` reports the identical figure with
 and without the (zero) credit explicitly, rather than silently dropping that half of the
-requirement because it no longer bites. `complete_transition_payback`'s own combined savings
+requirement because it no longer bites. That figure prices the last step at its STANDALONE
+saving and is labeled `savings_basis: standalone`. `sequenced_step_paybacks` prices each step
+in sequence, for both orders: the first step at its standalone saving, the final step at its
+INCREMENTAL saving (joint saving minus the first step's), so the two add back to the joint
+result. The final step carries the whole interaction. `complete_transition_payback`'s own combined savings
 correct TWO interactions (Codex adversarial review, issue #20 rounds 1 and 2, both a direct
 consequence of the Finding-1 pricing fix): summing each step's own INDEPENDENTLY-computed
 marginal GAS savings overstates the true joint savings whenever both reach into the same
@@ -1943,6 +1947,151 @@ def tier_interaction_overstatement(iso, n_trailing=12, rate_override=None):
 # ---------------------------------------------------------------------------
 # AC3/AC7 -- sequencing and the two paybacks.
 # ---------------------------------------------------------------------------
+def _cents(usd):
+    """Whole cents, so dollar comparisons never go through float subtraction."""
+    return int(round(usd * 100))
+
+
+def _sequenced_step(saving_usd, install_usd):
+    """One step's simple payback with an explicit status. A non-positive
+    saving never repays its cost: payback_years is null, status no_payback."""
+    pb = HPC.payback_and_npv(saving_usd, install_usd, HPC.DISCOUNT_RATES,
+                             HPC.NPV_HORIZON_YEARS)
+    return {"install_usd": install_usd,
+            "status": "payback" if pb["payback_years"] is not None else "no_payback",
+            **pb}
+
+
+def sequenced_step_paybacks(steps, chosen_order, joint_annual_net_savings_usd,
+                            interaction_overstatement_usd, fixed_charge_release_usd):
+    """Each conversion step priced IN SEQUENCE, for both possible orders.
+
+    The first step converts an otherwise unconverted home, so its saving is
+    its standalone saving. The final step converts a home whose other
+    appliance is already electric, so its saving is the INCREMENTAL one:
+    joint saving minus the first step's saving. The final step therefore
+    carries the whole gas-tier and electricity interaction; its standalone
+    saving credits it with dollars the first step already claimed.
+
+    `steps` is {name: {"install_usd", "annual_net_savings_usd"}} with each
+    saving the step's STANDALONE net saving. `interaction_overstatement_usd`
+    is the sum of the tier and electricity corrections that
+    `joint_annual_net_savings_usd` already nets out.
+
+    Two identities are checked to the cent and fail closed:
+      first-step saving + final-step incremental saving = joint saving
+      final-step incremental saving
+          = its standalone saving + fixed-charge release - interaction
+    The second derives the incremental saving a different way, from the
+    corrections rather than from the joint total; a one-cent slack covers
+    the joint total's own rounding.
+
+    The order comparison does not re-pick the order. It states whether the
+    chosen order's first step both costs no more and saves no less than the
+    other order's first step. When both hold, the chosen order is ahead (or
+    level) for as long as only one step is done, whatever that interval is;
+    both orders end at the same joint saving and combined cost. When they do
+    not both hold, which order is better depends on the time between the
+    steps, which this artifact does not have: not determined."""
+    names = list(steps)
+    if len(names) != 2 or sorted(chosen_order) != sorted(names):
+        raise SystemExit(
+            "all_electric_endgame.py: sequenced_step_paybacks() prices exactly "
+            f"two steps in a chosen order over the same two; got steps {names} "
+            f"and order {list(chosen_order)}")
+    joint_c = _cents(joint_annual_net_savings_usd)
+
+    def one_order(first, last):
+        first_saving = round(steps[first]["annual_net_savings_usd"], 2)
+        incremental = round((joint_c - _cents(first_saving)) / 100, 2)
+        independent = round(
+            steps[last]["annual_net_savings_usd"] + fixed_charge_release_usd
+            - interaction_overstatement_usd, 2)
+        if abs(_cents(incremental) - _cents(independent)) > 1:
+            raise SystemExit(
+                f"all_electric_endgame.py: with {first} first, {last}'s incremental "
+                f"saving is {incremental} as joint minus first step but {independent} "
+                "as its standalone saving less the interaction corrections -- the "
+                "joint saving and the corrections disagree by more than a cent")
+        add_back = round(first_saving + incremental, 2)
+        if abs(_cents(add_back) - joint_c) > 1:
+            raise SystemExit(
+                f"all_electric_endgame.py: with {first} first, the two step savings "
+                f"sum to {add_back}, not the joint saving "
+                f"{joint_annual_net_savings_usd}")
+        return {
+            "order": [first, last],
+            "first_step": {
+                "step": first,
+                "savings_basis": "standalone",
+                "annual_net_savings_usd": first_saving,
+                **_sequenced_step(first_saving, steps[first]["install_usd"]),
+            },
+            "final_step": {
+                "step": last,
+                "savings_basis": "incremental",
+                "annual_incremental_net_savings_usd": incremental,
+                "standalone_annual_net_savings_usd": round(
+                    steps[last]["annual_net_savings_usd"], 2),
+                "standalone_minus_incremental_usd": round(
+                    (_cents(steps[last]["annual_net_savings_usd"])
+                     - _cents(incremental)) / 100, 2),
+                **_sequenced_step(incremental, steps[last]["install_usd"]),
+            },
+            "joint_annual_net_savings_usd": joint_annual_net_savings_usd,
+            "step_savings_sum_usd": add_back,
+            "step_savings_add_back_to_joint": True,
+        }
+
+    chosen_first, chosen_last = chosen_order
+    chosen = one_order(chosen_first, chosen_last)
+    other = one_order(chosen_last, chosen_first)
+    key = lambda o: f"{o['order'][0]}_then_{o['order'][1]}"
+    cf, of = chosen["first_step"], other["first_step"]
+    costs_no_more = cf["install_usd"] <= of["install_usd"]
+    saves_no_less = _cents(cf["annual_net_savings_usd"]) >= _cents(of["annual_net_savings_usd"])
+    holds = costs_no_more and saves_no_less
+    return {
+        "basis": ("each step priced in sequence: the first step at its "
+                  "standalone saving, the final step at its incremental "
+                  "saving (joint saving minus the first step's saving), so "
+                  "the two step savings add back to the joint saving. "
+                  "Standalone install costs for both steps. Simple payback "
+                  "is install cost divided by that step's saving; a "
+                  "non-positive saving has no payback."),
+        "interaction_overstatement_usd": interaction_overstatement_usd,
+        "fixed_charge_release_usd": fixed_charge_release_usd,
+        "chosen_order": key(chosen),
+        "by_order": {key(chosen): chosen, key(other): other},
+        "order_comparison": {
+            "chosen_order": key(chosen),
+            "alternative_order": key(other),
+            "same_joint_saving_and_combined_install_in_both_orders": True,
+            "chosen_first_step_install_usd": cf["install_usd"],
+            "alternative_first_step_install_usd": of["install_usd"],
+            "chosen_first_step_annual_net_savings_usd": cf["annual_net_savings_usd"],
+            "alternative_first_step_annual_net_savings_usd": of["annual_net_savings_usd"],
+            "chosen_first_step_payback_years": cf["payback_years"],
+            "alternative_first_step_payback_years": of["payback_years"],
+            "chosen_final_step_incremental_payback_years":
+                chosen["final_step"]["payback_years"],
+            "alternative_final_step_incremental_payback_years":
+                other["final_step"]["payback_years"],
+            "chosen_first_step_costs_no_more": costs_no_more,
+            "chosen_first_step_saves_no_less": saves_no_less,
+            "chosen_order_holds_under_incremental_accounting": (
+                "supported" if holds else "not_determined"),
+            "note": (
+                "both orders end at the same joint saving and combined cost; "
+                "they differ only while one step is done. The chosen order is "
+                "supported when its first step costs no more and saves no "
+                "less than the other order's first step. Otherwise the better "
+                "order depends on the time between the two steps, which is "
+                "not an input here."),
+        },
+    }
+
+
 def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
                             wh_annual_net_savings_usd, wh_payback_years,
                             furnace_install_usd, furnace_annual_net_savings_usd,
@@ -2017,6 +2166,17 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
         last_step["annual_net_savings_usd"],
         last_step["install_usd"], HPC.DISCOUNT_RATES, HPC.NPV_HORIZON_YEARS)
 
+    # Issue #321 round 2: the two figures above price the last step at its
+    # STANDALONE saving. Sequenced, the last step earns only what the joint
+    # result adds to the first step. Both are published, each labeled.
+    sequenced = sequenced_step_paybacks(
+        {s["name"]: {"install_usd": s["install_usd"],
+                     "annual_net_savings_usd": s["annual_net_savings_usd"]} for s in steps},
+        order_names, combined_annual_net_savings,
+        round(tier_interaction["overstatement_usd"]
+              + electric_interaction["overstatement_usd"], 2),
+        fixed_charge_release_usd)
+
     return {
         "basis": ("cost-effectiveness: whichever step's own marginal "
                   "payback is shorter goes first. AC1's own finding (a "
@@ -2064,6 +2224,12 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
         },
         "final_step_alone_payback": {
             "step": last_step["name"],
+            "savings_basis": "standalone",
+            "savings_basis_note": (
+                "this is the last step's STANDALONE payback: its saving as "
+                "if it were the only conversion. It is not the payback of "
+                "the last step taken after the first; that sequenced figure "
+                "is sequenced_step_paybacks.by_order[chosen_order].final_step"),
             "install_usd": last_step["install_usd"],
             "with_fixed_charge_credit": final_step_with_credit,
             "without_fixed_charge_credit": final_step_without_credit,
@@ -2076,6 +2242,7 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
                      "identical, which is the correct, checkable outcome "
                      "of that rule on THIS rate, not a shortcut around it"),
         },
+        "sequenced_step_paybacks": sequenced,
         "third_end_use_caveat": ("neither payback above represents a "
                                  "CONFIRMED gas-meter removal: see "
                                  "third_end_use_gap -- whether a third gas "
@@ -2124,9 +2291,23 @@ def matched_june2026_basis(iso, hpc_data, wh_headline, furnace_install_usd,
     keys elsewhere in the artifact are not touched."""
     name = HPC.MATCHED_BASIS_NAME
     matched = HPC.matched_gas_rate_basis()
-    rates = matched["rates_usd_per_therm"]
     hpc_basis = hpc_data.get("price_basis", {}).get(name)
-    if (not hpc_basis or hpc_basis.get("gas_rates_usd_per_therm") != rates
+    if not hpc_basis or hpc_basis.get("status") != matched["status"]:
+        raise SystemExit(
+            "all_electric_endgame.py: data/heat_pump_conversion.json's "
+            f"{name} status is {(hpc_basis or {}).get('status')!r} but "
+            f"bill_gas_detail.csv gives {matched['status']!r} now -- the "
+            "artifact is stale; run heat_pump_conversion.py first (issue #321)")
+    if matched["status"] != HPC.MATCHED_STATUS_AVAILABLE:
+        # The furnace artifact carries no matched figures, so there is no
+        # one-vintage joint result to build. Mirror its status and reason.
+        block = HPC.matched_basis_status_block(matched["status"], matched["reason"])
+        return {"price_basis": {**block,
+                                "gas_statement_selection": matched["statement_selection"]},
+                "result": {"status": block["status"], "reason": block["reason"]}}
+    rates = matched["rates_usd_per_therm"]
+    if (hpc_basis.get("gas_rates_usd_per_therm") != rates
+            or hpc_basis.get("gas_statement_selection") != matched["statement_selection"]
             or f"payback_{name}" not in hpc_data):
         raise SystemExit(
             "all_electric_endgame.py: data/heat_pump_conversion.json carries no "
@@ -2162,10 +2343,13 @@ def matched_june2026_basis(iso, hpc_data, wh_headline, furnace_install_usd,
     pub_wh_net = wh_headline["annual_net_savings_usd"]
 
     price_basis = {
+        "status": HPC.MATCHED_STATUS_AVAILABLE,
         "keys": [name],
         "electricity": HPC.ELECTRICITY_PRICE_BASIS,
         "gas": hpc_basis["gas"].replace(
             "heating therms", "water-heater floor and heating therms"),
+        "quantity_basis": HPC.MATCHED_QUANTITY_BASIS,
+        "gas_statement_selection": matched["statement_selection"],
         "gas_rates_usd_per_therm": rates,
         "gas_rate_source": "data/bill_gas_detail.csv",
         "gas_rate_source_rows": matched["source_rows"],
@@ -2173,6 +2357,7 @@ def matched_june2026_basis(iso, hpc_data, wh_headline, furnace_install_usd,
         "limitation": hpc_basis["limitation"],
     }
     result = {
+        "status": HPC.MATCHED_STATUS_AVAILABLE,
         "scope": ("headline scenario only: water heater at the headline UEF, "
                   "central install cost and 100% water-heater share; furnace at "
                   "central COP 3.5, standalone install cost. The share "
@@ -2189,8 +2374,10 @@ def matched_june2026_basis(iso, hpc_data, wh_headline, furnace_install_usd,
         },
         "furnace_central_cop_3_5": {
             "source": f"data/heat_pump_conversion.json payback_{name} (reused directly)",
+            "savings_basis": "standalone",
             **furnace,
         },
+        "sequenced_step_paybacks": seq["sequenced_step_paybacks"],
         "tier_interaction_overstatement_usd": tier["overstatement_usd"],
         "electric_interaction_overstatement_usd": electric_interaction["overstatement_usd"],
         "order": seq["order"],
@@ -2248,7 +2435,9 @@ def reconcile_unattributed_usd(trailing12_billed_usd, floor_savings_usd,
 
 def build():
     if not HAS_GAS:
-        return {"applicable": False, "reason": "household.has_gas is false"}
+        return {**HPC.not_applicable_artifact(),
+                HPC.MATCHED_BASIS_NAME: {"status": HPC.MATCHED_STATUS_NOT_APPLICABLE,
+                                         "reason": HPC.NO_GAS_REASON}}
 
     d = BR.load()
     iso = HPC.isolate_heating_therms()

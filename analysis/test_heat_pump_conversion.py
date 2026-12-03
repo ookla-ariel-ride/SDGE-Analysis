@@ -1444,8 +1444,14 @@ def case_not_applicable_when_has_gas_is_false():
         out = hpc.build()
     finally:
         hpc.HAS_GAS = real
-    assert out == {"applicable": False, "reason": "household.has_gas is false"}, out
-    return "build() reports not-applicable rather than crashing when household.has_gas is false"
+    assert out == {
+        "applicable": False, "reason": "household.has_gas is false",
+        "price_basis": {"matched_june2026_basis": {
+            "status": "not_applicable", "reason": "household.has_gas is false",
+            "keys": []}}}, out
+    assert not [k for k in out if k.endswith("matched_june2026_basis")], out
+    return ("build() reports not-applicable, with the matched basis labeled "
+            "not_applicable and no matched figure, when household.has_gas is false")
 
 
 # ---------------------------------------------------------------------------
@@ -1474,9 +1480,105 @@ def _january_tier_fixture():
     return periods, detail, iso
 
 
+_JUNE_1 = dt.date(2026, 6, 1)
+
+
+def _d(text):
+    return dt.date.fromisoformat(text)
+
+
+@case
+def case_electricity_rate_date_is_read_from_the_rates_module():
+    """rates.py states 'effective 6/1/2026': month 6, day 1, year 2026."""
+    assert hpc.electricity_rate_effective_date("x (effective 6/1/2026) y") == _JUNE_1
+    assert hpc.electricity_rate_effective_date("effective 11/15/2027") == dt.date(2027, 11, 15)
+    assert hpc.ELECTRICITY_RATE_EFFECTIVE_DATE == _JUNE_1, hpc.ELECTRICITY_RATE_EFFECTIVE_DATE
+    assert "effective 2026-06-01" in hpc.ELECTRICITY_PRICE_BASIS
+    for doc in ("no date here", "effective 6/1/2026 then effective 9/1/2026", ""):
+        try:
+            hpc.electricity_rate_effective_date(doc)
+        except SystemExit as exc:
+            assert "exactly one" in str(exc), exc
+        else:
+            raise AssertionError(f"{doc!r} yielded a rate date")
+    return "the rate date comes from rates.py's provenance line; zero or two dates abort"
+
+
+@case
+def case_matched_statement_is_selected_by_service_coverage_not_issue_date():
+    """Three cycles shaped like this household's. One statement is ISSUED on
+    the rate date (2026-06-01) but its service ended May 28; the statement
+    whose service period (May 29 - Jun 26) contains June 1 is the one issued
+    2026-06-30."""
+    periods = {"2026-06-01": (_d("2026-04-29"), _d("2026-05-28")),
+               "2026-06-30": (_d("2026-05-29"), _d("2026-06-26")),
+               "2026-07-30": (_d("2026-06-27"), _d("2026-07-28"))}
+    got = hpc.select_matched_gas_statement(periods, _JUNE_1)
+    assert got["statement_date"] == "2026-06-30", got
+    assert got["matched_by"] == "service_period_contains_rate_date", got
+    assert (got["service_period_start"], got["service_period_end"]) == (
+        "2026-05-29", "2026-06-26"), got
+    assert got["days_from_service_period_end_to_rate_date"] == 0, got
+    assert got["electricity_rate_effective_date"] == "2026-06-01" and "reason" not in got, got
+    return "June 1 selects the statement serving May 29 - Jun 26, not the one issued June 1"
+
+
+@case
+def case_matched_statement_selection_follows_a_shifted_billing_cycle():
+    """Another household: cycles May 10 - Jun 9 (issued Jun 12) and Jun 10 -
+    Jul 9 (issued Jul 13). No statement is dated 2026-06-30. June 1 lies in
+    the first cycle. On the period's first and last day the rule still holds:
+    May 10 and Jun 9 select it, Jun 10 selects the next."""
+    periods = {"2026-06-12": (_d("2026-05-10"), _d("2026-06-09")),
+               "2026-07-13": (_d("2026-06-10"), _d("2026-07-09"))}
+    got = hpc.select_matched_gas_statement(periods, _JUNE_1)
+    assert got["statement_date"] == "2026-06-12", got
+    assert got["matched_by"] == "service_period_contains_rate_date", got
+    assert hpc.select_matched_gas_statement(periods, _d("2026-05-10"))["statement_date"] == "2026-06-12"
+    assert hpc.select_matched_gas_statement(periods, _d("2026-06-09"))["statement_date"] == "2026-06-12"
+    assert hpc.select_matched_gas_statement(periods, _d("2026-06-10"))["statement_date"] == "2026-07-13"
+    return "a May 10 - Jun 9 cycle issued June 12 is selected; no fixed issue date is needed"
+
+
+@case
+def case_matched_statement_falls_back_only_to_the_adjacent_cycle():
+    """Corpus ends with Apr 21 - May 20 (30 days). June 1 is 12 days after
+    May 20: within one further 30-day cycle, so that statement is used and
+    the 12-day gap is recorded. A lone January statement (31 days) ended
+    Jan 31, 121 days before June 1 (28 + 31 + 30 + 31 + 1): not adjacent,
+    so nothing qualifies."""
+    near = {"2026-04-22": (_d("2026-03-22"), _d("2026-04-20")),
+            "2026-05-22": (_d("2026-04-21"), _d("2026-05-20"))}
+    got = hpc.select_matched_gas_statement(near, _JUNE_1)
+    assert got["statement_date"] == "2026-05-22", got
+    assert got["matched_by"] == "latest_service_period_ending_before_rate_date", got
+    assert got["days_from_service_period_end_to_rate_date"] == 12, got
+    far = hpc.select_matched_gas_statement(
+        {"2026-01-31": (_d("2026-01-01"), _d("2026-01-31"))}, _JUNE_1)
+    assert far["statement_date"] is None, far
+    assert "121 days" in far["reason"] and "31-day" in far["reason"], far
+    return "a 12-day gap uses the adjacent cycle; a 121-day gap qualifies no statement"
+
+
+@case
+def case_matched_statement_selection_reports_no_qualifying_statement():
+    """Every service period starts after June 1, or two periods both contain
+    it: neither case yields a statement."""
+    later = hpc.select_matched_gas_statement(
+        {"2026-07-08": (_d("2026-06-05"), _d("2026-07-04"))}, _JUNE_1)
+    assert later["statement_date"] is None and "contains, or ends before" in later["reason"], later
+    none = hpc.select_matched_gas_statement({}, _JUNE_1)
+    assert none["statement_date"] is None and none["reason"], none
+    overlap = hpc.select_matched_gas_statement(
+        {"2026-06-05": (_d("2026-05-05"), _d("2026-06-03")),
+         "2026-06-30": (_d("2026-05-29"), _d("2026-06-26"))}, _JUNE_1)
+    assert overlap["statement_date"] is None and "2 gas statements" in overlap["reason"], overlap
+    return "a corpus starting after the rate date, an empty one, and an overlap each select nothing"
+
+
 @case
 def case_matched_gas_rate_basis_reads_the_last_segment_of_the_reference_statement():
-    """The reference statement's Gas Energy Charge splits 3 days at 0.15 then
+    """The selected statement's Gas Energy Charge splits 3 days at 0.15 then
     26 days at 0.27. The rate in force on the period's last day is the SECOND
     segment's, and an earlier statement's rates must not leak in."""
     periods, detail, _ = _january_tier_fixture()
@@ -1487,42 +1589,92 @@ def case_matched_gas_rate_basis_reads_the_last_segment_of_the_reference_statemen
         other_fees=[(12, 0.15)])
     with _GasFixture(periods, detail):
         got = hpc.matched_gas_rate_basis()
+    assert got["status"] == "available", got
     assert got["rates_usd_per_therm"] == _MATCHED_RATES, got
     segments = {r["charge_type"]: r["segment"] for r in got["source_rows"]}
     assert segments == {"gas_service": 0, "gas_energy": 1, "other_fees": 0}, got
     assert {r["statement_date"] for r in got["source_rows"]} == {"2026-06-30"}, got
+    assert got["statement_selection"]["statement_date"] == "2026-06-30", got
+    assert got["statement_selection"]["matched_by"] == "service_period_contains_rate_date", got
     return "the matched basis takes each charge type's last segment from the 2026-06-30 statement"
 
 
 @case
-def case_matched_gas_rate_basis_fails_closed_without_the_reference_statement():
+def case_matched_gas_rate_basis_prices_a_shifted_cycle_statement():
+    """The same rates printed on a statement issued 2026-06-12 for May 10 -
+    Jun 9. The old fixed 2026-06-30 lookup would have aborted here."""
     periods, detail, _ = _january_tier_fixture()
+    detail = detail + _gas_detail_rows(
+        "2026-06-12", "May 10, 2026 - Jun 9, 2026",
+        gas_service=[(31, 2.0, 2.4)],
+        gas_energy=[(22, 0.15), (9, 0.27)],
+        other_fees=[(12, 0.15)])
     with _GasFixture(periods, detail):
-        try:
-            hpc.matched_gas_rate_basis()
-        except SystemExit as exc:
-            assert "2026-06-30" in str(exc), exc
-        else:
-            raise AssertionError("a corpus without the reference statement was priced anyway")
-    return "no reference statement means no matched basis, not another statement's rates"
+        got = hpc.matched_gas_rate_basis()
+    assert got["status"] == "available" and got["rates_usd_per_therm"] == _MATCHED_RATES, got
+    assert {r["statement_date"] for r in got["source_rows"]} == {"2026-06-12"}, got
+    assert got["statement_selection"]["service_period_end"] == "2026-06-09", got
+    return "a statement issued 2026-06-12 covering June 1 supplies the matched rates"
 
 
 @case
-def case_matched_gas_rate_basis_fails_closed_on_a_blank_nonbaseline_rate():
-    """A reference statement that never crossed its allowance prints no
-    nonbaseline rate. Pricing nonbaseline therms at zero would be invented."""
+def case_matched_gas_rate_basis_is_unavailable_without_a_qualifying_statement():
+    """Only a January statement exists. Its rates (1.8 / 2.3 / 0.5 / 0.0) are
+    four months older than the electric rates and must not be used."""
+    periods, detail, _ = _january_tier_fixture()
+    with _GasFixture(periods, detail):
+        got = hpc.matched_gas_rate_basis()
+    assert got["status"] == "unavailable", got
+    assert "rates_usd_per_therm" not in got and "source_rows" not in got, got
+    assert "2026-01-31" in got["reason"] and "121 days" in got["reason"], got
+    assert got["statement_selection"]["statement_date"] is None, got
+    return "no qualifying statement means status unavailable, not another statement's rates"
+
+
+@case
+def case_matched_gas_rate_basis_is_unavailable_on_a_blank_nonbaseline_rate():
+    """A selected statement that never crossed its allowance prints no
+    nonbaseline rate. Pricing nonbaseline therms at zero would be invented,
+    and the January statement's 2.3 must not be borrowed."""
     periods, detail, _ = _january_tier_fixture()
     detail = detail + _gas_detail_rows(
         "2026-06-30", "May 29, 2026 - Jun 26, 2026",
         gas_service=[(29, 2.0, np.nan)], gas_energy=[(29, 0.27)], other_fees=[(12, 0.15)])
     with _GasFixture(periods, detail):
-        try:
-            hpc.matched_gas_rate_basis()
-        except SystemExit as exc:
-            assert "nonbaseline_rate" in str(exc), exc
-        else:
-            raise AssertionError("a blank nonbaseline rate was accepted")
-    return "a reference statement with a blank nonbaseline rate aborts"
+        got = hpc.matched_gas_rate_basis()
+    assert got["status"] == "unavailable" and "rates_usd_per_therm" not in got, got
+    assert "nonbaseline_rate" in got["reason"] and "2026-06-30" in got["reason"], got
+    assert got["statement_selection"]["statement_date"] == "2026-06-30", got
+    return "a selected statement with a blank nonbaseline rate yields unavailable, never a zero"
+
+
+@case
+def case_build_writes_the_matched_block_as_unavailable_and_keeps_the_published_result():
+    """With no qualifying statement the generator still writes the published
+    result, unchanged, and carries no matched figure."""
+    _require_archive()
+    normal = hpc.build()
+    real = hpc.matched_gas_rate_basis
+    hpc.matched_gas_rate_basis = lambda: {
+        "status": "unavailable", "reason": "fixture: no qualifying statement",
+        "statement_selection": {"statement_date": None}}
+    try:
+        out = hpc.build()
+    finally:
+        hpc.matched_gas_rate_basis = real
+    block = out["price_basis"]["matched_june2026_basis"]
+    assert block == {"status": "unavailable", "reason": "fixture: no qualifying statement",
+                     "keys": [], "gas_statement_selection": {"statement_date": None}}, block
+    assert not [k for k in out if k.endswith("matched_june2026_basis")], sorted(out)
+    assert out["payback"] == normal["payback"], "the published payback moved"
+    assert out["gas_savings_annual_usd"] == normal["gas_savings_annual_usd"]
+    nb = normal["price_basis"]["matched_june2026_basis"]
+    assert nb["status"] == "available" and nb["single_rate_vintage"] is True, nb
+    assert nb["quantity_basis"] == ("The matched case freezes prices and retains "
+                                    "historical quantities and tier positions."), nb
+    assert nb["gas_statement_selection"]["matched_by"] == "service_period_contains_rate_date", nb
+    assert nb["gas_statement_selection"]["statement_date"] in nb["gas"], nb
+    return "an unavailable matched basis leaves the published result intact and adds no figure"
 
 
 @case
