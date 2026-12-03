@@ -457,21 +457,41 @@ def case_paid_off_is_false_for_a_crossover_in_a_future_year():
     return "a crossover in a later year is not yet paid off regardless of season/month"
 
 
+_LIFETIME_NET_ITC_FIXTURE = {
+    # The $21,000 net cost is crossed 25% through 2023's production. No dated
+    # production covers 2023, so the crossing has a year and an explicit null
+    # date: it has no month and no season.
+    "reached": True, "target_usd": 21000, "year": 2023, "fraction_through_year": 0.25,
+    "date": None, "cumulative_usd": 33000, "margin_usd": 12000,
+    "data_through": "2026-07-23"}
 _LIFETIME_REACHED_FIXTURE = {
-    # $30,000 invoice: the $21,000 net cost is crossed 25% through 2023, the
-    # gross cost 50% through 2025 (fraction 0.50 -> month 6 -> summer).
+    # $30,000 invoice: the gross cost is crossed on a dated day in June 2025,
+    # and the value stands $3,000 above it when the data ends a year later.
     "invoice_usd": 30000, "data_through": "2026-07-23",
-    "crossover": {"net_itc": {"reached": True, "target_usd": 21000, "year": 2023,
-                              "fraction_through_year": 0.25},
+    "years": [{"year": 2025, "value_usd": 6000}, {"year": 2026, "value_usd": 3060}],
+    "crossover": {"net_itc": _LIFETIME_NET_ITC_FIXTURE,
                   "gross": {"reached": True, "target_usd": 30000, "year": 2025,
-                            "fraction_through_year": 0.5}}}
+                            "fraction_through_year": 0.9, "date": "2025-06-15",
+                            "cumulative_usd": 33000, "margin_usd": 3000,
+                            "data_through": "2026-07-23"}}}
+_LIFETIME_NEAR_TIE_FIXTURE = {
+    # The gross cost is crossed two days before the data ends, by $20. The
+    # 2026 row is worth $3,060 over 204 days, $15 a day, so the margin is worth
+    # about 1.3 days of production.
+    "invoice_usd": 30000, "data_through": "2026-07-23",
+    "years": [{"year": 2025, "value_usd": 6000}, {"year": 2026, "value_usd": 3060}],
+    "crossover": {"net_itc": _LIFETIME_NET_ITC_FIXTURE,
+                  "gross": {"reached": True, "target_usd": 30000, "year": 2026,
+                            "fraction_through_year": 0.99, "date": "2026-07-21",
+                            "cumulative_usd": 30020, "margin_usd": 20,
+                            "data_through": "2026-07-23"}}}
 _LIFETIME_UNREACHED_FIXTURE = {
     # $30,000 invoice, $29,400 of value by the end of the data: $600 short.
     "invoice_usd": 30000, "data_through": "2026-07-23",
-    "crossover": {"net_itc": {"reached": True, "target_usd": 21000, "year": 2023,
-                              "fraction_through_year": 0.25},
+    "crossover": {"net_itc": _LIFETIME_NET_ITC_FIXTURE,
                   "gross": {"reached": False, "target_usd": 30000, "cumulative_usd": 29400,
-                            "shortfall_usd": 600, "data_through": "2026-07-23"}}}
+                            "shortfall_usd": 600, "margin_usd": -600,
+                            "data_through": "2026-07-23"}}}
 
 
 def _payback_tokens_with(fixture, today=(2026, 12)):
@@ -494,10 +514,32 @@ def case_crossover_season_year_returns_a_three_tuple_with_a_numeric_month():
         result = rt._crossover_season_year("gross")
         net = rt._crossover_season_year("net_itc")
     assert result == ("summer", 2025, 6), result
-    assert net == ("spring", 2023, 3), net
     season, year, month = result
     assert isinstance(month, int) and rt._season_for_month(month) == season, result
-    return f"_crossover_season_year returns (season, year, month) = {result}"
+    # The season comes from the crossing's date, never from the share of the
+    # year's production: 90% of the year's production is not November.
+    assert _LIFETIME_REACHED_FIXTURE["crossover"]["gross"]["fraction_through_year"] == 0.9
+    # A crossing with an explicit null date has a year and nothing finer.
+    assert net == (None, 2023, None), net
+    # A reached crossing with no date field, a date outside its year, or a date
+    # after the data ends is refused.
+    for label, edit in (
+            ("no date field", lambda c: c.pop("date")),
+            ("a date in another year", lambda c: c.update(date="2024-06-15")),
+            ("a date after the data ends", lambda c: c.update(data_through="2025-06-01")),
+            ("a date that is not a date", lambda c: c.update(date="mid-2025"))):
+        broken = copy.deepcopy(_LIFETIME_REACHED_FIXTURE)
+        edit(broken["crossover"]["gross"])
+        with _patched(rt, "_json", lambda name, b=broken: (
+                b if name == "lifetime_payback.json" else real(name))):
+            try:
+                rt._crossover_season_year("gross")
+            except SystemExit:
+                continue
+        raise AssertionError(f"a reached crossing with {label} returned a season")
+    return (f"_crossover_season_year returns (season, year, month) = {result} from the "
+            f"crossing's date, {net} for a crossing with no date, and refuses a missing or "
+            "inconsistent date")
 
 
 @case
@@ -517,7 +559,89 @@ def case_payback_tokens_date_a_reached_gross_cost():
     assert paid_early is False
     assert early["PAYBACK_STATUS_SHORT"] == "Modeled recovery near summer 2025", early
     assert early["PAYBACK_HEADLINE"].startswith("The model projects recovery"), early
+    for text in list(got.values()) + list(early.values()):
+        assert "near-tie" not in text.lower(), text
     return "a reached gross cost is dated, as an estimate once past and a projection before"
+
+
+@case
+def case_payback_tokens_state_a_near_tie_as_a_margin_not_a_recovery_date():
+    got, _paid = _payback_tokens_with(_LIFETIME_NEAR_TIE_FIXTURE)
+    assert got == {
+        "PAYBACK_STATUS_SHORT": "Near-tie at gross cost",
+        "PAYBACK_CARD_LABEL": ("Cumulative value reaches $30,020 by Jul 23, 2026, $20 above "
+                               "the $30,000 gross cost; no recovery date is established"),
+        "S11_VERDICT_SHORT": ("the model reaches the gross solar installation cost with a "
+                              "$20 margin by Jul 23, 2026, a near-tie"),
+        "PAYBACK_HEADLINE": ("The model first reaches the $30,000 gross cost on Jul 21, 2026, "
+                             "two days before the data ends, and stands $20 above it on "
+                             "Jul 23, 2026. That margin is about one day of modeled production "
+                             "value ($15 a day in 2026): a near-tie, not an established "
+                             "recovery date."),
+    }, got
+    for text in got.values():
+        assert not re.search(r"\b(spring|summer|fall|winter) \d{4}", text), (
+            f"a near-tie was given a season: {text!r}")
+        assert not re.search(r"\b(estimates|projects) recovery\b", text), (
+            f"a near-tie was stated as a recovery: {text!r}")
+    real = rt._json
+
+    def days_for(fixture):
+        with _patched(rt, "_json", lambda name: (
+                fixture if name == "lifetime_payback.json" else real(name))):
+            return rt._crossover_margin_days("gross"), rt._gross_near_tie()
+
+    days, near = days_for(_LIFETIME_NEAR_TIE_FIXTURE)
+    assert abs(days - 20 / (3060 / 204)) < 1e-9 and near is True, (days, near)
+    # The band is NEAR_TIE_DAYS of the year's own average daily value: a margin
+    # at the band's edge is no longer a near-tie, and the tokens date it.
+    wide = copy.deepcopy(_LIFETIME_NEAR_TIE_FIXTURE)
+    wide["crossover"]["gross"].update(cumulative_usd=30030, margin_usd=30)
+    days, near = days_for(wide)
+    assert abs(days - rt.NEAR_TIE_DAYS) < 1e-9 and near is False, (days, near)
+    dated, _ = _payback_tokens_with(wide)
+    assert dated["PAYBACK_STATUS_SHORT"] == "Modeled recovery", dated
+    # A crossing in a year before the data ends is not a near-tie question.
+    assert days_for(_LIFETIME_REACHED_FIXTURE) == (None, False)
+    # A margin that does not add up, or a reached target with no margin, is refused.
+    for label, edit in (
+            ("a margin that does not add up", lambda c: c.update(margin_usd=500)),
+            ("a negative margin", lambda c: c.update(margin_usd=-20, cumulative_usd=29980)),
+            ("no margin", lambda c: c.pop("margin_usd"))):
+        broken = copy.deepcopy(_LIFETIME_NEAR_TIE_FIXTURE)
+        edit(broken["crossover"]["gross"])
+        try:
+            _payback_tokens_with(broken)
+        except SystemExit:
+            continue
+        raise AssertionError(f"a reached gross target with {label} rendered")
+    return ("a gross cost reached by less than two days of production renders its margin "
+            "and its crossing day as a near-tie, never as a recovery or a season")
+
+
+@case
+def case_payback_tokens_give_an_undated_crossing_a_year_and_no_season():
+    undated = copy.deepcopy(_LIFETIME_REACHED_FIXTURE)
+    undated["crossover"]["gross"]["date"] = None
+    got, paid = _payback_tokens_with(undated)
+    assert paid is True, "a crossing in a finished year was not reported as past"
+    assert got == {
+        "PAYBACK_STATUS_SHORT": "Modeled recovery",
+        "PAYBACK_CARD_LABEL": ("$30,000 gross cost reaches modeled recovery during 2025; the "
+                               "date is not determined"),
+        "S11_VERDICT_SHORT": ("the model estimates recovery of the solar installation cost "
+                              "during 2025; the date is not determined"),
+        "PAYBACK_HEADLINE": ("The model estimates recovery of the $30,000 gross cost during "
+                             "2025. The date within that year is not determined."),
+    }, got
+    # Within the crossing's own year there is no month to compare: not yet past.
+    early, paid_early = _payback_tokens_with(undated, today=(2025, 12))
+    assert paid_early is False
+    assert early["PAYBACK_STATUS_SHORT"] == "Modeled recovery in 2025", early
+    for text in list(got.values()) + list(early.values()):
+        assert not re.search(r"\b(spring|summer|fall|winter)\b", text), (
+            f"an undated crossing was given a season: {text!r}")
+    return "an undated crossing renders its year, says the date is not determined, and has no season"
 
 
 @case
@@ -18901,8 +19025,8 @@ def case_sequence_statements_render_no_payback_and_refuse_records_they_do_not_de
         assert _refuses_321("ENDGAME_FINAL_STEP_STATEMENT"), "rendered with no sequenced record"
     # The committed artifact, by hand. The furnace costs 14,529 and the water
     # heater 4,200.
-    #   published  14,529 / 67.56 = 215.05    4,200 / 116.51 = 36.05
-    #   matched    14,529 / 39.91 = 364.04    4,200 / 103.10 = 40.74
+    #   published  14,529 / 67.56 = 215.05    4,200 / 116.89 = 35.93
+    #   matched    14,529 / 39.91 = 364.04    4,200 / 103.48 = 40.59
     if rt._json(_EG_321).get("applicable") is not False:
         live = {n: rt.resolve_token(n) for n in ("ENDGAME_FINAL_STEP_STATEMENT",
                                                  "ENDGAME_MATCHED_FINAL_STEP_STATEMENT")}
@@ -18910,16 +19034,16 @@ def case_sequence_statements_render_no_payback_and_refuse_records_they_do_not_de
             "If the furnace follows the water heater, its incremental saving is $67.56/yr, "
             "for a final-step payback of 215.1 years; as the only conversion, its standalone "
             "payback is 167.0 years. If the water heater follows the furnace, its incremental "
-            "saving is $116.51/yr, for a final-step payback of 36.0 years; as the only "
-            "conversion, its standalone payback is 30.9 years."), live
+            "saving is $116.89/yr, for a final-step payback of 35.9 years; as the only "
+            "conversion, its standalone payback is 30.8 years."), live
         assert live["ENDGAME_MATCHED_FINAL_STEP_STATEMENT"].startswith(
             "On the matched June 2026 basis, the installation order is not determined") and \
             live["ENDGAME_MATCHED_FINAL_STEP_STATEMENT"].endswith(
             "If the furnace follows the water heater, its incremental saving is $39.91/yr, "
             "for a final-step payback of 364.0 years; as the only conversion, its standalone "
             "payback is 242.1 years. If the water heater follows the furnace, its incremental "
-            "saving is $103.10/yr, for a final-step payback of 40.7 years; as the only "
-            "conversion, its standalone payback is 34.1 years."), live
+            "saving is $103.48/yr, for a final-step payback of 40.6 years; as the only "
+            "conversion, its standalone payback is 34.0 years."), live
     return (f"no payback renders in both clauses and the sequence statement refuses "
             f"{len(mutations) + 1} records")
 

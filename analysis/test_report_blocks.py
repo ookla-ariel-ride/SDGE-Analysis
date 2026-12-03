@@ -859,8 +859,8 @@ _QUALIFIER_ACCOUNTED = {
        for path in ["sequencing_and_paybacks.sequenced_step_paybacks.annual_comparison"] + [
            f"sequencing_and_paybacks.share_robustness.{basis}named_scenarios.{name}"
            for basis in ("", "marginal_basis.")
-           for name in ("100pct_full_floor", "21pct_if_dryer_present_at_benchmark_high",
-                        "72pct_if_dryer_present_at_benchmark_low")]},
+           for name in ("100pct_full_floor", "if_dryer_present_at_benchmark_high",
+                        "if_dryer_present_at_benchmark_low")]},
     ("s10#4", "all_electric_endgame.json", "gas_usage_by_period_kind", "note"):
         ("says statement periods and calendar months are different period kinds; "
          "GAS_USAGE_BY_PERIOD_KIND states each under its own label and says statement "

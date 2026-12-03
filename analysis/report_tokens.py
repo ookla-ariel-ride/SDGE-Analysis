@@ -963,11 +963,6 @@ def _season_for_month(month):
             9: "fall", 10: "fall", 11: "fall"}[month]
 
 
-def _fraction_to_month(fraction):
-    month = max(1, min(12, round(fraction * 12) or 1))
-    return month
-
-
 # ---------------------------------------------------------------------------
 # KNOWN GAPS: live template tokens with no committed source anywhere in this
 # repo today (checked: data/*.json, data/*.csv, private/household.yaml,
@@ -4529,11 +4524,13 @@ _tok("FIRST_YEAR_VALUE", kind="derived",
 def _crossover_state(which):
     """lifetime_payback.json's crossover[which], with its state checked.
 
-    The generator writes every target with an explicit state: reached (a year
-    and the fraction of that year's value at the crossing) or not reached
-    inside the production table (the cumulative value, the shortfall and the
-    last production date). Anything else is refused here, so a missing or
-    half-written crossing cannot print as a date."""
+    The generator writes every target with an explicit state: reached (a year,
+    the share of that year's production at the crossing, the margin above the
+    target at the end of the data, and a calendar date only where dated daily
+    production covers that year) or not reached inside the production table
+    (the cumulative value, the shortfall and the last production date).
+    Anything else is refused here, so a missing or half-written crossing
+    cannot print as a date."""
     token = f"crossover.{which}"
     c = _json("lifetime_payback.json")["crossover"].get(which)
     if not isinstance(c, dict) or not isinstance(c.get("reached"), bool):
@@ -4542,32 +4539,64 @@ def _crossover_state(which):
     return c
 
 
-def _crossover_season_year(which):
-    """(season_label, year, month) for a REACHED crossover[which].
-    month is the numeric calendar month (1-12) _fraction_to_month() already
-    computes on the way to the season label -- returned alongside it (not
-    just the label) so callers needing to compare crossover timing against
-    "today" can do it chronologically instead of by comparing season NAMES,
-    which sort alphabetically, not by calendar order (see _paid_off).
-
-    A target the model does not reach has no season and no year: this refuses
-    it, and every caller branches on _crossover_state first."""
+def _crossover_date(which):
+    """The calendar date of a REACHED crossover[which], or None where the
+    artifact records an explicit null: a year's annual total places a crossing
+    in that year and establishes no day, month or season. A reached target
+    with no `date` field at all, a date outside the crossing year or a date
+    after the data ends is refused."""
     c = _crossover_state(which)
     token = f"crossover.{which}"
     if not c["reached"]:
         raise SystemExit(f"report_tokens: {token} is not reached in "
                          "data/lifetime_payback.json, so it has no date")
+    if "date" not in c:
+        raise SystemExit(f"report_tokens: {token} in data/lifetime_payback.json is reached "
+                         "and states no date field. A crossing carries its date, or an "
+                         "explicit null where no dated production covers its year")
+    if c["date"] is None:
+        return None
+    try:
+        date = _as_date(c["date"])
+        through = _as_date(c["data_through"])
+    except (KeyError, TypeError, ValueError):
+        raise SystemExit(f"report_tokens: {token} in data/lifetime_payback.json has a date "
+                         f"{c.get('date')!r} or data_through {c.get('data_through')!r} that "
+                         "is not a calendar date")
+    if date.year != c.get("year") or date > through:
+        raise SystemExit(f"report_tokens: {token} is dated {date}, with year "
+                         f"{c.get('year')!r} and data through {through}; the three disagree")
+    return date
+
+
+def _crossover_season_year(which):
+    """(season_label, year, month) for a REACHED crossover[which].
+
+    The season and the month come from the crossing's own calendar date. A
+    crossing the artifact does not date has neither: both are None, and no
+    caller may print a season for it. The share of a year's production at a
+    crossing is not a share of the calendar year, so it is never turned into a
+    month here. month is numeric (1-12) so callers that compare the crossing
+    against "today" do it chronologically instead of by season NAME, which
+    sorts alphabetically, not by calendar order (see _paid_off).
+
+    A target the model does not reach has no season and no year: this refuses
+    it, and every caller branches on _crossover_state first."""
+    c = _crossover_state(which)
+    token = f"crossover.{which}"
+    date = _crossover_date(which)
     # Checked HERE, once, because every payback token reads this one helper
     # and prints the year into a sentence about when the array pays for
     # itself. A nan year published "on pace to pay for itself by fall nan";
     # _paid_off also COMPARES it against today, and a nan loses every
     # comparison silently.
-    year, fraction = _figures(
+    year, _fraction = _figures(
         token, "when the array's cumulative value crosses its cost",
         **{f"crossover_{which}_year": c["year"],
            f"crossover_{which}_fraction_through_year": c["fraction_through_year"]})
-    month = _fraction_to_month(fraction)
-    return _season_for_month(month), year, month
+    if date is None:
+        return None, year, None
+    return _season_for_month(date.month), year, date.month
 
 
 def _crossover_shortfall(which):
@@ -4587,13 +4616,88 @@ def _crossover_shortfall(which):
     return cumulative, shortfall, _long_date(_as_date(c["data_through"]))
 
 
+def _crossover_margin(which):
+    """(cumulative_usd, margin_usd, data_through date) for a REACHED target:
+    how far the cumulative value stands above the target when the data ends."""
+    c = _crossover_state(which)
+    token = f"crossover.{which}"
+    if not c["reached"]:
+        raise SystemExit(f"report_tokens: {token} is not reached; it has no margin")
+    for key in ("cumulative_usd", "margin_usd", "target_usd", "data_through"):
+        if key not in c:
+            raise SystemExit(f"report_tokens: {token} in data/lifetime_payback.json is "
+                             f"reached and states no {key}")
+    cumulative, margin, target = _amounts(
+        token, "how far the array's cumulative value stands above its cost",
+        **{f"crossover_{which}_cumulative_usd": c["cumulative_usd"],
+           f"crossover_{which}_margin_usd": c["margin_usd"],
+           f"crossover_{which}_target_usd": c["target_usd"]})
+    if margin < 0 or abs(cumulative - target - margin) > 1:
+        raise SystemExit(f"report_tokens: {token} states a margin of {margin} "
+                         f"with {cumulative} against {target}")
+    return cumulative, margin, _as_date(c["data_through"])
+
+
+# A crossing is a NEAR-TIE when the margin above the cost at the end of the
+# data is worth less than this many days of the crossing year's average
+# modeled daily value. Inside that band the result turns on a day or two of
+# production, so it states a margin and establishes no recovery date.
+NEAR_TIE_DAYS = 2
+
+
+def _crossover_daily_value(which):
+    """Average modeled value per day of data in the crossing year, from the
+    artifact's own year row, or None where the crossing year is not the year
+    the data ends in (a full earlier year is not a near-tie question)."""
+    c = _crossover_state(which)
+    lp = _json("lifetime_payback.json")
+    _cumulative, _margin, through = _crossover_margin(which)
+    if c["year"] != through.year:
+        return None
+    rows = [y for y in lp["years"] if y["year"] == through.year]
+    if len(rows) != 1:
+        raise SystemExit("report_tokens: data/lifetime_payback.json has no single year row "
+                         f"for {through.year}, the year its data ends in")
+    value = _amounts(f"crossover.{which}", "the value of the year the data ends in",
+                     **{f"years_{through.year}_value_usd": rows[0]["value_usd"]})[0]
+    days = (through - dt.date(through.year, 1, 1)).days + 1
+    if value <= 0:
+        raise SystemExit(f"report_tokens: the {through.year} row of "
+                         "data/lifetime_payback.json carries no positive value")
+    return value / days
+
+
+def _crossover_margin_days(which):
+    """The margin of a reached target in days of average modeled value, or
+    None where _crossover_daily_value has none."""
+    daily = _crossover_daily_value(which)
+    if daily is None:
+        return None
+    return _crossover_margin(which)[1] / daily
+
+
+def _gross_near_tie():
+    """Whether the gross cost is reached by a margin worth less than
+    NEAR_TIE_DAYS days of production."""
+    if not _gross_reached():
+        return False
+    days = _crossover_margin_days("gross")
+    return days is not None and days < NEAR_TIE_DAYS
+
+
+def _days_words(count):
+    words = {0: "no", 1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
+             7: "seven", 8: "eight", 9: "nine"}
+    return f"{words.get(count, count)} day{'' if count == 1 else 's'}"
+
+
 def _gross_reached():
     return _crossover_state("gross")["reached"]
 
 
 def _paid_off(ctx):
     """Whether the crossover has already happened as of the system clock.
-    A target the model does not reach has not happened. For a reached one,
+    A target the model does not reach has not happened. For a dated one,
     compares (year, MONTH) -- both numeric -- never (year, season-name):
     a review caught the previous version comparing season NAMES as
     strings when years were equal ("fall" < "summer" is alphabetically TRUE,
@@ -4604,11 +4708,14 @@ def _paid_off(ctx):
     monthly, not daily, so within the current month there is no way to know
     whether the crossover fell before or after "today", and CLAUDE.md
     section 0 records an event only after it has definitely happened, never
-    on the strength of "sometime this month, probably.\""""
+    on the strength of "sometime this month, probably." A crossing with no
+    date has only a year: it has happened once that year is over."""
     if not _gross_reached():
         return False
     season, year, month = _crossover_season_year("gross")
     today = dt.date.today()
+    if month is None:
+        return year < today.year
     return (year, month) < (today.year, today.month)
 
 
@@ -4620,10 +4727,25 @@ def _gross_cost(token):
 def _payback_status_short(ctx):
     if not _gross_reached():
         return "Recovery not reached"
+    if _gross_near_tie():
+        return "Near-tie at gross cost"
+    season, year, _ = _crossover_season_year("gross")
     if _paid_off(ctx):
         return "Modeled recovery"
-    season, year, _ = _crossover_season_year("gross")
+    if season is None:
+        return f"Modeled recovery in {year}"
     return f"Modeled recovery near {season} {year}"
+
+
+def _gross_crossing_day():
+    """(long date of the crossing, words for how long before the data ends)
+    for a DATED gross crossing."""
+    date = _crossover_date("gross")
+    _cumulative, _margin, through = _crossover_margin("gross")
+    before = (through - date).days
+    when = ("the last day of the data" if before == 0
+            else f"{_days_words(before)} before the data ends")
+    return _long_date(date), when
 
 
 def _payback_card_label(ctx):
@@ -4633,6 +4755,14 @@ def _payback_card_label(ctx):
         return (f"Cumulative value reaches ${cumulative:,.0f} of the ${cost:,.0f} gross "
                 f"cost by {through}")
     season, year, _ = _crossover_season_year("gross")
+    if _gross_near_tie():
+        cumulative, margin, through = _crossover_margin("gross")
+        return (f"Cumulative value reaches ${cumulative:,.0f} by {_long_date(through)}, "
+                f"${margin:,.0f} above the ${cost:,.0f} gross cost; no recovery date is "
+                "established")
+    if season is None:
+        return (f"${cost:,.0f} gross cost reaches modeled recovery during {year}; the date "
+                "is not determined")
     return f"${cost:,.0f} gross cost reaches modeled recovery ~{season} {year}"
 
 
@@ -4642,7 +4772,14 @@ def _s11_verdict_short(ctx):
         return ("the model does not reach recovery of the gross solar installation "
                 f"cost by {through}")
     season, year, _ = _crossover_season_year("gross")
+    if _gross_near_tie():
+        _cumulative, margin, through = _crossover_margin("gross")
+        return ("the model reaches the gross solar installation cost with a "
+                f"${margin:,.0f} margin by {_long_date(through)}, a near-tie")
     verb = "estimates" if _paid_off(ctx) else "projects"
+    if season is None:
+        return (f"the model {verb} recovery of the solar installation cost during {year}; "
+                "the date is not determined")
     return f"the model {verb} recovery of the solar installation cost around {season} {year}"
 
 
@@ -4654,7 +4791,23 @@ def _payback_headline(ctx):
                 f"the data. Modeled value reaches ${cumulative:,.0f} by {through}, "
                 f"${shortfall:,.0f} short.")
     season, year, _ = _crossover_season_year("gross")
+    if _gross_near_tie():
+        cumulative, margin, through = _crossover_margin("gross")
+        days = round(_crossover_margin_days("gross"))
+        worth = ("less than one day" if days == 0 else f"about {_days_words(days)}")
+        tail = (f"stands ${margin:,.0f} above it on {_long_date(through)}. That margin is "
+                f"{worth} of modeled production value "
+                f"(${_crossover_daily_value('gross'):,.0f} a day in {through.year}): a "
+                "near-tie, not an established recovery date.")
+        if season is None:
+            return f"The model reaches the ${cost:,.0f} gross cost during {year} and {tail}"
+        day, when = _gross_crossing_day()
+        return (f"The model first reaches the ${cost:,.0f} gross cost on {day}, {when}, "
+                f"and {tail}")
     verb = "estimates" if _paid_off(ctx) else "projects"
+    if season is None:
+        return (f"The model {verb} recovery of the ${cost:,.0f} gross cost during {year}. "
+                "The date within that year is not determined.")
     return f"The model {verb} recovery of the ${cost:,.0f} gross cost around {season} {year}."
 
 
@@ -4666,7 +4819,9 @@ _tok("MONTHLY_COST_EXCLUDED_FIXED", kind="data_json", file="irreducible_bill.jso
 _tok("MONTHLY_COST_EXCLUDED_NBC", kind="data_json", file="irreducible_bill.json",
      path=("baseline_floor", "non_bypassable_usd"), fmt="usd2")
 
-_PAYBACK_SOURCES = ["data/lifetime_payback.json:crossover.gross", "system clock"]
+_PAYBACK_SOURCES = ["data/lifetime_payback.json:crossover.gross",
+                    "data/lifetime_payback.json:years (the value of the year the data ends in)",
+                    "system clock"]
 _tok("PAYBACK_STATUS_SHORT", kind="derived", get=_payback_status_short,
      sources=_PAYBACK_SOURCES)
 _tok("PAYBACK_CARD_LABEL", phrase=True, kind="derived", get=_payback_card_label,
@@ -10623,7 +10778,7 @@ for _name, _fn, _path in (
 #
 # EVERY CLAIM IS CHECKED AGAINST ITS OPERANDS (review 4 finding 11). A label
 # in the record ("the furnace costs less", "this case changes sign", "the
-# paybacks cross at 16.7%", "within the useful life") is printed only after
+# paybacks cross at a stated share", "within the useful life") is printed only after
 # this module recomputes it from the numbers the same record holds: install
 # cost, annual saving, payback years. A label its operands contradict is
 # refused by name, so one corrupt field cannot reverse a sentence.
@@ -10865,7 +11020,11 @@ _SHARE_SLACK = 0.005   # half a displayed tenth of a percent of share
 
 
 def _share_text(share):
-    return f"{round(share * 100, 1):g}%"
+    """A share as a percentage to one decimal ("64.0%"). Only a share that is a
+    whole percentage in the record itself prints without the decimal ("100%"),
+    so a rounded 64.04% cannot read as an exact 64%."""
+    pct = share * 100
+    return f"{pct:.0f}%" if abs(pct - round(pct)) < 1e-9 else f"{pct:.1f}%"
 
 
 def _join_and(items):

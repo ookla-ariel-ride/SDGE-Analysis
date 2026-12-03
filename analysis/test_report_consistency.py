@@ -1138,11 +1138,22 @@ def case_all_electric_endgame_section_matches_the_artifact():
     assert round((unplaced["regression_heating_therms_yr"]
                   - unplaced["allocated_heating_therms_yr"]) * 100) == round(
         unplaced["not_allocated_therms_yr"] * 100), unplaced
+    no_statement, clipped = (unplaced["of_which_placed_on_no_statement_therms_yr"],
+                             unplaced["of_which_clipped_to_billed_therms_yr"])
+    assert round(no_statement * 100) + round(clipped * 100) == round(
+        unplaced["not_allocated_therms_yr"] * 100), unplaced
+    clipped_dates = [_lifetime_long_date(d) for d in unplaced["clipped_statements"]]
+    assert len(clipped_dates) > 1, clipped_dates
+    clipped_on = (f"the statements dated {', '.join(clipped_dates[:-1])} and "
+                  f"{clipped_dates[-1]},")
     residual_sentences = (
-        f"The allocation leaves {unplaced['not_allocated_therms_yr']:g} of the regression's "
-        f"{unplaced['regression_heating_therms_yr']:g} heating therms/yr with neither "
-        "conversion. Those therms carry no statement and no rate, so their dollar value is "
-        "not determined. Separately, the statements' printed charges of "
+        f"The allocation places {unplaced['allocated_heating_therms_yr']:.2f} of the "
+        f"regression's {unplaced['regression_heating_therms_yr']:g} heating therms/yr on "
+        f"statements and leaves {unplaced['not_allocated_therms_yr']:.2f} with neither "
+        f"conversion. Of those, {no_statement:.2f} reach no statement: a daily cap holds each "
+        "day's heating to that day's metered therms less the floor. The other "
+        f"{clipped:.2f} are clipped on {clipped_on} whose billed therms are all allocated "
+        "already. No dollar value is determined for either part.</p>\n<p>Separately, the statements' printed charges of "
         f"${residual['printed_charges_usd']:,.2f} exceed the modeled joint gas saving of "
         f"${residual['modeled_joint_gas_saving_usd']:,.2f} by "
         f"${residual['residual_usd']:,.2f}/yr. That residual is the ${still_billed:,.2f} of "
@@ -2330,30 +2341,86 @@ def case_irreducible_bill_figures_match_the_artifact():
     return "the §7 irreducible-bill-floor paragraphs match irreducible_bill.json"
 
 
-def _lifetime_payback_box_checks(lp):
-    """The strings the §11 recommendation box must carry, from the artifact.
+def _lifetime_long_date(text):
+    d = dt.date.fromisoformat(text)
+    return f"{d.strftime('%b')} {d.day}, {d.year}"
 
-    Each cost target is stated in the state the artifact gives it: a reached
-    target with its year and fraction, an unreached one with the cumulative
-    value, the shortfall and the last production date. The sensitivity without
-    the assumed March/April midday window is stated the same way."""
-    def long_date(text):
-        d = dt.date.fromisoformat(text)
-        return f"{d.strftime('%b')} {d.day}, {d.year}"
+
+def _lifetime_margin_days(lp, c):
+    """(margin in days of average modeled value, that daily value) for a target
+    crossed in the year the data ends in; (None, None) for an earlier year."""
+    through = dt.date.fromisoformat(c["data_through"])
+    if c["year"] != through.year:
+        return None, None
+    row, = [y for y in lp["years"] if y["year"] == through.year]
+    daily = row["value_usd"] / ((through - dt.date(through.year, 1, 1)).days + 1)
+    return c["margin_usd"] / daily, daily
+
+
+_DAY_WORDS = {1: "one day", 2: "two days", 3: "three days"}
+
+
+def _lifetime_payback_box_checks(lp, audit):
+    """The strings the §11 recommendation box must carry, from the artifacts.
+
+    Each cost target is stated in the state the artifact gives it. An unreached
+    target carries the cumulative value, the shortfall and the last production
+    date. A reached one carries its year and the share of that year's
+    production at the crossing; it carries a calendar date only where the
+    artifact dates it, and where the artifact records a null date the box must
+    say that the season is not determined. A gross cost reached by less than
+    two days of the year's average daily value must be called a near-tie, with
+    the margin, the crossing day and the margin in days. The sensitivity
+    without the assumed March/April midday window is stated the same way."""
+    long_date = _lifetime_long_date
 
     def target(c, cost_label):
-        if c["reached"]:
-            return [f"${c['target_usd']:,} {cost_label}", str(c["year"]),
-                    f"{round(c['fraction_through_year'] * 100)}% through that year's production"]
-        return [f"does not reach recovery of the ${c['target_usd']:,} {cost_label}",
-                f"reaches ${c['cumulative_usd']:,} by {long_date(c['data_through'])}, "
-                f"${c['shortfall_usd']:,} short"]
+        if not c["reached"]:
+            return [f"does not reach recovery of the ${c['target_usd']:,} {cost_label}",
+                    f"reaches ${c['cumulative_usd']:,} by {long_date(c['data_through'])}, "
+                    f"${c['shortfall_usd']:,} short"]
+        out = [f"${c['target_usd']:,} {cost_label}"]
+        if c["date"] is None:
+            out += [f"during {c['year']}, {round(c['fraction_through_year'] * 100)}% through "
+                    "that year's production", "the season is not determined"]
+        else:
+            out.append(f"on {long_date(c['date'])}")
+        return out
 
+    gross = lp["crossover"]["gross"]
     sens = lp["sensitivity_without_march_april_midday"]
-    gross_alt = sens["crossover"]["gross"]
+    gross_alt, net_alt = sens["crossover"]["gross"], sens["crossover"]["net_itc"]
     checks = [f"${lp['invoice_usd']:,}"]
-    checks += target(lp["crossover"]["gross"], "gross cost")
+    checks += target(gross, "gross cost")
     checks += target(lp["crossover"]["net_itc"], "net cost")
+    if gross["reached"]:
+        days, daily = _lifetime_margin_days(lp, gross)
+        if days is not None and days < 2:
+            before = (dt.date.fromisoformat(gross["data_through"])
+                      - dt.date.fromisoformat(gross["date"])).days
+            checks += [
+                (f"{_DAY_WORDS[before]} before the data ends, and stands "
+                 f"${gross['margin_usd']:,} above it on {long_date(gross['data_through'])}"),
+                ("That margin is "
+                 + ("less than one day" if round(days) == 0 else f"about {_DAY_WORDS[round(days)]}")
+                 + f" of modeled production value (${daily:,.0f} a day in {gross['year']}): a "
+                 "near-tie, not an established recovery date."),
+                f"Cumulative modeled value is ${gross['cumulative_usd']:,}.",
+            ]
+            change = lp.get("tou_change")
+            fits = sorted(audit["midday_sop_changeover"]["indistinguishable_days"])
+            if change and change["year"] == gross["year"] and len(fits) > 1:
+                first, last = (dt.date.fromisoformat(d) for d in (fits[0], fits[-1]))
+                assert fits == [str(first + dt.timedelta(n)) for n in range(len(fits))], fits
+                assert change["date"] == audit["midday_sop_changeover"]["configured"]
+                half = (last - first).days / 2
+                assert half == int(half) and str(first + dt.timedelta(int(half))) == change["date"]
+                checks.append(
+                    f"the {long_date(change['date'])} tariff change fits "
+                    + ", ".join(f"{d.strftime('%b')} {d.day}" for d in
+                                (first + dt.timedelta(n) for n in range(len(fits) - 1)))
+                    + f" and {last.strftime('%b')} {last.day} equally well, so the change day "
+                    f"is known only to within {_DAY_WORDS[int(half)]}")
     checks += [
         f"${lp['nosolar_bill_usd']:,} without solar",
         (f"or ${lp['blended_new_tou']:.2f} per kWh. Under the pre-2026 TOU structure, "
@@ -2361,12 +2428,25 @@ def _lifetime_payback_box_checks(lp):
         (f"the pre-2026 blended value is ${sens['blended_old_tou']:.2f} per kWh and "
          f"cumulative value reaches ${sens['cumulative_usd']:,} by "
          f"{long_date(lp['data_through'])}"),
-        (f"That case crosses the gross cost during {gross_alt['year']}" if gross_alt["reached"]
-         else "That case does not reach the gross cost either"),
     ]
-    if gross_alt["reached"] != lp["crossover"]["gross"]["reached"]:
+    if gross_alt["reached"]:
+        when = f", on {long_date(gross_alt['date'])}" if gross_alt.get("date") else ""
+        checks.append(f"That case crosses the gross cost during {gross_alt['year']}{when}")
+    else:
+        checks.append("That case does not reach the gross cost either")
+    if net_alt["reached"]:
+        checks.append(f"crosses the net cost during {net_alt['year']}, "
+                      f"{round(net_alt['fraction_through_year'] * 100)}% through that year's "
+                      "production")
+    if (gross_alt["reached"], gross_alt.get("date")) != (gross["reached"], gross.get("date")):
         checks.append("the gross break-even date is not determined")
     return checks
+
+
+def _lifetime_payback_box(html):
+    m = re.search(r'<h2 id="s11">.*?(<div class="rec">.*?</div>)', html, re.S)
+    assert m, "§11 lifetime-payback recommendation box not found in index.html"
+    return m.group(1)
 
 
 def case_lifetime_payback_recovered_figures_match_the_artifact():
@@ -2377,24 +2457,73 @@ def case_lifetime_payback_recovered_figures_match_the_artifact():
     lp_path = ROOT / "data" / "lifetime_payback.json"
     assert lp_path.exists(), f"{lp_path} is committed public data and must exist"
     lp = json.loads(lp_path.read_text())
+    audit = json.loads((ROOT / "data" / "tou_audit_summary.json").read_text())
 
-    m = re.search(r'<div class="rec"><p>The model (?:does not reach|estimates|projects) '
-                  r'recovery of the \$[\d,]+ gross.*?</div>', HTML, re.S)
-    assert m, "§11 lifetime-payback recommendation box not found in index.html"
-    box = m.group(0)
-    for value in _lifetime_payback_box_checks(lp):
+    box = _lifetime_payback_box(HTML)
+    for value in _lifetime_payback_box_checks(lp, audit):
         assert value in box, f"§11 lifetime-payback box: {value!r} not found in it"
 
-    # The guard follows the artifact's state: a box that still dates a target
-    # the artifact does not reach must fail, and so must one that keeps the
-    # old shortfall after the artifact reaches the target.
+    # No season without a date (issue #321). A target the artifact does not
+    # date may not be given a season anywhere in the box, the heading, the
+    # summary or the card.
+    undated = [name for name, c in lp["crossover"].items()
+               if c["reached"] and c["date"] is None]
+    def seasoned(text):
+        return re.search(r"(?:break-even|recovery|crosses?[^.]{0,60}?) (?:in|around|near|~)\s?"
+                         r"(?:spring|summer|fall|winter) \d{4}", text)
+
+    if undated:
+        m = seasoned(_figure_text_321(HTML))
+        assert m is None, (
+            "the page gives a season to a crossing the artifact does not date "
+            f"({', '.join(undated)}): {m.group(0)!r}")
+
+    # The guard follows the artifact's state. Each mutant is the artifact in
+    # another state; the box as published must fail against it.
+    def fails(doc):
+        return any(v not in box for v in _lifetime_payback_box_checks(doc, audit))
+
+    mutants = {}
+    gross = lp["crossover"]["gross"]
     flipped = json.loads(json.dumps(lp))
-    flipped["crossover"]["gross"] = {"reached": True, "target_usd": lp["invoice_usd"],
-                                     "year": 2025, "fraction_through_year": 0.73}
-    if not lp["crossover"]["gross"]["reached"]:
-        assert any(v not in box for v in _lifetime_payback_box_checks(flipped)), (
-            "the box passed against an artifact that reaches the gross cost")
-    return "the §11 lifetime-payback recommendation box matches lifetime_payback.json"
+    if gross["reached"]:
+        flipped["crossover"]["gross"] = {
+            "reached": False, "target_usd": lp["invoice_usd"],
+            "cumulative_usd": lp["invoice_usd"] - 232, "shortfall_usd": 232,
+            "margin_usd": -232, "data_through": lp["data_through"]}
+        mutants["a gross cost the artifact does not reach"] = flipped
+        wider = json.loads(json.dumps(lp))
+        wider["crossover"]["gross"].update(margin_usd=gross["margin_usd"] + 1,
+                                           cumulative_usd=gross["cumulative_usd"] + 1)
+        mutants["a different margin"] = wider
+        if gross["date"] is not None:
+            earlier = json.loads(json.dumps(lp))
+            day = dt.date.fromisoformat(gross["date"]) - dt.timedelta(1)
+            earlier["crossover"]["gross"]["date"] = str(day)
+            mutants["a different crossing day"] = earlier
+    else:
+        flipped["crossover"]["gross"] = {
+            "reached": True, "target_usd": lp["invoice_usd"], "year": 2025,
+            "fraction_through_year": 0.73, "date": None,
+            "cumulative_usd": lp["invoice_usd"] + 5000, "margin_usd": 5000,
+            "data_through": lp["data_through"]}
+        mutants["a gross cost the artifact reaches"] = flipped
+    net = json.loads(json.dumps(lp))
+    net["crossover"]["net_itc"]["fraction_through_year"] = round(
+        1 - lp["crossover"]["net_itc"]["fraction_through_year"], 2)
+    mutants["a different share of the net-cost year"] = net
+    for why, doc in mutants.items():
+        assert fails(doc), f"the §11 box passed against {why}"
+    if undated:
+        for old, new in (("places break-even during 2024", "places break-even in fall 2024"),
+                         ("reaches modeled break-even during 2024",
+                          "reaches modeled break-even in fall 2024")):
+            assert HTML.count(old) == 1, f"mutation site is not unique on the page: {old!r}"
+            assert seasoned(_figure_text_321(HTML.replace(old, new))), (
+                f"the season guard passed with {old!r} changed to {new!r}")
+    return ("the §11 lifetime-payback recommendation box matches lifetime_payback.json: each "
+            "target in its own state, no season for an undated crossing, and "
+            f"{len(mutants)} other artifact states each fail it")
 
 
 def case_nem3_grandfathering_section_matches_the_artifact():
@@ -9066,8 +9195,14 @@ def _issue_321_ledger_production_and_plan_expectations():
     fees = rv["cip_adder_usd"] + rv["state_surcharge_tax_usd"]
     assert gap < 0 < fees, "the fees no longer act against the gap"
     assert rv["window_effect"] < 0 and rv["generation_tou_window_effect"] < 0
+    out.append(("pricing-window share of the gap",
+                f"A different pricing window explains about {rv['window_effect'] / gap * 100:.0f}%."))
+    out.append(("generation difference, cause not isolated",
+                f"A further {rv['generation_tou_window_effect'] / gap * 100:.0f}% is a "
+                "billed-versus-modeled generation difference, including a delivery and PCIA "
+                "netting term. Its cause is not isolated, and the share that TOU window shape "
+                "causes is not determined."))
     out.append(("opposite-sign generation fees",
-                f"A different pricing window explains about {rv['window_effect'] / gap * 100:.0f}%. "
                 f"Two small generation fees, about {fees / -gap * 100:.0f}% of the gap, act in "
                 "the opposite direction."))
     out.append(("unmodeled generation charges, bill fact",
@@ -9331,7 +9466,8 @@ def _without_first(html, text, span):
 # here from its artifact with this file's own formatting.
 # ---------------------------------------------------------------------------
 def _share_321(share):
-    return f"{round(share * 100, 1):g}%"
+    pct = share * 100
+    return f"{pct:.0f}%" if abs(pct - round(pct)) < 1e-9 else f"{pct:.1f}%"
 
 
 def _and_321(items):
@@ -9862,10 +9998,10 @@ def _limit_rows_321():
              _rx_321(schedule_cases + r"\s*<p>.*?</p>\s*(<p>.*?</p>)", 1),
              "the uniform-schedule net present value"),
             ("unallocated heating therms/dollar value",
-             _rx_321(r"<p>The allocation leaves .*?</p>"),
-             "so their dollar value is not determined"),
+             _rx_321(r"<p>The allocation places .*?</p>"),
+             "No dollar value is determined for either part."),
             ("joint residual/not the unallocated therms",
-             _rx_321(r"<p>The allocation leaves .*?</p>"),
+             _rx_321(r"<p>Separately, the statements' printed charges .*?</p>"),
              "It is not the value of the unallocated heating therms."),
             ("gas summary/statement dollars", _rx_321(r"<p>The \d+ statements in the annual gas "
                                                       r"baseline.*?</p>"),
@@ -10100,6 +10236,8 @@ Hypothetical extra-export credit	Hypothetical extra-export credit
 Hypothetical extra-export credit	Hypothetical extra-export credit
 If an AC replacement is already due, the furnace	That crossover ranks standalone paybacks; it does not establish an installation order.
 If an AC replacement is already due, the furnace	The installation order is also not determined at any illustrated share, because the record lacks the installation dates, a discount rate and the decision objective.
+If the 30% federal ITC was claimed, the $26,492 	No dated daily production covers 2024, so the season is not determined.
+If the 30% federal ITC was claimed, the $26,492 	Qualification of 2019 systems does not establish that the household claimed it.
 Inverters: 30 × Enphase IQ7X microinverters (IQ7	A peak below the nameplate ceiling does not establish annual clipping loss
 Is the service voltage within specification, and	Formal compliance and causal energy or dollar loss remain not determined.
 Keep healthy panels and microinverters unless fa	A proposed addition also needs a clear tariff treatment: the model values the existing NEM 2.0 grandfathering at $2,106 to $2,458/yr before settlement.
@@ -10130,7 +10268,7 @@ On the furnace's standalone install-cost basis, 	The installation order is not d
 On the matched June 2026 basis, the installation	On the matched June 2026 basis, the installation order is not determined, because the record lacks the installation dates, a discount rate and the decision objective.
 On the matched June 2026 basis, the installation	Two illustrative sequences price each appliance as the final step.
 On the matched June 2026 basis, with $379.86 of 	It is not a forecast; the better predictor of a future year is not determined.
-On the unverified 100%-water-heater-share basis,	On the unverified 100%-water-heater-share basis, both installations cost $18,729 and jointly save $203.53/yr, a 92.0-year simple payback.
+On the unverified 100%-water-heater-share basis,	On the unverified 100%-water-heater-share basis, both installations cost $18,729 and jointly save $203.91/yr, a 91.8-year simple payback.
 On the unverified 100%-water-heater-share basis,	That basis applies one June 2026 gas price to winter therms and is not a forecast.
 One Powerwall 3 then adds $2,378/yr, for about 6	Installed payback is not determined until a supported connection has a quote.
 One Powerwall 3 then adds $2,378/yr, for about 6	The seven-input uncertainty model repays within the 10-year warranty on every tested draw, conditional on its stated assumptions.
@@ -10172,7 +10310,7 @@ Supporting costs: assumed complete prices and ad	Supporting costs: assumed compl
 Supporting operation: controls, output ratings a	Supporting operation: controls, output ratings and connection assumptions
 Supporting prices: component sources and assumed	Supporting prices: component sources and assumed US premiums
 Tesla Powerwall 3 (PW3): 11.5 kW discharge capac	The assumed cost difference is roughly −$1,500; the −$270/yr savings difference belongs to the on-peak-only table above.
-The $135.97 interval-based saving is $69.03/yr b	The split of the gap between those differences is not determined.
+The $136.35 interval-based saving is $68.65/yr b	No matched calculation changes one input at a time between the two, so the split of the gap between those differences is not determined.
 The $4,901 modeled annual balance before settlem	It is not a payable bill, and the settled amount is not determined.
 The $4,901 modeled annual balance before settlem	The $4,901 modeled annual balance before settlement already includes $289.60 of fixed daily charges, 5.9% of that balance.
 The 2024 statement applies $128.39 of NEM genera	Its cause is not established.
@@ -10187,7 +10325,6 @@ The Balco Transfer Hub manual supports the Europ	The Delta Pro Ultra X pairing, 
 The DSGS backtest models one revenue route; curr	Household acceptance, net savings, NEM treatment, and dispatch terms remain undetermined (checked October 22, 2026).
 The Delta rows are separate storage alternatives	Battery-only SB 868 qualification remains undetermined.
 The TOU-DR-P wildcard is a separate interval-val	The TOU-DR-P wildcard is a separate interval-valued screen with assumed event dates.
-The allocation leaves 63.95 of the regression's 	Those therms carry no statement and no rate, so their dollar value is not determined.
 The alternative excludes SDG&E's Generation comp	Credit banks, forfeiture of unused credits, bill floors and net surplus compensation are not modeled, so the settled value is not determined.
 The archived October 2025 year-to-date NEM ledge	The archived October 2025 year-to-date NEM ledger amounts are arithmetically consistent: $1,005.31 charges less $492.91 credits equals $512.40.
 The archived October 2025 year-to-date NEM ledge	They are an archived record; no committed bill artifact reproduces them.
@@ -10195,12 +10332,15 @@ The archived microinverter sample shows no susta	The archived microinverter samp
 The assumed, uncited 20% reserve applies only du	The assumed, uncited 20% reserve applies only during declared event hours.
 The backtest covers only a partial 2025 season. 	A full-season or annual figure is not determined.
 The battery payback above excludes virtual power	This backtest covers a partial season, and household enrollment remains undetermined.
+The bill analysis assigns about 4.5% of the gap 	Its cause is not isolated, and the share that TOU window shape causes is not determined.
 The bill analysis assigns about 4.5% of the gap 	The rest remains undetermined.
 The cadence estimates in data/extra_results.json	Their archived dates and dollar values do not establish an optimum or purchase recommendation.
 The charging-source and stress cases use a separ	The NBT sensitivity prices signed balances before settlement.
 The conversion assumes an existing furnace effic	The 78% assumption therefore favors the heat pump.
 The conversion assumes an existing furnace effic	The assumption matches the CZ7 study below and the historical federal minimum.
-The district-based exposure estimate is 1–2.5 ou	At an assumed $25–100/h household outage cost, expected resilience value is ~$40–250/yr.
+The crossing date depends on one assumed window.	No audited statement tests the window, so the gross break-even date is not determined.
+The crossing date depends on one assumed window.	The crossing date depends on one assumed window.
+The district-based exposure estimate is 1–2.5 ou	At an assumed $25–100/h household outage cost, expected resilience value is $25–250/yr: 1 hour at $25 to 2.5 hours at $100.
 The district-based exposure estimate is 1–2.5 ou	These assumptions frame a preference purchase; they do not establish this home's future outages.
 The dryer and cooking benchmark high ends total 	Those assumptions conflict with each other.
 The equipment below is installed. Battery config	Battery configurations elsewhere in this report are hypothetical.
@@ -10213,16 +10353,14 @@ The free-change saving is an unrestricted compli	Installed payback is not determ
 The free-change saving is an unrestricted compli	The free-change saving is an unrestricted compliance scenario: the model applies no trip deadline and no vehicle-availability check.
 The free-change saving is an unrestricted compli	The saving from a specific charging schedule with actual departures is not determined.
 The full case takes 911.0 kWh from on-peak, 312.	The dollar share of each time band is not determined, and kWh shares are not dollar shares.
-The gross result depends on one assumed window. 	No audited statement tests the window, so the gross break-even date is not determined.
-The gross result depends on one assumed window. 	The gross result depends on one assumed window.
 The heating-degree-day regression assigns up to 	Its actual share is not determined. modeled · HDD regression modeled
 The high ends together exceed the entire floor, 	The table therefore gives three illustrative water-heater shares at central UEF 3.88 with uniform electricity timing.
 The hypothetical battery models $97–$213 over th	The hypothetical battery models $97–$213 over the covered partial season, depending on its aggregation schedule.
 The legal evidence explains the qualifying PV ex	Export compensation and future account treatment remain undetermined.
-The lifetime model stops $232 short of gross sol	Future cleaning payback and cadence remain undetermined (§12).
+The lifetime model reaches the gross solar cost 	Future cleaning payback and cadence remain undetermined (§12).
+The lifetime model reaches the gross solar cost 	If the 30% ITC was claimed, the model places break-even during 2024; the season is not determined.
 The meter's 1am to 5am import floor has a median	The full quiet-night account prices the same assumption a second way and explains the difference.
 The model assumes access to whole-meter load. Ac	New exports receiving NEM credit remain a hypothetical pricing case.
-The model does not reach recovery of the $37,845	Qualification of 2019 systems does not establish that the household claimed it. measured · 5/2024–6/2026
 The model keeps charging sources, losses, standb	Added PV follows the existing production shape; it is not a measured balcony placement.
 The model values NEM 2.0 grandfathering at $2,10	This is a pre-settlement scenario value: the difference between two modeled annual totals.
 The modeled policy captures 96.9% of the maximum	The modeled policy captures 96.9% of the maximum under these assumptions.
@@ -10241,7 +10379,7 @@ The principal case combines SDG&E Delivery and G	This assumption has sources, bu
 The remaining −$1,236.21, about 76.3% of the gap	That alignment does not establish its cause.
 The remaining −$1,236.21, about 76.3% of the gap	The remaining −$1,236.21, about 76.3% of the gap, is not determined.
 The saved SAM8760 load series totals 29,857 kWh,	The export does not establish where its sensor sits or whether it uses an independent instrument.
-The separate flat-price midday-timer calculation	No run changes one of these at a time, so the split of the gap is not determined.
+The separate flat-price midday-timer calculation	No matched calculation moves from one estimate to the other one input at a time, so the split of the gap is not determined.
 The shared-cap comparison uses the same post-fre	A quoted product must support its assumed load access and schedule.
 The study also prices unchanged physical flows u	The study also prices unchanged physical flows under current NBT assumptions.
 The summer battery chart combines a hypothetical	The summer battery chart combines a hypothetical price-aware battery with the measured grid profile.
@@ -10726,6 +10864,27 @@ def _spread_post_break_321(season):
     return _data_321("tou_spread.json")["delivery_spread"][season]["post_break"]
 
 
+def _resilience_range_321():
+    """(lowest outage cost, highest outage cost, highest resilience value) as
+    printed, from the exposure and outage-cost ranges that
+    research/extended-research-notes.md records. The lowest resilience value
+    is the lowest exposure at the lowest cost; the page states it as the
+    product, and the case below checks both products against the page."""
+    note = (ROOT / "research" / "extended-research-notes.md").read_text()
+    hours = re.search(r"~(\d+(?:\.\d+)?)–(\d+(?:\.\d+)?) outage-hours/yr", note)
+    cost = re.search(r"\(\$(\d+)–(\d+)/h\)", note)
+    assert hours and cost, "the research note no longer states the exposure and outage-cost ranges"
+    h_lo, h_hi = (float(v) for v in hours.groups())
+    c_lo, c_hi = (float(v) for v in cost.groups())
+    assert f"<b>{h_lo:g}–{h_hi:g} outage-hours/yr</b>" in HTML, "the page's exposure range"
+    assert f"${c_lo:g}–{c_hi:g}/h" in HTML, "the page's outage-cost range"
+    assert (f"<b>${h_lo * c_lo:g}–{h_hi * c_hi:g}/yr</b>: {h_lo:g} hour at ${c_lo:g} to "
+            f"{h_hi:g} hours at ${c_hi:g}.") in HTML, (
+        "the page's resilience-value range is not the product of its two stated input ranges")
+    assert h_lo * c_lo == c_lo, "the range's lower end and the cost's lower end share one pin"
+    return f"${c_lo:g}", f"${c_hi:g}", f"${h_hi * c_hi:g}"
+
+
 # (section, figure) -> (what it is, expected figure computed from artifacts).
 _FIGURE_PINS_321 = {
     # §5 and the Monday appendix: on-peak imports with a battery
@@ -10809,6 +10968,13 @@ _FIGURE_PINS_321 = {
     ("s6", "$18.43"): ("the opportunity-cost change with pre-staging", lambda: (
         lambda d: f"${d['prestaged_sensitivity']['opportunity_cost_usd'] - d['revenue']['reserve_20pct']['opportunity_cost_usd']:.2f}")(
             _data_321("dsgs_vpp_backtest.json"))),
+    # §6: the resilience-value range is the product of the two stated input
+    # ranges, read from the research note that records them
+    ("s6", "$25"): ("the outage cost's lower end, and the range's lower end at the exposure's "
+                    "lower end", lambda: _resilience_range_321()[0]),
+    ("s6", "$100"): ("the outage cost's upper end", lambda: _resilience_range_321()[1]),
+    ("s6", "$250"): ("the range's upper end: the exposure's upper end at the outage cost's "
+                     "upper end", lambda: _resilience_range_321()[2]),
     # packages
     ("s7", "$5,900"): ("the expansion's added cost", lambda: (
         lambda pk: f"${pk['HIGH']['cost'] - pk['MID']['cost']:,}")(
@@ -10841,10 +11007,28 @@ _FIGURE_PINS_321 = {
             _data_321("battery_plan_matrix.json")["plans"])),
     ("s4", "4.5%"): ("the rate-date share of the model gap",
                      lambda: f"{_vintage_share_321('total_vintage_effect'):.1f}%"),
-    ("s4", "17%"): ("the generation time-window share of the model gap",
+    ("s4", "17%"): ("the billed-versus-modeled generation difference, with its delivery and "
+                    "PCIA netting term, as a share of the model gap; a measured difference "
+                    "whose cause the artifact does not isolate",
                     lambda: f"{_vintage_share_321('generation_tou_window_effect'):.0f}%"),
     ("s4", "3%"): ("the pricing-window share of the model gap",
                    lambda: f"{_vintage_share_321('window_effect'):.0f}%"),
+    # §10: each term of the model-to-bill difference as a share of it
+    ("s10", "3.3%"): ("the pricing-window share of the model gap",
+                      lambda: f"{_vintage_share_321('window_effect'):.1f}%"),
+    ("s10", "16.9%"): ("the billed-versus-modeled generation difference, with its delivery "
+                       "and PCIA netting term, as a share of the model gap",
+                       lambda: f"{_vintage_share_321('generation_tou_window_effect'):.1f}%"),
+    ("s10", "0.8%"): ("the Clean Impact Plus adder as a share of the model gap",
+                      lambda: f"{_vintage_share_321('cip_adder_usd'):.1f}%"),
+    ("s10", "0.2%"): ("the state surcharge tax as a share of the model gap",
+                      lambda: f"{_vintage_share_321('state_surcharge_tax_usd'):.1f}%"),
+    ("s10", "1.6%"): ("the fixed-charge vintage share of the model gap",
+                      lambda: f"{_vintage_share_321('fixed_charge_vintage_effect'):.1f}%"),
+    ("s10", "2.9%"): ("the delivery-rate vintage share of the model gap",
+                      lambda: f"{_vintage_share_321('delivery_vintage_effect'):.1f}%"),
+    ("s10", "76.3%"): ("the undetermined remainder as a share of the model gap",
+                       lambda: f"{_vintage_share_321('residual_total'):.1f}%"),
     # §10
     ("s10", "$1,619.16"): ("the modeled total less the billed total", lambda: (
         lambda rp: f"${rp['native_window_total'] - rp['actual_total_sum']:,.2f}")(
@@ -10860,10 +11044,10 @@ _FIGURE_PINS_321 = {
                           lambda: f"{_months_321('imp', _NOV_TO_MAR_321):,.0f}kWh"),
     ("s10", "3,645kWh"): ("November to March exports",
                           lambda: f"{_months_321('exp', _NOV_TO_MAR_321):,.0f}kWh"),
-    ("s10", "$288.03"): ("the water-heater gas saving less the timed electricity increase", lambda: (
+    ("s10", "$288.00"): ("the water-heater gas saving less the timed electricity increase", lambda: (
         lambda w: f"${w['floor_savings_annual_usd'] - w['electric_cost_by_scenario']['central_3.88']['super_off_peak']['electric_cost_increase_usd']:.2f}")(
             _data_321("all_electric_endgame.json")["water_heater_conversion"])),
-    ("s10", "$69.03"): ("the interval saving's gap to the flat estimate", lambda: (
+    ("s10", "$68.65"): ("the interval saving's gap to the flat estimate", lambda: (
         f"${abs(_data_321('all_electric_endgame.json')['reconciliation']['water_heater_vs_extended_results_gas_decomposition']['gap_usd']):.2f}")),
     ("s10", "$205"): ("the flat midday-timer water-heater estimate", lambda: (
         f"${_data_321('extended_results.json')['gas_decomposition']['hpwh_saving_yr']:,}")),
@@ -10878,16 +11062,22 @@ _FIGURE_PINS_321 = {
                        lambda: f"${_data_321('lifetime_payback.json')['blended_old_tou']:.2f}"),
     ("s11", "$0.45"): ("the pre-2026 blended value without the March/April window", lambda: (
         f"${_data_321('lifetime_payback.json')['sensitivity_without_march_april_midday']['blended_old_tou']:.2f}")),
-    ("s11", "$232"): ("the gross-cost shortfall", lambda: (
-        f"${_data_321('lifetime_payback.json')['crossover']['gross']['shortfall_usd']:,}")),
-    ("s11", "$37,613"): ("cumulative value at the end of the data", lambda: (
+    ("s11", "$23"): ("the margin above the gross cost when the data ends", lambda: (
+        f"${_data_321('lifetime_payback.json')['crossover']['gross']['margin_usd']:,}")),
+    ("s11", "$16"): ("the average modeled value per day of data in the crossing year", lambda: (
+        lambda lp: f"${_lifetime_margin_days(lp, lp['crossover']['gross'])[1]:,.0f}")(
+            _data_321("lifetime_payback.json"))),
+    ("s11", "$37,868"): ("cumulative value at the end of the data", lambda: (
         f"${_data_321('lifetime_payback.json')['crossover']['gross']['cumulative_usd']:,}")),
-    ("s11", "$39,878"): ("cumulative value without the March/April window", lambda: (
+    ("s11", "$40,191"): ("cumulative value without the March/April window", lambda: (
         f"${_data_321('lifetime_payback.json')['sensitivity_without_march_april_midday']['cumulative_usd']:,}")),
     ("s11", "$26,492"): ("the cost net of the 30% credit", lambda: (
         f"${_data_321('lifetime_payback.json')['crossover']['net_itc']['target_usd']:,}")),
     ("s11", "77%"): ("how far through the year the net cost is crossed", lambda: (
         f"{_data_321('lifetime_payback.json')['crossover']['net_itc']['fraction_through_year'] * 100:.0f}%")),
+    ("s11", "52%"): ("how far through the year the net cost is crossed without the "
+                     "March/April window", lambda: (
+        f"{_data_321('lifetime_payback.json')['sensitivity_without_march_april_midday']['crossover']['net_itc']['fraction_through_year'] * 100:.0f}%")),
     ("s12", "$0.315"): ("the blended value the soiling study prices lost kWh at", lambda: (
         "$0.315" if "annual_lost_usd_at_0.315" in json.dumps(_data_321("soiling_results.json"))
         else "a different value")),
@@ -10958,8 +11148,6 @@ _FIGURE_ALLOW_321 = {
 # are listed, not excused: each is an open item until a script owns it.
 _FIGURE_UNTRACED_321 = {
     ("s10", "97.8%"): "the blended $/kWh rise; TECHNICAL.md states it, no artifact carries it",
-    ("s6", "$250"): ("the resilience-value range; no artifact carries the outage exposure, the "
-                     "outage cost or their product, and 1 h x $25 does not give the $40 lower end"),
 }
 
 
@@ -11069,6 +11257,199 @@ def case_every_prose_figure_has_a_named_source():
 
 
 CASES.append(case_every_prose_figure_has_a_named_source)
+
+
+# ---------------------------------------------------------------------------
+# A "measured" pill may not label modeled figures (issue #321).
+#
+# The inventory is a SCAN: every pill on the page whose label starts with
+# "measured", with the block it sits in. A block fails when one of its figures
+# is carried only by modeled artifacts among those its section draws on,
+# unless the pill names a committed data file that the block itself cites and
+# that is not a modeled artifact (a scoped pill: "measured · data/x.csv").
+#
+# What "modeled artifact" means here, mechanically: a data/<name>.json whose
+# generator analysis/<name>.py calls the billing engine or a dispatch
+# simulation. What this does NOT prove: an artifact with no same-named
+# generator is not classified, and a figure no cited artifact carries (a
+# figure only a token renders) is not judged. The §11 payback box is pinned
+# directly below as well, because it is the site this rule was found at.
+# ---------------------------------------------------------------------------
+_MODEL_CALL_321 = re.compile(r"\bbill_nem\(|\.bill\(|\bbill_nbt\(|\bsimulate\(|\brun_batt")
+_MEASURED_PILL_321 = re.compile(r'<span class="pill[^"]*">\s*(measured[^<]*)</span>')
+_ANY_PILL_321 = re.compile(r'<span class="pill[^"]*">[^<]*</span>')
+
+
+def _modeled_artifacts_321():
+    found = set()
+    for path in sorted((ROOT / "data").glob("*.json")):
+        script = ROOT / "analysis" / f"{path.stem}.py"
+        if script.is_file() and _MODEL_CALL_321.search(script.read_text()):
+            found.add(path.name)
+    return found
+
+
+def _measured_pill_blocks_321(html):
+    """[(section id, pill label, block html)] for every measured pill."""
+    body = _NOT_TEXT_321.sub(" ", html[html.index("<body"):])
+    found = []
+    for part in re.split(r'(?=<h2 id=")', body):
+        head = re.match(r'<h2 id="([^"]+)"', part)
+        section = head.group(1) if head else "pre"
+        for chunk in _BLOCK_BREAK_321.split(part):
+            for m in _MEASURED_PILL_321.finditer(chunk):
+                found.append((section, htmlmod.unescape(m.group(1)).strip(), chunk))
+    return found
+
+
+def _measured_pill_failures_321(html):
+    modeled = _modeled_artifacts_321()
+    cited = _section_citations_321(html)
+    for section, extra in _FIGURE_SECTION_SOURCES_321.items():
+        cited.setdefault(section, set()).update(extra)
+    failures = []
+    for section, label, chunk in _measured_pill_blocks_321(html):
+        prose = _ANY_PILL_321.sub(" ", chunk)
+        named = set(re.findall(r"data/([\w.-]+\.(?:json|csv))", label))
+        scoped = {name for name in named
+                  if name not in modeled and f"data/{name}" in prose
+                  and (ROOT / "data" / name).is_file()}
+        if scoped:
+            continue
+        for figure in _figures_in_321(_figure_text_321(prose)):
+            carriers = {name for name in cited.get(section, ())
+                        if _artifact_carries_321(figure, [name])}
+            if carriers and carriers <= modeled:
+                failures.append(
+                    f"§{section}: the pill {label!r} labels {figure}, which only modeled "
+                    f"artifacts carry ({', '.join(sorted(carriers))}), in the block that "
+                    f"opens {_figure_text_321(prose)[:_LIMIT_BLOCK_OPENING_CHARS_321]!r}")
+                break
+    return failures
+
+
+def case_no_measured_pill_labels_modeled_figures():
+    blocks = _measured_pill_blocks_321(HTML)
+    assert blocks, "the scan finds no measured pill on the page"
+    modeled = _modeled_artifacts_321()
+    assert {"lifetime_payback.json", "reprice_by_vintage.json"} <= modeled, modeled
+    failures = _measured_pill_failures_321(HTML)
+    assert not failures, "\n  " + "\n  ".join(failures)
+    # The §11 payback box, pinned: its figures come from the lifetime model,
+    # so it carries a modeled pill and no measured one.
+    box = re.match(r'<div class="rec"><p>.*?</p>', _lifetime_payback_box(HTML), re.S).group(0)
+    assert '<span class="pill y">modeled' in box, "the §11 payback paragraph has no modeled pill"
+    assert not _MEASURED_PILL_321.search(box), "the §11 payback paragraph carries a measured pill"
+    # The defect this check exists for: a measured pill in the payback box.
+    pill = '<span class="pill y">modeled · 2020–2026</span>'
+    assert box.count(pill) == 1 and HTML.count(box) == 1
+    for bad in ('<span class="pill g">measured · 5/2024–6/2026</span>',
+                '<span class="pill g">measured</span>'):
+        mutant = HTML.replace(box, box.replace(pill, bad))
+        assert any("§s11" in f for f in _measured_pill_failures_321(mutant)), (
+            f"the scan passed with {bad!r} in the §11 payback box")
+    # A scoped pill is accepted only for a file the block cites.
+    scoped = [b for b in blocks if "data/" in b[1]]
+    for section, label, chunk in scoped:
+        name = re.search(r"data/([\w.-]+)", label).group(1)
+        stripped = HTML.replace(chunk, chunk.replace(f"<code>data/{name}</code>", "the rates"))
+        if stripped != HTML and _measured_pill_failures_321(HTML.replace(
+                chunk, chunk.replace(label, "measured"))):
+            assert _measured_pill_failures_321(stripped), (
+                f"a pill scoped to data/{name} passed in a block that no longer cites it")
+    return (f"{len(blocks)} measured pills scanned from the page; none labels a figure that "
+            f"only modeled artifacts carry ({len(modeled)} artifacts classified as modeled by "
+            "their generators); a measured pill in the §11 payback box fails")
+
+
+CASES.append(case_no_measured_pill_labels_modeled_figures)
+
+
+# ---------------------------------------------------------------------------
+# A share of the model-to-bill gap may be assigned to a cause only where the
+# reprice artifact isolates that cause (issue #321).
+#
+# The inventory is a SCAN: every sentence, in a block that speaks of the gap,
+# that prints the share of a term the artifact marks as NOT isolated. Those
+# terms are read from the artifact: a term whose own `<key>_meaning` says its
+# cause is not established, and the undetermined remainder. Such a sentence
+# may state the share. It may not assign it to a cause, and its block must
+# say that the cause is not isolated or not determined.
+# ---------------------------------------------------------------------------
+_GAP_ATTRIBUTION_321 = re.compile(
+    r"\b(?:assigns?|assigned|explains?|explained|reflects?|attribut\w+|due to|because of|"
+    r"caused by|driven by|comes? from|traces? to)\b", re.I)
+_GAP_LIMIT_321 = re.compile(r"not isolated|not determined|undetermined", re.I)
+_GAP_BLOCK_321 = re.compile(r"\bthe gap\b|\bthat difference\b|\bmodel-to-bill\b", re.I)
+
+
+def _gap_terms_not_isolated_321():
+    """{artifact key: {the share as printed, to 0 and 1 decimals}}."""
+    rv = _data_321("reprice_by_vintage.json")
+    keys = {key[:-len("_meaning")] for key, text in rv.items()
+            if key.endswith("_meaning") and isinstance(text, str)
+            and re.search(r"not an isolated|does not establish a cause|is not established", text)}
+    keys.add("residual_total")
+    return {key: {f"{_vintage_share_321(key):.0f}%", f"{_vintage_share_321(key):.1f}%"}
+            for key in sorted(keys)}
+
+
+def _gap_share_failures_321(html, blocks=None):
+    terms = _gap_terms_not_isolated_321()
+    failures, sites = [], 0
+    for block in (_limit_blocks_321(html) if blocks is None else blocks):
+        if not _GAP_BLOCK_321.search(block):
+            continue
+        for sentence in _SENTENCE_BREAK_321.split(block):
+            for key, forms in terms.items():
+                if not any(re.search(rf"(?<![\d.]){re.escape(form)}", sentence) for form in forms):
+                    continue
+                sites += 1
+                if _GAP_ATTRIBUTION_321.search(sentence):
+                    failures.append(f"assigns the share of {key}, a term the artifact does not "
+                                    f"isolate, to a cause: {sentence!r}")
+                elif not _GAP_LIMIT_321.search(block):
+                    failures.append(f"states the share of {key} with no statement that its "
+                                    f"cause is not isolated or not determined: {sentence!r}")
+    return failures, sites
+
+
+def case_gap_shares_are_assigned_only_to_isolated_causes():
+    terms = _gap_terms_not_isolated_321()
+    assert {"generation_tou_window_effect", "generation_clean_tou_effect",
+            "residual_total"} <= set(terms), sorted(terms)
+    failures, sites = _gap_share_failures_321(HTML)
+    assert not failures, "\n  " + "\n  ".join(failures)
+    assert sites >= 3, f"the scan finds only {sites} sentences that print such a share"
+    # The defect this check exists for, at both sites that print the share.
+    share = sorted(terms["generation_tou_window_effect"])
+    mutants = (
+        ("A further 17% is a billed-versus-modeled generation difference",
+         "The analysis assigns a further 17% to the generation time-window structure"),
+        ("about 16.9% of the gap. It is a measured difference between billed and modeled "
+         "dollars; its cause is not isolated.",
+         "about 16.9% of the gap. It reflects TOU window shape."),
+    )
+    for old, new in mutants:
+        assert HTML.count(old) == 1, f"mutation site is not unique on the page: {old!r}"
+        assert any(form in old for form in share), (old, share)
+    assert _gap_share_failures_321(HTML.replace(mutants[0][0], mutants[0][1]))[0]
+    reflected = HTML.replace("about 16.9% of the gap.",
+                             "about 16.9% of the gap, which reflects TOU window shape.")
+    assert reflected != HTML and _gap_share_failures_321(reflected)[0]
+    # The limit removed from the block fails too.
+    blocks = _limit_blocks_321(HTML)
+    at, = [i for i, b in enumerate(blocks) if "A further 17% is" in b]
+    bare = list(blocks)
+    bare[at] = _GAP_LIMIT_321.sub("settled", blocks[at])
+    assert any("with no statement" in f for f in _gap_share_failures_321(HTML, bare)[0]), (
+        "the scan passed with the limit removed from the block")
+    return (f"{sites} page sentences print the share of a term the reprice artifact does not "
+            f"isolate ({len(terms)} such terms); none assigns it to a cause and each block "
+            "states the limit; an attribution at either site fails")
+
+
+CASES.append(case_gap_shares_are_assigned_only_to_isolated_causes)
 
 
 def main():
