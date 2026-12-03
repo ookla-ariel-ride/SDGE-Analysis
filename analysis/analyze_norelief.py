@@ -133,16 +133,27 @@ d["seas"]=np.where(d.summer,"S","W")
 
 def bill(plan, provider="CEA", relief=True):
     """Annual bill. provider CEA: UDC+PCIA+WFNBC+CEA gen; SDGE: UDC+WFNBC+EECC.
+    The SDGE (bundled) rows use the bundled EECC generation rate and carry no
+    PCIA term.
 
     NETTING METHOD (what this code does; it is NOT analysis/rates.py):
     * Every 15-minute row is priced on its two meter channels separately. The
       Consumption (import) kWh pay the full rate. The Generation (export) kWh
       earn the full rate minus NBC. Nothing is netted before pricing, and no
       month or TOU period is floored at zero.
-    * The rate is constant inside one (calendar month, TOU period) cell. The
-      energy sum therefore equals: net kWh of each cell times the cell rate,
-      with a net-export cell credited at the full rate, plus NBC on every
-      import-channel kWh. Cells are CALENDAR months, not billing periods.
+    * The rate is constant inside one (calendar month, TOU period) cell. For
+      a cell with imports I, exports E, full rate r and NBC n, the energy sum
+      is I*r - E*(r - n). Two equivalent readings, and no other:
+        (I - E)*(r - n) + I*n   net kWh at the NBC-EXCLUSIVE rate, plus NBC
+                                on every import-channel kWh;
+        (I - E)*r + E*n         net kWh at the full rate, plus NBC on every
+                                EXPORT-channel kWh (an export forfeits NBC).
+      "Net at the full rate plus NBC on every imported kWh" is NOT
+      equivalent: it counts NBC twice on the net and overstates the cell by
+      n*(I - E). A net-export cell is credited at r - n per net kWh, less
+      NBC on its imports. Cells are CALENDAR months, not billing periods.
+      (The code floors the export credit at zero; every table rate here is
+      above NBC, so the floor never binds.)
     * NBC basis: the gross import channel. This is not the positive interval
       net max(Consumption - Generation, 0) that analysis/rates.py uses. The
       two differ by NBC times the sum of min(Consumption, Generation).

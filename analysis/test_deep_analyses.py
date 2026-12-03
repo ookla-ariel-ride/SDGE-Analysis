@@ -480,6 +480,113 @@ def case_monte_carlo_statistics_match_a_hand_calculated_asymmetric_fixture():
             "not repaid")
 
 
+def case_monte_carlo_fade_and_escalation_enter_every_years_saving():
+    """issue #321 round 2: the fixture above has fade 0 on every draw, and the
+    seeded oracle calls the generator's own helper, so a formula that dropped
+    fade passed both. This fixture has non-zero fade AND non-zero escalation.
+
+    DEFINITION (TECHNICAL.md section 3.5 item 5 and _monte_carlo_stats's
+    docstring): year-1 saving is the base saving; escalation e is the annual
+    rate escalation and fade f the annual capacity fade, so each later year
+    multiplies the saving by (1+e)(1-f); the ten-year net value is
+    sum over yr 1..10 of s_yr / 1.04**yr, minus that draw's price.
+    With g = (1+e)(1-f) and q = g/1.04, the discounted ten-year saving is
+    (1000/1.04) * (1 - q**10)/(1 - q), or 10 * 1000/1.04 when q = 1.
+    Base saving $1,000/yr. Worked on paper; nothing below is computed by the
+    code under test.
+
+    DISCOUNTED TEN-YEAR SAVING
+      F  e 0.30, f 0.20   g = 1.3 * 0.8 = 1.04, q = 1: every year is
+                          1000/1.04 = 961.538462; x 10          =  9,615.38
+      G  e 0,    f 0.50   g = 0.5, q = 25/52 = 0.480769231
+                          q**10 = 0.000659731; 1 - q = 0.519230769
+                          961.538462 * 0.999340269/0.519230769  =  1,850.63
+      H  as G                                                   =  1,850.63
+      I  e 0.10, f 0.20   g = 1.1 * 0.8 = 0.88, q = 11/13 = 0.846153846
+                          year terms 961.538, 813.609, 688.439, 582.525,
+                          492.906, 417.074, 352.909, 298.615, 252.674,
+                          213.801 (each 11/13 of the one before)
+                          sum, = 961.538462 * 0.811854720/0.153846154
+                                                                =  5,074.09
+      J  e 0.04, f 0      g = 1.04, q = 1                       =  9,615.38
+
+    PER-DRAW NET VALUE AND PAYBACK
+      draw  price   saving     net value   payback
+      F     3,000   9,615.38    6,615.38   2.888
+      G     1,500   1,850.63      350.63   2.0
+      H     2,500   1,850.63     -649.37   never
+      I     2,000   5,074.09    3,074.09   2.155
+      J     6,000   9,615.38    3,615.38   5.480
+      F  undiscounted 1000, 1040, 1081.60: 2 + (3000 - 2040)/1081.60 = 2.888
+      G  1000, 500: cumulative 1,500 at the end of year 2          = 2.0
+      H  1000 + 500 + 250 + ... stays below 2,000 < 2,500          = never
+      I  1000, 880, 774.40: 2 + (2000 - 1880)/774.40               = 2.155
+      J  1000 * 1.04**(yr-1): 5,416.32 after 5 yr; year 6 saves
+         1,216.65; 5 + (6000 - 5416.32)/1216.65                    = 5.480
+
+    STATISTICS
+      NPV: sorted -649.37, 350.63, 3,074.09, 3,615.38, 6,615.38;
+           the middle one is draw I's, a draw with BOTH terms      -> 3,074
+      Payback over the four that repay (2.0, 2.155, 2.888, 5.480):
+           median (2.155 + 2.888)/2 = 2.521                        -> 2.5
+           p10 at rank 0.3: 2.0 + 0.3 * 0.155 = 2.046              -> 2.0
+           p90 at rank 2.7: 2.888 + 0.7 * 2.592 = 4.702            -> 4.7
+      Repaid within the 10-year warranty: F, G, I, J of five       -> 0.8
+
+    THE SAME FIXTURE UNDER TWO WRONG FORMULAS (also on paper)
+      Fade dropped (g = 1+e):
+        F  q = 1.25, 1.25**10 = 9.313225746
+           961.538462 * 8.313225746/0.25 = 31,973.95; net 28,973.95
+        G  flat 1000/yr: 1000 * (1 - 1.04**-10)/0.04 = 8,110.90; net 6,610.90
+        H  8,110.90 - 2,500 = 5,610.90
+        I  q = 1.1/1.04 = 1.057692308, q**10 = 1.752239469
+           961.538462 * 0.752239469/0.057692308 = 12,537.32; net 10,537.32
+        J  unchanged, 3,615.38
+        sorted 3,615.38, 5,610.90, 6,610.90, 10,537.32, 28,973.95  -> 6,611
+      Escalation dropped (g = 1-f):
+        F and I  q = 0.8/1.04 = 10/13, q**10 = 0.072538150
+           961.538462 * 0.927461850/0.230769231 = 3,864.42
+           F net 864.42; I net 1,864.42
+        G 350.63; H -649.37; J 8,110.90 - 6,000 = 2,110.90
+        sorted -649.37, 350.63, 864.42, 1,864.42, 2,110.90         -> 864
+    """
+    args = (1000.0,
+            np.array([0.30, 0.0, 0.0, 0.10, 0.04]),
+            np.array([0.20, 0.50, 0.50, 0.20, 0.0]),
+            np.array([3000.0, 1500.0, 2500.0, 2000.0, 6000.0]))
+    expected = {"payback_median": 2.5, "payback_p10": 2.0, "payback_p90": 4.7,
+                "prob_payback_within_warranty10yr": 0.8,
+                "npv10_at_4pct_median": 3074}
+    got = _generator_function("_monte_carlo_stats")(*args)
+    assert got == expected, (got, expected)
+    assert got["npv10_at_4pct_median"] != 6611, (
+        "fade no longer enters the yearly saving: 6,611 is this fixture's "
+        "median net value with fade dropped")
+    assert got["npv10_at_4pct_median"] != 864, (
+        "escalation no longer enters the yearly saving: 864 is this fixture's "
+        "median net value with escalation dropped")
+
+    # MUTATION. The production function with one term removed must give the
+    # paper value for that wrong formula, and so must fail the expectation
+    # above. This proves the fixture can see each term, and that the term it
+    # removes is the one the production source really carries.
+    src = (ANALYSIS / "deep_analyses.py").read_text()
+    for term, paper, name in (("*((1-fade[i])**(yr-1))", 6611, "fade"),
+                              ("*((1+esc[i])**(yr-1))", 864, "escalation")):
+        assert src.count(term) == 1, (
+            f"deep_analyses.py no longer carries the {name} term as {term!r}; "
+            f"re-derive this mutation from the new formula")
+        mutant = _generator_function("_monte_carlo_stats",
+                                     src.replace(term, ""))(*args)
+        assert mutant["npv10_at_4pct_median"] == paper, (name, mutant)
+        assert mutant != expected, (
+            f"dropping {name} from the formula still passes this fixture")
+    return ("with non-zero fade and escalation the Monte Carlo's median net "
+            "value is $3,074 on a hand-calculated fixture; the same function "
+            "with fade removed gives $6,611 and with escalation removed $864, "
+            "both worked on paper, so neither omission can pass")
+
+
 def case_deep_analyses_end_to_end_matches_hand_and_oracle_computations():
     n_summer, n_winter = _season_days()
     assert n_summer == 153 and n_winter == 212, (n_summer, n_winter)
@@ -1129,6 +1236,7 @@ def case_missing_quiet_night_floor_json_fails_closed():
 
 CASES = [case_deep_analyses_end_to_end_matches_hand_and_oracle_computations,
          case_monte_carlo_statistics_match_a_hand_calculated_asymmetric_fixture,
+    case_monte_carlo_fade_and_escalation_enter_every_years_saving,
          case_wasted_vs_perfect_prices_the_same_ev_only_energy_on_both_sides,
          case_no_published_dollar_figure_survives_a_change_to_its_rate_table,
          case_the_wildcard_block_prices_this_households_own_plan,

@@ -56,6 +56,23 @@ THE PAPER BILL
     energy 373.58661 - 0.03871 x 897 = 338.86374
     total 338.86374 - 77.1745288 + 289.60195 = 551.2912912
 
+THE NBC ALGEBRA (issue #321; two more one-cell years, EV-TOU-5 / CEA, no relief)
+  Summer on-peak cell: r = 0.31711 + 0.00591 + 0.02828 + 0.51684 = 0.86814,
+  n = 0.02099, r - n = 0.84715. The code prices a cell as I x r - E x (r - n).
+
+  ONE_KWH   2025-08-13 17:00  import 1, no export anywhere in the year.
+    energy 1 x 0.86814 = 0.86814 -> 0.87; total 0.86814 + 289.60195 = 290.47
+    "Net at the full rate plus NBC on every imported kWh" gives
+    1 x 0.86814 + 1 x 0.02099 = 0.88913 -> 0.89. The description is wrong.
+
+  ONE_CELL  2025-08-13 17:00  import 100;  2025-08-14 17:00  export 40
+    (two Wednesday/Thursday intervals of the same month and TOU period)
+    code:                 100 x 0.86814 - 40 x 0.84715 = 86.814 - 33.886 = 52.928
+    (I-E)(r-n) + I n:     60 x 0.84715 + 100 x 0.02099 = 50.829 + 2.099  = 52.928
+    (I-E) r    + E n:     60 x 0.86814 +  40 x 0.02099 = 52.0884 + 0.8396 = 52.928
+    WRONG (I-E) r + I n:  52.0884 + 2.099 = 54.1874, high by n (I-E) = 1.2594
+    total 52.928 + 289.60195 = 342.52995 -> 342.53
+
 Run from the repo root:  ./.venv/bin/python analysis/test_analyze_plans.py
 """
 import ast
@@ -88,48 +105,56 @@ for _h in (2.0, 2.25, 2.5, 2.75):
 for _h in (2.0, 2.25, 2.5, 2.75, 3.0):
     FIXTURE[(dt.date(2026, 1, 14), _h)] = (100.0, 0.0)
 
+# The two NBC-algebra years (module docstring, THE NBC ALGEBRA).
+ONE_KWH = {(dt.date(2025, 8, 13), 17.0): (1.0, 0.0)}
+ONE_CELL = {(dt.date(2025, 8, 13), 17.0): (100.0, 0.0),
+            (dt.date(2025, 8, 14), 17.0): (0.0, 40.0)}
+
 COASTAL_CREDIT = -77.17
 INLAND_CREDIT = -84.12
 TIERED = {"TOU-DR1", "TOU-DR2", "TOU-DR-P"}
 
 
-def _write_usage(path):
+def _write_usage(path, fixture=None):
+    fixture = FIXTURE if fixture is None else fixture
     lines = ["synthetic header line"] * 13
     lines.append("Meter Number,Date,Start Time,Duration,Consumption,Generation,Net")
     placed = 0
     for i in range(WINDOW_DAYS):
         day = WINDOW_START + dt.timedelta(days=i)
         for h in R.expected_day_hours(day):
-            imp, exp = FIXTURE.get((day, h), (0.0, 0.0))
-            placed += (day, h) in FIXTURE
+            imp, exp = fixture.get((day, h), (0.0, 0.0))
+            placed += (day, h) in fixture
             hh, mm = int(h), int(round((h - int(h)) * 60))
             start = dt.time(hh, mm).strftime("%I:%M %p")
             lines.append(f'"0",{day.strftime("%m/%d/%Y")},{start},15,'
                          f'{imp:.2f},{exp:.2f},{imp - exp:.2f}')
-    assert placed == len(FIXTURE) == 12, placed
+    assert placed == len(fixture), placed
+    assert fixture is not FIXTURE or placed == 12, placed
     path.write_text("\n".join(lines) + "\n")
 
 
 _RUNS = {}
 
 
-def _run(script, artifact):
+def _run(script, artifact, fixture=None, key=None):
     """Run one script in a throwaway root; return {(plan, provider): row}."""
-    if script not in _RUNS:
+    cache = (script, key)
+    if cache not in _RUNS:
         with tempfile.TemporaryDirectory() as td:
             tmp = pathlib.Path(td)
             (tmp / "analysis").mkdir()
             (tmp / "data").mkdir()
             for f in ANALYSIS.glob("*.py"):
                 shutil.copy(f, tmp / f.name)
-            _write_usage(tmp / "usage.csv")
+            _write_usage(tmp / "usage.csv", fixture)
             r = subprocess.run([sys.executable, script], cwd=tmp,
                                capture_output=True, text=True, timeout=900)
             assert r.returncode == 0, (r.stderr or r.stdout)[-600:]
             with open(tmp / "data" / artifact, newline="") as fh:
-                _RUNS[script] = {(row["plan"], row["provider"]): row
-                                 for row in csv.DictReader(fh)}
-    return _RUNS[script]
+                _RUNS[cache] = {(row["plan"], row["provider"]): row
+                                for row in csv.DictReader(fh)}
+    return _RUNS[cache]
 
 
 def _norelief():
@@ -193,6 +218,60 @@ def case_relief_variant_uses_the_same_coastal_allowance():
             "-$77.17 Coastal credit, $551.29 total")
 
 
+def case_one_imported_kwh_costs_the_full_rate_once():
+    """ONE_KWH: one imported kWh and no export costs r, not r + NBC."""
+    row = _run("analyze_norelief.py", "plan_results.csv", ONE_KWH, "one_kwh")[
+        ("EV-TOU-5", "CEA")]
+    assert _money(row, "energy") != 0.89, (
+        "one imported kWh was charged the full rate AND a second NBC", row)
+    assert _money(row, "energy") == 0.87, row
+    assert _money(row, "total") == 290.47, row
+    return ("one imported kWh, no export: $0.87 energy (0.86814), not the $0.89 "
+            "that 'net at the full rate plus NBC on imports' implies")
+
+
+def case_cell_cost_equals_both_correct_forms_and_not_the_double_count():
+    """ONE_CELL: I = 100, E = 40 in one (month, period) cell. Every number below is
+    typed from the module docstring's paper arithmetic, not computed from the code."""
+    i_kwh, e_kwh, r, n = 100.0, 40.0, 0.86814, 0.02099
+    paper = 52.928                                   # 86.814 - 33.886
+    nbc_exclusive_net_plus_import_nbc = 50.829 + 2.099
+    full_rate_net_plus_export_nbc = 52.0884 + 0.8396
+    wrong_full_rate_net_plus_import_nbc = 52.0884 + 2.099
+    assert abs(nbc_exclusive_net_plus_import_nbc - paper) < 1e-9
+    assert abs(full_rate_net_plus_export_nbc - paper) < 1e-9
+    assert abs((i_kwh - e_kwh) * (r - n) + i_kwh * n - paper) < 1e-9
+    assert abs((i_kwh - e_kwh) * r + e_kwh * n - paper) < 1e-9
+    assert abs(wrong_full_rate_net_plus_import_nbc - 54.1874) < 1e-9
+    assert abs(wrong_full_rate_net_plus_import_nbc - paper - 1.2594) < 1e-9
+    row = _run("analyze_norelief.py", "plan_results.csv", ONE_CELL, "one_cell")[
+        ("EV-TOU-5", "CEA")]
+    got = _money(row, "energy")
+    assert got != round(wrong_full_rate_net_plus_import_nbc, 2), (
+        "the cell was priced as net at the full rate plus NBC on imports", row)
+    assert got == round(paper, 2) == 52.93, row
+    assert _money(row, "total") == 342.53, row
+    return ("one cell, 100 kWh in and 40 kWh out: $52.93 = (I-E)(r-n) + I*n = "
+            "(I-E)r + E*n, and not the $54.19 of (I-E)r + I*n")
+
+
+def case_docstrings_state_the_netting_identity_without_the_double_count():
+    """Both scripts must carry the two correct readings and must not assert the
+    double-counting one as an equivalence."""
+    for script in ("analyze_norelief.py", "analyze.py"):
+        tree = ast.parse((ANALYSIS / script).read_text())
+        fn = next(node for node in tree.body
+                  if isinstance(node, ast.FunctionDef) and node.name == "bill")
+        doc = " ".join(ast.get_docstring(fn).split())
+        assert "(I - E)*(r - n) + I*n" in doc, script
+        assert "(I - E)*r + E*n" in doc, script
+        assert "carry no PCIA term" in doc, script
+        assert ("credited at the full rate, plus NBC on every import-channel"
+                not in doc), f"{script} still states the double-counting form"
+    return ("both bill() docstrings give (I-E)(r-n) + I*n and (I-E)r + E*n, and "
+            "say the bundled rows carry no PCIA")
+
+
 def _declared_baseline(script):
     for node in ast.parse((ANALYSIS / script).read_text()).body:
         if isinstance(node, ast.Assign) and any(
@@ -226,6 +305,9 @@ CASES = [
     case_two_period_bundled_plan_matches_the_paper_bill,
     case_only_the_three_tiered_plans_take_the_coastal_credit,
     case_relief_variant_uses_the_same_coastal_allowance,
+    case_one_imported_kwh_costs_the_full_rate_once,
+    case_cell_cost_equals_both_correct_forms_and_not_the_double_count,
+    case_docstrings_state_the_netting_identity_without_the_double_count,
     case_declared_allowance_is_the_sourced_coastal_row,
 ]
 
