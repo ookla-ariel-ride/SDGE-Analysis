@@ -85,6 +85,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 import yaml
 
@@ -1386,10 +1387,17 @@ def index_items(root, rels):
     batch = [r for r in rels if "\n" not in r]
     items = []
     if batch:
-        out = subprocess.run(
-            ["git", "cat-file", "--batch"], cwd=root, check=True,
-            input="".join(f":{r}\n" for r in batch).encode(),
-            capture_output=True).stdout
+        # The request list goes in as a FILE, not a pipe. With a pipe on both
+        # stdin and stdout, a batch of a few dozen staged files (25 MB of
+        # blobs) left git blocked writing and this process blocked waiting, so
+        # the gate never finished and the commit never landed. One pipe cannot
+        # deadlock: git reads its requests from disk and this side only reads.
+        with tempfile.TemporaryFile() as requests:
+            requests.write("".join(f":{r}\n" for r in batch).encode())
+            requests.seek(0)
+            out = subprocess.run(
+                ["git", "cat-file", "--batch"], cwd=root, check=True,
+                stdin=requests, capture_output=True).stdout
         pos = 0
         for rel in batch:
             nl = out.index(b"\n", pos)
