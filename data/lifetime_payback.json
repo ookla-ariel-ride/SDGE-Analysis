@@ -1,5 +1,13 @@
 {
- "basis": "blended $/kWh derived from usage.csv + samA/samB over the rolling 365 days ending 2026-07-24; historical years deflated by the published average-rate index; production table from monitoring records",
+ "basis": "blended $/kWh derived from usage.csv + samA/samB over the rolling 365 days ending 2026-07-24; historical years deflated by the published average-rate index; production table from monitoring records; production before 2026-03-01 valued at the old-structure blended $/kWh and production from that date on at the current-structure value, split by day from data/pvoutput_daily.csv",
+ "tou_change": {
+  "date": "2026-03-01",
+  "evidence": "data/tou_audit_summary.json midday_sop_changeover.configured",
+  "dated_production": "data/pvoutput_daily.csv",
+  "year": 2026,
+  "production_before_kwh": 2098,
+  "production_from_kwh": 7795
+ },
  "old_tou_windows": {
   "on_peak": "16:00-21:00 every day",
   "super_off_peak_weekday": "00:00-06:00, plus 10:00-14:00 in March and April",
@@ -53,8 +61,8 @@
   {
    "year": 2026,
    "production_kwh": 9893,
-   "value_usd": 2979,
-   "cumulative_usd": 37613
+   "value_usd": 3233,
+   "cumulative_usd": 37868
   }
  ],
  "crossover": {
@@ -62,31 +70,50 @@
    "reached": true,
    "target_usd": 26492,
    "year": 2024,
-   "fraction_through_year": 0.77
+   "fraction_through_year": 0.77,
+   "date": null,
+   "date_basis": "not determined: no dated daily production covers 2024, and a share of an annual total does not establish a calendar date or season",
+   "cumulative_usd": 37868,
+   "margin_usd": 11376,
+   "data_through": "2026-07-23"
   },
   "gross": {
-   "reached": false,
+   "reached": true,
    "target_usd": 37845,
-   "cumulative_usd": 37613,
-   "shortfall_usd": 232,
+   "year": 2026,
+   "fraction_through_year": 0.99,
+   "date": "2026-07-22",
+   "date_basis": "first day on which cumulative value reaches the target, from daily production in data/pvoutput_daily.csv",
+   "cumulative_usd": 37868,
+   "margin_usd": 23,
    "data_through": "2026-07-23"
   }
  },
  "sensitivity_without_march_april_midday": {
   "blended_old_tou": 0.45,
-  "cumulative_usd": 39878,
+  "cumulative_usd": 40191,
   "crossover": {
    "net_itc": {
     "reached": true,
     "target_usd": 26492,
     "year": 2024,
-    "fraction_through_year": 0.52
+    "fraction_through_year": 0.52,
+    "date": null,
+    "date_basis": "not determined: no dated daily production covers 2024, and a share of an annual total does not establish a calendar date or season",
+    "cumulative_usd": 40191,
+    "margin_usd": 13699,
+    "data_through": "2026-07-23"
    },
    "gross": {
     "reached": true,
     "target_usd": 37845,
     "year": 2026,
-    "fraction_through_year": 0.32
+    "fraction_through_year": 0.22,
+    "date": "2026-03-01",
+    "date_basis": "first day on which cumulative value reaches the target, from daily production in data/pvoutput_daily.csv",
+    "cumulative_usd": 40191,
+    "margin_usd": 2346,
+    "data_through": "2026-07-23"
    }
   }
  }

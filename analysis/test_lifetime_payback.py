@@ -17,7 +17,12 @@ production/netting/energy-balance machinery. The second case puts all import
 at 08:00-12:00, where the three structures (old, old without the March/April
 weekday midday window, current) disagree by day type and month, and checks
 each blended value against day counts written out by hand. The third case
-reads _per_old's period for hand-picked hours, months and day types.
+reads _per_old's period for hand-picked hours, months and day types. The
+dated-change cases check that production is valued by the TOU structure in
+force on its own day: hand-computed tables on either side of the change date,
+a table where the dated split decides whether the cost is recovered, the
+refusal to split a year the daily series does not cover, and the change date
+against the audit that confirms it.
 
 SkipCase matches test_parse_bills.py's typed-exception convention (issue #44
 AC4); there is no skip path in this file since the fixture is fully synthetic.
@@ -113,7 +118,26 @@ household:
 """
 
 
-def _run_script(tmp, shape, household=SYNTH_HOUSEHOLD):
+# The script's production table holds 9,893 kWh for 2026-01-01 .. 2026-07-23.
+# Days in that span, counted by month: 31 + 28 + 31 + 30 + 31 + 30 + 23 = 204,
+# of which 31 + 28 = 59 fall before 2026-03-01 and 145 on or after it.
+PROD_2026_KWH = 9893
+DAYS_2026, DAYS_2026_BEFORE_CHANGE = 204, 59
+
+
+def _write_daily_production(path, drop=None):
+    """Flat synthetic daily production over the fixture window: every 2026 day
+    carries 9893/204 kWh, so the 2026 days sum to the script's table entry. The
+    2025 days cover only the back half of that year, as a rolling export does."""
+    rows, d = ["date,generated_kwh"], WINDOW_START
+    while d < WINDOW_END:
+        if d != drop:
+            rows.append(f"{d.isoformat()},{PROD_2026_KWH / DAYS_2026:.6f}")
+        d += dt.timedelta(days=1)
+    path.write_text("\n".join(rows) + "\n")
+
+
+def _stage(tmp, household=SYNTH_HOUSEHOLD):
     (tmp / "analysis").mkdir()
     (tmp / "data").mkdir()
     (tmp / "private").mkdir()
@@ -121,6 +145,22 @@ def _run_script(tmp, shape, household=SYNTH_HOUSEHOLD):
         shutil.copy(ANALYSIS / name, tmp / name)
         shutil.copy(ANALYSIS / name, tmp / "analysis" / name)
     (tmp / "private" / "household.yaml").write_text(household)
+
+
+def _probe(code):
+    """Run `code` against the real module in a staged synthetic household."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = pathlib.Path(td)
+        _stage(tmp)
+        r = subprocess.run([sys.executable, "-c", code], cwd=tmp,
+                           capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr[-1500:]
+    return r.stdout
+
+
+def _run_script(tmp, shape, household=SYNTH_HOUSEHOLD):
+    _stage(tmp, household)
+    _write_daily_production(tmp / "data" / "pvoutput_daily.csv")
     _write_meter_csv(tmp / "usage.csv", shape)
     hourly = lambda hour: sum(shape(hour + q * 0.25) for q in range(4))
     _write_flat_sam_double(hourly, tmp / "samB.csv", 2025)
@@ -208,10 +248,38 @@ def case_old_structure_uses_weekend_and_holiday_windows():
     for name, target in (("gross", 10000000), ("net_itc", 7000000)):
         got = out["crossover"][name]
         assert got == {"reached": False, "target_usd": target, "cumulative_usd": last,
-                       "shortfall_usd": target - last,
+                       "shortfall_usd": target - last, "margin_usd": last - target,
                        "data_through": "2026-07-23"}, got
         assert sens["crossover"][name]["reached"] is False, sens
     assert "gross $10,000,000 not reached by 2026-07-23" in stdout, stdout[-600:]
+
+    # 2026 is valued by day: 59 of its 204 flat days at the old-structure value,
+    # 145 at the current one (RATE_IDX[2026] / RATE_IDX[2026] = 1). The blended
+    # values are read back at 4 decimals, so the hand value holds within $1.
+    per_day = PROD_2026_KWH / DAYS_2026
+    days_from = DAYS_2026 - DAYS_2026_BEFORE_CHANGE
+    for label, block, old_blend in (("main", out, out["blended_old_tou"]),
+                                    ("sensitivity", sens, sens["blended_old_tou"])):
+        hand = per_day * (DAYS_2026_BEFORE_CHANGE * old_blend
+                          + days_from * out["blended_new_tou"])
+        year_level = PROD_2026_KWH * out["blended_new_tou"]
+        assert hand - year_level > 5, (label, hand, year_level)   # discriminates
+        if label == "main":
+            got_value = out["years"][-1]["value_usd"]
+        else:
+            # the sensitivity publishes its cumulative total; the years before
+            # 2026 scale with the old-structure value alone
+            before = sum(y["value_usd"] for y in out["years"][:-1])
+            got_value = (sens["cumulative_usd"]
+                         - before * sens["blended_old_tou"] / out["blended_old_tou"])
+        tolerance = 1.5 if label == "main" else 0.002 * sens["cumulative_usd"]
+        assert abs(got_value - hand) <= tolerance, (label, got_value, hand)
+    assert out["tou_change"] == {
+        "date": "2026-03-01",
+        "evidence": "data/tou_audit_summary.json midday_sop_changeover.configured",
+        "dated_production": "data/pvoutput_daily.csv", "year": 2026,
+        "production_before_kwh": round(per_day * DAYS_2026_BEFORE_CHANGE),
+        "production_from_kwh": round(per_day * days_from)}, out["tou_change"]
     return ("the pre-2026 structure prices weekend and holiday 08:00-12:00 import as "
             "super-off-peak, the blended values match hand day counts under all three "
             "structures, and an unreached cost target is stated as unreached")
@@ -228,19 +296,7 @@ print(" ".join(lp._per_old(h, m, o, False) for h, m, o in rows))
 
 
 def case_per_old_truth_table():
-    with tempfile.TemporaryDirectory() as td:
-        tmp = pathlib.Path(td)
-        (tmp / "private").mkdir()
-        (tmp / "analysis").mkdir()
-        (tmp / "data").mkdir()
-        for name in ("lifetime_payback.py", "rates.py", "household.py"):
-            shutil.copy(ANALYSIS / name, tmp / name)
-            shutil.copy(ANALYSIS / name, tmp / "analysis" / name)
-        (tmp / "private" / "household.yaml").write_text(SYNTH_HOUSEHOLD)
-        r = subprocess.run([sys.executable, "-c", PER_OLD_PROBE], cwd=tmp,
-                           capture_output=True, text=True, timeout=120)
-        assert r.returncode == 0, r.stderr[-1500:]
-    with_window, without_window = r.stdout.strip().splitlines()
+    with_window, without_window = _probe(PER_OLD_PROBE).strip().splitlines()
     # weekday: sop before 06:00, off after, 10-14 sop only in March/April;
     # weekend or holiday: sop until 14:00; on-peak 16-21 on every day
     assert with_window.split() == ["sop", "off", "off", "sop", "off", "off", "sop",
@@ -288,15 +344,161 @@ def case_derive_blended_matches_hand_computation():
         assert got["reached"] is True and got["target_usd"] == target, got
         assert got["year"] == first["year"], (got, first)
         assert 0 < got["fraction_through_year"] <= 1, got
+        assert got["margin_usd"] == out["years"][-1]["cumulative_usd"] - target, got
+        assert got["cumulative_usd"] == out["years"][-1]["cumulative_usd"], got
+        # the fixture's daily series starts in mid-2025, so only a 2026 crossing
+        # can carry a calendar day
+        assert (got["date"] is not None) == (got["year"] == 2026), got
     assert json.dumps(out), "lifetime_payback.json is not JSON-serializable"
     return ("lifetime_payback.py's derive_blended() runs end to end on a "
             "synthetic house and its production/netting/blended-rate figures "
             "match the hand computation against rates.py's own energy()")
 
 
+DATED_BLEND_PROBE = """
+import datetime as dt, json
+import lifetime_payback as lp
+D = dt.date
+print(json.dumps([lp.blend_for(D(2026, 2, 28), 0.5, 0.25),
+                  lp.blend_for(D(2026, 3, 1), 0.5, 0.25),
+                  lp.blend_for(D(2025, 12, 31), 0.5, 0.25),
+                  lp.blend_for(D(2026, 7, 23), 0.5, 0.25)]))
+dated = {D(2026, 1, 1) + dt.timedelta(days=i): 0.0 for i in range(60)}
+dated[D(2026, 2, 28)] = 10.0
+dated[D(2026, 3, 1)] = 20.0
+print(json.dumps(lp.cumulative_table(0.5, 0.25, 2026, "2026-03-01", dated,
+                                     prod={2026: 30}, rate_idx={2026: 7},
+                                     invoice=1000.0)))
+"""
+
+
+def case_production_is_valued_by_the_structure_in_force_on_its_day():
+    blends, table = (json.loads(line) for line in
+                     _probe(DATED_BLEND_PROBE).strip().splitlines())
+    # old blend up to and including 2026-02-28, new blend from 2026-03-01
+    assert blends == [0.5, 0.25, 0.5, 0.25], blends
+    years, crossover = table
+    # 10 kWh on 2026-02-28 at 0.50 + 20 kWh on 2026-03-01 at 0.25 = $10; a
+    # year-level switch would give 30 x 0.25 = $7.50 (rounds to 8)
+    assert years == [{"year": 2026, "production_kwh": 30, "value_usd": 10,
+                      "cumulative_usd": 10}], years
+    assert crossover["gross"] == {"reached": False, "target_usd": 1000,
+                                  "cumulative_usd": 10, "shortfall_usd": 990,
+                                  "margin_usd": -990,
+                                  "data_through": "2026-03-01"}, crossover
+    assert crossover["net_itc"]["margin_usd"] == 10 - 700, crossover
+    return ("production on 2026-02-28 takes the old-structure value and production "
+            "on 2026-03-01 the current one, in the blend and in the year's value")
+
+
+SPLIT_DECIDES_PROBE = """
+import datetime as dt, json
+import lifetime_payback as lp
+D = dt.date
+dated = {D(2026, 1, 1) + dt.timedelta(days=i): 5.0 for i in range(61)}
+kw = dict(prod={2025: 1000, 2026: 305}, rate_idx={2025: 10, 2026: 10}, invoice=501.0)
+print(json.dumps(lp.cumulative_table(0.40, 0.20, 2026, "2026-03-02", dated, **kw)))
+print(json.dumps(lp.cumulative_table(0.40, 0.20, 2026, "2026-03-02", dated,
+                                     change_date=D(2026, 1, 1), **kw)))
+for label, series in (("gap", {d: k for d, k in dated.items() if d != D(2026, 2, 10)}),
+                      ("sum", {d: k + 1.0 for d, k in dated.items()})):
+    try:
+        lp.cumulative_table(0.40, 0.20, 2026, "2026-03-02", series, **kw)
+        print(json.dumps([label, "accepted"]))
+    except SystemExit as e:
+        print(json.dumps([label, str(e)]))
+"""
+
+
+def case_dated_split_decides_whether_the_cost_is_recovered():
+    lines = [json.loads(line) for line in _probe(SPLIT_DECIDES_PROBE).strip().splitlines()]
+    (years, crossover), (flat_years, flat_crossover), gap, bad_sum = lines
+    # 2025: 1,000 kWh x 0.40 = $400, no daily series. 2026: 61 days of 5 kWh from
+    # January 1 = 305 kWh; 59 days fall before 2026-03-01 (295 kWh x 0.40 = $118)
+    # and 2 on or after it (10 kWh x 0.20 = $2), so $120 and a $520 total against
+    # a $501 cost: recovered, $19 above. Each day before the change adds $2, so
+    # the $101 still owed after 2025 is reached on the 51st day, 2026-02-20, when
+    # 255 of the year's 305 kWh are produced (0.84).
+    assert [y["value_usd"] for y in years] == [400, 120], years
+    assert crossover["gross"] == {
+        "reached": True, "target_usd": 501, "year": 2026,
+        "fraction_through_year": 0.84, "date": "2026-02-20",
+        "date_basis": ("first day on which cumulative value reaches the target, "
+                       "from daily production in data/pvoutput_daily.csv"),
+        "cumulative_usd": 520, "margin_usd": 19,
+        "data_through": "2026-03-02"}, crossover
+    # net of the 30% credit: $350.70, crossed 350.7 / 400 = 0.88 of the way
+    # through 2025's production. 2025 has no daily series, so no date.
+    net = crossover["net_itc"]
+    assert (net["reached"], net["year"], net["fraction_through_year"], net["date"],
+            net["margin_usd"]) == (True, 2025, 0.88, None, 520 - 351), net
+    assert net["date_basis"].startswith("not determined: no dated daily production "
+                                        "covers 2025"), net
+    # the same table with every 2026 day on the current structure:
+    # 305 x 0.20 = $61, a $461 total, $40 short of the same cost
+    assert [y["value_usd"] for y in flat_years] == [400, 61], flat_years
+    assert flat_crossover["gross"] == {
+        "reached": False, "target_usd": 501, "cumulative_usd": 461,
+        "shortfall_usd": 40, "margin_usd": -40,
+        "data_through": "2026-03-02"}, flat_crossover
+    # a year that contains the change date is never split from an annual total,
+    # and a daily series that disagrees with the annual entry is refused
+    assert gap[0] == "gap" and "cannot be split" in gap[1], gap
+    assert bad_sum[0] == "sum" and "sums to 366.0 kWh" in bad_sum[1], bad_sum
+    return ("a hand-computed table is recovered ($19 above cost, on 2026-02-20) "
+            "only because its 2026 production is split at the change date, and a "
+            "daily series with a gap or a wrong total is refused")
+
+
+def case_generator_refuses_a_daily_series_with_a_missing_day():
+    with tempfile.TemporaryDirectory() as td:
+        tmp = pathlib.Path(td)
+        _stage(tmp)
+        _write_daily_production(tmp / "data" / "pvoutput_daily.csv",
+                                drop=dt.date(2026, 2, 14))
+        # no raw inputs staged: the fallback path must refuse too
+        r = subprocess.run([sys.executable, "lifetime_payback.py"], cwd=tmp,
+                           capture_output=True, text=True, timeout=120)
+        written = (tmp / "data" / "lifetime_payback.json").exists()
+        (tmp / "data" / "pvoutput_daily.csv").unlink()
+        r2 = subprocess.run([sys.executable, "lifetime_payback.py"], cwd=tmp,
+                            capture_output=True, text=True, timeout=120)
+    assert r.returncode != 0 and "cannot be split" in r.stderr, (r.returncode, r.stderr[-500:])
+    assert not written, "an artifact was written from an uncovered change year"
+    assert r2.returncode != 0 and "not found" in r2.stderr, (r2.returncode, r2.stderr[-500:])
+    return ("the generator exits without an artifact when the daily series misses "
+            "a day of the change year or is absent")
+
+
+YEAR_SWITCH = __import__("re").compile(
+    r"\b\w*(CHANGE|SWITCH|CUTOVER|EFFECTIVE)\w*_YEAR\b")
+
+
+def case_change_date_matches_the_audit_and_no_year_level_switch_remains():
+    import tou_audit
+    constant = _probe("import lifetime_payback as lp; print(lp.TOU_CHANGE_DATE)").strip()
+    assert constant == tou_audit.MIDDAY_SOP_START.isoformat() == "2026-03-01", constant
+    summary = json.loads((ANALYSIS.parent / "data" / "tou_audit_summary.json").read_text())
+    assert summary["midday_sop_changeover"]["configured"] == constant, summary[
+        "midday_sop_changeover"]
+    # inventory by scan: no non-test script under analysis/ names a year in which
+    # a tariff change, switch, cutover or effective date applies
+    hits = [f"{p.name}:{n}: {line.strip()}"
+            for p in sorted(ANALYSIS.glob("*.py")) if not p.name.startswith("test_")
+            for n, line in enumerate(p.read_text().splitlines(), 1)
+            if YEAR_SWITCH.search(line)]
+    assert not hits, hits
+    return ("the change date equals tou_audit.MIDDAY_SOP_START and the audit "
+            "summary, and no script under analysis/ switches a tariff by year")
+
+
 CASES = [case_derive_blended_matches_hand_computation,
          case_old_structure_uses_weekend_and_holiday_windows,
-         case_per_old_truth_table]
+         case_per_old_truth_table,
+         case_production_is_valued_by_the_structure_in_force_on_its_day,
+         case_dated_split_decides_whether_the_cost_is_recovered,
+         case_generator_refuses_a_daily_series_with_a_missing_day,
+         case_change_date_matches_the_audit_and_no_year_level_switch_remains]
 
 
 def main():
