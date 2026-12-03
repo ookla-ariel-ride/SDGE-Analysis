@@ -1,6 +1,7 @@
 {
  "method": "holds today's $/kWh rates fixed and varies the TOU WINDOW SHAPES instead (on-peak start/end, weekday midday super-off-peak window, summer-season months), re-running the same EV-shift (behavior_rebuild.shift_ev, 100% compliance) and price-aware battery dispatch (battery_dispatch_policies.run_batt, the published policy) pipelines against each scenario's own p/seas assignment -- both already read p/hour/seas off the frame they are given, so no changes to either module were needed.",
- "quantity_label": "Every *_usd figure is a signed annual credit balance before annual settlement (the sum of twelve signed monthly balances from rates.bill_nem), or a change in one. It is not a payable bill and not a payable-bill reduction: no annual true-up, credit forfeiture or minimum charge is applied.",
+ "quantity_label": "Every *_usd figure is a signed annual credit balance before settlement (the sum of the 13 signed monthly balances from rates.bill_nem, one per calendar month the modeled year touches), or a change in one. It is not a payable bill and not a payable-bill reduction: no annual true-up, credit forfeiture or minimum charge is applied.",
+ "monthly_balances_summed": 13,
  "settlement_modeled": false,
  "payable_bill_after_settlement": "not_determined",
  "annual_fixed_charge_usd": 289.6,
@@ -196,6 +197,7 @@
   "key": "onpeak_shifted_later",
   "label": "On-peak shifted later (16-21 -> 17-22)",
   "total_package_impact_usd": 136.25,
-  "sentence": "On-peak shifted later (16-21 -> 17-22) hurts most: it would cost this household an extra $136.25/yr even after the EV shift and the price-aware battery, holding physical usage fixed at the measured year."
+  "quantity": "change in signed annual credit balance before settlement",
+  "sentence": "On-peak shifted later (16-21 -> 17-22) raises the signed annual credit balance before settlement the most: by $136.25/yr against the current structure, with the EV shift and the price-aware battery applied and physical usage held at the measured year. This is a change in a signed balance before annual settlement, not a cost to the household; the change in the settled payable amount is not determined."
  }
 }

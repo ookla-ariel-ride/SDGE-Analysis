@@ -67,12 +67,24 @@ many hours later each moved kWh lands, how many kWh land more than 12 h and
 24 h later, and how many land EARLIER than their source interval. The
 diagnostics only observe the placement; they never change it.
 
-Absolute model dollars run high vs the audited bills. The $3,282 actual is the
-sum of the 13 bill periods from 2025-06-27 through 2026-06-26
-(data/electric_bill_summary.csv), a DIFFERENT 365-day window from this model's
-(the 365 days before WINDOW_END); baseline.actual_billed_window records it.
+Absolute model dollars run high vs the audited bills. The audited actual and
+its window are DERIVED at run time from the committed
+data/electric_bill_summary.csv (actual_billed_from_summary): the sum of
+current_charges over its bill periods, the first period's start and the last
+period's end. For the committed file that is 13 periods, 2025-06-27 through
+2026-06-26, $3,282.22 -> $3,282: a DIFFERENT 365-day window from this model's
+(the 365 days before WINDOW_END). baseline.actual_billed_window records it.
+The run fails closed if the file is missing, malformed or not contiguous, or
+if the derived amount is not ACTUAL_BILLED_EXPECTED.
 Use the DELTAS, which are driven by correctly-priced on-peak arbitrage.
+
+SESSION COUNTS IN SCENARIO (b). The seeded draw SELECTS sessions; a selected
+session moves energy only if it holds on-peak or off-peak EV kWh. The two
+counts are published separately: scenarios.b.sessions_selected (the draw) and
+scenarios.b.sessions_moved (selected sessions with energy moved, equal to
+scenario_assumptions.b.shift_delay.pools_moved).
 """
+import csv
 import json
 import sys
 import datetime as dt
@@ -91,15 +103,78 @@ from rates import UDC, CEA, NBC, PCIA, BSC, energy, credit  # canonical bill-der
 retail = energy  # netted energy rate (NBC applied on positive physical interval net in bill_monthly)
 
 # The audited actual quoted beside the model baseline, and the window it covers.
-# Both are read off data/electric_bill_summary.csv (13 bill periods, sum of
-# current_charges $3,282.22); the window is NOT this model's own.
-ACTUAL_BILLED = 3282
-ACTUAL_BILLED_WINDOW = {
-    "start": "2025-06-27", "end": "2026-06-26", "days": 365,
-    "bill_periods": 13,
-    "source": "data/electric_bill_summary.csv (sum of current_charges)",
-    "same_window_as_model": False,
-}
+# Neither is typed here: actual_billed_from_summary() derives both from the
+# committed bill summary when main() runs. ACTUAL_BILLED_EXPECTED is only the
+# pin the derived amount is checked against, so a changed summary stops the run
+# instead of moving a figure the report quotes.
+BILL_SUMMARY_CSV = "electric_bill_summary.csv"      # committed under data/
+ACTUAL_BILLED_EXPECTED = 3282
+
+
+def actual_billed_from_summary(path=None, expected=ACTUAL_BILLED_EXPECTED):
+    """(rounded dollars, window dict) read from the bill summary at `path`.
+
+    amount = round(sum of current_charges); window start = the first period's
+    first day; end = the last period's last day; days = inclusive calendar
+    span; bill_periods = the row count. Fails closed (SystemExit) when the file
+    is missing or has no rows, a period or amount does not parse, a row's
+    `days` is not its own inclusive span, two consecutive periods leave a gap
+    or overlap, or the amount is not `expected` (None skips that one check).
+    `same_window_as_model` is NOT set here: main() compares the window with
+    the frame it loaded.
+    """
+    path = hh.ROOT / "data" / BILL_SUMMARY_CSV if path is None else path
+    where = "data/" + BILL_SUMMARY_CSV
+    try:
+        with open(path, newline="") as fh:
+            rows = list(csv.DictReader(fh))
+    except OSError as e:
+        raise SystemExit(
+            "behavior_rebuild.py: cannot read %s (%s). The audited actual "
+            "quoted beside the model baseline is derived from that file; this "
+            "script will not fall back to a typed figure." % (path, e))
+    if not rows:
+        raise SystemExit("behavior_rebuild.py: %s has no bill periods" % path)
+
+    def day(text):
+        return dt.datetime.strptime(text.strip(), "%m/%d/%y").date()
+
+    cents, spans = 0, []
+    for n, row in enumerate(rows, start=2):
+        try:
+            first, last = (day(x) for x in row["period"].split(" - "))
+            days = int(row["days"])
+            cents += round(float(row["current_charges"]) * 100)
+        except (KeyError, TypeError, ValueError) as e:
+            raise SystemExit("behavior_rebuild.py: %s line %d does not parse "
+                             "(%r)" % (path, n, e))
+        if (last - first).days + 1 != days:
+            raise SystemExit(
+                "behavior_rebuild.py: %s line %d states %d days for a period "
+                "spanning %d" % (path, n, days, (last - first).days + 1))
+        if spans and (first - spans[-1][1]).days != 1:
+            raise SystemExit(
+                "behavior_rebuild.py: %s line %d starts %s, which is not the "
+                "day after the previous period ends (%s): the periods leave a "
+                "gap or overlap, so their sum is not one window's bill"
+                % (path, n, first, spans[-1][1]))
+        spans.append((first, last))
+    amount = round(cents / 100)
+    if expected is not None and amount != expected:
+        raise SystemExit(
+            "behavior_rebuild.py: %s sums to $%.2f, which rounds to $%d, not "
+            "the expected $%d (ACTUAL_BILLED_EXPECTED). The summary changed; "
+            "check it, then update the pin and every document that quotes the "
+            "figure." % (path, cents / 100, amount, expected))
+    start, end = spans[0][0], spans[-1][1]
+    return amount, {
+        "start": start.isoformat(), "end": end.isoformat(),
+        "days": (end - start).days + 1,
+        "bill_periods": len(rows),
+        "source": where + " (sum of current_charges)",
+    }
+
+
 SEED_80 = 42           # scenario (b): the one seeded draw
 P_80 = 0.80            # scenario (b): probability a session is kept
 
@@ -569,6 +644,14 @@ def main():
     d = load()
     d["imp"] = d.Consumption.astype(float)
     d["exp"] = d.Generation.astype(float)
+    actual_billed, billed_window = actual_billed_from_summary()
+    billed_window["same_window_as_model"] = bool(
+        billed_window["start"] == str(d.dt.min().date())
+        and billed_window["end"] == str(d.dt.max().date()))
+    billed_phrase = "%d bill periods, %s through %s" % (
+        billed_window["bill_periods"], billed_window["start"], billed_window["end"])
+    if not billed_window["same_window_as_model"]:
+        billed_phrase += ", not this model's window"
     base_monthly = bill_monthly(d)
     base_bill = sum(base_monthly.values())
 
@@ -620,7 +703,7 @@ def main():
     results = {"window": {"start": str(d.dt.min()), "end": str(d.dt.max()),
                           "days": int(d.dt.dt.date.nunique())},
                "baseline": {"model_bill": round(base_bill, 2),
-                            "actual_billed": ACTUAL_BILLED,
+                            "actual_billed": actual_billed,
                             "month_min": round(min(base_monthly.values()), 2),
                             "month_max": round(max(base_monthly.values()), 2),
                             "imports_kwh": round(float(d.imp.sum()), 1),
@@ -641,7 +724,7 @@ def main():
                              _not_applicable("EV charging detection")),
                "scenarios": {}}
     # Added AFTER the existing keys so every earlier key keeps its position.
-    results["baseline"]["actual_billed_window"] = dict(ACTUAL_BILLED_WINDOW)
+    results["baseline"]["actual_billed_window"] = billed_window
     assumptions = {}
     ts = d.dt.values
     EV_LIMITS = {
@@ -682,7 +765,12 @@ def main():
             shift_delay=shift_delay_diagnostics(ts, traceB, "EV session"))
         b = run(impB, "b: EV-only, 80% compliance (seeded)")
         b["kwh_moved"] = round(movedB, 1)
-        b["sessions_moved"] = int(sum(mask80))
+        # Two different counts, published apart: the draw SELECTS sessions,
+        # and only a selected session holding on-peak or off-peak EV energy
+        # MOVES any. sessions_moved is the second, taken from the placement
+        # trace, never from the draw.
+        b["sessions_selected"] = int(sum(mask80))
+        b["sessions_moved"] = assumptions["b"]["shift_delay"]["pools_moved"]
         results["scenarios"]["b"] = b
 
         # remaining-EV map after scenario (a) moves: EV left only in SOP intervals
@@ -775,7 +863,9 @@ def main():
             "marginal_after_scenario_a": round(batt_after_a, 2),
             "double_count_avoided": round(batt_alone - batt_after_a, 2)}
 
-        results["note"] = ("Model absolute bills run high vs audited $3,282/yr; report DELTAS. "
+        results["note"] = ("Model absolute bills run high vs audited $%s/yr (%s; %s); report DELTAS. "
+                           % (format(actual_billed, ","), billed_phrase,
+                              billed_window["source"]) +
                            "Old crude 2.5 kW-cap method claimed ~$1,330/yr; see scenarios for "
                            "honest session-based range.")
     else:
@@ -797,11 +887,25 @@ def main():
                            "scenarios, not the absolute model bill.")
 
     results["scenario_assumptions"] = assumptions
+    # What every dollar figure in this artifact IS. bill_monthly is
+    # rates.bill_nem_monthly: one signed balance per calendar month the window
+    # touches, summed, with no annual settlement. The count is the frame's own.
+    results["quantity_label"] = (
+        "Every model bill here (baseline.model_bill, scenarios.*.bill) is a "
+        "signed annual balance before settlement: the sum of the %d signed "
+        "monthly balances rates.bill_nem returns for this window, one per "
+        "calendar month it touches. Every saved / marginal figure is a change "
+        "in that balance. None is a payable bill or a payable-bill reduction: "
+        "no annual true-up, credit forfeiture or minimum charge is applied. "
+        "baseline.actual_billed is the one billed amount, and it covers the "
+        "window in baseline.actual_billed_window." % len(base_monthly))
+    results["settlement_modeled"] = False
 
     with open("behavior_rebuild.json", "w") as fh:
         json.dump(results, fh, indent=1)
 
-    print("model baseline: $%.0f/yr (actual billed $3,282; use deltas)" % base_bill)
+    print("model baseline: $%.0f/yr (actual billed $%s over %s; use deltas)"
+          % (base_bill, format(actual_billed, ","), billed_phrase))
     if EV_ANALYSIS:
         print("EV sessions: %d, %.0f kWh/yr (expected ~13,100) | on-peak %.0f, off-peak %.0f, already-SOP %.0f"
               % (len(sessions), ev_tot, ev_on, ev_off, ev_sop))

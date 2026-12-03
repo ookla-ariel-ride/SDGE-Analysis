@@ -91,16 +91,18 @@ is apples-to-apples on identical code and identical physical data):
     integrated, decision-relevant convention battery_dispatch_policies.py and
     the report's MID package use)
 and a combined `total_package_impact_usd` = baseline_delta_usd -
-behavior_save_delta_usd - battery_marginal_delta_usd: how much MORE (or
-less) a fully-optimized household (free-fix shift + price-aware battery)
-would pay per year under that scenario, holding physical usage fixed -- the
-single number that answers "which structural change hurts most, and by how
-much."
+behavior_save_delta_usd - battery_marginal_delta_usd: the change in the
+signed annual credit balance before settlement of a household with the
+free-fix shift and the price-aware battery both applied, under that scenario,
+holding physical usage fixed. Positive = a higher balance. It ranks the
+scenarios; it is NOT what the household would pay or save (see below).
 
 WHAT THE DOLLAR FIGURES MEASURE (issue #321 finding 2). rates.bill_nem sums
-twelve SIGNED monthly balances: a month in which export credits exceed charges
-contributes a negative amount, and no annual true-up, credit forfeiture or
-minimum-charge settlement is applied. Every *_usd figure here is therefore a
+one SIGNED balance per calendar month the modeled year touches (a 365-day year
+that starts mid-month touches thirteen; the count is read off the frame and
+published as `monthly_balances_summed`, never typed): a month in which export
+credits exceed charges contributes a negative amount, and no annual true-up,
+credit forfeiture or minimum-charge settlement is applied. Every *_usd figure here is therefore a
 signed annual credit balance BEFORE annual settlement, or a change in one. It
 is not a payable bill. A scenario's own implied post-package balance
 (baseline_bill_usd - behavior_save_usd - battery_marginal_save_usd) can fall
@@ -110,6 +112,9 @@ that is a balance no customer is billed. The artifact states this in
 beside `annual_fixed_charge_usd`, and flags
 `post_package_balance_below_fixed_charge`. The settled payable amount is NOT
 computed (the settlement mechanics are not modeled): it reads not_determined.
+Every generated string that states a dollar figure names this quantity:
+worst_scenario.sentence states a change in the signed balance before
+settlement, never a cost to the household.
 
 Output: tou_structure_stress.json. This script fully regenerates the
 committed artifact.
@@ -364,12 +369,42 @@ _FIX_SENTENCE_PHRASE = {
 }
 
 
-QUANTITY_LABEL = (
-    "Every *_usd figure is a signed annual credit balance before annual "
-    "settlement (the sum of twelve signed monthly balances from "
-    "rates.bill_nem), or a change in one. It is not a payable bill and not a "
-    "payable-bill reduction: no annual true-up, credit forfeiture or minimum "
-    "charge is applied.")
+QUANTITY_NAME = "signed annual credit balance before settlement"
+
+
+def monthly_balances_summed(d):
+    """How many monthly balances rates.bill_nem sums for frame `d`: one per
+    distinct `ym`, the column rates.bill_nem_monthly groups by."""
+    return int(d.ym.nunique())
+
+
+def quantity_label(n_months):
+    """The artifact's statement of what every *_usd figure is. The month count
+    is the frame's own (monthly_balances_summed), never a typed "twelve"."""
+    return (
+        f"Every *_usd figure is a {QUANTITY_NAME} (the sum of the {n_months} "
+        "signed monthly balances from rates.bill_nem, one per calendar month "
+        "the modeled year touches), or a change in one. It is not a payable "
+        "bill and not a payable-bill reduction: no annual true-up, credit "
+        "forfeiture or minimum charge is applied.")
+
+
+def worst_sentence(label, impact, fix_phrase):
+    """worst_scenario.sentence. States the figure as what it is -- a change in
+    the signed balance before settlement -- and says in the same sentence pair
+    that it is not a household cost."""
+    if impact > 0:
+        lead = (f"{label} raises the {QUANTITY_NAME} the most: by "
+                f"${impact:.2f}/yr against the current structure")
+    else:
+        lead = (f"No scenario raises the {QUANTITY_NAME}; {label} has the "
+                f"largest change, ${impact:.2f}/yr against the current "
+                "structure")
+    return (f"{lead}, with {fix_phrase} and the price-aware battery applied "
+            "and physical usage held at the measured year. This is a change "
+            "in a signed balance before annual settlement, not a cost to the "
+            "household; the change in the settled payable amount is not "
+            "determined.")
 
 
 def _balance_diagnostics(baseline_bill, behavior_save, battery_marginal,
@@ -411,6 +446,7 @@ def _build_output(d):
     # The year's fixed charges exactly as rates.bill_nem_monthly bills them:
     # BSC per billing day. Structure-invariant (no scenario changes the days).
     fixed_charge = int(d.dt.dt.date.nunique()) * R.BSC
+    n_months = monthly_balances_summed(d)
 
     out = {
         "method": (
@@ -423,7 +459,8 @@ def _build_output(d):
             "p/seas assignment -- both already read p/hour/seas off the "
             "frame they are given, so no changes to either module were "
             "needed."),
-        "quantity_label": QUANTITY_LABEL,
+        "quantity_label": quantity_label(n_months),
+        "monthly_balances_summed": n_months,
         "settlement_modeled": False,
         "payable_bill_after_settlement": "not_determined",
         "annual_fixed_charge_usd": round(fixed_charge, 2),
@@ -474,11 +511,10 @@ def _build_output(d):
         "key": worst_key,
         "label": worst["label"],
         "total_package_impact_usd": worst["total_package_impact_usd"],
-        "sentence": (
-            f"{worst['label']} hurts most: it would cost this household an "
-            f"extra ${worst['total_package_impact_usd']:.2f}/yr even after "
-            f"{_FIX_SENTENCE_PHRASE[cur_scenario]} and the price-aware "
-            "battery, holding physical usage fixed at the measured year."),
+        "quantity": f"change in {QUANTITY_NAME}",
+        "sentence": worst_sentence(
+            worst["label"], worst["total_package_impact_usd"],
+            _FIX_SENTENCE_PHRASE[cur_scenario]),
     }
     return out
 

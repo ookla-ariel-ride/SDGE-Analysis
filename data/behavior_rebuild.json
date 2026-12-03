@@ -47,7 +47,8 @@
    "month_min": 88.72,
    "month_max": 544.94,
    "kwh_moved": 2116.0,
-   "sessions_moved": 456
+   "sessions_selected": 456,
+   "sessions_moved": 123
   },
   "c": {
    "label": "c: EV + 25% flexible house load",
@@ -74,7 +75,7 @@
   "marginal_after_scenario_a": 1751.91,
   "double_count_avoided": 134.8
  },
- "note": "Model absolute bills run high vs audited $3,282/yr; report DELTAS. Old crude 2.5 kW-cap method claimed ~$1,330/yr; see scenarios for honest session-based range.",
+ "note": "Model absolute bills run high vs audited $3,282/yr (13 bill periods, 2025-06-27 through 2026-06-26, not this model's window; data/electric_bill_summary.csv (sum of current_charges)); report DELTAS. Old crude 2.5 kW-cap method claimed ~$1,330/yr; see scenarios for honest session-based range.",
  "scenario_assumptions": {
   "a": {
    "kind": "compliance scenario",
@@ -234,5 +235,7 @@
    "trip_deadline_enforced": false,
    "vehicle_availability_modeled": false
   }
- }
+ },
+ "quantity_label": "Every model bill here (baseline.model_bill, scenarios.*.bill) is a signed annual balance before settlement: the sum of the 13 signed monthly balances rates.bill_nem returns for this window, one per calendar month it touches. Every saved / marginal figure is a change in that balance. None is a payable bill or a payable-bill reduction: no annual true-up, credit forfeiture or minimum charge is applied. baseline.actual_billed is the one billed amount, and it covers the window in baseline.actual_billed_window.",
+ "settlement_modeled": false
 }

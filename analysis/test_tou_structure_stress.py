@@ -567,7 +567,11 @@ def case_output_labels_the_quantity_and_does_not_model_settlement():
     assert out["settlement_modeled"] is False, out["settlement_modeled"]
     assert out["payable_bill_after_settlement"] == "not_determined"
     label = out["quantity_label"]
-    assert "before annual settlement" in label and "not a payable bill" in label, label
+    assert "before settlement" in label and "not a payable bill" in label, label
+    # 8 January days sit in ONE calendar month, so one monthly balance is summed
+    assert out["monthly_balances_summed"] == 1, out["monthly_balances_summed"]
+    assert "sum of the 1 signed monthly balances" in label, label
+    assert "twelve" not in label, label
     assert out["annual_fixed_charge_usd"] == 6.35, out["annual_fixed_charge_usd"]
     flagged = []
     blocks = dict(out["scenarios"])
@@ -589,6 +593,87 @@ def case_output_labels_the_quantity_and_does_not_model_settlement():
     return ("the artifact labels its figures as pre-settlement signed balances, "
             "publishes the fixed charge (8 days -> $6.35) and per-scenario "
             "balances consistent with the three published figures")
+
+
+@case
+def case_month_count_is_read_off_the_frame_not_typed():
+    """Second review of issue #321: the label said "twelve monthly balances"
+    for a July-to-July year that touches thirteen calendar months. Two hand
+    frames: 40 days from 2026-01-05 run into February (2 months); 365 days
+    from 2025-07-24 end 2026-07-23 and touch Jul 2025 .. Jul 2026, 13 months.
+    The count must also equal the number of balances rates.bill_nem_monthly
+    actually returns for that frame."""
+    short = _synthetic_frame(n_days=40)
+    year = _synthetic_frame(n_days=365, start="2025-07-24")
+    assert str(year.dt.max().date()) == "2026-07-23", year.dt.max()
+    for frame, want in ((short, 2), (year, 13)):
+        assert tss.monthly_balances_summed(frame) == want, want
+        assert len(R.bill_nem_monthly(frame, "imp", "exp")) == want, want
+        assert f"sum of the {want} signed monthly balances" in tss.quantity_label(want)
+    return ("the month count comes from the frame: 2 for a 40-day January "
+            "start, 13 for the 365 days from 2025-07-24, equal to the "
+            "balances rates.bill_nem_monthly returns")
+
+
+@case
+def case_worst_sentence_states_a_balance_change_not_a_household_cost():
+    """Second review of issue #321: the sentence said the scenario "would cost
+    this household an extra $X/yr". X is a change in a signed balance before
+    settlement. Hand inputs: +136.25 and -12.5."""
+    up = tss.worst_sentence("Scenario L", 136.25, "the EV shift")
+    assert up.startswith("Scenario L raises the signed annual credit balance "
+                         "before settlement the most: by $136.25/yr"), up
+    down = tss.worst_sentence("Scenario L", -12.5, "the house-load shift")
+    assert down.startswith("No scenario raises the signed annual credit "
+                           "balance before settlement; Scenario L has the "
+                           "largest change, $-12.50/yr"), down
+    for text in (up, down):
+        assert "not a cost to the household" in text, text
+        assert "not determined" in text, text
+        for banned in ("would cost", "hurts", "extra $", "pay"):
+            assert banned not in text.replace("payable", ""), (banned, text)
+    out = tss._build_output(_synthetic_frame(
+        n_days=8, kwh_per_interval=6.0, gen_kwh_per_interval=3.0))
+    worst = out["worst_scenario"]
+    assert worst["quantity"] == "change in signed annual credit balance before settlement"
+    assert worst["sentence"] == tss.worst_sentence(
+        worst["label"], worst["total_package_impact_usd"], "the EV shift"), worst
+    return ("worst_scenario.sentence names the signed pre-settlement balance "
+            "change (+$136.25 and -$12.50 hand cases) and says it is not a "
+            "household cost")
+
+
+@case
+def case_committed_artifact_strings_never_word_a_balance_as_a_household_cost():
+    """Sweep of every string in the committed artifact: one that states a
+    dollar figure must name the pre-settlement quantity, and none may use the
+    cost wording the review found."""
+    art = json.loads(ARTIFACT.read_text())
+    found = []
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                walk(v, f"{path}.{k}")
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                walk(v, f"{path}[{i}]")
+        elif isinstance(node, str):
+            found.append((path, node))
+    walk(art, "")
+    with_dollars = [(p, t) for p, t in found if "$" in t and "$/" not in t]
+    assert [p for p, _t in with_dollars] == [".worst_scenario.sentence"], with_dollars
+    for path, text in found:
+        low = text.lower()
+        for banned in ("would cost", "hurts most", "an extra $"):
+            assert banned not in low, (path, text)
+    for path, text in with_dollars:
+        assert "before settlement" in text, (path, text)
+    assert art["monthly_balances_summed"] == 13, art["monthly_balances_summed"]
+    assert "sum of the 13 signed monthly balances" in art["quantity_label"]
+    return ("the committed artifact's only dollar sentence names the "
+            "pre-settlement balance, no string words a balance as a household "
+            "cost, and the label counts 13 monthly balances")
 
 
 @case
@@ -733,32 +818,109 @@ def case_house_shift_trace_does_not_change_the_shift():
             "backward search on the last day) and leaves the shift unchanged")
 
 
+def _summary_csv(td, rows):
+    path = pathlib.Path(td) / "electric_bill_summary.csv"
+    path.write_text("period,days,net_kwh,gross_kwh,sdge_delivery,cca_generation,"
+                    "current_charges\n" + "".join(
+                        f"{p},{days},0,0,0,0,{amt}\n" for p, days, amt in rows))
+    return path
+
+
 @case
-def case_actual_billed_literal_and_window_match_the_bill_summary():
-    """behavior_rebuild quotes a $3,282 actual beside its model baseline. Pin
-    the literal and its stated window to the committed bill summary: 13
-    periods, first starting 6/27/25, last ending 6/26/26, 365 days inclusive,
-    current_charges summing to 3282.22 -> 3282."""
+def case_actual_billed_is_derived_from_a_summary_file_by_hand():
+    """actual_billed_from_summary on a hand-built three-period file:
+    1/1/25-1/31/25 (31 d, $100.10), 2/1/25-2/28/25 (28 d, $50.25),
+    3/1/25-3/2/25 (2 d, $0.40). By hand: 100.10 + 50.25 + 0.40 = 150.75 ->
+    $151; window 2025-01-01 .. 2025-03-02 = 31 + 28 + 2 = 61 days; 3 periods."""
+    import tempfile
+    good = [("1/1/25 - 1/31/25", 31, 100.10), ("2/1/25 - 2/28/25", 28, 50.25),
+            ("3/1/25 - 3/2/25", 2, 0.40)]
+    with tempfile.TemporaryDirectory() as td:
+        path = _summary_csv(td, good)
+        amount, window = br.actual_billed_from_summary(path, expected=151)
+        assert amount == 151, amount
+        assert window == {"start": "2025-01-01", "end": "2025-03-02", "days": 61,
+                          "bill_periods": 3,
+                          "source": "data/electric_bill_summary.csv (sum of current_charges)"}, window
+        assert br.actual_billed_from_summary(path, expected=None)[0] == 151
+
+        def refused(rows, needle, **kw):
+            p = _summary_csv(td, rows) if rows is not None else pathlib.Path(td) / "absent.csv"
+            try:
+                br.actual_billed_from_summary(p, **kw)
+            except SystemExit as exc:
+                assert needle in str(exc), (needle, exc)
+            else:
+                raise AssertionError(f"accepted a summary that should stop the run: {needle}")
+        # the derived $151 is not the pinned figure
+        refused(good, "not the expected $3282")
+        refused(good, "not the expected $150", expected=150)
+        # February starts a day late: a one-day gap
+        refused([good[0], ("2/2/25 - 2/28/25", 27, 50.25)], "gap or overlap", expected=None)
+        # February starts a day early: an overlap
+        refused([good[0], ("1/31/25 - 2/28/25", 29, 50.25)], "gap or overlap", expected=None)
+        # a stated day count that is not the period's own span
+        refused([("1/1/25 - 1/31/25", 30, 100.10)], "states 30 days", expected=None)
+        refused([("1/1/25 - 1/31/25", 31, "n/a")], "does not parse", expected=None)
+        refused([], "no bill periods", expected=None)
+        refused(None, "cannot read", expected=None)
+    return ("the audited actual is derived from the summary file: $151 over "
+            "2025-01-01..2025-03-02 (61 days, 3 periods) by hand; a wrong pin, "
+            "a gap, an overlap, a bad day count, a bad amount, an empty file "
+            "and a missing file each stop the run")
+
+
+@case
+def case_committed_actual_billed_and_window_match_the_bill_summary():
+    """On the committed files. The figures are written out by hand from
+    data/electric_bill_summary.csv: 13 periods, first starting 6/27/25, last
+    ending 6/26/26, 365 days inclusive, current_charges summing to 3282.22 ->
+    3282. The derivation, the pin and the artifact must all say so, and the
+    artifact's note must carry the window."""
     import datetime as _dt
     tab = pd.read_csv(ROOT / "data" / "electric_bill_summary.csv")
     total = float(tab["current_charges"].sum())
     assert abs(total - 3282.22) < 0.005, total
-    assert round(total) == br.ACTUAL_BILLED == 3282, (total, br.ACTUAL_BILLED)
-    first = tab["period"].iloc[0].split(" - ")[0]
-    last = tab["period"].iloc[-1].split(" - ")[1]
-    assert (first, last) == ("6/27/25", "6/26/26"), (first, last)
-    w = br.ACTUAL_BILLED_WINDOW
-    assert (w["start"], w["end"]) == ("2025-06-27", "2026-06-26"), w
     days = (_dt.date(2026, 6, 26) - _dt.date(2025, 6, 27)).days + 1
-    assert days == 365 == w["days"], (days, w)
-    assert w["bill_periods"] == len(tab) == 13, (w, len(tab))
-    assert w["same_window_as_model"] is False, w
+    assert days == 365 and len(tab) == 13, (days, len(tab))
+    want = {"start": "2025-06-27", "end": "2026-06-26", "days": 365,
+            "bill_periods": 13,
+            "source": "data/electric_bill_summary.csv (sum of current_charges)"}
+    amount, window = br.actual_billed_from_summary(
+        ROOT / "data" / "electric_bill_summary.csv")
+    assert amount == 3282 == br.ACTUAL_BILLED_EXPECTED, amount
+    assert window == want, window
     art = json.loads((ROOT / "data" / "behavior_rebuild.json").read_text())
     assert art["baseline"]["actual_billed"] == 3282, art["baseline"]
-    assert art["baseline"]["actual_billed_window"] == w, art["baseline"]
-    assert art["window"]["start"][:10] != w["start"], "the two windows are the same"
-    return ("the $3,282 actual and its 2025-06-27..2026-06-26 window match "
-            "data/electric_bill_summary.csv (13 periods, $3,282.22, 365 days)")
+    assert art["baseline"]["actual_billed_window"] == dict(
+        want, same_window_as_model=False), art["baseline"]
+    assert art["window"]["start"][:10] == "2025-07-24", art["window"]
+    # the artifact labels its model dollars; the 2025-07-24..2026-07-23 window
+    # touches Jul 2025 .. Jul 2026 = 13 calendar months
+    assert art["settlement_modeled"] is False, art
+    assert "sum of the 13 signed monthly balances" in art["quantity_label"], art
+    assert "before settlement" in art["quantity_label"], art
+    note = art["note"]
+    assert ("audited $3,282/yr (13 bill periods, 2025-06-27 through 2026-06-26, "
+            "not this model's window; data/electric_bill_summary.csv") in note, note
+    return ("the $3,282 actual and its 2025-06-27..2026-06-26 window are "
+            "derived from data/electric_bill_summary.csv (13 periods, "
+            "$3,282.22, 365 days), and the artifact's note states the window")
+
+
+@case
+def case_committed_scenario_b_counts_selected_and_moved_sessions_apart():
+    """Second review of issue #321: scenarios.b.sessions_moved held 456, the
+    sessions the seeded draw SELECTED; 123 of them moved energy. The two
+    counts are now separate keys. 456 and 123 are the review's own figures;
+    the moved count must also equal the placement trace's pool count."""
+    art = json.loads((ROOT / "data" / "behavior_rebuild.json").read_text())
+    b, ab = art["scenarios"]["b"], art["scenario_assumptions"]["b"]
+    assert b["sessions_selected"] == ab["sessions_selected"] == 456, b
+    assert b["sessions_moved"] == ab["shift_delay"]["pools_moved"] == 123, b
+    assert b["sessions_moved"] < b["sessions_selected"] <= ab["sessions_detected"], b
+    return ("scenarios.b publishes 456 sessions selected by the draw and 123 "
+            "sessions with energy moved, as separate keys")
 
 
 @case
@@ -777,7 +939,7 @@ def case_committed_scenario_assumptions_carry_the_no_deadline_labels():
         assert sa[k]["sessions_detected"] == art["detection"]["sessions"], k
     assert sa["b"]["selection"] == "single seeded draw", sa["b"]
     assert sa["b"]["selection_seed"] == 42 and sa["b"]["selection_draws_run"] == 1, sa["b"]
-    assert sa["b"]["sessions_selected"] == sc["b"]["sessions_moved"], sa["b"]
+    assert sa["b"]["sessions_selected"] == sc["b"]["sessions_selected"], sa["b"]
     for k, share in (("c", 0.25), ("d", 0.5)):
         assert sa[k]["movable_share"] == share, sa[k]
         assert sa[k]["movable_share_basis"] == "assumed", sa[k]

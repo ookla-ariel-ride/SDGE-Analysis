@@ -81,9 +81,22 @@ data/service_headroom.json (battery_inverter block, written by
 service_headroom.py) and carries its interconnection verdict beside the
 paybacks: which panel tests fail, the backfeed shortfall, and the alternative
 connections that artifact lists and does not price. This script invents no
-connection cost: when the load-side breaker connection does not pass both legs
-of the busbar rule, installed_payback_determined is false. Fails closed if the
-artifact, or any field read from it, is missing.
+connection cost. Fails closed if the artifact, or any field read from it, is
+missing.
+
+PANEL SUITABILITY AND QUOTED COST ARE TWO SEPARATE FACTS (issue #321, second
+review). A panel that passes both busbar legs supports the load-side breaker
+connection; that says nothing about what the connection costs on this site.
+site_constraints therefore carries them apart:
+  load_side_connection_status          "pass" | "fail" | "not_determined"
+  panel_supports_load_side_connection  true | false | "not_determined"
+  connection_quote_present             false (see below)
+  installed_payback_blockers           which of the two is missing, as codes
+installed_payback_determined is true ONLY with a supported connection AND a
+quote present. No intake field and no committed artifact carries a site quote
+(CONNECTION_QUOTE_PRESENT), so the flag is false for every household today,
+passing panel included; connection_quote_source says where a quote would have
+to come from.
 
 Run AFTER behavior_rebuild.py and battery_dispatch_policies.py.
 """
@@ -392,6 +405,44 @@ def _dispatch_artifact_has_ev(doc, path):
         "EV charge reschedule")
 
 
+# No quote for a connection is read anywhere: private/household.yaml's schema
+# (household.example.yaml, DATA-SOURCES-CHEATSHEET.md) has no field for one, and
+# no committed artifact carries one. This is a statement about the inputs this
+# script has, not a household finding. When the intake gains such a field, read
+# it here; until then installed_payback_determined cannot be true.
+CONNECTION_QUOTE_PRESENT = False
+CONNECTION_QUOTE_SOURCE = (
+    "none: neither the intake schema (household.example.yaml, "
+    "DATA-SOURCES-CHEATSHEET.md) nor any committed artifact has a field for an "
+    "installer quote for a connection this panel supports. A quote would have "
+    "to enter through a new intake field in private/household.yaml and be read "
+    "by analysis/package_results.py")
+
+
+def _load_side_status(ampacity_leg, position_leg):
+    """One word for the two CONJUNCTIVE busbar legs: "fail" if either leg
+    fails (the connection is ruled out whatever the other leg says), "pass"
+    only if both pass, "not_determined" otherwise."""
+    legs = (ampacity_leg, position_leg)
+    if "fail" in legs:
+        return "fail"
+    if legs == ("pass", "pass"):
+        return "pass"
+    return "not_determined"
+
+
+QUANTITY_LABEL = (
+    "Every bill figure here (model_baseline_current_rates, "
+    "projected_bill_current_rates_yr) is a modeled signed annual balance "
+    "before settlement: the sum of the signed monthly balances rates.bill_nem "
+    "returns at the stated rates. Every savings figure (savings_yr, "
+    "savings_range, battery_alone_*_yr, marginal_vs_mid_yr and each dollar "
+    "figure in a note) is a modeled change in that balance, and each payback "
+    "divides a cost estimate by such a change. None is a payable bill or a "
+    "payable-bill reduction: no annual true-up, credit forfeiture or minimum "
+    "charge is applied, and the settled amount is not determined. `cost` "
+    "figures are purchase-price estimates.")
+
 # Load-basis labels for the battery-alone paybacks (see the module docstring).
 BASIS_BASELINE = "baseline_load_before_free_fix"
 BASIS_POST_FIX = "load_after_free_fix"
@@ -443,13 +494,37 @@ def _site_constraints():
     # supported only when BOTH conjunctive legs pass (service_headroom.py's
     # battery_verdict). Otherwise the battery needs one of the alternative
     # connections, and no committed artifact prices any of them.
-    load_side_supported = (tests["busbar_120_percent_ampacity_leg"] == "pass"
-                           and tests["busbar_120_percent_position_leg"] == "pass")
+    #
+    # Suitability is ONE of two things an installed payback needs. The other is
+    # a quoted cost for the supported connection, tracked separately below: a
+    # passing panel with no quote still has no determined installed payback.
+    status = _load_side_status(tests["busbar_120_percent_ampacity_leg"],
+                               tests["busbar_120_percent_position_leg"])
+    supports = {"pass": True, "fail": False,
+                "not_determined": "not_determined"}[status]
+    quote_present = CONNECTION_QUOTE_PRESENT
+    blockers = []
+    if status == "fail":
+        blockers.append("load_side_connection_failed")
+    elif status == "not_determined":
+        blockers.append("load_side_connection_not_determined")
+    if not quote_present:
+        blockers.append("connection_quote_absent")
+    determined = supports is True and quote_present
     failed = sorted(k for k, v in tests.items() if v == "fail")
     undecided = sorted(k for k, v in tests.items() if v == "not_determined")
-    if load_side_supported:
+    if determined:
         reason = ("the load-side breaker connection passes both legs of the "
-                  "busbar rule in data/service_headroom.json")
+                  "busbar rule in data/service_headroom.json, and a quote for "
+                  "that connection is present")
+    elif supports is True:
+        reason = (
+            "the load-side breaker connection passes both legs of the busbar "
+            "rule in data/service_headroom.json, but no quote for that "
+            "connection is present. The cost used for the paybacks is an "
+            "installed-price estimate from research, not a quote for this "
+            "site, so the installed payback is not determined until such a "
+            "quote exists")
     else:
         reason = (
             "the load-side breaker connection is not shown to fit this panel "
@@ -478,10 +553,22 @@ def _site_constraints():
         "payback_cost_basis": ("installed-price estimate from research "
                                "(research/battery-research-notes.md), not a "
                                "quote for a connection this panel supports"),
-        "installed_payback_determined": load_side_supported,
-        "installed_payback_status": ("determined" if load_side_supported
+        "installed_payback_determined": determined,
+        "installed_payback_status": ("determined" if determined
                                      else "not_determined"),
         "installed_payback_reason": reason,
+        # Panel suitability and quoted cost, each stated on its own.
+        "load_side_connection_status": status,
+        "panel_supports_load_side_connection": supports,
+        "connection_quote_present": quote_present,
+        "connection_quote_status": "present" if quote_present else "absent",
+        "connection_quote_source": CONNECTION_QUOTE_SOURCE,
+        "installed_payback_requires": ["a load-side connection this panel "
+                                       "supports (load_side_connection_status "
+                                       "pass)",
+                                       "a quote for that connection "
+                                       "(connection_quote_present true)"],
+        "installed_payback_blockers": blockers,
     }
 
 
@@ -492,6 +579,17 @@ bp = _resolve_artifact(DISPATCH_JSON, "battery_dispatch_policies.py",
                        check=_dispatch_artifact_has_ev)
 
 base = round(br["baseline"]["model_bill"])           # modelled baseline at 6/1/2026 rates (see behavior_rebuild.json)
+# The audited actual quoted in `basis` is behavior_rebuild.json's own figure and
+# window (derived there from data/electric_bill_summary.csv), never a literal.
+try:
+    actual_billed = int(br["baseline"]["actual_billed"])
+    actual_days = int(br["baseline"]["actual_billed_window"]["days"])
+except (KeyError, TypeError, ValueError) as _e:
+    raise SystemExit(
+        f"{BEHAVIOR_JSON} has no usable baseline.actual_billed / "
+        f"baseline.actual_billed_window.days ({_e!r}). Regenerate it with "
+        "behavior_rebuild.py; this script will not type the audited actual "
+        "itself.")
 sc = br["scenarios"]
 # Scenarios c and d (flexible house-load shifts) exist for EVERY household.
 c, d = (round(sc[k]["saved"]) for k in ("c", "d"))
@@ -578,8 +676,13 @@ out = {
     "basis": (f"integrated pipeline: behavior_rebuild.py {FREE_FIX_PHRASE} -> "
               "battery_dispatch_policies.py price-aware dispatch -> rates.bill_nem "
               "(canonical bill-derived rates, NBC on positive physical interval net); baseline "
-              f"${base:,} at 6/1/2026 rates; actual 365-day billed baseline $3,282 "
+              f"${base:,} at 6/1/2026 rates; actual {actual_days}-day billed baseline ${actual_billed:,} "
               "(2025-vintage tariffs)"),
+    # What every dollar figure below IS (issue #321, second review). The two
+    # upstream generators bill with rates.bill_nem, which sums signed monthly
+    # balances and applies no annual settlement.
+    "quantity_label": QUANTITY_LABEL,
+    "settlement_modeled": False,
     "model_baseline_current_rates": base,
     "packages": {
         "LOW": {

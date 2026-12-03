@@ -16,7 +16,9 @@ from data/behavior_rebuild.json rather than carried through.
 
 Run from the repo root:  ./.venv/bin/python analysis/test_extra_results.py
 """
+import hashlib
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -52,27 +54,50 @@ _TRUEUP = {"charges": 10.10, "credits": 3.05, "net": 7.05, "ok": True}
 
 
 class _SyntheticData:
-    """Points er.DATA / er.OUT at a temp directory holding `archive` as
-    extra_results.json plus the two sibling artifacts build() reads."""
+    """Points er.DATA / er.OUT at a temp `data` directory holding `archive` as
+    extra_results.json plus the two sibling artifacts build() reads, and makes
+    an EMPTY sibling `run` directory the working directory -- so no case reads
+    a stray current-run copy from wherever the suite was started. `detector`
+    is (sessions, kWh), a whole detection block (dict), or None for no file.
+    `run_detector` / `run_marginal` plant THIS RUN's copy in the working
+    directory."""
 
-    def __init__(self, archive, detector=(104, 2012.5), marginal=2380):
+    def __init__(self, archive, detector=(104, 2012.5), marginal=2380,
+                 run_detector=None, run_marginal=None):
         self.archive, self.detector, self.marginal = archive, detector, marginal
+        self.run_detector, self.run_marginal = run_detector, run_marginal
+
+    @staticmethod
+    def _detection(detector):
+        if isinstance(detector, dict):
+            return {"detection": detector}
+        return {"detection": {"sessions": detector[0], "ev_kwh_total": detector[1]}}
 
     def __enter__(self):
         self._td = tempfile.TemporaryDirectory()
-        tmp = pathlib.Path(self._td.name)
+        root = pathlib.Path(self._td.name)
+        tmp, run = root / "data", root / "run"
+        tmp.mkdir()
+        run.mkdir()
         _write(tmp / "extra_results.json", self.archive)
         if self.detector is not None:
-            _write(tmp / "behavior_rebuild.json", {"detection": {
-                "sessions": self.detector[0], "ev_kwh_total": self.detector[1]}})
+            _write(tmp / "behavior_rebuild.json", self._detection(self.detector))
         _write(tmp / "battery_dispatch_policies.json",
                {"post_behavior": {"mid": {"battery_marginal": self.marginal}}})
-        self._real = (er.DATA, er.OUT)
+        if self.run_detector is not None:
+            _write(run / "behavior_rebuild.json", self._detection(self.run_detector))
+        if self.run_marginal is not None:
+            _write(run / "battery_dispatch_policies.json",
+                   {"post_behavior": {"mid": {"battery_marginal": self.run_marginal}}})
+        self._real = (er.DATA, er.OUT, os.getcwd())
         er.DATA, er.OUT = tmp, tmp / "extra_results.json"
+        os.chdir(run)
+        self.run = run
         return tmp
 
     def __exit__(self, *exc):
-        er.DATA, er.OUT = self._real
+        er.DATA, er.OUT = self._real[:2]
+        os.chdir(self._real[2])
         self._td.cleanup()
         return False
 
@@ -361,6 +386,140 @@ def case_missing_detector_artifact_or_crosscheck_fields_abort():
         else:
             raise AssertionError("ran without the archived detector figures")
     return "no detector artifact, or no stored detector figures, aborts by name"
+
+
+@case
+def case_this_runs_copy_wins_over_a_conflicting_committed_copy():
+    """Second review of issue #321: the script read only data/, so a same-run
+    chain labelled the OLDER committed result "current". Fixture: committed
+    detector 104 sessions / 2012.5 kWh and marginal $2,380; this run's
+    working-directory copies say 110 / 2100.0 and $2,500. By hand, against the
+    stored 100 / 2000: +10 sessions, +100.0 kWh, and the basis sentence names
+    $2,500."""
+    with _SyntheticData(_archive(), run_detector=(110, 2100.0),
+                        run_marginal=2500) as tmp:
+        out = er.build()
+        run_dir = pathlib.Path.cwd()
+        want_sha = {n: hashlib.sha256((run_dir / n).read_bytes()).hexdigest()
+                    for n in ("behavior_rebuild.json",
+                              "battery_dispatch_policies.json")}
+        stale_sha = hashlib.sha256(
+            (tmp / "behavior_rebuild.json").read_bytes()).hexdigest()
+    cmp_ = out["provenance"]["ev_fleet_detector_comparison"]
+    assert cmp_["current"] == {"sessions": 110, "wall_kwh": 2100.0}, cmp_
+    assert cmp_["difference_current_minus_stored"] == {
+        "sessions": 10, "wall_kwh": 100.0}, cmp_
+    assert "$2,500/yr" in out["escalation"]["basis"], out["escalation"]["basis"]
+    assert "$2,380/yr" not in out["escalation"]["basis"], out["escalation"]["basis"]
+    up = out["provenance"]["upstream_artifacts"]
+    assert "working-directory copy" in up["resolution_rule"], up
+    for name, sha in want_sha.items():
+        rec = up["files"][name]
+        assert rec["read_from"].startswith("working directory"), rec
+        assert "differs from the committed" in rec["read_from"], rec
+        assert rec["matches_committed_copy"] is False, rec
+        assert rec["sha256"] == sha, rec
+    assert up["files"]["behavior_rebuild.json"]["sha256"] != stale_sha
+    return ("a working-directory detector copy (110 / 2100.0) and marginal "
+            "($2,500) win over conflicting committed copies, and provenance "
+            "names the copy read with its sha256")
+
+
+@case
+def case_an_identical_run_copy_reads_as_the_committed_file():
+    """The gate runs in a sandbox whose copies equal the committed ones. The
+    artifact must not depend on that: same output as with no run copy at all,
+    and the record names data/."""
+    with _SyntheticData(_archive()) as tmp:
+        plain = er.build()
+        sha = hashlib.sha256((tmp / "behavior_rebuild.json").read_bytes()).hexdigest()
+    with _SyntheticData(_archive(), run_detector=(104, 2012.5), run_marginal=2380):
+        same = er.build()
+    assert plain == same, "an identical working-directory copy changed the output"
+    rec = same["provenance"]["upstream_artifacts"]["files"]["behavior_rebuild.json"]
+    assert rec == {"read_from": "data/behavior_rebuild.json", "sha256": sha,
+                   "matches_committed_copy": True,
+                   "written_by": "behavior_rebuild.py"}, rec
+    return ("a working-directory copy byte-identical to the committed one "
+            "gives the same artifact as no copy, recorded as data/")
+
+
+@case
+def case_malformed_run_copy_fails_closed_instead_of_falling_back():
+    with _SyntheticData(_archive()) as tmp:
+        (pathlib.Path.cwd() / "behavior_rebuild.json").write_text("{not json")
+        try:
+            er.build()
+        except SystemExit as exc:
+            assert "cannot parse" in str(exc) and "fall back" in str(exc), exc
+        else:
+            raise AssertionError("fell back past a broken working-directory copy")
+    return "a broken working-directory copy stops the run; the committed copy is not used"
+
+
+@case
+def case_no_ev_detection_stub_gives_a_not_applicable_comparison():
+    """A valid no-EV behavior artifact publishes detection as a
+    not_applicable stub with neither field. The run must finish, the
+    comparison must say not_applicable, and nothing else may change."""
+    stub = {"not_applicable": True, "reason": "household.has_ev is false"}
+    with _SyntheticData(_archive(), detector=stub):
+        out = er.build()
+    with _SyntheticData(_archive()):
+        ev = er.build()
+    cmp_ = out["provenance"]["ev_fleet_detector_comparison"]
+    assert cmp_["status"] == "not_applicable", cmp_
+    assert cmp_["kind"] == "calculated" and "has_ev" in cmp_["reason"], cmp_
+    assert cmp_["stored"] == {"sessions": 100, "wall_kwh": 2000.0}, cmp_
+    for absent in ("current", "difference_current_minus_stored",
+                   "wall_to_battery_gap", "archived_record_matches_current_detector"):
+        assert absent not in cmp_, (absent, cmp_)
+    for key in er.FROZEN_KEYS + ("escalation",):
+        assert out[key] == ev[key], key
+    assert out["provenance"]["trueup_arithmetic_check"] == \
+        ev["provenance"]["trueup_arithmetic_check"]
+    # a block that merely LACKS a field is malformed, not a no-EV household
+    with _SyntheticData(_archive(), detector={"sessions": 5}):
+        try:
+            er.build()
+        except SystemExit as exc:
+            assert "ev_kwh_total" in str(exc), exc
+        else:
+            raise AssertionError("accepted a detection block with a field missing")
+    return ("a no-EV detection stub gives status not_applicable and leaves "
+            "every other key as it was; a block missing a field still aborts")
+
+
+@case
+def case_zero_detected_energy_gives_an_unavailable_comparison_without_dividing():
+    """An EV household with zero detected sessions has wall kWh 0, and the
+    charging-loss formula divides by it (ZeroDivisionError before this fix).
+    Fixture: current 0 / 0.0 against stored 100 / 2000. By hand: -100
+    sessions, -2000.0 kWh, and no ratio."""
+    with _SyntheticData(_archive(), detector=(0, 0.0)):
+        cmp_ = er.build()["provenance"]["ev_fleet_detector_comparison"]
+    assert cmp_["status"] == "unavailable", cmp_
+    assert "current detector wall kWh is 0" in cmp_["reason"], cmp_
+    assert cmp_["current"] == {"sessions": 0, "wall_kwh": 0.0}, cmp_
+    assert cmp_["difference_current_minus_stored"] == {
+        "sessions": -100, "wall_kwh": -2000.0}, cmp_
+    gap = cmp_["wall_to_battery_gap"]
+    assert gap["status"] == "unavailable", gap
+    assert "from_current_detector" not in gap and "from_stored_detector" not in gap, gap
+    # the stored figure can be the zero one too
+    zero_stored = _archive()
+    zero_stored["ev_fleet"]["crosscheck"]["detector_wall_kwh"] = 0
+    with _SyntheticData(zero_stored):
+        cmp2 = er.build()["provenance"]["ev_fleet_detector_comparison"]
+    assert cmp2["status"] == "unavailable", cmp2
+    assert "stored detector wall kWh is 0" in cmp2["reason"], cmp2
+    # the ordinary case says so
+    with _SyntheticData(_archive()):
+        ok = er.build()["provenance"]["ev_fleet_detector_comparison"]
+    assert ok["status"] == "available" and "reason" not in ok, ok
+    assert ok["wall_to_battery_gap"]["status"] == "available", ok
+    return ("zero detected energy (current or stored) gives status unavailable "
+            "with the reason and no ratio; differences are still stated")
 
 
 @case

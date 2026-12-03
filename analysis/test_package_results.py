@@ -80,9 +80,16 @@ class SkipCase(Exception):
     pass
 
 
+FIXTURE_ACTUAL = {"actual_billed": 2750,
+                  "actual_billed_window": {"days": 364}}
+"""The audited actual package_results.py quotes in `basis`. INVENTED for the
+fixture ($2,750 over 364 days) and deliberately not the committed artifact's,
+so a case that finds these in `basis` cannot be reading a typed literal."""
+
+
 def _behavior_json(model_bill, a, b, c, d):
     return json.dumps({
-        "baseline": {"model_bill": model_bill},
+        "baseline": dict(FIXTURE_ACTUAL, model_bill=model_bill),
         "scenarios": {
             "a": {"saved": a}, "b": {"saved": b},
             "c": {"saved": c}, "d": {"saved": d}},
@@ -136,7 +143,7 @@ def _behavior_json_no_ev(model_bill, c, d):
     shifts, which exist for every household) hold real savings."""
     stub = {"not_applicable": True, "reason": NA_REASON}
     return json.dumps({
-        "baseline": {"model_bill": model_bill},
+        "baseline": dict(FIXTURE_ACTUAL, model_bill=model_bill),
         "scenarios": {"a": dict(stub), "b": dict(stub),
                       "c": {"saved": c}, "d": {"saved": d}},
     })
@@ -147,7 +154,7 @@ def _behavior_json_scenario_a(model_bill, a_node, b, c, d):
     case can hand the script a malformed a (not a stub) and check that it still
     fails loudly."""
     return json.dumps({
-        "baseline": {"model_bill": model_bill},
+        "baseline": dict(FIXTURE_ACTUAL, model_bill=model_bill),
         "scenarios": {"a": a_node, "b": {"saved": b},
                       "c": {"saved": c}, "d": {"saved": d}},
     })
@@ -922,32 +929,126 @@ def case_site_constraints_are_read_from_the_headroom_artifact():
     assert sc["installed_payback_status"] == "not_determined", sc
     assert "FIXTURE VERDICT" in sc["installed_payback_reason"], sc
     assert "not priced" in sc["installed_payback_reason"], sc
+    # ampacity leg fail + position leg not_determined -> the connection FAILS
+    assert sc["load_side_connection_status"] == "fail", sc
+    assert sc["panel_supports_load_side_connection"] is False, sc
+    assert sc["connection_quote_present"] is False, sc
+    assert sc["installed_payback_blockers"] == [
+        "load_side_connection_failed", "connection_quote_absent"], sc
     return ("site_constraints carries the headroom artifact's failed tests, "
             "30 A shortfall and unpriced alternatives, and the installed "
             "payback reads not_determined")
 
 
-def case_installed_payback_is_determined_only_when_both_busbar_legs_pass():
-    """The flag is derived from the two conjunctive legs, never a constant:
-    pass+pass -> determined; any other pairing -> not determined. A failing
-    sum rule alone does not block it (that rule is an ALTERNATIVE path)."""
-    want = {("pass", "pass"): True, ("pass", "not_determined"): False,
-            ("not_determined", "pass"): False, ("fail", "pass"): False,
-            ("pass", "fail"): False}
-    for (amp, pos), expected in want.items():
-        with tempfile.TemporaryDirectory() as td:
-            tmp = _ev_root(td, _headroom_json(ampacity_leg=amp, position_leg=pos))
-            r = _run(tmp)
-            assert r.returncode == 0, r.stderr[-2000:]
-            sc = json.loads((tmp / "data" / "package_results.json").read_text()
-                            )["site_constraints"]
-        assert sc["installed_payback_determined"] is expected, (amp, pos, sc)
-        assert sc["installed_payback_status"] == (
-            "determined" if expected else "not_determined"), (amp, pos, sc)
-        # No connection cost is ever invented, whichever way the flag falls.
-        assert sc["connection_cost_usd"] is None, sc
-    return ("installed_payback_determined is true only when both busbar legs "
-            "pass (5 leg pairings checked); no connection cost is invented")
+def _site(amp, pos, sum_rule="fail"):
+    """site_constraints from one run on a hand-built headroom fixture."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json(ampacity_leg=amp, position_leg=pos,
+                                          sum_rule=sum_rule))
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        return json.loads((tmp / "data" / "package_results.json").read_text()
+                          )["site_constraints"]
+
+
+def _assert_no_quote_no_payback(sc, label):
+    """What holds in EVERY fixture: no intake field carries a quote, so none is
+    present, no cost is invented and the installed payback is not determined."""
+    assert sc["connection_quote_present"] is False, (label, sc)
+    assert sc["connection_quote_status"] == "absent", (label, sc)
+    assert "household.yaml" in sc["connection_quote_source"], (label, sc)
+    assert sc["connection_cost_usd"] is None, (label, sc)
+    assert sc["connection_cost_status"] == "not_determined", (label, sc)
+    assert sc["installed_payback_determined"] is False, (label, sc)
+    assert sc["installed_payback_status"] == "not_determined", (label, sc)
+    assert "connection_quote_absent" in sc["installed_payback_blockers"], (label, sc)
+
+
+def case_passing_panel_without_a_quote_is_not_a_determined_payback():
+    """Second review of issue #321: a panel passing BOTH busbar legs was
+    published as a determined installed payback although no quote exists.
+    Fixture: ampacity leg pass, position leg pass (sum rule fail and pass both
+    tried: it is an alternative path and must not change the answer). Expected
+    by hand: the panel supports the connection, the ONLY blocker is the absent
+    quote, and the payback stays not determined."""
+    for sum_rule in ("fail", "pass"):
+        sc = _site("pass", "pass", sum_rule)
+        assert sc["load_side_connection_status"] == "pass", sc
+        assert sc["panel_supports_load_side_connection"] is True, sc
+        assert sc["installed_payback_blockers"] == ["connection_quote_absent"], sc
+        assert "no quote" in sc["installed_payback_reason"], sc
+        assert "passes both legs" in sc["installed_payback_reason"], sc
+        _assert_no_quote_no_payback(sc, sum_rule)
+    return ("a panel passing both busbar legs supports the load-side "
+            "connection, yet with no quote present the installed payback is "
+            "not determined and the only blocker is connection_quote_absent")
+
+
+def case_failing_panel_is_reported_as_fail_not_as_unresolved():
+    """Either conjunctive leg failing rules the load-side connection out,
+    whatever the other leg says. Three hand-built pairings, each expected to
+    read fail / False with both blockers."""
+    for amp, pos in (("fail", "pass"), ("pass", "fail"),
+                     ("fail", "not_determined")):
+        sc = _site(amp, pos)
+        assert sc["load_side_connection_status"] == "fail", (amp, pos, sc)
+        assert sc["panel_supports_load_side_connection"] is False, (amp, pos, sc)
+        assert sc["installed_payback_blockers"] == [
+            "load_side_connection_failed", "connection_quote_absent"], (amp, pos, sc)
+        _assert_no_quote_no_payback(sc, (amp, pos))
+    return ("a failed busbar leg reads load_side_connection_status fail and "
+            "panel_supports_load_side_connection false (3 pairings), with the "
+            "failed connection and the absent quote both listed as blockers")
+
+
+def case_unresolved_panel_test_is_reported_as_not_determined():
+    """No leg fails but at least one is not determined: the panel is neither
+    shown to support the connection nor shown to rule it out. Expected by
+    hand: the string "not_determined", never false and never true."""
+    for amp, pos in (("pass", "not_determined"), ("not_determined", "pass"),
+                     ("not_determined", "not_determined")):
+        sc = _site(amp, pos)
+        assert sc["load_side_connection_status"] == "not_determined", (amp, pos, sc)
+        assert sc["panel_supports_load_side_connection"] == "not_determined", (
+            amp, pos, sc)
+        assert sc["installed_payback_blockers"] == [
+            "load_side_connection_not_determined",
+            "connection_quote_absent"], (amp, pos, sc)
+        _assert_no_quote_no_payback(sc, (amp, pos))
+    return ("an unresolved busbar leg with none failed reads "
+            "load_side_connection_status not_determined (3 pairings), distinct "
+            "from both pass and fail")
+
+
+def case_basis_quotes_the_behavior_artifacts_own_audited_actual():
+    """`basis` used to type "$3,282" and "365-day". Fixture actual: $2,750
+    over 364 days (FIXTURE_ACTUAL, invented). The sentence must carry those,
+    and an artifact without the field must stop the run."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        doc = json.loads((tmp / "data" / "package_results.json").read_text())
+        basis = doc["basis"]
+    # every dollar figure is labelled as a pre-settlement balance or a change
+    # in one, never as a payable bill
+    assert doc["settlement_modeled"] is False, doc
+    for needle in ("signed annual balance before settlement", "savings_yr",
+                   "not determined", "payable"):
+        assert needle in doc["quantity_label"], (needle, doc["quantity_label"])
+    assert "actual 364-day billed baseline $2,750 " in basis, basis
+    assert "3,282" not in basis and "365-day" not in basis, basis
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        doc = json.loads(_behavior_json(**BASE_BEHAVIOR))
+        del doc["baseline"]["actual_billed"]
+        (tmp / "data" / "behavior_rebuild.json").write_text(json.dumps(doc))
+        r = _run(tmp)
+        assert r.returncode != 0, "ran without baseline.actual_billed"
+        assert "baseline.actual_billed" in r.stderr, r.stderr[-800:]
+        assert not (tmp / "data" / "package_results.json").exists()
+    return ("basis quotes the behavior artifact's own audited actual ($2,750 "
+            "over 364 days in the fixture) and the run fails closed without it")
 
 
 def case_missing_or_malformed_headroom_artifact_fails_closed():
@@ -1026,7 +1127,10 @@ CASES = [
     case_no_ev_mid_package_includes_the_scenario_c_free_fix,
     case_ev_mid_package_still_includes_the_scenario_a_free_fix,
     case_site_constraints_are_read_from_the_headroom_artifact,
-    case_installed_payback_is_determined_only_when_both_busbar_legs_pass,
+    case_passing_panel_without_a_quote_is_not_a_determined_payback,
+    case_failing_panel_is_reported_as_fail_not_as_unresolved,
+    case_unresolved_panel_test_is_reported_as_not_determined,
+    case_basis_quotes_the_behavior_artifacts_own_audited_actual,
     case_missing_or_malformed_headroom_artifact_fails_closed,
     case_each_payback_names_its_load_basis_and_the_comparison_is_same_basis,
 ]

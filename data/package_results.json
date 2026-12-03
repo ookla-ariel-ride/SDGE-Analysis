@@ -1,5 +1,7 @@
 {
  "basis": "integrated pipeline: behavior_rebuild.py EV shift -> battery_dispatch_policies.py price-aware dispatch -> rates.bill_nem (canonical bill-derived rates, NBC on positive physical interval net); baseline $4,901 at 6/1/2026 rates; actual 365-day billed baseline $3,282 (2025-vintage tariffs)",
+ "quantity_label": "Every bill figure here (model_baseline_current_rates, projected_bill_current_rates_yr) is a modeled signed annual balance before settlement: the sum of the signed monthly balances rates.bill_nem returns at the stated rates. Every savings figure (savings_yr, savings_range, battery_alone_*_yr, marginal_vs_mid_yr and each dollar figure in a note) is a modeled change in that balance, and each payback divides a cost estimate by such a change. None is a payable bill or a payable-bill reduction: no annual true-up, credit forfeiture or minimum charge is applied, and the settled amount is not determined. `cost` figures are purchase-price estimates.",
+ "settlement_modeled": false,
  "model_baseline_current_rates": 4901,
  "packages": {
   "LOW": {
@@ -79,7 +81,20 @@
   "payback_cost_basis": "installed-price estimate from research (research/battery-research-notes.md), not a quote for a connection this panel supports",
   "installed_payback_determined": false,
   "installed_payback_status": "not_determined",
-  "installed_payback_reason": "the load-side breaker connection is not shown to fit this panel (interconnection verdict: FAILS as the panel stands; failed: busbar_120_percent_ampacity_leg, sum_of_breakers_rule; not determined: busbar_120_percent_position_leg), and the alternative connections listed in data/service_headroom.json are not priced in any artifact. The cost used for the paybacks is an installed-price estimate from research, not a quote for a connection this panel supports, so the installed payback is not determined until such a quote exists"
+  "installed_payback_reason": "the load-side breaker connection is not shown to fit this panel (interconnection verdict: FAILS as the panel stands; failed: busbar_120_percent_ampacity_leg, sum_of_breakers_rule; not determined: busbar_120_percent_position_leg), and the alternative connections listed in data/service_headroom.json are not priced in any artifact. The cost used for the paybacks is an installed-price estimate from research, not a quote for a connection this panel supports, so the installed payback is not determined until such a quote exists",
+  "load_side_connection_status": "fail",
+  "panel_supports_load_side_connection": false,
+  "connection_quote_present": false,
+  "connection_quote_status": "absent",
+  "connection_quote_source": "none: neither the intake schema (household.example.yaml, DATA-SOURCES-CHEATSHEET.md) nor any committed artifact has a field for an installer quote for a connection this panel supports. A quote would have to enter through a new intake field in private/household.yaml and be read by analysis/package_results.py",
+  "installed_payback_requires": [
+   "a load-side connection this panel supports (load_side_connection_status pass)",
+   "a quote for that connection (connection_quote_present true)"
+  ],
+  "installed_payback_blockers": [
+   "load_side_connection_failed",
+   "connection_quote_absent"
+  ]
  },
  "superseded": "additive cross-model splicing (behavior + battery from different engines) replaced by the integrated pipeline; package payback framings that credit free behavior to hardware remain invalid"
 }
