@@ -31,7 +31,7 @@
       "inherited_cea_source": "https://thecleanenergyalliance.org/solar-impact/, fetched 2026-08-01: \"The energy values are based on the same export credit pricing paid by San Diego Gas & Electric (SDG&E)\" + \"Solar Impact customers earn an additional $0.01 per kWh for energy they export to the grid.\""
     },
     "engine_provenance": {
-      "analysis/nem3_grandfathering.py": "3fd84431309af29d8f31745e927cefec680597e6faa27e9bb32bcaa270723a7a",
+      "analysis/nem3_grandfathering.py": "d66fdd6960bca9670717494095546ad489c4db4deba6e5fef524ea6499a2be9a",
       "analysis/rates.py": "9396a1dc4dc0a690e04008abf4c15b8f23418e9600b1673fd142d73ff2606330"
     },
     "assumptions": {

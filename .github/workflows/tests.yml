@@ -72,6 +72,12 @@ jobs:
         run: python analysis/test_corpus_consistency.py
       - name: plan-ranking script guard tests
         run: python analysis/test_analyze_plans.py
+      # Both suites run their synthetic cases here; the cases that need the
+      # private archive skip by name and run in the local coverage gate.
+      - name: charge/discharge power naming guards
+        run: python analysis/test_charge_discharge_distinct_naming.py
+      - name: three-way production validation guards
+        run: python analysis/test_threeway_production_validation.py
       - name: TOU-spread escalation guards and artifact regeneration
         run: python analysis/test_tou_spread.py
       - name: NEM 2.0 grandfathering value + battery-marginal reconciliation guard tests
