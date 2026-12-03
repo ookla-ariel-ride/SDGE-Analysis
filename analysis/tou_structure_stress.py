@@ -20,8 +20,9 @@ after, they are super-off-peak. That measured change is exactly the shape of
 the "midday super-off-peak narrowed or removed" scenario below, so that
 scenario reverts to the pre-2026-03-01 structure directly rather than
 inventing a hypothetical window. `analysis/lifetime_payback.py` separately
-hardcodes a THIRD, older window shape for 2020-2025 (`_per_old`: midday SOP
-only in March/April) for its multi-year valuation, but that shape is not
+hardcodes a THIRD, older window shape for production before 2026-03-01
+(`_per_old`: midday SOP only in March/April; 2026 is split at that date, not
+at the year boundary) for its multi-year valuation, but that shape is not
 independently bill-confirmed the way the 2026-03-01 change is (no
 `tou_audit.py` function scores it, and the bill corpus used here only starts
 2024-05-25) -- noted, not relied on, as a lead for a future audit rather than

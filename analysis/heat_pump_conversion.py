@@ -1147,17 +1147,21 @@ def gas_savings_by_period(iso, rate_override=None):
     periods, and a Gas Energy Charge flat-rate-averaging channel affecting
     all 9 real heating periods (counts of the 25-statement corpus examined
     then, not of the current one), together bounded well under the $23/yr the
-    other-fees fix above had already closed. This function now allocates the
-    heating slice AND the non-heating floor to each charge type's OWN
-    chronological segments first (day-range boundaries for Gas Service/Gas
-    Energy Charge, straight from bill_gas_detail.csv's own segment_days;
-    Public Purpose Programs/State Regulatory Fee borrows Gas Energy
-    Charge's or Gas Service's day ranges when their segment counts match,
-    the only case this real corpus ever produces -- see
-    _other_fees_day_ranges()), then prices each segment's own attributed
-    heating therms at that segment's own rate (tiered for Gas Service, flat
-    for Gas Energy Charge/other_fees) as the difference between two priced
-    states of the period (period_gas_charges()). _gas_service_segment_tier_
+    other-fees fix above had already closed. This function now prices each
+    charge type on its OWN chronological rate segments (day-range boundaries
+    for Gas Service/Gas Energy Charge, straight from bill_gas_detail.csv's
+    own segment_days; a split Public Purpose Programs/State Regulatory Fee
+    line takes Gas Energy Charge's or Gas Service's day ranges only when the
+    segment counts match AND its printed therm quantities reproduce the
+    day-count proration of those ranges -- see _other_fees_day_ranges()).
+    It does NOT place heating or floor therms on a segment by the days they
+    were burned before billing. period_gas_charges() sums the therms removed
+    over the whole statement, takes that sum off the statement's one read,
+    and prorates the remaining read to each segment by the segment's share
+    of the period's days. Each segment is then priced at its own rate
+    (tiered for Gas Service, flat for Gas Energy Charge/other_fees), and the
+    saving is the difference between two priced states of the period.
+    _gas_service_segment_tier_
     cost() and _flat_segment_cost() state the same saving as a marginal slice
     and are the independent form all_electric_endgame.py checks the state
     differences against. A period

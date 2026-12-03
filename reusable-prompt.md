@@ -232,7 +232,7 @@ published) and the regulator's **PSPS post-event reports** for my district; conv
 expected outage-hours/yr for my circuit type, then multiply by a household outage-cost
 bracket ($/h) to get a $/yr resilience-value bracket, labeled estimated. In our run: coastal
 district ~57 SAIDI min/yr including major events and ~zero PSPS exposure → ~1–2.5
-outage-hours/yr → ~$40–250/yr — small.
+outage-hours/yr → $25–250/yr — small.
 
 **14. Fixed-charge restructure — VERIFY it isn't already in the bills before modeling it as
 a future.** Where a restructure like California's AB 205 income-graduated fixed charge
