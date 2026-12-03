@@ -70,6 +70,12 @@ jobs:
       # still describes the old corpus. Public inputs only.
       - name: bill-corpus consistency (partial refresh guard)
         run: python analysis/test_corpus_consistency.py
+      # Issue #321: TECHNICAL.md restates artifact values in prose. This suite scans
+      # every $, %, yr, kWh and therm figure in the mapped sections and fails on one
+      # that neither its section's artifacts nor a checked allow-list entry backs.
+      # Public inputs only.
+      - name: TECHNICAL.md figures match their artifacts
+        run: python analysis/test_technical_figures.py
       - name: plan-ranking script guard tests
         run: python analysis/test_analyze_plans.py
       # Both suites run their synthetic cases here; the cases that need the
