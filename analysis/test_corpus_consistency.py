@@ -39,15 +39,17 @@ searches for 29 does not see 31. Now:
                     that states a corpus count or span date: a short anchor that
                     must be found EXACTLY ONCE, and the derived value each figure
                     at it must equal. A reworded or removed sentence loses its
-                    anchor and fails under its own id. Entries are of three
-                    kinds with separate derivations: the FULL corpus, the FIXED
-                    13-period annual audit sample, and derived subsets.
+                    anchor and fails under its own id. Entries have separate
+                    derivations by kind: the FULL corpus, the FIXED 13-period
+                    annual audit sample, derived subsets, the fixed statement
+                    pair, the true-up years, and other datasets.
   check_census()    finds corpus-SHAPED claims by wording, whatever value they
                     carry ("<N> statements", "<N> billing periods", "<N>-period",
                     "<N> days" near a corpus word, "<date> through <date>",
                     "highest-usage statement in the corpus"), and separately by
                     current value in any wording. Every hit must be a listed
-                    site or an EXEMPT entry that says what the figure is.
+                    site or an EXEMPT entry: exact text, with the
+                    reason no site derives it.
   check_artifact_strings()  applies the same two steps to the note strings the
                     corpus artifacts carry, where a generator can hard-code a
                     count that no extent field records.
@@ -56,16 +58,51 @@ Generated cases mutate every listed site (value only, wording only, both, senten
 removed, anchor duplicated) and inject wrong claims into all three files and every
 artifact; a mutation that is not reported fails the suite.
 
+NO EXEMPTION ACCEPTS A NUMBER IT DOES NOT SPELL OUT (issue #321, round 4). Round 3
+left a digit wildcard inside EXEMPT patterns: "real gas corpus has <any digits>
+statements with a mid-cycle" passed at 31 where data/bill_gas_detail.csv gives 12.
+Every exemption was re-read and is now one of:
+
+  derived at a site   the figure has a tracked source, so the sentence became a
+                      SITES entry: split-rate gas statements, the fixed statement
+                      pair, the two settlement statements, the two-period stub
+                      statement, the periods on each side of the TOU window
+                      change, the true-up years, the gas evidence statements, the
+                      matched gas statement, the Charge Stats and solar dataset
+                      windows.
+  exact text          EXEMPT entries are literal: wording whose number names a
+                      structure, a pinned figure no tracked file records, or
+                      dated history. Each pins the number of places it matches.
+  derived exemption   every number in the pattern is a <<fact>>.
+
+_loose_wildcards() rejects, in every anchor and exemption, any construct that
+matches a character the pattern neither spells out nor captures in a compared
+group. A generated case changes every number inside every exempted text, one at
+a time, and fails when the checker stays silent. A figure a site cannot derive is
+pinned with "=<value>" and a SITE_PINS reason.
+
 WHAT THIS STILL CANNOT CATCH. (1) A NEW sentence that states a wrong corpus size
 in a wording outside CLAIM_SHAPES: a count with no statement/period/bill/PDF noun
 ("each of the other 26 contains ..."), a singular noun, a day total under 100 or
 with no corpus word within 60 characters, a number written as a word above
-twenty. Listed sites of those shapes ARE checked; only an unlisted new one is
-invisible. (2) Whether an exempt figure is itself right: an exemption says the
-figure is a different quantity, it does not derive it. (3) Whether an anchor is
-attached to the right fact: that is a reading of the sentence, made once when
-the entry is written. (4) Prose outside the three files, and strings in
-artifacts outside ARTIFACT_STRING_FILES.
+twenty, a four-digit number from 1900 to 2099 before the noun (read as a year).
+Listed sites of those shapes ARE checked; only an unlisted new one is
+invisible. (2) Whether a PINNED figure is right: a pin (an EXEMPT entry of class
+wording, pinned or history, or a "=<value>" site fact) fails when its text
+changes and names the source to read, but it derives nothing, so a figure that
+was wrong when it was pinned stays wrong. (3) Whether a derived figure's SOURCE
+is right where the source is itself an artifact value and not a bill row: the
+true-up-year sites trust the statement lists in data/irreducible_bill.json, the
+Charge Stats sites trust the window string in data/extra_results.json (a
+transcription of app data), the window-change sites trust the date in
+data/reprice_by_vintage.json. The regeneration gate owns those. (4) Figures in a
+listed or exempt sentence that are not corpus-shaped and that no group captures
+(a dollar amount, a rate, a kWh total). (5) An exempt wording removed in one
+place and added in another: the pinned count is unchanged. (6) Whether an anchor
+is attached to the right fact: that is a reading of the sentence, made once when
+the entry is written. (7) Prose outside the three files, strings in artifacts
+outside ARTIFACT_STRING_FILES, and an artifact string that is one bare token or
+one bare date (a data field; the extent checks own those they name).
 
 PUBLIC INPUTS ONLY. Reads tracked, de-identified files; needs no private archive
 and runs in CI. Every check is a function of a root path, so the negative cases
@@ -84,6 +121,11 @@ import re
 import shutil
 import sys
 import tempfile
+
+try:                                    # the regex parser moved in Python 3.11
+    from re import _parser as _sre_parse
+except ImportError:                     # pragma: no cover - Python <= 3.10
+    import sre_parse as _sre_parse
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "analysis"))
@@ -181,7 +223,15 @@ ISO = r"\d{4}-\d\d-\d\d"
 #                    must NOT move with the corpus and has its own derivation.
 #            subset  a derived subset with its own artifact (the NBC periods the
 #                    interval export covers, data/nbc_bill_reconciliation.json).
-#   fact     a key of corpus_facts(): the value the group must equal.
+#            pair    the two statements bill_decomposition.py compares.
+#            trueup  the utility's annual NEM true-up years
+#                    (data/irreducible_bill.json true_up_years).
+#            other   another dataset's window (Charge Stats, solar production).
+#   fact     a key of corpus_facts(): the value the group must equal. "=<value>"
+#            pins a literal instead and needs a SITE_PINS reason.
+#
+# EVERY figure in an anchor sits in a named group that is compared. A `\d+`
+# outside a group would accept any value; _loose_wildcards() rejects it.
 #
 # Every entry is checked on its own. No entry can be satisfied by another site.
 # ---------------------------------------------------------------------------
@@ -529,8 +579,10 @@ SITES = (
      r"Across",
      {"g1": "cca_days"}),
     ("index.html:e_statements_payable:required-exactly", _I, "corpus",
-     r"is required on exactly (?P<g1>\w+) statements in this corpus, December",
-     {"g1": "e_statements_payable"}),
+     r"is required on exactly (?P<g1>\w+) statements in this corpus, "
+     r"(?P<g2>[A-Z][a-z]+ \d{1,2}, \d{4}) and (?P<g3>[A-Z][a-z]+ \d{1,2}, "
+     r"\d{4})\. Both",
+     {"g1": "e_statements_payable", "g2": "settle_first", "g3": "settle_last"}),
     ("index.html:e_statements_not_payable:each-the-other", _I, "corpus",
      r"true\-up dates\. Each of the other (?P<g1>\d+) contains a deferral "
      r"sentence\. A payment",
@@ -578,9 +630,135 @@ SITES = (
     ("index.html:gas_audit_statements:gas-baseline-uses", _I, "audit",
      r"gas baseline uses (?P<g1>\d+) gas bill PDFs\. The longer",
      {"g1": "gas_audit_statements"}),
+    # -- round 4: figures the round-3 EXEMPT list accepted at any value ------
+    ("TECHNICAL.md:gas_split_statements:mid-cycle", _T, "corpus",
+     r"real gas corpus has (?P<g1>\d+) statements with a mid\-cycle Gas Service "
+     r"rate change",
+     {"g1": "gas_split_statements"}),
+    ("TECHNICAL.md:pair_current_stmt_iso:exactly-one-comma", _T, "pair",
+     r"for exactly one CCA statement, (?P<g1>\d{4}-\d\d-\d\d), against exactly one "
+     r"bundled statement, (?P<g2>\d{4}-\d\d-\d\d); read",
+     {"g1": "pair_current_stmt_iso", "g2": "pair_base_stmt_iso"}),
+    ("TECHNICAL.md:pair_current_stmt_iso:exactly-one-paren", _T, "pair",
+     r"for exactly one CCA statement \((?P<g1>\d{4}-\d\d-\d\d)\) against exactly "
+     r"one bundled statement \((?P<g2>\d{4}-\d\d-\d\d)\), publishing",
+     {"g1": "pair_current_stmt_iso", "g2": "pair_base_stmt_iso"}),
+    ("TECHNICAL.md:pair_base_stmt_iso:statements-own", _T, "pair",
+     r"The (?P<g1>\d{4}-\d\d-\d\d) \(bundled\) statement's own",
+     {"g1": "pair_base_stmt_iso"}),
+    ("TECHNICAL.md:pair_base_stmt_iso:franchise-fee", _T, "pair",
+     r"\(bundled, (?P<g1>\d{4}-\d\d-\d\d): \$",
+     {"g1": "pair_base_stmt_iso"}),
+    ("TECHNICAL.md:pair_base_label:bundled-period", _T, "pair",
+     r"billing periods, `(?P<g1>\d+/\d+/\d+ - \d+/\d+/\d+)` \((?P<g2>\d+) days, "
+     r"bundled, net",
+     {"g1": "pair_base_label", "g2": "pair_base_days"}),
+    ("TECHNICAL.md:pair_current_label:cca-period", _T, "pair",
+     r"and `(?P<g1>\d+/\d+/\d+ - \d+/\d+/\d+)` \((?P<g2>\d+) days, CCA, net",
+     {"g1": "pair_current_label", "g2": "pair_current_days"}),
+    ("TECHNICAL.md:settle_first_iso:the-other-two", _T, "corpus",
+     r"and the other (?P<g1>\w+), (?P<g2>\d{4}-\d\d-\d\d) and "
+     r"(?P<g3>\d{4}-\d\d-\d\d), are annual settlements",
+     {"g1": "e_statements_payable", "g2": "settle_first_iso", "g3": "settle_last_iso"}),
+    ("TECHNICAL.md:stub_stmt_iso:bills-two-periods", _T, "corpus",
+     r"one statement \((?P<g1>\d{4}-\d\d-\d\d)\) bills (?P<g2>\w+) periods",
+     {"g1": "stub_stmt_iso", "g2": "stub_periods"}),
+    ("TECHNICAL.md:stub_periods:can-hold", _T, "corpus",
+     r"One statement can hold (?P<g1>\w+) billing periods when a rate change splits "
+     r"it: the (?P<g2>[A-Z][a-z]{2} \d{4}) statement yields `(?P<g3>\d+/\d+/\d+ - "
+     r"\d+/\d+/\d+)` and `(?P<g4>\d+/\d+/\d+ - \d+/\d+/\d+)`\.",
+     {"g1": "stub_periods", "g2": "stub_stmt_my", "g3": "stub_label_1", "g4":
+      "stub_label_2"}),
+    ("TECHNICAL.md:stub_stmt_iso:carries", _T, "corpus",
+     r"The (?P<g1>\d{4}-\d\d-\d\d) statement carries (?P<g2>\w+) billing periods "
+     r"\(a (?P<g3>\d+)\-day stub then a (?P<g4>\d+)\-day remainder\)",
+     {"g1": "stub_stmt_iso", "g2": "stub_periods", "g3": "stub_days_1", "g4":
+      "stub_days_2"}),
+    ("TECHNICAL.md:stub_stmt_iso:splits-into", _T, "corpus",
+     r"statements; (?P<g1>\d{4}-\d\d-\d\d) splits into (?P<g2>\w+) periods, both",
+     {"g1": "stub_stmt_iso", "g2": "stub_periods"}),
+    ("TECHNICAL.md:rc_before:residual-concentration", _T, "audit",
+     r"falls in the (?P<g1>\d+) periods ending before (?P<g2>\d{4}-\d\d-\d\d), and "
+     r"the (?P<g3>\d+) periods ending on or after",
+     {"g1": "rc_before", "g2": "rc_date_iso", "g3": "rc_after"}),
+    ("TECHNICAL.md:gas_evidence_n:read-directly", _T, "subset",
+     r"charges\.\*\* (?P<g1>\w+) real gas bill PDFs were read directly \(a "
+     r"(?P<g2>\d+)\-therm summer statement and a (?P<g3>\d+)\-therm winter "
+     r"statement,",
+     {"g1": "gas_evidence_n", "g2": "gas_evidence_therms_1", "g3":
+      "gas_evidence_therms_2"}),
+    ("TECHNICAL.md:gas_match_stmt_iso:worked-lookup", _T, "subset",
+     r"Here that is the (?P<g1>\d{4}-\d\d-\d\d) statement, service period "
+     r"(?P<g2>\d{4}-\d\d-\d\d) to (?P<g3>\d{4}-\d\d-\d\d)\.",
+     {"g1": "gas_match_stmt_iso", "g2": "gas_match_first_iso", "g3":
+      "gas_match_last_iso"}),
+    ("TECHNICAL.md:tu_audit_first_n:straddle", _T, "trueup",
+     r"\(its first (?P<g1>\d+) periods print true\-up date (?P<g2>\d+/\d+/\d+), its "
+     r"last (?P<g3>\d+) print (?P<g4>\d+/\d+/\d+)\)",
+     {"g1": "tu_audit_first_n", "g2": "tu_audit_first_mdy", "g3": "tu_audit_last_n",
+      "g4": "tu_audit_last_mdy"}),
+    ("TECHNICAL.md:tu_done_n:complete-year", _T, "trueup",
+     r"exactly (?P<g1>\w+) true\-up year is complete: \*\*(?P<g2>\d+/\d+/\d+)\*\*, "
+     r"running (?P<g3>\d{4}-\d\d-\d\d) through (?P<g4>\d{4}-\d\d-\d\d) "
+     r"\((?P<g5>\d+) days, (?P<g6>\d+) periods, spanning statements "
+     r"(?P<g7>\d{4}-\d\d-\d\d) through (?P<g8>\d{4}-\d\d-\d\d)\)",
+     {"g1": "tu_done_n", "g2": "tu_done_mdy", "g3": "tu_done_first_iso", "g4":
+      "tu_done_last_iso", "g5": "tu_done_days", "g6": "tu_done_periods", "g7":
+      "tu_done_stmt_first_iso", "g8": "tu_done_stmt_last_iso"}),
+    ("TECHNICAL.md:tu_open_n:incomplete-years", _T, "trueup",
+     r"the (?P<g1>\w+) incomplete years: (?P<g2>\d{4}-\d\d-\d\d), only (?P<g3>\d+) "
+     r"of (?P<g4>\d+) days covered since the corpus starts mid\-cycle, and "
+     r"(?P<g5>\d{4}-\d\d-\d\d), still accruing at (?P<g6>\d+) days\)",
+     {"g1": "tu_open_n", "g2": "tu_open_1_iso", "g3": "tu_open_1_days", "g4": "=365",
+      "g5": "tu_open_2_iso", "g6": "tu_open_2_days"}),
+    ("TECHNICAL.md:tesla_months:charge-stats", _T, "other",
+     r"trailing (?P<g1>\d+) months, (?P<g2>[A-Z][a-z]{2} "
+     r"\d{4})–(?P<g3>[A-Z][a-z]{2} \d{4}), battery\-side",
+     {"g1": "tesla_months", "g2": "tesla_first_my", "g3": "tesla_last_my"}),
+    ("index.html:pair_base_stmt_iso:statement-pair", _I, "pair",
+     r"The single (?P<g1>\d{4}-\d\d-\d\d) vs (?P<g2>\d{4}-\d\d-\d\d) statement pair",
+     {"g1": "pair_base_stmt_iso", "g2": "pair_current_stmt_iso"}),
+    ("index.html:settle_first:true-up-statements-dated", _I, "corpus",
+     r"annual true\-up statements dated (?P<g1>[A-Z][a-z]+ \d{1,2}, \d{4}) and "
+     r"(?P<g2>[A-Z][a-z]+ \d{1,2}, \d{4})\.",
+     {"g1": "settle_first", "g2": "settle_last"}),
+    ("index.html:rc_before:before-window-change", _I, "audit",
+     r"falls in the (?P<g1>\w+) periods before the (?P<g2>[A-Z][a-z]+ \d{1,2}, "
+     r"\d{4}) window change",
+     {"g1": "rc_before", "g2": "rc_date"}),
+    ("index.html:tesla_first_month:charge-stats-covers", _I, "other",
+     r"Tesla Charge Stats covers (?P<g1>[A-Z][a-z]+ \d{4}) to (?P<g2>[A-Z][a-z]+ "
+     r"\d{4}) and",
+     {"g1": "tesla_first_month", "g2": "tesla_last_month"}),
+    ("index.html:enphase_first_my:performance-heading", _I, "other",
+     r"<h3>Performance \((?P<g1>[A-Z][a-z]{2} \d{4}) – (?P<g2>[A-Z][a-z]{2} "
+     r"\d{4})\)</h3>",
+     {"g1": "enphase_first_my", "g2": "enphase_last_my"}),
+    ("README.md:pv_first_my:pvoutput-daily", _R, "other",
+     r"PVOutput daily generation \(public record\), (?P<g1>[A-Z][a-z]{2} "
+     r"\d{4})–(?P<g2>[A-Z][a-z]{2} \d{4}) \|",
+     {"g1": "pv_first_my", "g2": "pv_last_my"}),
+    ("README.md:enphase_first_my:enphase-daily", _R, "other",
+     r"Enphase daily production \(CT meter\), (?P<g1>[A-Z][a-z]{2} "
+     r"\d{4})–(?P<g2>[A-Z][a-z]{2} \d{4}) \|",
+     {"g1": "enphase_first_my", "g2": "enphase_last_my"}),
 )
 
-SITE_KINDS = {"corpus", "audit", "subset", "audit+corpus"}
+SITE_KINDS = {"corpus", "audit", "subset", "audit+corpus", "pair", "trueup",
+              "other"}
+
+# PINNED FIGURES INSIDE A SITE. A fact written "=<value>" is not derived: the
+# site pins that exact text. Each one needs a reason here: why no tracked file
+# can derive it, and what the editor must read before changing it. A changed
+# figure fails with this reason in the message.
+SITE_PINS = {
+    "TECHNICAL.md:tu_open_n:incomplete-years": (
+        "the length in days of a COMPLETE true-up cycle ending on the first "
+        "incomplete year's date. data/irreducible_bill.json records the days the "
+        "corpus covers (total_days) and no cycle length; the previous true-up "
+        "date, which fixes that length, is before the corpus starts. Source to "
+        "read: group_periods_by_true_up_year() in analysis/irreducible_bill.py"),
+}
 
 # ---------------------------------------------------------------------------
 # CLAIM SHAPES. The census finds a corpus-shaped claim by its WORDING, whatever
@@ -626,118 +804,112 @@ _MAXIMUM = {"highest", "largest", "maximum", "max"}
 
 # ---------------------------------------------------------------------------
 # EXEMPTIONS. Census hits that are NOT corpus-size or corpus-span claims.
-# (file, pattern, what the figure is and why no site derives it from the corpus).
-# <<fact>> is replaced by that corpus_facts() value, so an exemption for the
-# meter window follows data/behavior_rebuild.json instead of pinning a date.
-# A pattern that matches nothing fails the census: a stale exemption is removed,
-# not left to excuse a later sentence.
+# (file, pattern, count, what the text is and why no site derives it).
+#
+# AN EXEMPTION EXCUSES EXACT TEXT, NEVER A SHAPE (issue #321, round 4). Round 3
+# wrote `\d+` into exemptions; "has \d+ statements with a mid-cycle" then
+# accepted 31 where data/bill_gas_detail.csv gives 12. Now:
+#
+#   pattern  literal text. No `\d`, `\w`, `.`, character class or interpolated
+#            date shape: _loose_wildcards() rejects every construct that can
+#            match a character the entry does not spell out. Alternation between
+#            spelled-out wordings is allowed. <<fact>> is replaced by that
+#            corpus_facts() value, so an exemption for the meter window follows
+#            data/behavior_rebuild.json instead of pinning a date.
+#   count    how many places the pattern must match. Required for every entry
+#            that spells out a number of its own (a digit or a number word);
+#            None only when every number in the pattern is a <<fact>>. A figure
+#            that changes, a sentence that is reworded, removed or repeated,
+#            moves the count and fails under [census:exemption-count] or
+#            [census:stale-exemption], with the reason below in the message.
+#
+# Classes of entry, stated in each reason:
+#   wording  the number is part of a name or a structure, not a measurement
+#            (a two-statement comparison, a 3-period tariff, section 5).
+#   pinned   a measured figure no tracked file records. The text is pinned; the
+#            reason names the source an editor must read before changing it.
+#   history  a dated event in TECHNICAL.md's method lineage. Pinned.
+#   derived  every number is a <<fact>>.
+#
+# case_every_exempted_number_is_reported_when_it_changes changes each number in
+# each exempted text, one at a time, and fails when the checker stays silent.
 # ---------------------------------------------------------------------------
-_ANCHOR = ("names ONE statement, the bundled-era member of the fixed two-statement "
-           "comparison (bill_decomposition.py); it is the corpus's first statement "
-           "date by coincidence and is not offered as a span")
-_TRUE_UP = ("names the two annual-settlement statements; the earlier one is also "
-            "the last bundled-era statement date. Two named statements, not a span")
-_PAIR = ("the fixed two-statement / two-period comparison of bill_decomposition.py "
-         "and gross_import_decomposition.py (FIXED_WINDOW): two named statements, "
-         "not a corpus size")
-_TOU = "the number of TOU periods in a tariff (2-period or 3-period plan), not bills"
-_METER = ("the meter analysis window of data/behavior_rebuild.json (interval data), "
-          "not the bill corpus")
-_DSGS = "the observed DSGS partial season inside the meter window, not the bill corpus"
-_STUB = ("one named statement that carries two billing periods (a stub cycle); a "
-         "property of that statement, not a corpus size")
-_SUBSET = ("a named subset of the fixed 13-period audit window, counted by the "
-           "generator that the sentence cites; not the corpus size and not the "
-           "audit size (the audit size beside it has its own site)")
-_TRUEUP_YEAR = ("the utility's annual NEM true-up year (irreducible_bill.py), a "
-                "third window that is neither the corpus nor the audit sample")
-_MONTHS = "a count of MONTHS ('12 months of bills'), not of statements or periods"
+_PAIR = ("wording: the fixed two-statement / two-period comparison of "
+         "bill_decomposition.py and gross_import_decomposition.py (FIXED_WINDOW). "
+         "'two' names the comparison's structure; the statements themselves are "
+         "derived at the 'pair' sites")
+_TRUE_UP = ("wording: quotes a retired phrase to say it is gone. The two "
+            "settlement statements are derived at the settle_* sites")
+_TOU = ("wording: the number of TOU periods in a tariff (a 2-period or 3-period "
+        "plan), a property of the rate schedule, not a count of bills")
+_METER = ("derived: the meter analysis window of data/behavior_rebuild.json "
+          "(interval data), not the bill corpus")
+_DSGS = ("derived: the observed DSGS partial season, from the meter window's "
+         "first day to the last event date in data/dsgs_vpp_backtest.json "
+         "(events_in_window.dates); not the bill corpus")
+_STUB = ("wording: refers to the one statement that carries two billing periods "
+         "(a stub cycle). The statement, its period count and its day counts are "
+         "derived at the stub_* sites")
+_MONTHS = ("wording: a count of MONTHS ('12 months of bills'), the length of "
+           "the annual window by definition, not a count of statements or "
+           "periods. The statement and period counts beside it have their own "
+           "audit sites")
 EXEMPT = (
-    # -- named statements that coincide with a corpus end -------------------
-    (_T, rf"exactly one bundled statement,? \(?{ISO}", _ANCHOR),
-    (_T, rf"The {ISO} \(bundled\) statement's own", _ANCHOR),
-    (_T, rf"\(bundled, {ISO}: \$", _ANCHOR),
-    (_T, r"`\d+/\d+/\d+ - \d+/\d+/\d+` \(\d+ days, bundled",
-     "the period label of that same anchor statement (section 10's fixed pair); "
-     "its first day is the corpus's first service day by coincidence"),
-    (_T, rf"the other two, {ISO} and {ISO}, are annual settlements", _TRUE_UP),
-    (_T, r"hard-coded \"the two annual settlement statements\"",
-     "quotes a retired phrase to say it is gone; " + _TRUE_UP),
-    (_I, rf"The single {ISO} vs {ISO} statement pair", _ANCHOR),
-    (_I, rf"statements in this corpus, {DATE} and {DATE}", _TRUE_UP),
-    (_I, rf"annual true-up statements dated {DATE} and {DATE}", _TRUE_UP),
+    (_T, r"hard-coded \"the two annual settlement statements\"", 1, _TRUE_UP),
     # -- the fixed two-statement comparison ----------------------------------
-    (_R, r"between two matched periods", _PAIR),
-    (_R, r"between two early-summer bill periods", _PAIR),
-    (_T, r"one hand-picked pair of statements", _PAIR),
-    (_T, r"two (?:real )?anchor (?:statements|PDFs)", _PAIR),
-    (_T, r"two-statement identity", _PAIR),
-    (_T, r"[Tt]wo comparable early-summer bill(?:ing)? periods", _PAIR),
-    (_T, r"two-year-apart billing periods", _PAIR),
-    (_T, r"on two matched periods", _PAIR),
-    (_T, r"neither of the two statements", _PAIR),
-    (_I, r"on the two anchor statements", _PAIR),
-    (_T, r"Two real gas bill PDFs were read directly",
-     "the two gas statements read line by line for the fixed-charge check "
-     "(all_electric_endgame.json fixed_charge_check.bill_evidence)"),
+    (_R, r"between two matched periods", 1, _PAIR),
+    (_R, r"between two early-summer bill periods", 1, _PAIR),
+    (_T, r"one hand-picked pair of statements", 1, _PAIR),
+    (_T, r"two (?:real )?anchor (?:statements|PDFs)", 4, _PAIR),
+    (_T, r"two-statement identity", 1, _PAIR),
+    (_T, r"(?:Two|two) comparable early-summer bill(?:ing)? periods", 2, _PAIR),
+    (_T, r"two-year-apart billing periods", 1, _PAIR),
+    (_T, r"on two matched periods", 2, _PAIR),
+    (_T, r"neither of the two statements", 1, _PAIR),
+    (_I, r"on the two anchor statements", 1, _PAIR),
     # -- one statement that carries two periods ------------------------------
-    (_T, rf"one statement \({ISO}\) bills two periods", _STUB),
-    (_T, r"One statement can hold two billing periods", _STUB),
-    (_T, r"a two-period statement", _STUB),
-    (_T, r"statement carries two billing periods", _STUB),
-    (_T, r"totals across the two periods", _STUB),
-    (_T, r"splits into two periods", _STUB),
+    (_T, r"a two-period statement", 1, _STUB),
+    (_T, r"totals across the two periods", 1, _STUB),
     # -- other quantities -----------------------------------------------------
-    (_T, r"(?:[23]|two|three)-period(?: plans?| TOU| tariff| windows|, for TOU-DR2)",
-     _TOU),
-    (_T, r"§5 periods chart", "a reference to report section 5, not a count"),
-    (_T, r"two bills a few cents apart",
-     "two hypothetical plan totals in an explanation of rounding"),
-    (_R, r"\d+ months of detailed bills", _MONTHS),
-    (_T, r"\d+ months of (?:actual )?bills", _MONTHS),
-    (_T, rf"the \d+ periods ending before {ISO}, and the \d+ periods ending on or "
-         r"after", _SUBSET),
-    (_I, rf"the nine periods before the {DATE} window change", _SUBSET),
-    (_T, r"real gas corpus has \d+ statements with a mid-cycle",
-     "the number of gas statements with a mid-cycle Gas Service rate change "
-     "(statements with more than one gas_service segment in "
-     "data/bill_gas_detail.csv). NOT derived here: no committed artifact field "
-     "records it, so this suite does not verify it"),
-    (_T, r"an arbitrary 12-statement billing window",
-     "a hypothetical window, named in order to reject it"),
-    (_T, r"its first \d+ periods print true-up date", _TRUEUP_YEAR),
-    (_T, rf"running {ISO} through {ISO} \(\d+ days, \d+ periods, spanning "
-         rf"statements {ISO} through {ISO}\)", _TRUEUP_YEAR),
-    (_T, rf"only \d+ of \d+ days covered since the corpus starts mid-cycle, and "
-         rf"{ISO}, still accruing at \d+ days", _TRUEUP_YEAR),
-    (_T, rf"service period {ISO} to {ISO}\. 2\.",
-     "the service period of ONE statement in a worked lookup example"),
-    (_I, r">10 Bills &amp; gas<", "a navigation label: section 10, 'Bills & gas'"),
+    (_T, r"3-period (?:plans|TOU)", 2, _TOU),
+    (_T, r"2-period(?: plan|, for TOU-DR2)", 2, _TOU),
+    (_T, r"two-period tariff", 1, _TOU),
+    (_T, r"three-period (?:TOU|windows)", 2, _TOU),
+    (_T, r"§5 periods chart", 1,
+     "wording: a reference to report section 5, not a count"),
+    (_T, r"two bills a few cents apart", 1,
+     "wording: two hypothetical plan totals in an explanation of rounding"),
+    (_R, r"12 months of detailed bills", 1, _MONTHS),
+    (_T, r"12 months of actual bills", 1, _MONTHS),
+    (_T, r"12 months of bills,\" reused", 1, _MONTHS),
+    (_T, r"an arbitrary 12-statement billing window", 1,
+     "wording: a hypothetical window, named in order to reject it"),
+    (_I, r">10 Bills &amp; gas<", 1,
+     "wording: a navigation label, section 10, 'Bills & gas'"),
     # -- dated history (TECHNICAL.md method lineage; CLAUDE.md section 9) ----
-    (_T, r"extended from 12 to 25 statements per fuel",
-     "a dated event in the corpus's history (2026-07-27), not its current size"),
-    (_T, r"The audit initially covered 338 days",
-     "a dated event in the audit's history, superseded in the same sentence"),
+    (_T, r"Added 2026-07-27, when the bill corpus was extended from 12 to 25 "
+         r"statements per fuel", 1,
+     "history: the size of the corpus before and after the extension of "
+     "2026-07-27. No tracked file records a past corpus size (the manifest "
+     "holds the current one only). Source to read: the commit of that date"),
+    (_T, r"The audit initially covered 338 days \(\$3,004\) with a 27-day gap", 1,
+     "history: the first audit's day coverage, superseded in the same sentence "
+     "by the current figure (which has its own audit sites). No tracked file "
+     "records the superseded audit. Source to read: the commit that closed the "
+     "gap"),
     # -- the meter window and other datasets ---------------------------------
-    (_R, r"<<model_first>>–<<model_last>>", _METER),
+    (_R, r"<<model_first>>–<<model_last>>", None, _METER),
     (_T, r"<<model_first_iso>>(?: through | to |\.\.| \.\. )<<model_last_iso>>",
-     _METER),
-    (_T, r"<<model_first>>(?:–| through )<<model_last>>", _METER),
-    (_I, r"<<model_first>> to <<model_last>>", _METER),
-    (_T, rf"The export used here covered {ISO} through <<model_last_iso>>",
-     "the range of the raw interval export the meter window is cut from"),
-    (_T, rf"<<model_first_iso>>(?:\.\.| through ){ISO}(?: only\)| window|, roughly)",
-     _DSGS),
-    (_I, rf"<<model_first_iso>>(?:–| through ){ISO}(?:\. During|\. The \d+ earlier"
-         rf"| partial season|, depending on)", _DSGS),
-    (_T, r"trailing 12 months, Aug 2025–Jul 2026",
-     "the Tesla Charge Stats window (vehicle data), not bills"),
-    (_I, r"Tesla Charge Stats covers August 2025 to July 2026",
-     "the Tesla Charge Stats window (vehicle data), not bills"),
-    (_R, r"\), Jul 2025–Jul 2026 \|",
-     "the span of a solar-production dataset (PVOutput / Enphase), not bills"),
-    (_I, r"Performance \(Jul 2025 – Jul 2026\)",
-     "the solar-performance year in a section heading, not bills"),
+     None, _METER),
+    (_T, r"<<model_first>>(?:–| through )<<model_last>>", None, _METER),
+    (_I, r"<<model_first>> to <<model_last>>", None, _METER),
+    (_T, r"The export used here covered 2025-07-01 through <<model_last_iso>>", 1,
+     "pinned: the first day of the raw interval export the meter window was cut "
+     "from (the last day is derived). The export is private and no tracked "
+     "artifact records its first day. Source to read: the Green Button export "
+     "under private/1-raw-data/"),
+    (_T, r"<<model_first_iso>>(?:\.\.| through )<<dsgs_last_iso>>", None, _DSGS),
+    (_I, r"<<model_first_iso>>(?:–| through )<<dsgs_last_iso>>", None, _DSGS),
 )
 
 # ---------------------------------------------------------------------------
@@ -746,7 +918,8 @@ EXEMPT = (
 # string of these artifacts is searched with CLAIM_SHAPES; each hit is an
 # ARTIFACT_SITES entry (same form as SITES; the anchor must match in exactly one
 # string of the artifact) or an ARTIFACT_EXEMPT entry
-# (file, key-path pattern, text pattern, why).
+# (file, key-path pattern, text pattern, why). The text pattern obeys the EXEMPT
+# rule: literal wording only, no construct that matches an unspelled character.
 # ---------------------------------------------------------------------------
 _CF = "data/cca_bundled_counterfactual.json"
 _BD = "data/bill_decomposition.json"
@@ -756,6 +929,9 @@ _NBC = "data/nbc_bill_reconciliation.json"
 _AE = "data/all_electric_endgame.json"
 _TS = "data/tou_spread.json"
 _BR = "data/behavior_rebuild.json"
+_RV = "data/reprice_by_vintage.json"
+_DS = "data/dsgs_vpp_backtest.json"
+_XR = "data/extra_results.json"
 ARTIFACT_STRING_FILES = (MANIFEST, _CF, _BD, _IB, _TS, _TA, _NBC,
                          "data/heat_pump_conversion.json", _AE, _BR)
 ARTIFACT_SITES = (
@@ -811,6 +987,11 @@ ARTIFACT_SITES = (
     ("behavior_rebuild.json:string:audit-window", _BR, "audit",
      rf"\((?P<a>\d+) bill periods, (?P<b>{ISO}) through (?P<c>{ISO}), not this",
      {"a": "audit_periods", "b": "audit_first_iso", "c": "audit_last_iso"}),
+    ("all_electric_endgame.json:string:bill-evidence-count", _AE, "subset",
+     r"reading (?P<n>\w+) real bill PDFs directly \(a (?P<a>\d+)-therm statement "
+     r"and a (?P<b>\d+)-therm statement\)",
+     {"n": "gas_evidence_n", "a": "gas_evidence_therms_1",
+      "b": "gas_evidence_therms_2"}),
 )
 
 
@@ -850,9 +1031,6 @@ ARTIFACT_EXEMPT = (
     (_BD, r".*", r"two-period index", _PAIR),
     (_BD, r".*", r"two (?:early-summer|compared) periods", _PAIR),
     (_IB, r"caveat", r"12 months of statements", _MONTHS),
-    (_AE, r"fixed_charge_check\.resolution", r"two real bill PDFs",
-     "the two gas statements read line by line for the fixed-charge check "
-     "(fixed_charge_check.bill_evidence), not a corpus size"),
 )
 
 FILES_READ = (tuple("data/" + n for n in BILL_ARTIFACTS) + (
@@ -864,6 +1042,10 @@ FILES_READ = (tuple("data/" + n for n in BILL_ARTIFACTS) + (
     "data/all_electric_endgame.json", "data/electric_bill_summary.csv",
     "data/gas_bill_summary.csv",
     "data/behavior_rebuild.json", "analysis/parse_bills.py",
+    # round 4: the files the formerly exempt figures are derived from
+    "data/reprice_by_vintage.json", "data/dsgs_vpp_backtest.json",
+    "data/extra_results.json", "data/pvoutput_daily.csv",
+    "data/enphase_daily_production.csv", "analysis/rates.py",
     "README.md", "TECHNICAL.md", "index.html"))
 
 
@@ -924,6 +1106,55 @@ def _norm(value):
 
 def _pairs(rows):
     return {(r["statement_date"], r["period"]) for r in rows}
+
+
+def _split_gas_statements(detail_rows):
+    """Statement dates that print more than one Gas Service rate segment: a
+    mid-cycle Gas Service rate change. Other charge types do not count."""
+    n = {}
+    for r in detail_rows:
+        if r["charge_type"] == "gas_service":
+            n[r["statement_date"]] = n.get(r["statement_date"], 0) + 1
+    return sorted(d for d, k in n.items() if k > 1)
+
+
+def _multi_period_statements(electric_rows):
+    """{statement date: its period rows in service order} for every electric
+    statement that carries more than one billing period."""
+    by = {}
+    for r in electric_rows:
+        by.setdefault(r["statement_date"], []).append(r)
+    return {d: sorted(rows, key=lambda r: _electric_bounds(r["period"]))
+            for d, rows in by.items() if len(rows) > 1}
+
+
+def _extent_of(statements, electric_rows):
+    """What a list of statement dates covers in the period CSV: (first service
+    day, last service day, days, periods, first statement, last statement)."""
+    rows = [r for r in electric_rows if r["statement_date"] in set(statements)]
+    bounds = [_electric_bounds(r["period"]) for r in rows]
+    return (min(a for a, _ in bounds).isoformat(),
+            max(z for _, z in bounds).isoformat(),
+            str(sum(int(r["days"]) for r in rows)), str(len(rows)),
+            min(statements), max(statements))
+
+
+def _months_inclusive(first, last):
+    """'Aug 2025', 'Jul 2026' -> 12."""
+    a, z = (dt.datetime.strptime(x, "%b %Y") for x in (first, last))
+    return (z.year - a.year) * 12 + z.month - a.month + 1
+
+
+def _mdy(iso):
+    d = dt.date.fromisoformat(iso)
+    return f"{d.month}/{d.day}/{d.year}"
+
+
+def _one(items, what):
+    items = list(items)
+    if len(items) != 1:
+        raise ValueError(f"{len(items)} {what}, exactly one expected")
+    return items[0]
 
 
 def _diff(want, got):
@@ -1032,6 +1263,158 @@ def corpus_facts(root):
            "data/bill_periods_gas.csv", gas_extremes)
     derive(("model_first_iso", "model_last_iso", "model_first", "model_last"),
            "data/behavior_rebuild.json window", meter_window)
+
+    # -- round 4: figures that were exempt at any value until they were derived --
+    def gas_split():
+        return (str(len(_split_gas_statements(
+            _rows(root, "data/bill_gas_detail.csv")))),)
+
+    def fixed_pair():
+        # The two statements bill_decomposition.py compares. The artifact names
+        # them; the period CSV supplies each one's label and day count.
+        pair = _json(root, _BD)["periods"]
+        out = []
+        for side in ("base", "current"):
+            stmt = pair[side]["statement_date"]
+            row = _one((r for r in electric if r["statement_date"] == stmt
+                        and r["period"] == pair[side]["period"]),
+                       f"period CSV rows for the {side} statement {stmt}")
+            out += [stmt, row["period"], row["days"]]
+        return out
+
+    def settlements():
+        per = _json(root, _BD)["billing_mode"]["per_statement"]
+        dates = sorted(r["statement_date"] for r in per if r["annual_settlement"])
+        if len(dates) != 2:
+            raise ValueError(f"{len(dates)} settlement statements; the sentences "
+                             f"name two")
+        return dates + [_prose_date(d) for d in dates]
+
+    def stub_statement():
+        stmt, rows = _one(_multi_period_statements(electric).items(),
+                          "electric statements with more than one period")
+        return ([stmt, month_abbr(stmt), str(len(rows))]
+                + [r["period"] for r in rows] + [r["days"] for r in rows])
+
+    def residual_concentration():
+        # The audit periods on each side of the TOU window-change date. The date
+        # is the artifact's; the periods are counted from the audit summary.
+        change = _json(root, _RV)["notes"]["residual_concentration"][
+            "window_change_date"]
+        ends = [_electric_bounds(r["period"])[1].isoformat()
+                for r in _rows(root, "data/electric_bill_summary.csv")]
+        return (change, _prose_date(change), str(sum(1 for z in ends if z < change)),
+                str(sum(1 for z in ends if z >= change)))
+
+    def gas_evidence():
+        ev = _json(root, _AE)["fixed_charge_check"]["bill_evidence"]
+        therms = {r["statement_date"]: f"{float(r['therms']):g}" for r in gas}
+        if len(ev) != 2:
+            raise ValueError(f"{len(ev)} evidence statements; the sentences "
+                             f"describe two")
+        return [str(len(ev))] + [therms[e["statement_date"]] for e in ev]
+
+    def gas_rate_match():
+        # The gas statement whose service period contains the electricity rate
+        # effective date (heat_pump_conversion.py's matched-basis rule).
+        src = (pathlib.Path(root) / "analysis/rates.py").read_text()
+        hit = re.search(r"^RATES_EFFECTIVE_DATE = _dt\.date\((\d+), (\d+), (\d+)\)",
+                        src, re.M)
+        if not hit:
+            raise ValueError("analysis/rates.py states no RATES_EFFECTIVE_DATE")
+        day = dt.date(*map(int, hit.groups()))
+        row = _one((r for r in gas if _gas_bounds(r["period"])[0] <= day
+                    <= _gas_bounds(r["period"])[1]),
+                   f"gas statements whose service period contains {day}")
+        a, z = _gas_bounds(row["period"])
+        return row["statement_date"], a.isoformat(), z.isoformat()
+
+    def true_up_years():
+        years = _json(root, _IB)["minimum_bill_provision"]["true_up_years"]
+        done = [y for y in years if y["complete_true_up_cycle"]]
+        rest = sorted((y for y in years if not y["complete_true_up_cycle"]),
+                      key=lambda y: y["true_up_date"])
+        if (len(done), len(rest)) != (1, 2):
+            raise ValueError(f"{len(done)} complete and {len(rest)} incomplete "
+                             f"true-up years; the sentences describe 1 and 2")
+        out = ["1", _mdy(done[0]["true_up_date"])]
+        out += _extent_of(done[0]["statements"], electric)
+        out.append("2")
+        for y in rest:
+            out += [y["true_up_date"], _extent_of(y["statements"], electric)[2]]
+        return out
+
+    def true_up_audit_split():
+        # Which true-up year each period of the fixed audit window accrues to.
+        years = _json(root, _IB)["minimum_bill_provision"]["true_up_years"]
+        year_of = {s: y["true_up_date"] for y in years for s in y["statements"]}
+        printed_on = {r["period"]: r["statement_date"] for r in electric}
+        n = {}
+        for r in _rows(root, "data/electric_bill_summary.csv"):
+            year = year_of[printed_on[r["period"]]]
+            n[year] = n.get(year, 0) + 1
+        if len(n) != 2:
+            raise ValueError(f"the audit window touches {len(n)} true-up years; "
+                             f"the sentence describes two")
+        (d1, n1), (d2, n2) = sorted(n.items())
+        return str(n1), _mdy(d1), str(n2), _mdy(d2)
+
+    def dsgs_season():
+        return (max(_json(root, _DS)["events_in_window"]["dates"]),)
+
+    def tesla_window():
+        source = _json(root, _XR)["ev_fleet"]["tesla_app_stats_12mo"]["source"]
+        hit = re.search(r"trailing (\d+) months \(([A-Z][a-z]{2} \d{4}) - "
+                        r"([A-Z][a-z]{2} \d{4})\)", source)
+        if not hit:
+            raise ValueError("the Charge Stats source string states no window")
+        stated, a, z = hit.groups()
+        if int(stated) != _months_inclusive(a, z):
+            raise ValueError(f"the source says {stated} months; {a} to {z} is "
+                             f"{_months_inclusive(a, z)}")
+        return [stated, a, z] + [
+            f"{dt.datetime.strptime(x, '%b %Y'):%B %Y}" for x in (a, z)]
+
+    def solar_datasets():
+        pv = sorted(r["date"] for r in _rows(root, "data/pvoutput_daily.csv"))
+        en = sorted(dt.datetime.strptime(r["Date/Time"], "%m/%d/%Y").date()
+                    for r in _rows(root, "data/enphase_daily_production.csv")
+                    if r["Date/Time"] != "Total")
+        return (month_abbr(pv[0]), month_abbr(pv[-1]),
+                f"{en[0]:%b %Y}", f"{en[-1]:%b %Y}")
+
+    derive(("gas_split_statements",), "data/bill_gas_detail.csv", gas_split)
+    derive(("pair_base_stmt_iso", "pair_base_label", "pair_base_days",
+            "pair_current_stmt_iso", "pair_current_label", "pair_current_days"),
+           "data/bill_decomposition.json periods", fixed_pair)
+    derive(("settle_first_iso", "settle_last_iso", "settle_first", "settle_last"),
+           "data/bill_decomposition.json per_statement", settlements)
+    derive(("stub_stmt_iso", "stub_stmt_my", "stub_periods", "stub_label_1",
+            "stub_label_2", "stub_days_1", "stub_days_2"),
+           "data/bill_periods_electric.csv", stub_statement)
+    derive(("rc_date_iso", "rc_date", "rc_before", "rc_after"),
+           "data/reprice_by_vintage.json notes.residual_concentration",
+           residual_concentration)
+    derive(("gas_evidence_n", "gas_evidence_therms_1", "gas_evidence_therms_2"),
+           "data/all_electric_endgame.json bill_evidence", gas_evidence)
+    derive(("gas_match_stmt_iso", "gas_match_first_iso", "gas_match_last_iso"),
+           "analysis/rates.py RATES_EFFECTIVE_DATE", gas_rate_match)
+    derive(("tu_done_n", "tu_done_mdy", "tu_done_first_iso", "tu_done_last_iso",
+            "tu_done_days", "tu_done_periods", "tu_done_stmt_first_iso",
+            "tu_done_stmt_last_iso", "tu_open_n", "tu_open_1_iso",
+            "tu_open_1_days", "tu_open_2_iso", "tu_open_2_days"),
+           "data/irreducible_bill.json true_up_years", true_up_years)
+    derive(("tu_audit_first_n", "tu_audit_first_mdy", "tu_audit_last_n",
+            "tu_audit_last_mdy"),
+           "data/irreducible_bill.json true_up_years", true_up_audit_split)
+    derive(("dsgs_last_iso",), "data/dsgs_vpp_backtest.json events_in_window",
+           dsgs_season)
+    derive(("tesla_months", "tesla_first_my", "tesla_last_my",
+            "tesla_first_month", "tesla_last_month"),
+           "data/extra_results.json ev_fleet.tesla_app_stats_12mo", tesla_window)
+    derive(("pv_first_my", "pv_last_my", "enphase_first_my", "enphase_last_my"),
+           "data/pvoutput_daily.csv / data/enphase_daily_production.csv",
+           solar_datasets)
     try:
         gas_audit_dates = sorted(_module_list(root, "analysis/parse_bills.py",
                                               "SUMMARY_STATEMENTS_GAS"))
@@ -1448,17 +1831,25 @@ def _line(text, pos):
     return text.count("\n", 0, pos) + 1
 
 
+def _want(facts, fact):
+    """The value a site group must state: a derived fact, or the literal a
+    "=<value>" pin spells out (SITE_PINS says why it is not derived)."""
+    return fact[1:] if fact.startswith("=") else facts[fact]
+
+
 def site_findings(site, text, facts, where=None):
     """What is wrong with ONE listed site in `text`. Nothing else is consulted:
     a second site that states the same figure cannot stand in for this one."""
-    _ident, rel, _kind, pattern, groups = site
+    ident, rel, _kind, pattern, groups = site
     where = where or rel
     hits = _site_hits(pattern, text)
     if not hits:
         yield (f"ANCHOR NOT FOUND in {where}: the sentence was reworded or "
                f"removed, so nothing checks the {sorted(set(groups.values()))} it "
                f"stated. Update this entry's anchor to the new wording (or delete "
-               f"the entry if the claim is gone); do not leave the claim unlisted")
+               f"the entry if the claim is gone); do not leave the claim unlisted, "
+               f"and do not replace a figure in the anchor with a pattern that "
+               f"accepts any value")
         return
     if len(hits) > 1:
         lines = [_line(text, span[0]) for span, _ in hits]
@@ -1469,7 +1860,15 @@ def site_findings(site, text, facts, where=None):
     span, got = hits[0]
     for group, fact in groups.items():
         value = got[group][1]
-        if _norm(value) != facts[fact]:
+        if _norm(value) == _want(facts, fact):
+            continue
+        if fact.startswith("="):
+            yield (f"{where} line {_line(text, span[0])} says {value!r} where "
+                   f"{fact[1:]!r} is PINNED. No tracked file derives this figure: "
+                   f"{SITE_PINS.get(ident, 'no reason recorded')}. If the new "
+                   f"value is right, check it against that source, then update "
+                   f"the pin and its reason in the same change")
+        else:
             yield (f"{where} line {_line(text, span[0])} says {value!r} for "
                    f"{fact}; the derived value is {facts[fact]!r}")
 
@@ -1545,6 +1944,75 @@ def _exempt_pattern(pattern, f):
     return re.sub(r"<<(\w+)>>", lambda x: _literal(f[x.group(1)]), pattern)
 
 
+_NUMBER_TOKEN = re.compile(rf"\d+|\b(?:{'|'.join(_NUMBER_WORDS)})\b", re.I)
+_WILD_OPS = {"ANY", "IN", "CATEGORY", "NOT_LITERAL", "RANGE", "GROUPREF"}
+
+
+def _loose_wildcards(pattern):
+    """Every construct in an anchor or exemption pattern that can match text the
+    pattern does not spell out, and that no named group captures: `\\d+`, `\\w`,
+    `.`, a character class, a back-reference. A named group is compared with a
+    derived or pinned value, so what it matches is checked; anything else that
+    matches a digit is a figure accepted at any value. A space (which stands
+    for any whitespace run) and <<fact>> placeholders are not wildcards."""
+    found = []
+
+    def walk(items):
+        for op, arg in items:
+            name = str(op)
+            if name == "SUBPATTERN":
+                if arg[0] is None:
+                    walk(arg[-1])       # (?:...) -- look inside
+                continue                # a capturing group is compared
+            if name in _WILD_OPS:
+                found.append(name)
+            elif name == "BRANCH":
+                for branch in arg[1]:
+                    walk(branch)
+            elif name in ("MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"):
+                walk(arg[2])
+            elif name in ("ASSERT", "ASSERT_NOT", "ATOMIC_GROUP"):
+                walk(arg[-1] if name != "ATOMIC_GROUP" else arg)
+    walk(_sre_parse.parse(re.sub(r"<<\w+>>", "FACT", pattern)))
+    return found
+
+
+def _own_numbers(pattern):
+    """The numbers an exemption pattern spells out itself (not its <<fact>>s)."""
+    return _NUMBER_TOKEN.findall(re.sub(r"<<\w+>>", "", pattern))
+
+
+def exemption_findings(rel, text, f, exempt=None):
+    """Exemptions of one file that do not match the text they were written for.
+
+    An exemption excuses exact text. Matching nothing, or matching a different
+    number of places than it pins, means a sentence was reworded, removed or
+    repeated, or a figure in it changed."""
+    for e_rel, pattern, count, why in (EXEMPT if exempt is None else exempt):
+        if e_rel != rel:
+            continue
+        n = len(_site_hits(_exempt_pattern(pattern, f), text))
+        if count is None:
+            if not n:
+                yield (f"[census:stale-exemption] {rel}: exemption {pattern!r} "
+                       f"matches nothing at its derived value(s). The text it "
+                       f"excused is gone or states a different value ({why}). "
+                       f"Correct the sentence, or remove the exemption if the "
+                       f"sentence is gone")
+            continue
+        if n == count:
+            continue
+        ident = "stale-exemption" if not n else "exemption-count"
+        yield (f"[census:{ident}] {rel}: exemption {pattern!r} is pinned to "
+               f"{count} place(s) and matches {n}. An exemption excuses exact "
+               f"text only: the sentence was reworded, removed or repeated, or a "
+               f"figure in it changed. Why it is exempt -- {why}. If a figure "
+               f"changed, justify the new value: check it against the source "
+               f"named there, then update this entry's text and count in the "
+               f"same change. If a tracked file can derive it, make it a SITES "
+               f"entry instead. Never widen the pattern to accept any value")
+
+
 def _literal(text):
     """`text` as an anchor pattern: literal, with a space still any whitespace."""
     return re.escape(text).replace("\\ ", " ")
@@ -1566,8 +2034,25 @@ def census_findings(rel, text, f, sites=None, exempt=None, where=None,
     group overlaps that figure. A claim with no figure of its own (an "extreme")
     is listed when it lies inside a site's match. Sitting near a site is not
     enough -- the figure itself must be one a site compares."""
+    found, stale = [], []
+    for kind, span, h in _unlisted_claims(rel, text, f, sites, exempt, by_value,
+                                          stale):
+        ctx = " ".join(text[max(0, span[0] - 60):span[1] + 40].split())
+        found.append(
+            f"[census:{kind}] {where or f'{rel} line {_line(text, span[0])}'}: "
+            f"{' '.join(h.group(0).split())!r} is shaped like a corpus claim and "
+            f"is neither a listed site nor exempt: ...{ctx}...")
+    return found, stale
+
+
+def _unlisted_claims(rel, text, f, sites=None, exempt=None, by_value=True,
+                     stale=None):
+    """(kind, span, match) of every corpus-shaped claim in `text` that no site
+    owns and no exemption covers. `exempt` entries are (file, pattern, ...);
+    patterns that match nothing are appended to `stale`."""
     sites = SITES if sites is None else sites
     exempt = EXEMPT if exempt is None else exempt
+    stale = [] if stale is None else stale
     groups, matches = [], []
     for site in sites:
         if site[1] != rel:
@@ -1575,15 +2060,15 @@ def census_findings(rel, text, f, sites=None, exempt=None, where=None,
         for span, got in _site_hits(site[3], text):
             matches.append(span)
             groups += [s for s, _v in got.values()]
-    spans, stale = [], []
-    for e_rel, pattern, _why in exempt:
+    spans = []
+    for e_rel, pattern, *_rest in exempt:
         if e_rel != rel:
             continue
         hits = _site_hits(_exempt_pattern(pattern, f), text)
         if not hits:
             stale.append(pattern)
         spans += [span for span, _ in hits]
-    found, seen = [], set()
+    seen = set()
     for kind, span, values, h in _claims(text, f, by_value):
         if any(_inside(span, e) for e in spans):
             continue
@@ -1595,24 +2080,19 @@ def census_findings(rel, text, f, sites=None, exempt=None, where=None,
         if key in seen:
             continue
         seen.add(key)
-        ctx = " ".join(text[max(0, span[0] - 60):span[1] + 40].split())
-        found.append(
-            f"[census:{kind}] {where or f'{rel} line {_line(text, span[0])}'}: "
-            f"{' '.join(h.group(0).split())!r} is shaped like a corpus claim and "
-            f"is neither a listed site nor exempt: ...{ctx}...")
-    return found, stale
+        yield kind, span, h
 
 
 def check_census(root):
     """Every corpus-shaped claim in the three files is a SITES entry or an EXEMPT
-    entry, whatever value it carries."""
+    entry, whatever value it carries; every EXEMPT entry matches the exact text,
+    in the exact number of places, it was written for."""
     found = []
     f = corpus_facts(root)
     for rel, text in _texts(root).items():
-        unlisted, stale = census_findings(rel, text, f)
+        unlisted, _stale = census_findings(rel, text, f)
         found += unlisted
-        found += [f"[census:stale-exemption] {rel}: exemption {p!r} matches "
-                  f"nothing; remove it" for p in stale]
+        found += list(exemption_findings(rel, text, f))
     return found
 
 
@@ -1874,6 +2354,8 @@ def _moved(value):
         return "January 1, 2001"
     if re.fullmatch(r"\d+/\d+/\d+", value):
         return "1/1/01"
+    if re.fullmatch(r"\d+/\d+/\d+ - \d+/\d+/\d+", value):
+        return "1/1/01 - 1/31/01"
     if re.fullmatch(r"[A-Z][a-z]{2} \d{4}", value):
         return "Jan 2001"
     if re.fullmatch(r"[A-Z][a-z]+ \d{4}", value):
@@ -2035,12 +2517,14 @@ def case_every_listed_site_states_its_derived_value():
                        + "\n" + STALE_HELP)
     kinds = sorted({s[2] for s in SITES})
     assert set(kinds) <= SITE_KINDS, kinds
-    n = {k: sum(1 for s in SITES if k in s[2].split("+")) for k in
-         ("corpus", "audit", "subset")}
+    n = {k: sum(1 for s in SITES if k in s[2].split("+")) for k in SITE_KINDS}
+    pins = sum(1 for s in SITES for v in s[4].values() if v.startswith("="))
     return (f"all {len(SITES)} listed sites in README.md, TECHNICAL.md and "
             f"index.html are found exactly once and state the derived value "
             f"({n['corpus']} full-corpus, {n['audit']} fixed-audit-sample, "
-            f"{n['subset']} derived-subset)")
+            f"{n['subset']} derived-subset, {n['pair']} fixed-pair, "
+            f"{n['trueup']} true-up-year, {n['other']} other-dataset; {pins} "
+            f"figure(s) pinned with a recorded reason)")
 
 
 def case_artifact_strings_state_the_corpus():
@@ -2177,7 +2661,7 @@ def _site_mutants(site, text, facts):
       removed   every line the anchor touches is deleted.
       doubled   the sentence appears a second time, so the anchor is ambiguous."""
     pattern, groups = site[3], site[4]
-    right = {g: facts[fact] for g, fact in groups.items()}
+    right = {g: _want(facts, fact) for g, fact in groups.items()}
     base = _put(text, _site_hits(pattern, text)[0], right)
     hits = _site_hits(pattern, base)
     assert len(hits) == 1, f"{site[0]}: writing the derived values broke the anchor"
@@ -2311,14 +2795,272 @@ def case_every_corpus_shaped_claim_is_listed_or_exempt():
             (root / "README.md").read_text() + "\nA note on 99 billing periods.\n")
         got = check_census(root)
         assert len(got) == 1 and "README.md" in got[0], got
-    stale = EXEMPT + ((_R, r"no sentence says this about 7 statements", "probe"),)
+    stale = EXEMPT + ((_R, r"no sentence says this about 7 statements", 1,
+                       "probe"),)
     _got, unused = census_findings(_R, _texts(ROOT)[_R], f, exempt=stale)
     assert unused == [stale[-1][1]], unused
+    got = list(exemption_findings(_R, _texts(ROOT)[_R], f, exempt=stale))
+    assert len(got) == 1 and "census:stale-exemption" in got[0], got
     return (f"all {reached} corpus-shaped claims in README.md, TECHNICAL.md and "
             f"index.html (found by wording, and by current value) are one of "
             f"{len(SITES)} listed sites or {len(EXEMPT)} documented exemptions; "
             f"{probes} injected sentences, {len(wrong)} of them with a wrong "
             f"figure, are each reported in each file")
+
+
+def _pattern_rules():
+    """Static rule violations in every anchor and exemption pattern."""
+    for ident, _rel, _kind, pattern, groups in SITES + ARTIFACT_SITES:
+        rx = re.compile(pattern)
+        if _loose_wildcards(pattern):
+            yield (f"site {ident}: {_loose_wildcards(pattern)} outside a named "
+                   f"group matches text nothing compares")
+        if rx.groups != len(rx.groupindex) or set(rx.groupindex) != set(groups):
+            yield (f"site {ident}: groups {sorted(rx.groupindex)} (of {rx.groups} "
+                   f"capturing) are not exactly the compared {sorted(groups)}")
+        pinned = any(v.startswith("=") for v in groups.values())
+        if pinned != (ident in SITE_PINS):
+            yield (f"site {ident}: a '=' pin needs a SITE_PINS reason, and a "
+                   f"SITE_PINS reason needs a pin")
+    for ident, _rel, _key, pattern, _derive in ARTIFACT_RECORD_SITES:
+        rx = re.compile(pattern)
+        if _loose_wildcards(pattern) or rx.groups != len(rx.groupindex):
+            yield f"record site {ident}: a wildcard or group nothing compares"
+    for rel, pattern, count, why in EXEMPT:
+        if _loose_wildcards(pattern) or re.compile(
+                re.sub(r"<<\w+>>", "F", pattern)).groups:
+            yield (f"exemption {(rel, pattern)!r} can match text it does not "
+                   f"spell out: {_loose_wildcards(pattern) or 'a capturing group'}")
+        if count is None and (_own_numbers(pattern) or "<<" not in pattern):
+            yield (f"exemption {(rel, pattern)!r} has no count: only a pattern "
+                   f"whose every number is a <<fact>> may leave it open")
+        if count is not None and count < 1:
+            yield f"exemption {(rel, pattern)!r} pins {count} places"
+        if not why.split(":")[0] in ("wording", "pinned", "history", "derived"):
+            yield f"exemption {(rel, pattern)!r} states no class in its reason"
+        if (why.startswith("derived")) != (count is None):
+            yield (f"exemption {(rel, pattern)!r}: class 'derived' and an open "
+                   f"count go together")
+    for rel, _key, pattern, _why in ARTIFACT_EXEMPT:
+        if _loose_wildcards(pattern) or re.compile(pattern).groups:
+            yield (f"artifact exemption {(rel, pattern)!r} can match text it "
+                   f"does not spell out")
+
+
+def case_no_anchor_or_exemption_accepts_an_unchecked_number():
+    """STATIC RULE (issue #321, round 4). The round-3 hole was a digit wildcard
+    in an exemption: any count passed. No pattern in this file may match a character
+    it neither spells out nor captures in a group that is compared."""
+    wild = (r"real gas corpus has \d+ statements with a mid-cycle",   # the hole
+            r"(?:[23]|two|three)-period plans", r"its first .+ periods",
+            r"service period \w+ to", r"[A-Z][a-z]+ \d{1,2}, \d{4}",
+            r"covered <<model_first_iso>> through \d{4}", r"it is not [^x]")
+    tame = (r"3-period (?:plans|TOU)", r"two (?:real )?anchor (?:statements|PDFs)",
+            r"hard-coded \"the two annual settlement statements\"",
+            r"<<model_first_iso>>(?: through | to |\.\.| \.\. )<<model_last_iso>>",
+            r"has (?P<g1>\d+) statements", r">10 Bills &amp; gas<",
+            r"covered 338 days \(\$3,004\) with a 27-day gap")
+    for pattern in wild:
+        assert _loose_wildcards(pattern), f"not seen as a wildcard: {pattern!r}"
+    for pattern in tame:
+        assert not _loose_wildcards(pattern), (pattern, _loose_wildcards(pattern))
+    assert _own_numbers(r"12 months of <<model_first_iso>> and two") == \
+        ["12", "two"]
+    found = list(_pattern_rules())
+    assert not found, (f"{len(found)} pattern(s) accept a figure nothing "
+                       f"checks:\n  " + "\n  ".join(found))
+    # the rule is not vacuous: the round-3 entry, restored, is rejected
+    global EXEMPT
+    kept = EXEMPT
+    try:
+        EXEMPT = kept + ((_T, wild[0], 1, "wording: probe"),
+                         (_T, r"12 months of bills", None, "wording: probe"))
+        got = list(_pattern_rules())
+    finally:
+        EXEMPT = kept
+    assert len(got) == 3 and "can match text" in got[0], got
+    counted = sum(1 for e in EXEMPT if e[2] is not None)
+    return (f"none of the {len(SITES) + len(ARTIFACT_SITES)} anchors, "
+            f"{len(ARTIFACT_RECORD_SITES)} record anchor(s), {len(EXEMPT)} "
+            f"exemptions and {len(ARTIFACT_EXEMPT)} artifact exemptions contains "
+            f"a wildcard outside a compared group; {counted} exemptions pin "
+            f"their exact text and place count, {len(EXEMPT) - counted} carry "
+            f"only derived values; the round-3 `\\d+` exemption is rejected")
+
+
+def _bumped(token):
+    """A different number of the same kind: '12' -> '13', '07' -> '08',
+    'two' -> 'eleven'."""
+    if token.isdigit():
+        return str(int(token) + 1).zfill(len(token))
+    return "twelve" if token.lower() == "eleven" else "eleven"
+
+
+_WINDOW = 4000
+
+
+def _local_report(rel, window, f):
+    """What the census and the exemption counts say about a stretch of one
+    file. Every pattern is local (the widest look-around is 60 characters), so
+    a change in the middle of the window changes this exactly when it changes
+    the whole-file report."""
+    claims = sorted((kind, " ".join(h.group(0).split()))
+                    for kind, _span, h in _unlisted_claims(rel, window, f))
+    counts = tuple(len(_site_hits(_exempt_pattern(pattern, f), window))
+                   for e_rel, pattern, count, _why in EXEMPT
+                   if e_rel == rel and count is not None)
+    return claims, counts
+
+
+def _whole_report(rel, text, f):
+    return set(census_findings(rel, text, f)[0]) | set(
+        exemption_findings(rel, text, f))
+
+
+def case_every_exempted_number_is_reported_when_it_changes():
+    """MUTATION, GENERATED (issue #321, round 4). Every number inside every text
+    an exemption excuses -- each digit run, each number word, in each place the
+    exemption matches -- is changed, alone, and the checker must report it. An
+    exemption that still passes with a different number fails here."""
+    f = corpus_facts(ROOT)
+    texts = _texts(ROOT)
+    probes, silent, confirmed = 0, [], 0
+    whole = {}
+    for index, (rel, pattern, _count, _why) in enumerate(EXEMPT):
+        text = texts[rel]
+        hits = _site_hits(_exempt_pattern(pattern, f), text)
+        tokens = 0
+        for (a, z), _groups in hits:
+            lo, hi = max(0, a - _WINDOW), min(len(text), z + _WINDOW)
+            before = _local_report(rel, text[lo:hi], f)
+            for tok in _NUMBER_TOKEN.finditer(text, a, z):
+                new = _bumped(tok.group(0))
+                mutant = text[lo:tok.start()] + new + text[tok.end():hi]
+                tokens += 1
+                probes += 1
+                if _local_report(rel, mutant, f) == before:
+                    silent.append(f"{rel} line {_line(text, a)}: "
+                                  f"{text[a:z]!r} with {tok.group(0)!r} -> {new!r}")
+                elif index % 4 == 0 and tok.start() == _NUMBER_TOKEN.search(
+                        text, a, z).start() and (a, z) == hits[0][0]:
+                    # The windowed verdict is confirmed on the whole file for
+                    # every fourth entry (the whole file is slow to re-read).
+                    if rel not in whole:
+                        whole[rel] = _whole_report(rel, text, f)
+                    full = text[:tok.start()] + new + text[tok.end():]
+                    if not _whole_report(rel, full, f) - whole[rel]:
+                        silent.append(f"{rel}: {text[a:z]!r} -> {new!r} is seen "
+                                      f"in a window and not in the whole file")
+                    confirmed += 1
+        assert not hits or tokens, (
+            f"exemption {(rel, pattern)!r} matches text with no number in it, so "
+            f"this case cannot probe it; say why it is needed")
+    docs = {rel: _json(ROOT, rel) for rel in ARTIFACT_STRING_FILES}
+    for rel, key_rx, pattern, _why in ARTIFACT_EXEMPT:
+        before = set(artifact_string_findings(rel, docs[rel], f))
+        for path, string, _parent in list(_string_leaves(docs[rel])):
+            if not re.fullmatch(key_rx, path):
+                continue
+            for (a, z), _groups in _site_hits(pattern, string):
+                for tok in _NUMBER_TOKEN.finditer(string, a, z):
+                    new = _bumped(tok.group(0))
+                    _dotted(docs[rel], path,
+                            string[:tok.start()] + new + string[tok.end():],
+                            write=True)
+                    if not set(artifact_string_findings(rel, docs[rel], f)) - before:
+                        silent.append(f"{rel} key {path}: {string[a:z]!r} with "
+                                      f"{tok.group(0)!r} -> {new!r}")
+                    _dotted(docs[rel], path, string, write=True)
+                    probes += 1
+    assert not silent, (
+        f"{len(silent)} exempted number(s) can change with no check noticing. "
+        f"Derive the figure at a SITES entry, or pin its exact text:\n  "
+        + "\n  ".join(silent))
+    assert probes >= 80 and confirmed >= 6, (probes, confirmed)
+    return (f"each of the {probes} numbers inside the text of {len(EXEMPT)} "
+            f"exemptions and {len(ARTIFACT_EXEMPT)} artifact exemptions is "
+            f"reported when it alone changes ({confirmed} windowed verdicts "
+            f"confirmed against the whole file)")
+
+
+def case_the_round_four_counterexample_is_reported():
+    """The reviewer's edit, end to end: TECHNICAL.md says 31 gas statements have
+    a mid-cycle Gas Service rate change where data/bill_gas_detail.csv gives the
+    derived count. Round 3 exempted the sentence at any value."""
+    rx = re.compile(r"real gas corpus has (\d+) statements with a mid-cycle")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _copy_tree(tmp)
+        derived = len(_split_gas_statements(_rows(root, "data/bill_gas_detail.csv")))
+        p = root / "TECHNICAL.md"
+        text = p.read_text()
+        hits = rx.findall(text)
+        assert len(hits) == 1, (
+            f"the counterexample sentence is no longer in TECHNICAL.md "
+            f"({len(hits)} matches); point this case at its new wording")
+        wrong = str(derived + 19)
+        before = set(check_tree(root)) | set(check_census(root))
+        p.write_text(rx.sub(f"real gas corpus has {wrong} statements with a "
+                            f"mid-cycle", text))
+        new = (set(check_tree(root)) | set(check_census(root))) - before
+    assert len(new) == 1, new
+    msg = next(iter(new))
+    assert msg.startswith("[TECHNICAL.md:gas_split_statements:mid-cycle]") and \
+        repr(wrong) in msg and repr(str(derived)) in msg, msg
+    return (f"'{hits[0]} statements with a mid-cycle Gas Service rate change' -> "
+            f"'{wrong} statements' in TECHNICAL.md is reported by its listed "
+            f"site against the {derived} that data/bill_gas_detail.csv gives")
+
+
+def case_the_round_four_derivations_match_hand_built_fixtures():
+    """The derivations added in round 4, on rows written by hand with the answer
+    worked out beside them (no committed file is read)."""
+    def gas(stmt, kind, n):
+        return [{"statement_date": stmt, "charge_type": kind}] * n
+    detail = (gas("2025-01-29", "gas_service", 2) + gas("2025-01-29", "gas_energy", 2)
+              + gas("2025-02-28", "gas_service", 1) + gas("2025-02-28", "gas_energy", 2)
+              + gas("2025-02-28", "other_fees", 2)
+              + gas("2025-03-31", "gas_service", 3))
+    # one Gas Service segment plus two of another charge is NOT a split statement
+    assert _split_gas_statements(detail) == ["2025-01-29", "2025-03-31"]
+    electric = [
+        {"statement_date": "2025-10-01", "period": "8/27/25 - 9/25/25", "days": "30"},
+        {"statement_date": "2025-10-31", "period": "10/1/25 - 10/27/25", "days": "27"},
+        {"statement_date": "2025-10-31", "period": "9/26/25 - 9/30/25", "days": "5"},
+        {"statement_date": "2025-12-03", "period": "10/28/25 - 11/25/25", "days": "29"},
+    ]
+    multi = _multi_period_statements(electric)
+    assert list(multi) == ["2025-10-31"] and [r["days"] for r in
+                                              multi["2025-10-31"]] == ["5", "27"]
+    # 9/26 through 11/25 is 5 + 27 + 29 = 61 days in three periods
+    assert _extent_of(["2025-10-31", "2025-12-03"], electric) == (
+        "2025-09-26", "2025-11-25", "61", "3", "2025-10-31", "2025-12-03")
+    assert _months_inclusive("Aug 2025", "Jul 2026") == 12
+    assert _months_inclusive("Dec 2025", "Jan 2026") == 2
+    assert _months_inclusive("Jan 2026", "Jan 2026") == 1
+    assert _mdy("2025-12-26") == "12/26/2025" and _mdy("2026-01-06") == "1/6/2026"
+    try:
+        _one([], "things")
+        raise AssertionError("an empty selection must not pass")
+    except ValueError:
+        pass
+    # an exemption excuses exact text in an exact number of places
+    rule = (("f", r"covered 338 days", 1, "history: probe"),)
+    assert not list(exemption_findings("f", "It covered 338 days then.", {}, rule))
+    got = list(exemption_findings("f", "It covered 365 days then.", {}, rule))
+    assert len(got) == 1 and "stale-exemption" in got[0] and \
+        "justify the new value" in got[0], got
+    got = list(exemption_findings(
+        "f", "It covered 338 days. It covered 338 days.", {}, rule))
+    assert len(got) == 1 and "exemption-count" in got[0], got
+    # a pinned site figure reports its reason
+    site = ("TECHNICAL.md:tu_open_n:incomplete-years", "f", "trueup",
+            r"only (?P<a>\d+) of (?P<b>\d+) days", {"a": "n", "b": "=365"})
+    assert not list(site_findings(site, "only 216 of 365 days", {"n": "216"}))
+    got = list(site_findings(site, "only 216 of 366 days", {"n": "216"}))
+    assert len(got) == 1 and "PINNED" in got[0] and "'366'" in got[0], got
+    return ("split gas statements, multi-period statements, a statement list's "
+            "extent, inclusive months and the exemption and pin rules each give "
+            "the hand-worked answer on hand-built rows")
 
 
 def case_every_manifest_extent_is_detected_when_mutated():
@@ -2573,6 +3315,10 @@ CASES = [
     case_a_manifest_the_bill_csvs_do_not_match_is_reported,
     case_every_listed_site_reports_each_of_its_mutations,
     case_the_round_three_counterexample_is_reported,
+    case_no_anchor_or_exemption_accepts_an_unchecked_number,
+    case_every_exempted_number_is_reported_when_it_changes,
+    case_the_round_four_counterexample_is_reported,
+    case_the_round_four_derivations_match_hand_built_fixtures,
     case_every_artifact_string_claim_reports_each_of_its_mutations,
     case_every_manifest_extent_is_detected_when_mutated,
     case_every_artifact_extent_is_detected_when_mutated,
