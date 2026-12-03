@@ -703,9 +703,11 @@ if __name__ == "__main__":
                         "first later day on which the scenario's earlier windows "
                         "and the current windows put any hour in different TOU "
                         "periods; every change date in that range gives each "
-                        "metered interval the same period, and the audited "
-                        "statement that contains the last day reproduces with "
-                        "the current windows, which excludes a later date"),
+                        "metered interval the same period. The range is the "
+                        "set of dates with identical interval assignments; no "
+                        "later change date is scored against the statements, so "
+                        "the last day is not an upper bound that the bills "
+                        "establish"),
                     **{k: {"earliest": v["earliest"], "latest": v["latest"]}
                        for k, v in scenarios.items()},
                 },

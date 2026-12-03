@@ -1276,9 +1276,10 @@ March and April. The earlier and the current windows then put every hour of ever
 from 2026-02-28 through 2026-04-30 in the same TOU period, and they first differ on
 2026-05-01 (`windows_differ()`). Every change date from 2026-02-28 to 2026-05-01 gives
 each metered interval the same period, so the printed TOU quantities are the same for
-all of them and the committed evidence cannot separate them. The audited statement that
-contains 2026-05-01 (4/29/26–5/28/26) reproduces with the current windows, which excludes
-a later date. The artifact stores both ranges in `tou_change.unseparated_dates`: `main`
+all of them and the committed evidence cannot separate them. 2026-05-01 is the last
+change date with identical interval assignments. No later change date is scored against
+the statements, so that day is not an upper bound that the bills establish. The artifact
+stores both ranges in `tou_change.unseparated_dates`: `main`
 2026-02-28 to 2026-05-01, and `without_march_april_midday` 2026-02-28 to 2026-03-02, one
 day either side of the configured date.
 
@@ -1357,7 +1358,8 @@ total has no dates (`crossover.net_itc.date_bounds`). The crossing needs 12,885 
 2024 production, more than the undated part, so in the main scenario it falls no earlier
 than 2024-08-01 (`not_before`); its latest day is not bounded. Without the assumed
 Mar/Apr weekday midday window the old-structure blended value is $0.4500/kWh instead of
-$0.4224, cumulative value is $40,191 at the configured change date, and the net cost is
+$0.4224, cumulative value reaches $40,191 by 2026-07-23 with the configured 2026-03-01
+change date, and the net cost is
 crossed at 52% of 2024 production. That crossing needs 8,685 kWh, less than the undated
 part, so the dated part gives no bound. Every dollar figure in the artifact is rounded
 once, to the nearest dollar, from its unrounded value (`rounding`); a margin is rounded
@@ -4840,7 +4842,7 @@ that series holds on the days the statement's therms were placed on, divided by
 `kwh_per_therm` (`therm_allocation.by_statement_basis`). The read-back covers these
 series: for the water heater, every UEF and schedule case of the standalone re-bill and
 the series of the joint re-bill; for the furnace, the series of the joint re-bill. It
-does not cover three others. The standalone furnace re-bill belongs to the other
+excludes three groups of series. The standalone furnace re-bill belongs to the other
 generator, `heat_pump_conversion.py`, and is not read back here. The share scenarios and
 the payback crossover scale a series built from the same schedule, and those scaled
 series are not read back. The
