@@ -1387,11 +1387,14 @@ def index_items(root, rels):
     batch = [r for r in rels if "\n" not in r]
     items = []
     if batch:
-        # The request list goes in as a FILE, not a pipe. With a pipe on both
-        # stdin and stdout, a batch of a few dozen staged files (25 MB of
-        # blobs) left git blocked writing and this process blocked waiting, so
-        # the gate never finished and the commit never landed. One pipe cannot
-        # deadlock: git reads its requests from disk and this side only reads.
+        # The request list goes in as a FILE, not a pipe. On a machine short of
+        # pipe buffer memory, a fresh pipe holds almost nothing: feeding the
+        # requests through one while also draining 25 MB of blobs left git
+        # blocked writing and this process blocked waiting, so the gate never
+        # finished and the commit never landed. A file has no such limit: git
+        # reads its requests from disk and this side only reads. The file holds
+        # the index path names being asked for and nothing else -- no file
+        # content -- and it is unlinked before this function returns.
         with tempfile.TemporaryFile() as requests:
             requests.write("".join(f":{r}\n" for r in batch).encode())
             requests.seek(0)
