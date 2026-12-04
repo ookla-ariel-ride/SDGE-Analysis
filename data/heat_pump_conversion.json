@@ -363,6 +363,26 @@
    "realized_rate_usd_per_therm": 0.0,
    "statement_date": "2026-09-29",
    "therms": 10.0
+  },
+  {
+   "floor_therms_reserved": 12.0,
+   "gas_savings_usd": 0.0,
+   "heating_therms_attributed": 0.0,
+   "heating_therms_clipped_to_billed": 0.0,
+   "period_hdd": 0.0,
+   "realized_rate_usd_per_therm": 0.0,
+   "statement_date": "2026-10-29",
+   "therms": 12.0
+  },
+  {
+   "floor_therms_reserved": 10.9,
+   "gas_savings_usd": 0.0,
+   "heating_therms_attributed": 0.0,
+   "heating_therms_clipped_to_billed": 0.0,
+   "period_hdd": 0.0,
+   "realized_rate_usd_per_therm": 0.0,
+   "statement_date": "2026-11-30",
+   "therms": 23.0
   }
  ],
  "incentives": {

@@ -4,28 +4,28 @@
  "fixed_charge_check": {
   "bill_evidence": [
    {
-    "corpus_statements": 28,
+    "corpus_statements": 30,
     "line_items": [
      "Gas Service: 1 therm @ $2.04568 (4 of 32 days) + 8 therms @ $2.03321 (28 of 32 days) = $18.32",
      "Gas Energy Charge, Public Purpose Programs, State Regulatory Fee: each a flat $/therm rate on every therm (page 2-3 of the PDF)"
     ],
-    "note": "a 9-therm statement, usage rank 26 of 28 parsed statements (1 is the highest; the corpus runs from 8 to 97 therms) and rank 12 of the 12 in the fixed annual window (9 to 72 therms) -- its printed line items contain no flat minimum or fixed charge",
+    "note": "a 9-therm statement, usage rank 28 of 30 parsed statements (1 is the highest; the corpus runs from 8 to 97 therms) and rank 12 of the 12 in the fixed annual window (9 to 72 therms) -- its printed line items contain no flat minimum or fixed charge",
     "pdf": "private/1-raw-data/gas-bills/sdge_gas_2025-07-30.pdf",
     "period": "Jun 27, 2025 - Jul 28, 2025",
     "statement_date": "2025-07-30",
     "therms": 9.0,
     "total_charges_usd": 22.94,
-    "usage_rank_in_corpus": 26
+    "usage_rank_in_corpus": 28
    },
    {
-    "corpus_statements": 28,
+    "corpus_statements": 30,
     "line_items": [
      "Gas Service: 36 baseline therms @ $2.02136 + 25 nonbaseline therms @ $2.37552 = $132.16",
      "Gas Energy Charge: 10 therms @ $.47997 (5 of 31 days) + 51 therms @ $.52402 (26 of 31 days) = $31.53",
      "Public Purpose Programs: 61 therms @ $.115410 = $7.04",
      "State Regulatory Fee: 61 therms @ $.002500 = $0.15"
     ],
-    "note": "a 61-therm statement, usage rank 6 of 28 parsed statements (1 is the highest; the corpus runs from 8 to 97 therms) and rank 2 of the 12 in the fixed annual window (9 to 72 therms) -- every component is volumetric here too",
+    "note": "a 61-therm statement, usage rank 6 of 30 parsed statements (1 is the highest; the corpus runs from 8 to 97 therms) and rank 2 of the 12 in the fixed annual window (9 to 72 therms) -- every component is volumetric here too",
     "pdf": "private/1-raw-data/gas-bills/sdge_gas_2025-12-30.pdf",
     "period": "Nov 26, 2025 - Dec 26, 2025",
     "statement_date": "2025-12-30",
@@ -35,11 +35,11 @@
    }
   ],
   "regression": {
-   "intercept_std_error_usd": 3.03,
-   "intercept_usd": -2.24,
-   "n_periods": 28,
-   "note": "full-corpus diagnostic: all 28 parsed periods, statement dates 2024-06-27 through 2026-09-29; newer statements extend this evidence without moving the fixed annual savings window. The fitted per-statement intercept is small relative to a typical bill and within roughly one standard error of zero given this corpus's own scatter -- consistent with, not merely suggestive of, a genuinely zero fixed charge; the bill PDFs above are the harder evidence, this regression is a cross-check on the same claim, not a replacement for reading the bill",
-   "slope_usd_per_therm": 2.612
+   "intercept_std_error_usd": 2.81,
+   "intercept_usd": -2.25,
+   "n_periods": 30,
+   "note": "full-corpus diagnostic: all 30 parsed periods, statement dates 2024-06-27 through 2026-11-30; newer statements extend this evidence without moving the fixed annual savings window. The fitted per-statement intercept is small relative to a typical bill and within roughly one standard error of zero given this corpus's own scatter -- consistent with, not merely suggestive of, a genuinely zero fixed charge; the bill PDFs above are the harder evidence, this regression is a cross-check on the same claim, not a replacement for reading the bill",
+   "slope_usd_per_therm": 2.6119
   },
   "resolution": "no tension between index.html's existing 'near-zero fixed floor' regression claim and a per-meter fixed charge -- the regression is correct because there genuinely is no such charge on this rate, confirmed by reading two real bill PDFs directly (a 9-therm statement and a 61-therm statement) line by line, not merely inferred from the regression's own intercept alone",
   "verdict": "confirmed -- GR-Residential has no separate fixed/customer gas charge; every line item on both bill PDFs read directly is a $/therm rate or a percentage of one"
