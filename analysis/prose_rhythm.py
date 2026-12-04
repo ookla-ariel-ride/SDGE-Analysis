@@ -182,12 +182,12 @@ ACRONYMS = frozenset({
 PACKAGE_LABELS = frozenset({"LOW", "MID", "HIGH"})
 # A package card names the label and its PRICE: "LOW — $0 · behavior only".
 # Accepting any text after the dash let an unrelated heading such as
-# "HIGH — risk" mint the exemption (Codex review, PR #262, pass 3).
+# "HIGH — risk" mint the exemption (PR #262).
 PACKAGE_CARD_RE = re.compile(r"^([A-Z]{3,})\s*—\s*~?\$[\d,]")
 # A copula (or degree word), then any run of adverbs and degree words, then the
 # label: "is HIGH", "is still HIGH", "is financially HIGH", "was very LOW".
 # Reading only the word in front of the label let one adverb walk past the rule
-# (Codex adversarial review, PR #262, pass 2). The run is deliberately limited
+# (PR #262). The run is deliberately limited
 # to -ly adverbs and a closed list of degree words, so an ordinary noun phrase
 # after the copula -- "is 7.9% of LOW", "is the recommendation for MID" -- keeps
 # the label in a NAME position, which is what the page's 19 real uses are.
@@ -196,7 +196,7 @@ _MODIFIER = (r"(?:\w+ly|not|yet|still|even|also|again|already|almost|nearly|"
              r"unusually|extremely|especially|particularly|notably|consistently|"
              # Common adverbs with no -ly: temporal, frequency and degree. Without
              # these, "is now HIGH" and "is often HIGH" walked past the rule
-             # (Codex adversarial review, PR #262, pass 3).
+             # (PR #262).
              r"now|then|often|never|always|sometimes|seldom|rarely|soon|once|twice|"
              r"ever|far|much|more|most|less|least|well|quite|pretty|somewhat)")
 EMPHASIS_LEAD_RE = re.compile(
@@ -222,7 +222,7 @@ _NORMALIZE = str.maketrans({c: "—" for c in LONG_DASHES})
 #    counts. A compact one is a range ("6–9pm", "2024–2025", "22.9–25.7¢"),
 #    which this report writes 196 times, and never counts. Excluding the en
 #    dash outright let the same dash-heavy rhythm come back under a
-#    different code point (Codex adversarial review, PR #262, pass 3).
+#    different code point (PR #262).
 EM_DASH_RE = re.compile(r"—|(?<=\s)--(?=\s)|(?<=\s)–(?=\s)")
 # 2. The "X, not Y" tail and its "rather than" twin. A closing quote may stand
 #    between the comma and the "not" (`"measured," not "modeled"`); it is the
@@ -234,11 +234,11 @@ TAIL_RE = re.compile(
 #    kWh/HDD and SDG&E are single words, not emphasis.
 # A run of capitals, or a hyphenated chain of them ("THIS-WORD-IS-SHOUTED"),
 # which every single-run pattern rejected because each part touches a hyphen
-# (Codex review, PR #262). A chain is reported as one word, so a domain token
+# (PR #262). A chain is reported as one word, so a domain token
 # like EV-TOU-5 is exempted by naming it in ACRONYMS, not by the pattern.
 # Any hyphenated chain of capitals where at least one segment is long enough
 # to be a shout. Requiring the FIRST segment to be long missed DO-NOT-SHOUT
-# outright (Codex review, PR #262, pass 3).
+# outright (PR #262).
 CAPS_RE = re.compile(
     r"(?<![A-Za-z0-9$§/&\-])"
     r"(?=[A-Z0-9-]*[A-Z]{3,})"          # some segment is 3+ capitals
@@ -371,7 +371,7 @@ def tier_split(html_text, tier):
             + (f" (lines {', '.join(str(n) for n in lines)})" if lines else ""))
     # A character OFFSET, which is what select_tier compares: the marker and the
     # blocks either side of it can share a line, and a line comparison then
-    # hands a whole tier to the wrong side (Codex adversarial review, pass 2).
+    # hands a whole tier to the wrong side.
     return offsets[0]
 
 
@@ -412,8 +412,8 @@ def measure(html_text, tier="all", max_block_chars=None):
     # The 800-character cap covers EVERY measured block of the tier, headings
     # and short blocks included. Re-applying prose_blocks' 4-word floor here
     # let a paragraph holding one 801-character token report nothing, which
-    # contradicts this module's own visible-block coverage (Codex adversarial
-    # review, PR #262, pass 2). The standalone `prose_blocks.py --max-chars`
+    # contradicts this module's own visible-block coverage (PR #262). The standalone
+    # `prose_blocks.py --max-chars`
     # report keeps that floor; this gate is the stricter of the two.
     long_blocks = prose_blocks.over_limit(tier_blocks, max_block_chars)
     return {

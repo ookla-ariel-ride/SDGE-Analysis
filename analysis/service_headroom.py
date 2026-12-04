@@ -998,7 +998,7 @@ def solar_present():
 
 
 def _is_number(value):
-    """True only for a genuine int/float, never a bool (Codex review, issue
+    """True only for a genuine int/float, never a bool (issue
     #41: `float(True)` is 1.0 and `float("x")` raises an unfriendly
     TypeError/ValueError from deep inside a coercion call -- both need to be
     a clean, field-named domain error instead, checked on the RAW value
@@ -1014,8 +1014,7 @@ def _bare_panel_field(key):
 
 def _required_number(key):
     """A required panel intake field as a float, refusing a boolean or any
-    other non-numeric raw value before coercion rather than after (Codex
-    review, issue #41)."""
+    other non-numeric raw value before coercion rather than after (issue #41)."""
     v = HH.get(key)
     if not _is_number(v):
         _panel_domain_error(_bare_panel_field(key), v, "is not a number")
@@ -1030,7 +1029,7 @@ def _optional_number(key):
     continuous rating is printed on the socket, the breaker end was not read.
     float(None) raises, so a value that the committed template ships would
     otherwise stop the run. A recorded value that is a boolean or any other
-    non-numeric type is refused before coercion (Codex review, issue #41):
+    non-numeric type is refused before coercion (issue #41):
     float(True) == 1.0 would otherwise pass as a falsely-plausible reading.
     """
     v = HH.get(key, required=False)
@@ -1196,8 +1195,8 @@ def _panel_domain_error(field, value, why):
 
 def _positive_whole_intake(field, raw_value):
     """A panel-level count (spaces, max_circuits) as a genuine positive whole
-    number, checked on the RAW value before any coercion (Codex review,
-    issue #41: `int(HH.get(...))` alone silently truncates a fractional YAML
+    number, checked on the RAW value before any coercion (issue #41:
+    `int(HH.get(...))` alone silently truncates a fractional YAML
     value like 20.9 to 20, or coerces a boolean True to 1, before the field
     ever reaches validate_panel()'s own 'must be positive' check -- by then
     the original malformed value is already gone, and the coerced one looks
@@ -1487,7 +1486,7 @@ def validate_panel(p):
             "is how the intake says the socket was read and carries no printed "
             "continuous rating, and a zero or negative one would be published "
             "as the binding ampacity constraint")
-    # "meter-main" and "meter main" both read (Codex review, pass 3): the
+    # "meter-main" and "meter main" both read: the
     # hyphen is a spelling choice, not a different concept, and an
     # unhyphenated survey answer describing the exact same arrangement
     # should not fail closed over punctuation. KNOWN LIMITATION beyond
@@ -1540,8 +1539,8 @@ def validate_panel(p):
     # and OCPD sum. role: pv_backfeed closes that: exactly one schedule row
     # must claim the role, and ITS rating (not any row's) must match.
     #
-    # The check has to run BOTH ways (Codex adversarial review, issue #83,
-    # pass 1): a schedule row marked role: pv_backfeed while pv_backfeed_a is
+    # The check has to run BOTH ways (issue #83): a schedule row marked role:
+    # pv_backfeed while pv_backfeed_a is
     # null, zero, or unanswered is the SAME two-answers-disagree contradiction
     # in the other direction, and existing_backfeed() reads pv_backfeed_a
     # alone -- it has no idea a row claims to be the backfeed source, so a
@@ -1635,7 +1634,7 @@ def validate_panel(p):
         # pv_breaker_position's null does -- the cheatsheet says to leave
         # the key out entirely, so an explicit `role: null` is a malformed
         # answer, not an unasked question, and must fail closed exactly
-        # like a bad string does (Codex review, issue #83, pass 2: `e.get()`
+        # like a bad string does (issue #83: `e.get()`
         # alone cannot tell "key absent" from "key present, value null"
         # apart, so the vocabulary check below keys off "role" in e, not off
         # role being non-None).
@@ -1651,7 +1650,7 @@ def validate_panel(p):
                     f"{sorted(SCHEDULE_ROW_ROLES)} is the only closed "
                     "vocabulary this reads; an unrecognized role is a bad "
                     "answer, not a new kind of row to guess about")
-        # Codex adversarial review, issue #83, pass 2: a tandem or quad row's
+        # Issue #83: a tandem or quad row's
         # `amps` is a LIST because breaker_geometry() treats it as multiple
         # DISTINCT OCPDs sharing one physical device slot -- role: pv_backfeed
         # names a single breaker, and role has no per-pole index to say WHICH

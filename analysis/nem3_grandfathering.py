@@ -50,9 +50,7 @@ GENUINE FINDING, FLAGGED RATHER THAN PAPERED OVER (materially affects AC3's "ran
   same year's Avoided Cost Calculator; NBT00 customers get only THIS year's table
   guaranteed (next year resets to a new, not-yet-published table), while NBT26
   vintage customers get a 9-YEAR SCHEDULE OF ESCALATING RATES locked in at
-  enrollment -- NOT the same 2026 table repeated for 9 years (an earlier version
-  of this note wrongly said "locked... flat for 9 years"; corrected after an
-  adversarial Codex review pulled the raw NBT26 file directly and found its
+  enrollment -- NOT the same 2026 table repeated for 9 years (the raw NBT26 file's
   rates genuinely change year over year, e.g. this household's own "Jan
   Weekend HS0" Generation rate: 0.087115 $/kWh in 2026, 0.090474 in 2027).
   This script prices only NBT26's FIRST year (2026, the same TARIFF_YEAR as
@@ -132,7 +130,7 @@ reconciled with extended_findings.py's nbt_2039 (issue #9 AC6):
   reference figures (3c, 5c, 8c, NEM 2.0) -- the disagreement is stated in
   dollars, never averaged or hidden, per the issue's AC6.
 
-  NOT A 2039 PROJECTION (an adversarial Codex review finding, corrected): this
+  NOT A 2039 PROJECTION : this
   figure -- like the grandfathering value above -- prices the CURRENT (2026)
   published rate schedule, never any future year's rates. The raw NBT26 file
   actually contains a genuinely escalating 20-year schedule (per SDG&E/CPUC
@@ -429,6 +427,29 @@ def load_rate_table():
 
 
 # ------------------------------------------------------------ billing engines
+QUANTITY_LABEL = (
+    "pre-settlement scenario value: the difference between two modeled annual "
+    "totals that use different billing methods. The NBT total charges the "
+    "year's gross imports at the all-in import rate, adds fixed charges and "
+    "subtracts the year's export credits. The NEM 2.0 total nets imports "
+    "against exports within each month and TOU period and prices each net "
+    "quantity, a net import at the energy rate and a net export at the credit "
+    "rate; it adds fixed charges and a non-bypassable charge on positive "
+    "interval net imports. Annual settlement is not applied, so this is not "
+    "a payable-bill difference.")
+SETTLEMENT_NOT_MODELED = (
+    "credit bank carried between months or years",
+    "forfeiture of unused credits at true-up",
+    "minimum-bill or fixed-charge floor on a credit balance",
+    "net surplus compensation at annual settlement",
+)
+RANGE_SOURCE = (
+    "one assumption: whether the export credit includes SDG&E's bundled "
+    "Generation component (low end: included; high end: excluded). The two "
+    "rate vintages priced add no width in this tariff year, and no other "
+    "input is varied.")
+
+
 def bill_nbt(d, credit_lookup):
     """NEM 3.0 / NBT counterfactual annual bill for one export-rate vintage.
 
@@ -591,7 +612,7 @@ def battery_marginal_under_real_nbt(d, credit_lookups):
         "method": ("Same battery physical dispatch as nbt_2039 "
                   "(bp.run_batt(d, imp0, gen0, 13.5, PUBLISHED_POLICY, "
                   "charge_kw=bp.CHARGE_KW) -- 5 kW charge / 11.5 kW discharge, "
-                  "Tesla's own datasheet, issue #40); both the "
+                  "Tesla's own datasheet); both the "
                   "no-battery and with-battery series billed through this "
                   "script's own bill_nbt() (real hourly NBT export schedule, "
                   f"tariff year {TARIFF_YEAR} only -- a snapshot, not a "
@@ -616,8 +637,10 @@ def main():
     credit_lookups, delivery_only_lookups = load_rate_table()
 
     nbt_bills = {}
+    primary_credit = {}
     for rate_name in sorted(RAW_FILES):
         bill, credit_total, by_bucket = bill_nbt(d, credit_lookups[rate_name])
+        primary_credit[rate_name] = credit_total
         weighted_avg = credit_total / d["exp"].sum() if d["exp"].sum() else None
         nbt_bills[rate_name] = {
             "annual_bill_usd": round(bill, 2),
@@ -638,12 +661,34 @@ def main():
     # customers should NOT receive that component -- so the genuine,
     # unresolved ambiguity is visible as a range, not hidden behind one number.
     delivery_only_bills = {}
+    delivery_only_credit = {}
     for rate_name in sorted(RAW_FILES):
-        bill, _, _ = bill_nbt(d, delivery_only_lookups[rate_name])
+        bill, alt_credit, _ = bill_nbt(d, delivery_only_lookups[rate_name])
+        delivery_only_credit[rate_name] = alt_credit
         delivery_only_bills[rate_name] = {
             "annual_bill_usd": round(bill, 2),
             "grandfathering_value_usd": round(bill - nem2_model_bill, 2),
         }
+
+    # WHAT PRODUCES THE RANGE'S WIDTH (issue #321 finding 3). bill_nbt()'s
+    # import side does not depend on the credit lookup, so the two assumptions
+    # differ ONLY by the export credit they grant: the bundled Generation
+    # component, included or not. That is computed here as a difference of the
+    # two export-credit totals, independently of the two bills, and the run
+    # refuses if the range's width is anything else -- so `range_source` below
+    # is a checked statement, not a description.
+    all_gf = gf_values + [v["grandfathering_value_usd"]
+                          for v in delivery_only_bills.values()]
+    range_width = max(all_gf) - min(all_gf)
+    generation_credit = {rn: primary_credit[rn] - delivery_only_credit[rn]
+                         for rn in sorted(RAW_FILES)}
+    for rn, g in generation_credit.items():
+        if abs(g - range_width) > 0.02:
+            raise SystemExit(
+                f"nem3_grandfathering: the range's width (${range_width:,.2f}) "
+                f"is not the {rn} Generation-component export credit "
+                f"(${g:,.2f}) -- the range now has a second source of width, "
+                "so range_source would be false. Restate it before publishing.")
 
     # simple (hour-equal-weighted) stats for the docstring's mechanism narrative,
     # computed from the committed table, not restated from memory
@@ -655,8 +700,8 @@ def main():
 
     old_bracket = {"low_usd_yr": 1772, "high_usd_yr": 2268,
                   "source": "data/extra_results.json nbt.gf_value (flat 3c/5c/8c "
-                            "export credit; NOT modified by this script, see "
-                            "issue #34)"}
+                            "export credit; an archived record, NOT modified by this "
+                            "script)"}
 
     results = {
         "window": {"start": str(d["dt"].min()), "end": str(d["dt"].max()),
@@ -669,12 +714,10 @@ def main():
         "rate_table_provenance": {
             "path": str(RATE_CSV.relative_to(ROOT)),
             "sha256": hashlib.sha256(RATE_CSV.read_bytes()).hexdigest(),
-            "note": ("A Codex review finding: --build-rates and the normal "
-                     "run are two separate invocations, so a rate-table "
-                     "refresh that regenerates the CSV but skips (or fails "
-                     "during) the follow-up normal run would leave this JSON "
-                     "computed from a STALE table with no way to detect it. "
-                     "This digest ties this JSON to the EXACT csv bytes it "
+            "note": ("--build-rates and the normal run are two separate invocations, so "
+                     "a rate-table refresh that regenerates the CSV but skips (or "
+                     "fails during) the normal run that follows would leave this "
+                     "JSON computed from a STALE table. This digest ties this JSON to the EXACT csv bytes it "
                      "was computed from -- a mismatch against the committed "
                      "CSV's current hash means this JSON is stale and must "
                      "be regenerated; see "
@@ -688,14 +731,17 @@ def main():
                      "bill-audit window; this model uses 2025-07-24 through 2026-07-23. "
                      "Use the modeled DELTA below, not an identity with that audit)",
         },
+        "quantity_label": QUANTITY_LABEL,
+        "settlement_modeled": False,
+        "settlement_not_modeled": list(SETTLEMENT_NOT_MODELED),
+        "settled_value": "not_determined",
         "nbt_counterfactual": nbt_bills,
         "grandfathering_value_range_usd_per_yr": {
             # The AUTHORITATIVE band (issue #9 AC3: "a single figure with an
             # uncertainty band"): spans EVERY combination this script actually
             # computed and cannot yet resolve -- both vintages AND the
-            # generation-component assumption (a Codex review finding: an
-            # earlier version scoped this band to vintage-only, which is
-            # zero-width, silently excluding the $352/yr generation-component
+            # generation-component assumption (a band scoped to
+            # vintage-only is zero-width, silently excluding the $352/yr generation-component
             # ambiguity that is this analysis's real known uncertainty).
             "low": round(min(gf_values + [v["grandfathering_value_usd"]
                                          for v in delivery_only_bills.values()]), 2),
@@ -704,6 +750,13 @@ def main():
             "vintages_priced": sorted(RAW_FILES),
             "band_has_zero_width": False,
             "primary_point_estimate_usd_per_yr": round(min(gf_values), 2),
+            "quantity_label": QUANTITY_LABEL,
+            "settlement_modeled": False,
+            "range_source": RANGE_SOURCE,
+            "range_sources_count": 1,
+            "range_width_usd_per_yr": round(range_width, 2),
+            "generation_component_export_credit_usd_per_yr": round(
+                min(generation_credit.values()), 2),
             "note": ("The band's width comes ENTIRELY from the generation-"
                      "component assumption (see generation_component_"
                      "sensitivity below), not from vintage: NBT26 and NBT00 "
@@ -771,9 +824,9 @@ def main():
                      "alternative would be instead, so the reader can see "
                      "the range rather than one figure presented as certain."),
         },
-        "old_bracket_for_context": old_bracket,
-        "mechanism_of_change_from_old_bracket": (
-            "The old bracket applied ONE flat export credit (3c/5c/8c, an "
+        "archived_flat_credit_bracket": old_bracket,
+        "why_it_differs_from_archived_flat_credit_bracket": (
+            "The archived flat-credit bracket applies ONE flat export credit (3c/5c/8c, an "
             "assumed sensitivity range) to every export kWh all year. The real "
             "SDG&E-published hourly schedule varies far more (see "
             "export_credit_shape) and is lowest exactly when this household's "
@@ -818,7 +871,7 @@ def main():
     gf_range = results["grandfathering_value_range_usd_per_yr"]
     print(f"grandfathering value range (incl. generation-component uncertainty): "
           f"${gf_range['low']:,.2f}-${gf_range['high']:,.2f}/yr "
-          f"(old bracket for context: ${old_bracket['low_usd_yr']:,}-"
+          f"(archived flat-credit bracket for context: ${old_bracket['low_usd_yr']:,}-"
           f"${old_bracket['high_usd_yr']:,}/yr)")
 
     recon = results["battery_marginal_reconciliation_vs_nbt_2039"]

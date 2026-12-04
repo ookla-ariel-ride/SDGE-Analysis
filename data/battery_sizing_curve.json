@@ -52,7 +52,8 @@
     "excluded_reason": "kW (7.1) differs from the energy sweep's 11.5 kW reference"
    }
   ],
-  "note": "fit to ONLY the two real quoted configs at the energy sweep's own 11.5 kW reference power (both already in index.html \u00a76); the report's other two quoted configs (excluded_from_fit) run at a different kW and are excluded to avoid blending power cost into a per-kWh rate applied to a fixed-power sweep \u2014 the power sweep's own cost and payback are separately not determined, not guessed"
+  "cost_basis": "researched installed-price estimate (research/battery-research-notes.md, 'typical installed prices (2026, pre-quote estimates)'); a single point inside the researched range, not a quote for this site",
+  "note": "fit to ONLY the two researched configs at the energy sweep's own 11.5 kW reference power (both already in index.html \u00a76); the report's other two researched configs (excluded_from_fit) run at a different kW and are excluded to avoid blending power cost into a per-kWh rate applied to a fixed-power sweep \u2014 the power sweep's own cost and payback are separately not determined, not guessed"
  },
  "current_behavior": {
   "label": "current_behavior",
@@ -267,7 +268,8 @@
     "name": "1x Tesla Powerwall 3",
     "kwh": 13.5,
     "kw": 11.5,
-    "quoted_cost_usd": 14500,
+    "estimated_installed_cost_usd": 14500,
+    "cost_basis": "researched installed-price estimate (research/battery-research-notes.md, 'typical installed prices (2026, pre-quote estimates)'); a single point inside the researched range, not a quote for this site",
     "save_usd": 2463.36,
     "kwh_served": 4709.91,
     "payback_years": 5.89
@@ -276,7 +278,8 @@
     "name": "Powerwall 3 + Expansion",
     "kwh": 27.0,
     "kw": 11.5,
-    "quoted_cost_usd": 20400,
+    "estimated_installed_cost_usd": 20400,
+    "cost_basis": "researched installed-price estimate (research/battery-research-notes.md, 'typical installed prices (2026, pre-quote estimates)'); a single point inside the researched range, not a quote for this site",
     "save_usd": 2931.09,
     "kwh_served": 5578.67,
     "payback_years": 6.96
@@ -292,7 +295,7 @@
    "energy_elasticity_ratio_to_power_real": 191.7,
    "energy_elasticity_ratio_to_power_charge_held_fixed": 191.9,
    "ratio_null_note": null,
-   "charge_held_fixed_diagnostic_note": "the published energy_elasticity's flanking point above the 13.5 kWh reference (15 kWh) correctly uses the real with-expansion charge rate (8 kW) for that capacity, while the reference point itself uses the bare-unit rate (5 kW) -- a small second variable (charge rate) moving alongside the intended one (capacity) in that one derivative (Codex adversarial review, fourth pass). energy_elasticity_charge_held_fixed_diagnostic re-derives the SAME local elasticity a second way, with the 15 kWh flanking point's charge rate counterfactually held at 5 kW instead of 8 kW -- diagnostic only, does NOT change energy_sweep_at_11.5kw's own rows (still correct, real per-product hardware) or the published energy_elasticity above. See TECHNICAL.md for the comparison and why the qualitative energy-binds-far-more-than-power conclusion is unaffected."
+   "charge_held_fixed_diagnostic_note": "the published energy_elasticity's flanking point above the 13.5 kWh reference (15 kWh) correctly uses the real with-expansion charge rate (8 kW) for that capacity, while the reference point itself uses the bare-unit rate (5 kW) -- a small second variable (charge rate) moving alongside the intended one (capacity) in that one derivative. energy_elasticity_charge_held_fixed_diagnostic re-derives the SAME local elasticity a second way, with the 15 kWh flanking point's charge rate counterfactually held at 5 kW instead of 8 kW -- diagnostic only, does NOT change energy_sweep_at_11.5kw's own rows (still correct, real per-product hardware) or the published energy_elasticity above. See TECHNICAL.md for the comparison and why the qualitative energy-binds-far-more-than-power conclusion is unaffected."
   }
  },
  "post_behavior": {
@@ -301,7 +304,7 @@
   "energy_sweep_at_11.5kw": [
    {
     "kwh": 5,
-    "save_usd": 1247.75,
+    "save_usd": 1247.69,
     "kwh_served": 2479.94,
     "cycles_per_day": 1.4324,
     "steady_state_soc0_kwh": 4.304,
@@ -313,19 +316,19 @@
    },
    {
     "kwh": 10,
-    "save_usd": 2055.72,
+    "save_usd": 2055.67,
     "kwh_served": 4043.37,
     "cycles_per_day": 1.1677,
     "steady_state_soc0_kwh": 9.304,
     "steady_state_boundary_imbalance_kwh": 0.0,
     "steady_state_iterations": 2,
-    "marginal_save_usd_per_kwh": 161.59,
+    "marginal_save_usd_per_kwh": 161.6,
     "cost_usd": 12970.37,
     "asset_alone_payback_years": 6.31
    },
    {
     "kwh": 13.5,
-    "save_usd": 2378.36,
+    "save_usd": 2378.3,
     "kwh_served": 4696.57,
     "cycles_per_day": 1.0047,
     "steady_state_soc0_kwh": 12.804,
@@ -337,23 +340,23 @@
    },
    {
     "kwh": 15,
-    "save_usd": 2457.29,
+    "save_usd": 2457.14,
     "kwh_served": 4865.45,
     "cycles_per_day": 0.9367,
     "steady_state_soc0_kwh": 14.304,
-    "steady_state_boundary_imbalance_kwh": -0.0,
+    "steady_state_boundary_imbalance_kwh": 0.0,
     "steady_state_iterations": 2,
-    "marginal_save_usd_per_kwh": 52.62,
+    "marginal_save_usd_per_kwh": 52.56,
     "cost_usd": 15155.56,
     "asset_alone_payback_years": 6.17
    },
    {
     "kwh": 20,
-    "save_usd": 2570.59,
+    "save_usd": 2570.43,
     "kwh_served": 5112.17,
     "cycles_per_day": 0.7382,
     "steady_state_soc0_kwh": 19.304,
-    "steady_state_boundary_imbalance_kwh": -0.0,
+    "steady_state_boundary_imbalance_kwh": 0.0,
     "steady_state_iterations": 2,
     "marginal_save_usd_per_kwh": 22.66,
     "cost_usd": 17340.74,
@@ -361,7 +364,7 @@
    },
    {
     "kwh": 25,
-    "save_usd": 2594.54,
+    "save_usd": 2594.39,
     "kwh_served": 5164.63,
     "cycles_per_day": 0.5966,
     "steady_state_soc0_kwh": 24.304,
@@ -373,19 +376,19 @@
    },
    {
     "kwh": 27,
-    "save_usd": 2597.8,
+    "save_usd": 2597.64,
     "kwh_served": 5172.31,
     "cycles_per_day": 0.5532,
     "steady_state_soc0_kwh": 26.304,
-    "steady_state_boundary_imbalance_kwh": 0.0,
+    "steady_state_boundary_imbalance_kwh": -0.0,
     "steady_state_iterations": 2,
-    "marginal_save_usd_per_kwh": 1.63,
+    "marginal_save_usd_per_kwh": 1.62,
     "cost_usd": 20400.0,
     "asset_alone_payback_years": 7.85
    },
    {
     "kwh": 30,
-    "save_usd": 2599.26,
+    "save_usd": 2599.1,
     "kwh_served": 5176.55,
     "cycles_per_day": 0.4983,
     "steady_state_soc0_kwh": 29.304,
@@ -397,7 +400,7 @@
    },
    {
     "kwh": 35,
-    "save_usd": 2599.26,
+    "save_usd": 2599.1,
     "kwh_served": 5176.55,
     "cycles_per_day": 0.4271,
     "steady_state_soc0_kwh": 34.304,
@@ -409,7 +412,7 @@
    },
    {
     "kwh": 40,
-    "save_usd": 2599.26,
+    "save_usd": 2599.1,
     "kwh_served": 5176.55,
     "cycles_per_day": 0.3737,
     "steady_state_soc0_kwh": 39.304,
@@ -423,7 +426,7 @@
   "power_sweep_at_13.5kwh": [
    {
     "kw": 5.0,
-    "save_usd": 2371.25,
+    "save_usd": 2371.19,
     "kwh_served": 4691.06,
     "cycles_per_day": 1.0035,
     "steady_state_soc0_kwh": 12.804,
@@ -435,7 +438,7 @@
    },
    {
     "kw": 7.5,
-    "save_usd": 2378.25,
+    "save_usd": 2378.19,
     "kwh_served": 4696.48,
     "cycles_per_day": 1.0047,
     "steady_state_soc0_kwh": 12.804,
@@ -447,7 +450,7 @@
    },
    {
     "kw": 10.0,
-    "save_usd": 2378.36,
+    "save_usd": 2378.3,
     "kwh_served": 4696.57,
     "cycles_per_day": 1.0047,
     "steady_state_soc0_kwh": 12.804,
@@ -459,7 +462,7 @@
    },
    {
     "kw": 11.5,
-    "save_usd": 2378.36,
+    "save_usd": 2378.3,
     "kwh_served": 4696.57,
     "cycles_per_day": 1.0047,
     "steady_state_soc0_kwh": 12.804,
@@ -471,7 +474,7 @@
    },
    {
     "kw": 12.5,
-    "save_usd": 2378.36,
+    "save_usd": 2378.3,
     "kwh_served": 4696.57,
     "cycles_per_day": 1.0047,
     "steady_state_soc0_kwh": 12.804,
@@ -483,7 +486,7 @@
    },
    {
     "kw": 15.0,
-    "save_usd": 2378.36,
+    "save_usd": 2378.3,
     "kwh_served": 4696.57,
     "cycles_per_day": 1.0047,
     "steady_state_soc0_kwh": 12.804,
@@ -508,8 +511,9 @@
     "name": "1x Tesla Powerwall 3",
     "kwh": 13.5,
     "kw": 11.5,
-    "quoted_cost_usd": 14500,
-    "save_usd": 2378.36,
+    "estimated_installed_cost_usd": 14500,
+    "cost_basis": "researched installed-price estimate (research/battery-research-notes.md, 'typical installed prices (2026, pre-quote estimates)'); a single point inside the researched range, not a quote for this site",
+    "save_usd": 2378.3,
     "kwh_served": 4696.57,
     "payback_years": 6.1
    },
@@ -517,15 +521,16 @@
     "name": "Powerwall 3 + Expansion",
     "kwh": 27.0,
     "kw": 11.5,
-    "quoted_cost_usd": 20400,
-    "save_usd": 2597.8,
+    "estimated_installed_cost_usd": 20400,
+    "cost_basis": "researched installed-price estimate (research/battery-research-notes.md, 'typical installed prices (2026, pre-quote estimates)'); a single point inside the researched range, not a quote for this site",
+    "save_usd": 2597.64,
     "kwh_served": 5172.31,
     "payback_years": 7.85
    }
   ],
   "sensitivity": {
-   "save_at_reference_usd": 2378.36,
-   "energy_elasticity": 0.3661,
+   "save_at_reference_usd": 2378.3,
+   "energy_elasticity": 0.3658,
    "power_elasticity": 0.0,
    "binds": "energy",
    "note": "elasticity = (% change in save) / (% change in the dimension), an unequal-spacing 3-point derivative AT the shared reference point (13.5 kWh, 11.5 kW) using the reference's own row and the grid points immediately flanking it in each sweep -- a local derivative property, not a raw top-to-bottom span, so it does not depend on how far either grid extends beyond that neighborhood",
@@ -533,7 +538,7 @@
    "energy_elasticity_ratio_to_power_real": null,
    "energy_elasticity_ratio_to_power_charge_held_fixed": null,
    "ratio_null_note": "power_elasticity is a true (or floating-point-noise) zero in this scenario's reference neighborhood once charge is held fixed -- save_usd does not measurably change with discharge power there -- so there is no local sensitivity to form a ratio against; the ratio fields are null rather than a large number produced by dividing by noise. energy binds; power does not measurably bind at all in this neighborhood.",
-   "charge_held_fixed_diagnostic_note": "the published energy_elasticity's flanking point above the 13.5 kWh reference (15 kWh) correctly uses the real with-expansion charge rate (8 kW) for that capacity, while the reference point itself uses the bare-unit rate (5 kW) -- a small second variable (charge rate) moving alongside the intended one (capacity) in that one derivative (Codex adversarial review, fourth pass). energy_elasticity_charge_held_fixed_diagnostic re-derives the SAME local elasticity a second way, with the 15 kWh flanking point's charge rate counterfactually held at 5 kW instead of 8 kW -- diagnostic only, does NOT change energy_sweep_at_11.5kw's own rows (still correct, real per-product hardware) or the published energy_elasticity above. See TECHNICAL.md for the comparison and why the qualitative energy-binds-far-more-than-power conclusion is unaffected."
+   "charge_held_fixed_diagnostic_note": "the published energy_elasticity's flanking point above the 13.5 kWh reference (15 kWh) correctly uses the real with-expansion charge rate (8 kW) for that capacity, while the reference point itself uses the bare-unit rate (5 kW) -- a small second variable (charge rate) moving alongside the intended one (capacity) in that one derivative. energy_elasticity_charge_held_fixed_diagnostic re-derives the SAME local elasticity a second way, with the 15 kWh flanking point's charge rate counterfactually held at 5 kW instead of 8 kW -- diagnostic only, does NOT change energy_sweep_at_11.5kw's own rows (still correct, real per-product hardware) or the published energy_elasticity above. See TECHNICAL.md for the comparison and why the qualitative energy-binds-far-more-than-power conclusion is unaffected."
   },
   "free_fix_kwh_moved": 2618,
   "free_fix_scenario": "a"

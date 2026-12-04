@@ -2391,7 +2391,7 @@ fi
 
 # Read the authoritative flag with the SAME YAML parser the pipeline itself
 # uses (household.py's own get(), via yaml.safe_load) rather than a text
-# scan (Codex review, issue #33, pass 3): a text-based grep either matches
+# scan (issue #33): a text-based grep either matches
 # an unrelated earlier mention of "has_gas:" in a comment, or rejects a
 # valid PyYAML boolean spelling household.py itself accepts (True/TRUE/yes,
 # not just lowercase true) -- both would fail this script on a household

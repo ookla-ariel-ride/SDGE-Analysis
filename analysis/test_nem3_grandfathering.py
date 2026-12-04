@@ -256,13 +256,13 @@ def case_committed_json_digest_matches_the_committed_csv():
     """The committed data/nem3_grandfathering.json's rate_table_provenance.sha256
     must match the ACTUAL current data/nbt_export_rates_2026.csv's hash -- if it
     doesn't, the committed JSON was computed from a different (older or newer)
-    rate table than what's currently committed, exactly the staleness a Codex
-    review finding identified (--build-rates and the normal run are separate
+    rate table than what's currently committed, exactly the staleness that can arise because
+    (--build-rates and the normal run are separate
     invocations with no cross-check).
 
-    Deliberately NO _require_archive() call (a second Codex review finding,
-    corrected): both files this case reads are committed and public -- gating
-    this check behind the private archive requirement silently skipped it in
+    Deliberately NO _require_archive() call: both files this case reads are
+    committed and public -- gating this check behind the private archive
+    requirement would silently skip it in
     CI, the one place a staleness regression would actually need to be caught."""
     result = json.loads(NG.RESULTS_JSON.read_text())
     label = result["nem2"]["label"]
@@ -286,7 +286,7 @@ def case_committed_json_digest_matches_the_committed_csv():
 
 @case
 def case_stale_rate_table_is_detectable_via_digest_mismatch():
-    """Failure-injection test (a Codex review finding): simulate exactly the
+    """Failure-injection test: simulate exactly the
     staleness scenario the digest exists to catch -- a rate table that changes
     AFTER a JSON was generated from the old one. Regenerate the JSON against
     the real committed CSV (capturing its digest), then mutate the CSV in
@@ -331,8 +331,8 @@ def case_grandfathering_value_is_in_the_right_ballpark_vs_the_old_bracket():
     result = json.loads(NG.RESULTS_JSON.read_text())
     lo = result["grandfathering_value_range_usd_per_yr"]["low"]
     hi = result["grandfathering_value_range_usd_per_yr"]["high"]
-    old_lo = result["old_bracket_for_context"]["low_usd_yr"]
-    old_hi = result["old_bracket_for_context"]["high_usd_yr"]
+    old_lo = result["archived_flat_credit_bracket"]["low_usd_yr"]
+    old_hi = result["archived_flat_credit_bracket"]["high_usd_yr"]
     assert 0 < lo <= hi, (lo, hi)
     assert lo > old_lo / 5 and hi < old_hi * 5, (
         f"new range ${lo}-${hi} is >5x away from the old ${old_lo}-${old_hi} "
@@ -366,6 +366,76 @@ def case_generation_component_sensitivity_is_disclosed_and_higher_than_primary()
            f"${result['nbt_counterfactual']['NBT00']['grandfathering_value_usd']:,.2f}/yr "
            f"vs delivery-only ${sens['alternative_bills']['NBT00']['grandfathering_value_usd']:,.2f}/yr")
 
+
+@case
+def case_dropping_the_generation_component_moves_the_bill_by_exactly_that_credit():
+    """Issue #321 finding 3: the range's width has ONE source. bill_nbt()'s
+    import side never reads the credit lookup, so two lookups that differ only
+    by a Generation component must give bills that differ by exactly the
+    exports priced at that component. Hand fixture: exports 2.0 and 3.0 kWh;
+    delivery 0.02 and 0.06 $/kWh; generation 0.03 and 0.04 $/kWh.
+    Generation credit = 2.0*0.03 + 3.0*0.04 = 0.06 + 0.12 = 0.18.
+    Delivery-only credit = 2.0*0.02 + 3.0*0.06 = 0.04 + 0.18 = 0.22.
+    With generation = 0.22 + 0.18 = 0.40."""
+    rows = pd.DataFrame({
+        "dt": pd.to_datetime(["2026-01-05 08:00", "2026-08-15 18:00"]),
+        "wkend": [False, True], "seas": ["W", "S"],
+        "imp": [10.0, 5.0], "exp": [2.0, 3.0]})
+    rows["p"] = [R.period_at(ts) for ts in rows["dt"]]
+    rows["ym"] = rows["dt"].dt.to_period("M")
+    with_gen = {("Jan", "Weekday", 8): 0.02 + 0.03, ("Aug", "Weekend", 18): 0.06 + 0.04}
+    delivery_only = {("Jan", "Weekday", 8): 0.02, ("Aug", "Weekend", 18): 0.06}
+    bill_a, credit_a, _ = NG.bill_nbt(rows, with_gen)
+    bill_b, credit_b, _ = NG.bill_nbt(rows, delivery_only)
+    assert abs(credit_a - 0.40) < EPS and abs(credit_b - 0.22) < EPS, (credit_a, credit_b)
+    assert abs((bill_b - bill_a) - 0.18) < EPS, (bill_a, bill_b)
+    assert abs((bill_b - bill_a) - (credit_a - credit_b)) < EPS
+    return ("removing a Generation component raises the NBT bill by exactly the "
+            "exports priced at it ($0.18 on the hand fixture); nothing else moves")
+
+
+@case
+def case_range_carries_its_single_source_and_a_pre_settlement_label():
+    """Issue #321 finding 3, on the committed artifact (no archive needed).
+    By hand from the two published ends: 2458.39 - 2106.33 = 352.06. The
+    artifact must state that width, attribute it to the one Generation-
+    component assumption, publish that component's export credit as the same
+    amount, and say that settlement is not modeled."""
+    result = json.loads(NG.RESULTS_JSON.read_text())
+    band = result["grandfathering_value_range_usd_per_yr"]
+    assert (band["low"], band["high"]) == (2106.33, 2458.39), band
+    assert band["range_width_usd_per_yr"] == 352.06, band
+    assert abs(band["generation_component_export_credit_usd_per_yr"] - 352.06) <= 0.01, band
+    assert band["range_sources_count"] == 1, band
+    assert "Generation component" in band["range_source"], band
+    assert band["settlement_modeled"] is False, band
+    assert result["settlement_modeled"] is False
+    assert result["settled_value"] == "not_determined"
+    for text in (band["quantity_label"], result["quantity_label"]):
+        assert text.startswith("pre-settlement scenario value"), text
+        assert "not a payable-bill difference" in text, text
+        assert text == NG.QUANTITY_LABEL, "committed label differs from the generator's"
+    # The two totals use different billing methods, and the label says which
+    # is which. Checked against the code: NG.bill_nbt charges gross imports;
+    # rates.bill_nem_monthly nets by month and TOU period and puts the
+    # non-bypassable charge on positive interval net imports.
+    label = " ".join(NG.QUANTITY_LABEL.split())
+    nbt, nem2 = label.split("The NEM 2.0 total")
+    assert "The NBT total charges the year's gross imports" in nbt, label
+    assert "subtracts the year's export credits" in nbt, label
+    assert "gross import" not in nem2, label
+    for phrase in ("nets imports against exports within each month and TOU period",
+                   "non-bypassable charge on positive interval net imports"):
+        assert phrase in nem2, (phrase, label)
+    assert "each the year's gross import charges" not in label, label
+    assert len(result["settlement_not_modeled"]) == 4, result["settlement_not_modeled"]
+    for word in ("bank", "forfeiture", "floor", "surplus"):
+        assert any(word in item for item in result["settlement_not_modeled"]), word
+    # the vintage band adds nothing: both ends equal the range's low end
+    vb = result["vintage_band_usd_per_yr"]
+    assert vb["low"] == vb["high"] == band["low"], vb
+    return ("the $2,106.33-$2,458.39 range states its $352.06 width, its single "
+            "source (the Generation-component assumption) and a pre-settlement label")
 
 # ---------------------------------------------------------------------------
 # (e) battery-marginal reconciliation vs extended_findings.py's nbt_2039
@@ -565,6 +635,46 @@ def case_rate_loader_refuses_duplicate_nonnumeric_nonfinite_and_invalid_domains(
         finally:
             NG.RATE_CSV = original
     return 'all malformed domains, duplicate keys, nonfinite/nonnumeric rates and missing components/vintages refused'
+
+
+@case
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/nem3_grandfathering.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "nem3_grandfathering.json" for p in (here, *here.parents)
+                 if (p / "data" / "nem3_grandfathering.json").exists()), None)
+    assert path is not None, "data/nem3_grandfathering.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
 
 
 def main():

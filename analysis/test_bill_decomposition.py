@@ -19,7 +19,7 @@ WHAT IS BEING GUARDED, and why each case exists:
   dollar_sign proves both sign positions parse to the same magnitude from a
   synthetic fixture; case_the_real_corpus_no_longer_drops_a_negative_pcia_line
   re-scans every real statement and asserts none of them still drop the line.
-  12 of the 25 real statements print PCIA in the negative-before-$ form; 3 of
+  12 of the 28 real statements print PCIA in the negative-before-$ form; 3 of
   those 12 ALSO hit an unrelated, pre-existing bug (a mid-cycle rate change
   reprints another line twice within one period with two different values,
   which charge_lines()'s conflict guard correctly refuses, out of this issue's
@@ -293,7 +293,7 @@ def case_charge_lines_accepts_a_minus_sign_printed_before_the_dollar_sign():
     rate line failed to match AT ALL rather than parsing to a wrong value, and
     lines.get(name, 0.0) then silently priced the missing charge at zero.
 
-    This is not a hypothetical: 12 of the real 25 statements on file print PCIA in
+    This is not a hypothetical: 12 of the real 28 statements on file print PCIA in
     exactly this negative-before-$ form (2025-03-04, 04-02, 05-02, 06-03, 07-02,
     08-01, 09-02, 10-01, 10-31, 12-03, 2026-01-06, 02-02), and before this fix
     charge_lines() returned no 'pcia' key at all for every one of them (see the
@@ -347,7 +347,7 @@ def case_the_real_corpus_no_longer_drops_a_negative_pcia_line():
     25', which was actually the narrower, different count of statements where
     charge_lines() *returns a value* rather than the count that *print the
     form*; this case pins both numbers separately so they cannot be conflated
-    again): 12 of the 25 statements print PCIA in the negative-before-$ form
+    again): 12 of the 28 statements print PCIA in the negative-before-$ form
     (2025-03-04, 04-02, 05-02, 06-03, 07-02, 08-01, 09-02, 10-01, 10-31, 12-03,
     2026-01-06, 02-02). Of those 12, 3 (2025-03-04, 2025-10-31, 2026-02-02)
     ALSO carry an unrelated, pre-existing bug — a mid-cycle rate change
@@ -596,7 +596,7 @@ def case_an_interleaved_ledger_presentation_cannot_be_called_one_changeover():
 
 def case_a_statement_missing_from_the_corpus_fails_closed():
     """A missing PDF is simply absent from the glob, so every loop over the corpus
-    completes and the artifact still claims all 25 statements were scanned. The
+    completes and the artifact still claims every statement was scanned. The
     expected set therefore comes from the committed periods artifact, not from the
     files on disk."""
     want = sorted({s for (s, _) in B.periods()})

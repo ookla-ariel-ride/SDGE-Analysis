@@ -43,7 +43,7 @@ Constraints:
               shared AC-side bandwidth: it cannot be asked to run a full
               charge duty cycle AND a full discharge duty cycle in the same
               interval, regardless of whether its charge and discharge RATES
-              are equal (Codex adversarial review, fourth pass -- see
+              are equal (see
               TECHNICAL.md's "Combined bidirectional power cap"
               for that original fix's own account of why). That prior fix
               assumed one shared power_kw; generalizing it to two
@@ -75,9 +75,8 @@ Constraints:
               (soc_{-1} := soc_init)
   cyclic:     soc_init = soc_{n-1}
               -- a steady annual cycle, not a one-time year-1 boundary
-              windfall/deficit (issue #12's Codex review caught exactly this
-              class of bug in the heuristic dispatch script; built in here
-              from the start rather than fixed after the fact)
+              windfall/deficit (issue #12 covers exactly this
+              class of bug in the heuristic dispatch script)
   EV exclusion: discharge_i forced to 0 wherever kW_i >= 2.5 outside on-peak
               (the same rule battery_dispatch_policies.run_batt applies), and
               like run_batt's only on a household whose intake says it has an
@@ -92,8 +91,8 @@ gross export simultaneously (collapsing them changes the physical dispatch
 envelope even though the NBC basis is interval net), and let the optimizer manufacture brand-new
 export beyond what the house ever generated -- a capability the shipping
 shipping policy's own discharge cap never uses, undermining the "same
-hardware, same envelope" comparison this whole bound depends on (Codex
-adversarial review, third pass). Both are now fixed by construction: an
+hardware, same envelope" comparison this whole bound depends on. Both are now fixed by
+construction: an
 interval with no battery action reproduces imp0_i/gen0_i exactly, gross
 flows included, and discharge/solar-absorption are capped so the battery
 can never move imp_i or exp_i outside [0, imp0_i] / [0, gen0_i].
@@ -125,7 +124,7 @@ real future mask -- an earlier version handed the planning LP the real
 future EV mask directly, giving it perfect advance knowledge of exactly
 which intervals would be off-limits, contradicting the "day-ahead forecast
 quality, not perfect knowledge" premise the whole variant exists to test
-(Codex adversarial review, third pass; roughly half of this house's true
+(roughly half of this house's true
 EV-spillover intervals cannot be reliably anticipated from a persistence
 guess alone). The REAL mask is still enforced as a hard rule at EXECUTION
 time regardless of what the plan called for, the same hard-feasibility
@@ -139,7 +138,7 @@ day-ahead run's shortfall versus the true annual optimum has two possible
 causes -- imperfect (persistence) forecasting, and the myopic horizon
 itself -- and an earlier version of this report attributed the ENTIRE
 shortfall to forecast pre-commitment without ruling out the horizon
-confound first (Codex adversarial review, fourth pass). `rolling_day_ahead`
+confound first. `rolling_day_ahead`
 therefore also runs with `perfect=True` (plans against REAL same-day data
 instead of a persistence forecast, everything else about the day-by-day
 architecture unchanged), isolating the horizon effect on its own: on this
@@ -349,8 +348,8 @@ def _solve_lp(imp0, gen0, ev_spillover, bucket_idx, bucket_rates, cap, power_kw,
     but can never manufacture NEW export beyond the baseline gen0_i).
     `imp`/`exp` are DERIVED, not free variables: imp_i = imp0_i - discharge_i
     + grid_topup_i, exp_i = gen0_i - solar_absorbed_i. This is deliberate,
-    matching battery_dispatch_policies.run_batt's own convention exactly
-    (Codex adversarial review, third pass): an earlier version instead used
+    matching battery_dispatch_policies.run_batt's own convention exactly: an earlier
+    version instead used
     free imp_i/exp_i variables tied only to the SIGNED net (imp0_i-gen0_i),
     which (a) silently discarded the ~6.3% of real intervals that carry
     BOTH gross import and gross export simultaneously -- collapsing them to
@@ -621,8 +620,8 @@ def rolling_day_ahead(d, imp0, gen0, soc_start, cap=CAP_KWH, power_kw=POWER_KW,
     tomorrow morning) from forecast quality: comparing this run against the
     persistence run (perfect=False) attributes their gap to forecast error
     alone, and comparing THIS run against the full annual cyclic optimum
-    attributes the remaining gap to the horizon effect alone (Codex
-    adversarial review, fourth pass -- an earlier version's report language
+    attributes the remaining gap to the horizon effect alone (an
+    earlier version's report language
     attributed the day-ahead persistence run's ENTIRE shortfall vs the shipping policy to
     forecast pre-commitment, without isolating this confound first).
 
@@ -646,8 +645,8 @@ def rolling_day_ahead(d, imp0, gen0, soc_start, cap=CAP_KWH, power_kw=POWER_KW,
     # the real house_net; using it directly to plan (as an earlier version
     # did) hands the LP perfect future knowledge of exactly which intervals
     # are off-limits, undercutting the "day-ahead forecast quality rather
-    # than perfect knowledge" premise (Codex adversarial review, third
-    # pass). It IS still enforced as a hard rule at EXECUTION time below --
+    # than perfect knowledge" premise. It IS still enforced as a hard rule at EXECUTION
+    # time below --
     # a real controller would never actually discharge into real EV
     # spillover even if its plan (based on an imperfect forecast) called for
     # it, exactly as the SOC/power re-clip already enforces real feasibility.
@@ -700,8 +699,7 @@ def rolling_day_ahead(d, imp0, gen0, soc_start, cap=CAP_KWH, power_kw=POWER_KW,
                     # year has no real prior year to draw from), not a
                     # genuine out-of-sample persistence source, so it is
                     # excluded from BOTH the forecast-error stats below AND
-                    # counted separately in the disclosed leak total (Codex
-                    # adversarial review, fourth pass: an earlier version
+                    # counted separately in the disclosed leak total (an earlier version
                     # counted this day as ordinary "persisted", silently
                     # including one day of unusually accurate -- because
                     # same-year, same-season -- forecast in both the error
@@ -766,8 +764,7 @@ def rolling_day_ahead(d, imp0, gen0, soc_start, cap=CAP_KWH, power_kw=POWER_KW,
             # discharge is ALSO capped at the REAL gross import (never the
             # forecast's), so execution can never manufacture new export
             # beyond the real gen0 even if the plan (built on an imperfect
-            # forecast) implied it could (Codex adversarial review, third
-            # pass -- the same gross-flow-preserving fix as the LP itself:
+            # forecast) implied it could (the same gross-flow-preserving fix as the LP itself:
             # imp/exp are derived from the real imp0/gen0 plus explicit,
             # correctly-capped battery actions, never from a collapsed
             # signed net, so a no-action interval reproduces imp0/gen0
@@ -828,8 +825,8 @@ def rolling_day_ahead(d, imp0, gen0, soc_start, cap=CAP_KWH, power_kw=POWER_KW,
 def _check_conservation(imp0, gen0, imp, exp, charge, discharge, soc, soc_init, cap,
                          power_kw=POWER_KW, charge_kw=None):
     """Exact algebraic identities, not a heuristic decomposition, checked
-    against the gross-flow-preserving formulation (Codex adversarial review,
-    third pass): imp/exp are DERIVED from imp0/gen0 plus explicit, capped
+    against the gross-flow-preserving formulation: imp/exp are DERIVED from imp0/gen0
+    plus explicit, capped
     battery actions (never a collapsed signed net), so simultaneous gross
     import AND export in the SAME interval is now EXPECTED and CORRECT
     whenever the real data itself has it (~6.3% of intervals, per
@@ -893,8 +890,8 @@ def _check_conservation(imp0, gen0, imp, exp, charge, discharge, soc, soc_init, 
     # a single interval must never exceed the interval's own 1/4 hour --
     # charging at full charge-rate while simultaneously discharging at full
     # discharge-rate would demand the shared inverter deliver both
-    # directions' full combined throughput at once (Codex adversarial
-    # review, fourth pass; generalized to asymmetric charge/discharge rates
+    # directions' full combined throughput at once (generalized to asymmetric
+    # charge/discharge rates
     # for issue #40 -- see _solve_lp's docstring for the normalized formula
     # and the CORRECTION note explaining why this must be ONE combined,
     # normalized check and not two independent per-direction caps). This is
@@ -1059,8 +1056,7 @@ def main():
     # days): re-bill with those specific days' battery action replaced by
     # NO action at all (imp=imp0, exp=gen0), isolating exactly what those
     # days' (unrealistically well-informed) dispatch is worth in dollars,
-    # rather than leaving the leak's scale undisclosed (Codex adversarial
-    # review, fourth pass).
+    # rather than leaving the leak's scale undisclosed.
     da_imp_delaked = np.where(da_leaked, imp0, da_imp)
     da_exp_delaked = np.where(da_leaked, gen0, da_exp)
     fd_delaked = d.copy()
@@ -1079,8 +1075,8 @@ def main():
 
     # -- day-ahead, PERFECT same-day information, same myopic single-day
     # horizon: isolates the "no value placed on SOC held past midnight"
-    # effect from forecast quality (Codex adversarial review, fourth pass:
-    # an earlier version attributed day-ahead's ENTIRE shortfall vs the shipping policy
+    # effect from forecast quality (an
+    # earlier version attributed day-ahead's ENTIRE shortfall vs the shipping policy
     # to forecast pre-commitment without ruling out this confound first). --
     ph_imp, ph_exp, ph_charge, ph_discharge, ph_soc_trace, _, ph_info = rolling_day_ahead(
         d, imp0, gen0, soc_init, perfect=True, charge_kw=CHARGE_KW)

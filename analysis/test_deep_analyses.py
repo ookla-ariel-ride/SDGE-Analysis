@@ -12,9 +12,10 @@ main path fails here rather than only locally.
 Hand-verified exactly: the phantom-load floor, the EV-session aggregates
 (count/kwh/cost -- built from one clean recurring nightly charging block), and
 the Monte Carlo battery-ROI block (fully decoupled from usage.csv -- it reads
-only this run's battery_dispatch_policies.json and a fixed RNG seed, so an
-independent transcription of the same published formula serves as an exact
-oracle). The wildcard and vacation sections are only checked structurally
+only this run's battery_dispatch_policies.json and a fixed RNG seed). Its
+statistics are pinned by a hand-calculated asymmetric fixture; the end-to-end
+run then checks only the wiring (seed, draw ranges and order, base saving)
+against the generator's own statistics function. The wildcard and vacation sections are only checked structurally
 (present, JSON-serializable, internally consistent) -- their day-selection
 logic ties on a flat fixture by construction, so they are not meant to be
 exact here.
@@ -369,33 +370,221 @@ def _run_generator(src_text=None, plan=SYNTH_PLAN):
         return json.loads((tmp / "deep_results.json").read_text())
 
 
+def _generator_function(name, src=None):
+    """deep_analyses.py's own top-level function `name`, executed out of its
+    source. The generator is a script (importing it runs the whole analysis on
+    usage.csv), so the function is lifted out by its AST node; it gets numpy
+    and nothing else, which also proves it is a pure function of its
+    arguments."""
+    import ast
+    if src is None:
+        src = (ANALYSIS / "deep_analyses.py").read_text()
+    node = next(n for n in ast.parse(src).body
+                if isinstance(n, ast.FunctionDef) and n.name == name)
+    ns = {"np": np}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "deep_analyses.py",
+                 "exec"), ns)
+    return ns[name]
+
+
 def _monte_carlo_oracle(base_save):
-    """Exact transcription of deep_analyses.py's Monte Carlo block (same
-    formula, same fixed seed) -- an independent oracle because it encodes the
-    PUBLISHED algorithm, not a copy blessed by running the generator."""
+    """What the generator must publish for `base_save`: its own
+    _monte_carlo_stats over the PUBLISHED draw specification, restated here
+    (seed 42, 5,000 draws, esc U(0, 0.10) then fade U(0.005, 0.025) then price
+    U(12500, 17000), in that order).
+
+    This is a WIRING check only -- seed, draw count, ranges, draw order and
+    the base saving the run read from its dispatch artifact. It is not the
+    authority for the statistics: those are pinned by the hand-calculated
+    fixture in case_monte_carlo_statistics_match_a_hand_calculated_
+    asymmetric_fixture, which shares no formula with the generator. (This
+    helper used to be a line-by-line transcription of the generator's block,
+    so it repeated the generator's median(saving) - median(price) error and
+    could never see it -- issue #321 finding 9.)"""
     rng = np.random.default_rng(42)
     N = 5000
     esc = rng.uniform(0.00, 0.10, N)
     fade = rng.uniform(0.005, 0.025, N)
     price = rng.uniform(12500, 17000, N)
-    payback = np.full(N, np.nan)
-    npv10 = np.zeros(N)
-    for i in range(N):
-        cum = 0
-        for yr in range(1, 26):
-            s_yr = base_save * ((1 + esc[i]) ** (yr - 1)) * ((1 - fade[i]) ** (yr - 1))
-            cum += s_yr
-            if np.isnan(payback[i]) and cum >= price[i]:
-                payback[i] = yr - 1 + (price[i] - (cum - s_yr)) / s_yr
-            if yr <= 10:
-                npv10[i] += s_yr / (1.04 ** yr)
-    return {
-        "payback_median": round(float(np.nanmedian(payback)), 1),
-        "payback_p10": round(float(np.nanpercentile(payback, 10)), 1),
-        "payback_p90": round(float(np.nanpercentile(payback, 90)), 1),
-        "prob_payback_within_warranty10yr": round(float(np.mean(payback <= 10)), 3),
-        "npv10_at_4pct_median": round(float(np.median(npv10) - np.median(price))),
-    }
+    return _generator_function("_monte_carlo_stats")(base_save, esc, fade, price)
+
+
+def case_monte_carlo_statistics_match_a_hand_calculated_asymmetric_fixture():
+    """issue #321 finding 9: the published ten-year NPV is the median of each
+    draw's OWN net value, not median(discounted saving) - median(price).
+
+    Five draws, base saving $1,000/yr, no fade. Every expectation below is
+    worked on paper from the definitions; nothing is computed by the code
+    under test or by a copy of it.
+
+    DISCOUNTED TEN-YEAR SAVING (discount 4%). Year-yr saving is
+    1000 * (1+esc)**(yr-1), discounted by 1.04**yr:
+      esc = 0       1000 * (1 - 1.04**-10) / 0.04
+                    1.04**10 = 1.480244285, 1.04**-10 = 0.675564169
+                    -> 1000 * 0.324435831 / 0.04           =  8,110.90
+      esc = 0.04    growth cancels the discount: each year is 1000/1.04
+                    -> 10 * 961.538462                      =  9,615.38
+      esc = 0.0816  1.0816 = 1.04**2, so year yr is 1000 * 1.04**(yr-2)
+                    -> (1000/1.04) * (1.04**10 - 1) / 0.04
+                    =  961.538462 * 12.006107               = 11,544.33
+
+    PER-DRAW NET VALUE (saving - that draw's price) AND PAYBACK:
+      draw  esc     price    saving      net value    payback
+      A     0        9,000    8,110.90     -889.10     9.0
+      B     0.04     3,000    9,615.38    6,615.38     2.888
+      C     0.0816  11,000   11,544.33      544.33     8.161
+      D     0       12,000    8,110.90   -3,889.10    12.0
+      E     0       30,000    8,110.90  -21,889.10    never (25 x 1000 < 30,000)
+
+    PAYBACK (linear within the year the cumulative saving crosses the price):
+      A  1000/yr reaches 9,000 at the end of year 9            -> 9.0
+      B  1000 + 1040 = 2040 after 2 yr; year 3 saves 1081.60;
+         2 + (3000 - 2040)/1081.60 = 2 + 0.8876                -> 2.888
+      C  savings 1000, 1081.60, 1169.86, 1265.32, 1368.57, 1480.24,
+         1601.03, 1731.68 sum to 10,698.30 after 8 yr; year 9 saves
+         1872.98; 8 + (11000 - 10698.30)/1872.98 = 8 + 0.1611  -> 8.161
+      D  1000/yr reaches 12,000 at the end of year 12          -> 12.0
+      E  never within the 25-year horizon                      -> NaN
+
+    STATISTICS:
+      NPV: net values sorted are -21,889.10, -3,889.10, -889.10, 544.33,
+           6,615.38; the middle one is draw A's                -> -889
+      The retired formula gives median saving 8,110.90 (three draws share
+           it) minus median price 11,000 = -2,889.10           -> -2,889
+           which is the net value of NO draw. The fixture is asymmetric
+           so the two differ by $2,000.
+      Payback, over the four draws that repay (2.888, 8.161, 9.0, 12.0):
+           median = (8.161 + 9.0)/2 = 8.58                     -> 8.6
+           p10 at rank 0.1*3 = 0.3: 2.888 + 0.3*(8.161-2.888)
+               = 2.888 + 1.582 = 4.470                         -> 4.5
+           p90 at rank 2.7: 9.0 + 0.7*(12.0 - 9.0)             -> 11.1
+      Repaid within the 10-year warranty: A, B, C of five      -> 0.6
+    """
+    stats = _generator_function("_monte_carlo_stats")
+    got = stats(1000.0,
+                np.array([0.0, 0.04, 0.0816, 0.0, 0.0]),
+                np.zeros(5),
+                np.array([9000.0, 3000.0, 11000.0, 12000.0, 30000.0]))
+    expected = {"payback_median": 8.6, "payback_p10": 4.5, "payback_p90": 11.1,
+                "prob_payback_within_warranty10yr": 0.6,
+                "npv10_at_4pct_median": -889}
+    assert got == expected, (got, expected)
+    assert got["npv10_at_4pct_median"] != -2889, (
+        "npv10_at_4pct_median is median(discounted saving) - median(price) "
+        "again: -2,889 on this fixture is the net value of no draw")
+    return ("the Monte Carlo's NPV is the median of per-draw net value (-$889 "
+            "on a hand-calculated asymmetric fixture, where median saving "
+            "minus median price gives -$2,889); payback median/P10/P90 and "
+            "the within-warranty share match the same hand calculation, with "
+            "a never-repaying draw skipped by the percentiles and counted as "
+            "not repaid")
+
+
+def case_monte_carlo_fade_and_escalation_enter_every_years_saving():
+    """issue #321 round 2: the fixture above has fade 0 on every draw, and the
+    seeded oracle calls the generator's own helper, so a formula that dropped
+    fade passed both. This fixture has non-zero fade AND non-zero escalation.
+
+    DEFINITION (TECHNICAL.md section 3.5 item 5 and _monte_carlo_stats's
+    docstring): year-1 saving is the base saving; escalation e is the annual
+    rate escalation and fade f the annual capacity fade, so each later year
+    multiplies the saving by (1+e)(1-f); the ten-year net value is
+    sum over yr 1..10 of s_yr / 1.04**yr, minus that draw's price.
+    With g = (1+e)(1-f) and q = g/1.04, the discounted ten-year saving is
+    (1000/1.04) * (1 - q**10)/(1 - q), or 10 * 1000/1.04 when q = 1.
+    Base saving $1,000/yr. Worked on paper; nothing below is computed by the
+    code under test.
+
+    DISCOUNTED TEN-YEAR SAVING
+      F  e 0.30, f 0.20   g = 1.3 * 0.8 = 1.04, q = 1: every year is
+                          1000/1.04 = 961.538462; x 10          =  9,615.38
+      G  e 0,    f 0.50   g = 0.5, q = 25/52 = 0.480769231
+                          q**10 = 0.000659731; 1 - q = 0.519230769
+                          961.538462 * 0.999340269/0.519230769  =  1,850.63
+      H  as G                                                   =  1,850.63
+      I  e 0.10, f 0.20   g = 1.1 * 0.8 = 0.88, q = 11/13 = 0.846153846
+                          year terms 961.538, 813.609, 688.439, 582.525,
+                          492.906, 417.074, 352.909, 298.615, 252.674,
+                          213.801 (each 11/13 of the one before)
+                          sum, = 961.538462 * 0.811854720/0.153846154
+                                                                =  5,074.09
+      J  e 0.04, f 0      g = 1.04, q = 1                       =  9,615.38
+
+    PER-DRAW NET VALUE AND PAYBACK
+      draw  price   saving     net value   payback
+      F     3,000   9,615.38    6,615.38   2.888
+      G     1,500   1,850.63      350.63   2.0
+      H     2,500   1,850.63     -649.37   never
+      I     2,000   5,074.09    3,074.09   2.155
+      J     6,000   9,615.38    3,615.38   5.480
+      F  undiscounted 1000, 1040, 1081.60: 2 + (3000 - 2040)/1081.60 = 2.888
+      G  1000, 500: cumulative 1,500 at the end of year 2          = 2.0
+      H  1000 + 500 + 250 + ... stays below 2,000 < 2,500          = never
+      I  1000, 880, 774.40: 2 + (2000 - 1880)/774.40               = 2.155
+      J  1000 * 1.04**(yr-1): 5,416.32 after 5 yr; year 6 saves
+         1,216.65; 5 + (6000 - 5416.32)/1216.65                    = 5.480
+
+    STATISTICS
+      NPV: sorted -649.37, 350.63, 3,074.09, 3,615.38, 6,615.38;
+           the middle one is draw I's, a draw with BOTH terms      -> 3,074
+      Payback over the four that repay (2.0, 2.155, 2.888, 5.480):
+           median (2.155 + 2.888)/2 = 2.521                        -> 2.5
+           p10 at rank 0.3: 2.0 + 0.3 * 0.155 = 2.046              -> 2.0
+           p90 at rank 2.7: 2.888 + 0.7 * 2.592 = 4.702            -> 4.7
+      Repaid within the 10-year warranty: F, G, I, J of five       -> 0.8
+
+    THE SAME FIXTURE UNDER TWO WRONG FORMULAS (also on paper)
+      Fade dropped (g = 1+e):
+        F  q = 1.25, 1.25**10 = 9.313225746
+           961.538462 * 8.313225746/0.25 = 31,973.95; net 28,973.95
+        G  flat 1000/yr: 1000 * (1 - 1.04**-10)/0.04 = 8,110.90; net 6,610.90
+        H  8,110.90 - 2,500 = 5,610.90
+        I  q = 1.1/1.04 = 1.057692308, q**10 = 1.752239469
+           961.538462 * 0.752239469/0.057692308 = 12,537.32; net 10,537.32
+        J  unchanged, 3,615.38
+        sorted 3,615.38, 5,610.90, 6,610.90, 10,537.32, 28,973.95  -> 6,611
+      Escalation dropped (g = 1-f):
+        F and I  q = 0.8/1.04 = 10/13, q**10 = 0.072538150
+           961.538462 * 0.927461850/0.230769231 = 3,864.42
+           F net 864.42; I net 1,864.42
+        G 350.63; H -649.37; J 8,110.90 - 6,000 = 2,110.90
+        sorted -649.37, 350.63, 864.42, 1,864.42, 2,110.90         -> 864
+    """
+    args = (1000.0,
+            np.array([0.30, 0.0, 0.0, 0.10, 0.04]),
+            np.array([0.20, 0.50, 0.50, 0.20, 0.0]),
+            np.array([3000.0, 1500.0, 2500.0, 2000.0, 6000.0]))
+    expected = {"payback_median": 2.5, "payback_p10": 2.0, "payback_p90": 4.7,
+                "prob_payback_within_warranty10yr": 0.8,
+                "npv10_at_4pct_median": 3074}
+    got = _generator_function("_monte_carlo_stats")(*args)
+    assert got == expected, (got, expected)
+    assert got["npv10_at_4pct_median"] != 6611, (
+        "fade no longer enters the yearly saving: 6,611 is this fixture's "
+        "median net value with fade dropped")
+    assert got["npv10_at_4pct_median"] != 864, (
+        "escalation no longer enters the yearly saving: 864 is this fixture's "
+        "median net value with escalation dropped")
+
+    # MUTATION. The production function with one term removed must give the
+    # paper value for that wrong formula, and so must fail the expectation
+    # above. This proves the fixture can see each term, and that the term it
+    # removes is the one the production source really carries.
+    src = (ANALYSIS / "deep_analyses.py").read_text()
+    for term, paper, name in (("*((1-fade[i])**(yr-1))", 6611, "fade"),
+                              ("*((1+esc[i])**(yr-1))", 864, "escalation")):
+        assert src.count(term) == 1, (
+            f"deep_analyses.py no longer carries the {name} term as {term!r}; "
+            f"re-derive this mutation from the new formula")
+        mutant = _generator_function("_monte_carlo_stats",
+                                     src.replace(term, ""))(*args)
+        assert mutant["npv10_at_4pct_median"] == paper, (name, mutant)
+        assert mutant != expected, (
+            f"dropping {name} from the formula still passes this fixture")
+    return ("with non-zero fade and escalation the Monte Carlo's median net "
+            "value is $3,074 on a hand-calculated fixture; the same function "
+            "with fade removed gives $6,611 and with escalation removed $864, "
+            "both worked on paper, so neither omission can pass")
 
 
 def case_deep_analyses_end_to_end_matches_hand_and_oracle_computations():
@@ -462,7 +651,8 @@ def case_deep_analyses_end_to_end_matches_hand_and_oracle_computations():
     assert abs(ev["wasted_vs_perfect"]
                - round(exp_cost_total - exp_sop_ref)) <= 2, (ev, exp_sop_ref)
 
-    # ---- Monte Carlo: independent oracle transcription, same seed/inputs ---
+    # ---- Monte Carlo: published draw spec + this run's base saving (wiring;
+    # the statistics themselves are pinned by the hand-calculated fixture) ---
     oracle = _monte_carlo_oracle(BASE_SAVE)
     mc = got["monte_carlo"]
     for k, v in oracle.items():
@@ -1045,6 +1235,8 @@ def case_missing_quiet_night_floor_json_fails_closed():
 
 
 CASES = [case_deep_analyses_end_to_end_matches_hand_and_oracle_computations,
+         case_monte_carlo_statistics_match_a_hand_calculated_asymmetric_fixture,
+    case_monte_carlo_fade_and_escalation_enter_every_years_saving,
          case_wasted_vs_perfect_prices_the_same_ev_only_energy_on_both_sides,
          case_no_published_dollar_figure_survives_a_change_to_its_rate_table,
          case_the_wildcard_block_prices_this_households_own_plan,

@@ -906,9 +906,8 @@ def case_night_floor_cross_checks_the_published_phantom_figure():
 def case_issue_114_investigation_matches_the_committed_artifact():
     """Issue #114: this module's own docstring and TECHNICAL.md 3.28 cite
     specific EV-absence counts, a July gate-sweep table, and two boundary
-    nights' 1-5am max power -- two rounds of Codex adversarial review each
-    caught a factual error in an earlier, hand-computed version of these
-    same claims (no test existed to catch them). Pins the real, executed
+    nights' 1-5am max power -- a hand-computed version of these
+    claims with no test can carry a factual error. Pins the real, executed
     values -- both against a fresh run AND against the committed artifact,
     so neither can silently drift from the other or from what the prose
     actually says."""
@@ -929,7 +928,7 @@ def case_issue_114_investigation_matches_the_committed_artifact():
     expected_n = {"1-5h": 69, "0-5h": 49, "0-6h": 42, "1-6h": 59, "21-6h(+1d)": 40}
     got_n = {k: v["n"] for k, v in fresh["ev_absence_by_window"].items()}
     assert got_n == expected_n, got_n
-    # Codex review round 3: the wrapped window's own archive-boundary
+    # The wrapped window's own archive-boundary
     # exclusion means its denominator is 364, not the 365 every other
     # window uses -- pin that explicitly so a reader (or future prose edit)
     # can't silently treat "40" as directly comparable to the 365-night
@@ -937,7 +936,7 @@ def case_issue_114_investigation_matches_the_committed_artifact():
     expected_eligible = {"1-5h": 365, "0-5h": 365, "0-6h": 365, "1-6h": 365, "21-6h(+1d)": 364}
     got_eligible = {k: v["n_eligible_nights"] for k, v in fresh["ev_absence_by_window"].items()}
     assert got_eligible == expected_eligible, got_eligible
-    # Codex review round 2's DST-vs-archive-boundary fix is NOT independently
+    # The DST-vs-archive-boundary handling is NOT independently
     # exercised by this pinning check on this household's real data: the two
     # DST-transition nights checked directly (2025-11-01/2026-03-07's own
     # wrapped 21-6h windows, spanning 2025-11-02's fall-back and 2026-03-08's
@@ -1143,6 +1142,46 @@ def case_flat_price_method_uses_finite_interval_nbc():
     assert got['avoided_import_usd'] == round(expected, 2)
     assert got['nbc_saved_usd'] == round(.4 * QNF.R.NBC, 2)
     return 'flat energy comparison shares the canonical finite NBC basis'
+
+
+@case
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/quiet_night_floor.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "quiet_night_floor.json" for p in (here, *here.parents)
+                 if (p / "data" / "quiet_night_floor.json").exists()), None)
+    assert path is not None, "data/quiet_night_floor.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
 
 
 def main():

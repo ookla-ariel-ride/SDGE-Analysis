@@ -472,7 +472,7 @@ _RECLASSIFIED_FIGURES = {
     "s13#8": ("SPREAD_TREND_SUMMER", "SPREAD_TREND_WINTER"),
     "s13#9": ("BATTERY_ON_MEASURED_SPREAD", "SPREAD_BATTERY_SEED_SAVING",
               "PAYBACK_AT_HISTORICAL_ESCALATION", "NPV_AT_HISTORICAL_ESCALATION"),
-    "s5#7": ("NIGHT_FLOOR_MEDIAN", "NIGHT_FLOOR_SPREAD", "NIGHT_FLOOR_SAMPLE",
+    "s5#6": ("NIGHT_FLOOR_MEDIAN", "NIGHT_FLOOR_SPREAD", "NIGHT_FLOOR_SAMPLE",
                "NIGHT_FLOOR_ANNUAL_KWH", "NIGHT_FLOOR_ANNUAL_COST",
                "NIGHT_FLOOR_CYCLING", "NIGHT_FLOOR_SEASONALITY",
                "NIGHT_FLOOR_PRICING_BASIS", "PHANTOM_METHOD_DISCREPANCY"),
@@ -510,7 +510,7 @@ _FIGURE_NEEDS_QUALIFIER = {
         # install_cost.note prices an example system larger than this house's.
         ("HEAT_PUMP_INSTALL_COST", "HEAT_PUMP_COST_BASIS"),
         # ... and its water-heater companion, which the artifact's own note
-        # exists to contrast with (issue #132, Codex pass 3).
+        # exists to contrast with (issue #132, review pass 3).
         ("HPWH_INSTALL_COST", "HPWH_COST_BASIS"),
         # The whole-transition payback is not a confirmed meter removal.
         ("ELECTRIFICATION_COMBINED_PAYBACK", "ELECTRIFICATION_METER_REMOVAL_CAVEAT"),
@@ -527,7 +527,7 @@ _FIGURE_NEEDS_QUALIFIER = {
              ("EV_ANNUAL_KWH", "EV_DETECTION_BASIS")],
     # Both annual figures extend a four-hour measurement across 8,760 hours,
     # which quiet_night_floor.py's own confidence_labels call modeled.
-    "s5#7": [("NIGHT_FLOOR_ANNUAL_KWH", "NIGHT_FLOOR_PRICING_BASIS"),
+    "s5#6": [("NIGHT_FLOOR_ANNUAL_KWH", "NIGHT_FLOOR_PRICING_BASIS"),
                ("NIGHT_FLOOR_ANNUAL_COST", "NIGHT_FLOOR_PRICING_BASIS"),
                # Section 9 publishes a different figure for this same load, and
                # CLAUDE.md section 0 forbids carrying both silently.
@@ -600,7 +600,7 @@ def case_archived_cooling_cannot_become_measured_appliance_savings():
 
 
 # ---------------------------------------------------------------------------
-# ISSUE #132, CODEX PASS 3. THE PAIR LIST CANNOT BE THE ONLY GUARD.
+# ISSUE #132, REVIEW PASS 3. THE PAIR LIST CANNOT BE THE ONLY GUARD.
 #
 # case_no_figure_reaches_a_blocks_scope_without_its_qualifier below carries
 # hand-listed pairs, and it PASSED while HPWH_INSTALL_COST sat in s10#4's scope
@@ -785,10 +785,12 @@ _QUALIFIER_ACCOUNTED = {
      "sequencing_and_paybacks.complete_transition_payback", "tier_interaction_note"):
         ("same: an applied correction, not an unmet condition", None),
     ("s10#4", "all_electric_endgame.json", "sequencing_and_paybacks.share_robustness",
-     "basis"): ("ELECTRIFICATION_SEQUENCE computes this check's own result from "
-                "robust_across_named_scenarios and crossover_water_heater_share", None),
+     "basis"): ("ELECTRIFICATION_SEQUENCE and the two ELECTRIFICATION_ORDER tokens compute "
+                "this check's own result from each scenario's install costs, savings and "
+                "paybacks, and state that no installation order is determined", None),
     ("s10#4", "all_electric_endgame.json", "sequencing_and_paybacks.share_robustness",
-     "crossover_note"): ("ELECTRIFICATION_SEQUENCE renders the crossover share itself",
+     "crossover_note"): ("ELECTRIFICATION_SEQUENCE renders the crossover outcome and its "
+                         "share itself, and says it establishes no installation order",
                          None),
     ("s10#4", "all_electric_endgame.json", "water_heater_conversion", "gas_wh_uef_basis"):
         ("the assumed gas water-heater efficiency; HPWH_SHARE_CAVEAT and "
@@ -800,13 +802,13 @@ _QUALIFIER_ACCOUNTED = {
          "quote it", None),
     ("s13#8", "tou_spread.json", "delivery_spread.winter", "ci_basis"):
         ("same, for SPREAD_TREND_WINTER", None),
-    ("s5#7", "quiet_night_floor.json", "night_floor", "selection_caveat"):
+    ("s5#6", "quiet_night_floor.json", "night_floor", "selection_caveat"):
         ("NIGHT_FLOOR_SAMPLE computes this caveat's exclusion rate from quiet_nights and "
          "nights_total, and the TODO requires it be kept in view", "exclusion rate"),
-    ("s5#7", "quiet_night_floor.json", "pricing", "floor_kw_basis"):
+    ("s5#6", "quiet_night_floor.json", "pricing", "floor_kw_basis"):
         ("NIGHT_FLOOR_PRICING_BASIS states the constant-across-the-year method this "
          "field describes, from confidence_labels.pricing", None),
-    ("s5#7", "quiet_night_floor.json", "pricing.floor_assumption_violations", "note"):
+    ("s5#6", "quiet_night_floor.json", "pricing.floor_assumption_violations", "note"):
         ("NIGHT_FLOOR_PRICING_BASIS computes this note's direction and magnitude from "
          "usd_dropped_at_export_rate", None),
     # --- raised by the ancestor walk (issue #132, /review finding 9) --------
@@ -814,17 +816,94 @@ _QUALIFIER_ACCOUNTED = {
         ("states how the two conversions were computed -- provenance for the "
          "arithmetic, not a condition on reading its result", None),
     ("s10#4", "all_electric_endgame.json", "sequencing_and_paybacks", "basis"):
-        ("states how the ORDER was chosen; ELECTRIFICATION_SEQUENCE carries that "
-         "order's own robustness and crossover share", None),
-    ("s10#4", "all_electric_endgame.json", "sequencing_and_paybacks",
-     "not_verified_caveat"):
-        ("the sequencing copy of water_heater_conversion.not_verified_caveat; "
-         "HPWH_SHARE_CAVEAT states it and ELECTRIFICATION_SEQUENCE repeats it inline "
-         "('on an unverified water-heater-share assumption')", None),
+        ("says the ranking is an annual comparison and the installation order is not "
+         "determined; ELECTRIFICATION_SEQUENCE states both", None),
     ("s10#4", "all_electric_endgame.json", "water_heater_conversion."
      "water_heater_share_sensitivity", "basis"):
         ("HPWH_SHARE_CAVEAT states this basis's own conclusion -- illustrative "
          "scenarios, not a proven bound, true share could be lower still", None),
+    ("s10#4", "all_electric_endgame.json",
+     "sequencing_and_paybacks.sequenced_step_paybacks", "basis"):
+        ("the basis is that the final step is priced at its incremental saving, joint "
+         "minus the first step; the TODO states exactly that and forbids calling the "
+         "standalone payback a final-step payback", "incremental saving"),
+    ("s10#4", "all_electric_endgame.json",
+     "matched_june2026_basis.sequenced_step_paybacks", "basis"):
+        ("the same basis on the matched price vintage; the same TODO sentence governs "
+         "both final-step pairs", "incremental saving"),
+    # --- raised by the sequence, order and gas-summary tokens (issue #321, review 4).
+    # Each of these fields says in the artifact's words what a fixed token
+    # sentence beside the block states in the page's words.
+    **{("s10#4", "all_electric_endgame.json", path, "installation_order_note"):
+       ("says the installation order is not determined and why; the fixed sentences "
+        "ENDGAME_FINAL_STEP_STATEMENT, ENDGAME_MATCHED_FINAL_STEP_STATEMENT and the two "
+        "ELECTRIFICATION_ORDER tokens state that with the missing inputs, and the TODO "
+        "forbids asserting an order", "The preferred installation order is not determined")
+       for path in ("sequencing_and_paybacks", "matched_june2026_basis",
+                    "sequencing_and_paybacks.sequenced_step_paybacks",
+                    "matched_june2026_basis.sequenced_step_paybacks")},
+    **{("s10#4", "all_electric_endgame.json", path, "standalone_payback_ranking_basis"):
+       ("says the ranking lists the shorter standalone payback first and is not an "
+        "installation order; ELECTRIFICATION_SEQUENCE states the ranking as an annual "
+        "comparison and the TODO repeats it", "never as a recommendation or an order")
+       for path in ("sequencing_and_paybacks", "matched_june2026_basis")},
+    **{("s10#4", "all_electric_endgame.json", path, "sequence_note"):
+       ("says both sequences are priced the same way and neither is chosen; the two "
+        "final-step statements call them illustrative and render both", None)
+       for path in ("sequencing_and_paybacks.sequenced_step_paybacks",
+                    "matched_june2026_basis.sequenced_step_paybacks")},
+    **{("s10#4", "all_electric_endgame.json", path, "annual_comparison_basis"):
+       ("defines the annual comparison as repeated whole-year figures; the two "
+        "ELECTRIFICATION_ORDER tokens recompute it from the install costs and savings and "
+        "say the comparisons use repeated whole-year figures", None)
+       for path in ["sequencing_and_paybacks.sequenced_step_paybacks.annual_comparison"] + [
+           f"sequencing_and_paybacks.share_robustness.{basis}named_scenarios.{name}"
+           for basis in ("", "marginal_basis.")
+           for name in ("100pct_full_floor", "if_dryer_present_at_benchmark_high",
+                        "if_dryer_present_at_benchmark_low")]},
+    ("s10#4", "all_electric_endgame.json", "gas_usage_by_period_kind", "note"):
+        ("says statement periods and calendar months are different period kinds; "
+         "GAS_USAGE_BY_PERIOD_KIND states each under its own label and says statement "
+         "dollars belong with statement therms", None),
+    ("s10#4", "all_electric_endgame.json",
+     "sequencing_and_paybacks.complete_transition_payback", "combined_savings_basis"):
+        ("says the joint saving is priced directly from one joint state and one joint "
+         "rebill; the TODO requires that explanation of the combined figure",
+         "one joint physical allocation and rebill"),
+    ("s10#4", "all_electric_endgame.json",
+     "matched_june2026_basis.complete_transition_payback", "combined_savings_basis"):
+        ("the same method on the matched basis; the same TODO sentence governs it",
+         "one joint physical allocation and rebill"),
+    ("s10#4", "all_electric_endgame.json",
+     "sequencing_and_paybacks.share_robustness.marginal_basis", "crossover_note"):
+        ("ELECTRIFICATION_ORDER_OVER_AC renders this crossover share, labels it a payback "
+         "crossover that does not establish an order, and states each scenario's "
+         "order_status", None),
+    ("s5#6", "irreducible_bill.json", "(root)", "caveat"):
+        ("raised because the monthly chart's caption, live in section 5, names the two "
+         "charges its netted energy cost leaves out; the caveat separates the fixed charge "
+         "(the only unconditional floor) from the non-bypassable charges, and the caption "
+         "states them as two separate excluded amounts and makes no floor claim", None),
+    ("s5#6", "behavior_rebuild.json", "(root)", "note"):
+        ("qualifies the model's absolute bill levels; the block's scope reads this "
+         "artifact for kWh only, through HIGH_POWER_ONPEAK's high_power_intervals, and "
+         "states no modeled bill level", None),
+    ("s9#2", "extra_results.json", "provenance.ev_fleet_detector_comparison", "note"):
+        ("says the archived ratios were derived from the stored detector figures; "
+         "EV_CHARGER_COMPARISON names that stored run and states that agreement for the "
+         "current detector is not determined", None),
+    ("s9#3", "extra_results.json", "provenance.ev_fleet_detector_comparison", "note"):
+        ("says the archived ratios were derived from the stored detector figures; "
+         "EV_CHARGER_COMPARISON names that stored run and states that agreement for the "
+         "current detector is not determined", None),
+    ("s9#4", "extra_results.json", "provenance.ev_fleet_detector_comparison", "note"):
+        ("says the archived ratios were derived from the stored detector figures; "
+         "EV_CHARGER_COMPARISON names that stored run and states that agreement for the "
+         "current detector is not determined", None),
+    ("s9#5", "extra_results.json", "provenance.ev_fleet_detector_comparison", "note"):
+        ("says the archived ratios were derived from the stored detector figures; "
+         "EV_CHARGER_COMPARISON names that stored run and states that agreement for the "
+         "current detector is not determined", None),
     ("s10#4", "heat_pump_conversion.json", "(root)", "basis"):
         ("states how the furnace therms were isolated and re-billed -- method "
          "provenance, not a condition on the payback", None),
@@ -881,18 +960,18 @@ _QUALIFIER_ACCOUNTED = {
     # --- issue #140: the sensitivity ladder NIGHT_FLOOR_SENSITIVITY_PER_100W
     # publishes, on the corrected reduction_w axis (issue #173). All four are
     # this change's own debt, so all four are here.
-    ("s5#7", "quiet_night_floor.json", "sensitivity_per_100w", "basis"):
+    ("s5#6", "quiet_night_floor.json", "sensitivity_per_100w", "basis"):
         ("names the engine and step size the ladder was re-billed with (method b, 100 W "
          "steps) -- provenance for the arithmetic, not a condition on reading the rate; "
          "NIGHT_FLOOR_ANNUAL_COST and PHANTOM_METHOD_DISCREPANCY already publish what "
          "method b is and what it agrees with", None),
-    ("s5#7", "quiet_night_floor.json", "sensitivity_per_100w",
+    ("s5#6", "quiet_night_floor.json", "sensitivity_per_100w",
      "linearity_note"):
         ("NIGHT_FLOOR_SENSITIVITY_PER_100W recomputes this note's argument from the "
          "ladder's own marginal_usd_per_100w column and prints the spread across the "
          "rungs this floor can reach, so the curvature is stated as a range rather than "
          "quoted as a note", None),
-    ("s5#7", "quiet_night_floor.json", "sensitivity_per_100w",
+    ("s5#6", "quiet_night_floor.json", "sensitivity_per_100w",
      "linearity_note_full_ladder"):
         ("issue #264: this note qualifies usd_per_100w_full_ladder_average, the "
          "linear-fit slope and its deviation across ALL twelve rungs. "
@@ -902,13 +981,13 @@ _QUALIFIER_ACCOUNTED = {
          "full_ladder's raw min/max only when none is, but never the linear-fit average "
          "or the deviation this note states. No figure in this block's scope carries "
          "the condition linearity_note_full_ladder qualifies", None),
-    ("s5#7", "quiet_night_floor.json",
+    ("s5#6", "quiet_night_floor.json",
      "sensitivity_per_100w.usd_per_100w_at_current_floor", "note"):
         ("NIGHT_FLOOR_SENSITIVITY_PER_100W states this note's own conclusion -- the "
          "published rate is the FIRST 100 W removed from the floor as measured, a rate "
          "at that floor rather than a multiplier for any amount removed -- and names the "
          "removal it prices, in watts taken off the floor", None),
-    ("s5#7", "quiet_night_floor.json", "sensitivity_per_100w.marginal_range", "note"):
+    ("s5#6", "quiet_night_floor.json", "sensitivity_per_100w.marginal_range", "note"):
         ("the same token recomputes BOTH halves of this range from the ladder's own "
          "marginal_usd_per_100w column and refuses the artifact when either disagrees, "
          "then prints the reachable half with the floor that bounds it, so the clamping "
@@ -1288,6 +1367,278 @@ def case_named_equipment_block_has_one_owner_and_preserves_the_bundle_basis():
     assert rb._equipment_years(None) == 'No simple payback'
     assert output in (rt.ROOT / 'index.html').read_text()
     return 'one data builder renders all named tables and keeps price/model limits beside them'
+
+
+# ---------------------------------------------------------------------------
+# The tariff-structure stress block (issue #321). The fixtures are written by
+# hand and the expected cells are typed here, so the builder is held to
+# formatting and arithmetic it did not produce.
+# ---------------------------------------------------------------------------
+def _stress_scenario(label, precedent, deltas, balance, fixed=300.0):
+    base, behavior, battery, total = deltas
+    return {"label": label, "precedent": precedent, "baseline_delta_usd": base,
+            "behavior_save_delta_usd": behavior, "battery_marginal_delta_usd": battery,
+            "total_package_impact_usd": total, "post_package_signed_balance_usd": balance,
+            "post_package_balance_minus_fixed_charge_usd": round(balance - fixed, 2),
+            "post_package_balance_below_fixed_charge": balance < fixed}
+
+
+def _stress_doc(**scenarios):
+    return {"settlement_modeled": False, "annual_fixed_charge_usd": 300.0,
+            "scenarios": scenarios,
+            "scenarios_with_balance_below_fixed_charge": [
+                k for k, v in scenarios.items() if v["post_package_balance_below_fixed_charge"]],
+            "worst_scenario": {"key": "onpeak_shifted_later"}}
+
+
+def _render_stress(doc):
+    real = rt._json
+    rt._json = lambda name: doc if name == "tou_structure_stress.json" else real(name)
+    try:
+        return rb._s7_tariff_stress()
+    finally:
+        rt._json = real
+
+
+def _stress_refuses(doc):
+    try:
+        _render_stress(doc)
+    except SystemExit as e:
+        assert "report_blocks" in str(e), e
+        return True
+    return False
+
+
+@case
+def case_tariff_stress_block_renders_rows_and_each_settlement_branch():
+    widened = _stress_scenario("ignored", "historically motivated",
+                               (-10.0, 2.5, 0.0, -12.5), 1000.0)
+    later = _stress_scenario("ignored", "historically motivated",
+                             (1234.5, -0.004, 3.0, 20.0), 450.25)
+    narrowed = _stress_scenario("ignored", "measured, in-corpus",
+                                (-50.0, 1.0, -2.0, -47.0), -20.5)
+    # A scenario and a precedent class this module has no label for.
+    novel = _stress_scenario("Weekend <b>window</b>", "new & untested",
+                             (1.0, 1.0, 1.0, 1.0), 299.99)
+    out = _render_stress(_stress_doc(onpeak_widened=widened, onpeak_shifted_later=later,
+                                     midday_sop_narrowed=narrowed))
+    assert out.count("<tr") == 4 and out.startswith('<table class="evidence">'), out
+    assert ("<tr><td>On-peak widened (5h→7h)</td><td>historically motivated</td>"
+            "<td>&minus;$10.00</td><td>+$2.50</td><td>$0.00</td><td>&minus;$12.50</td></tr>") in out
+    # The largest increase is the marked row; a change that rounds to zero prints no sign.
+    assert ('<tr class="win"><td><b>On-peak shifted 1h later</b></td>'
+            "<td>historically motivated</td><td>+$1,234.50</td><td>$0.00</td><td>+$3.00</td>"
+            "<td><b>+$20.00</b></td></tr>") in out
+    assert "<td>earlier schedule observed in bills</td>" in out
+    assert ("<th>Change in signed annual credit balance before settlement "
+            "(negative = lower)</th>") in out
+    # ONE scenario below the fixed charge: 300.00 - (-20.50) = 320.50.
+    one = ("<p>Each figure is a change in the signed annual credit balance before settlement. "
+           "None is a payable bill or a payable-bill reduction. In the narrowed-midday case, "
+           "the implied post-package balance is −$20.50. That is $320.50 below the $300.00 "
+           "annual fixed charge, so it is not a payable bill; the settled amount is not "
+           "determined. The model applies no annual true-up, credit forfeiture or minimum "
+           "charge. The widened and later cases leave balances of $1,000.00 and $450.25, "
+           "above that charge.</p>")
+    assert out.endswith(one), out[out.index("<p>"):]
+    # NONE below.
+    out = _render_stress(_stress_doc(onpeak_widened=widened, onpeak_shifted_later=later))
+    assert out.endswith(
+        "<p>Each figure is a change in the signed annual credit balance before settlement. "
+        "None is a payable bill or a payable-bill reduction. No tested case leaves a "
+        "post-package balance below the $300.00 annual fixed charge. The model applies no "
+        "annual true-up, credit forfeiture or minimum charge.</p>"), out[out.index("<p>"):]
+    # SEVERAL below, one above, and the unknown scenario: 300.00 - 299.99 = 0.01.
+    out = _render_stress(_stress_doc(onpeak_widened=widened, midday_sop_narrowed=narrowed,
+                                     weekend_window=novel))
+    assert ("<tr><td>Weekend &lt;b&gt;window&lt;/b&gt;</td><td>new &amp; untested</td>") in out
+    assert "<b>window</b>" not in out, "an artifact label reached the page unescaped"
+    assert ("In the narrowed-midday case, the implied post-package balance is −$20.50. That is "
+            "$320.50 below the $300.00 annual fixed charge, so it is not a payable bill; the "
+            "settled amount is not determined. In the Weekend &lt;b&gt;window&lt;/b&gt; case, "
+            "the implied post-package balance is $299.99. That is $0.01 below the $300.00 "
+            "annual fixed charge") in out
+    assert out.endswith("The widened case leaves a balance of $1,000.00, above that charge.</p>")
+    # ALL below: there is no remaining case to describe.
+    out = _render_stress(_stress_doc(midday_sop_narrowed=narrowed))
+    assert out.endswith("credit forfeiture or minimum charge.</p>") and "leave" not in out
+    return "the stress block renders its rows and zero, one, several and all balances below the charge"
+
+
+@case
+def case_tariff_stress_block_refuses_records_its_labels_do_not_describe():
+    def doc(**changes):
+        d = _stress_doc(
+            onpeak_widened=_stress_scenario("w", "hypothetical", (1.0, 1.0, 1.0, 3.0), 500.0),
+            midday_sop_narrowed=_stress_scenario("n", "hypothetical", (1.0, 1.0, 1.0, 3.0), -5.0))
+        d.update(changes)
+        return d
+    assert not _stress_refuses(doc())
+    refused = 0
+    for change in ({"settlement_modeled": True}, {"scenarios": {}},
+                   {"annual_fixed_charge_usd": None},
+                   {"scenarios_with_balance_below_fixed_charge": []}):
+        assert _stress_refuses(doc(**change)), f"rendered over {change}"
+        refused += 1
+    for field, value in (("post_package_balance_below_fixed_charge", False),
+                         ("total_package_impact_usd", float("nan")),
+                         ("baseline_delta_usd", "12"),
+                         ("post_package_balance_minus_fixed_charge_usd", -1.0)):
+        d = doc()
+        d["scenarios"]["midday_sop_narrowed"][field] = value
+        assert _stress_refuses(d), f"rendered with {field}={value!r}"
+        refused += 1
+    return f"the stress block refuses {refused} records its labels do not describe"
+
+
+@case
+def case_lifetime_rows_state_the_stored_precision_and_the_configured_case():
+    """The last lifetime row prints the crossing year's cumulative value and its
+    margin (issue #321). The artifact stores every dollar figure to the nearest
+    dollar, so the row says that and never "unrounded". The table is the
+    configured case: where gross_recovery establishes no recovery date, the
+    gross margin is labeled as that case's."""
+    import copy
+    lp = rt._json("lifetime_payback.json")
+    gross = lp["crossover"]["gross"]
+    real = rt._json
+
+    def rows_with(doc):
+        rt._json = lambda name: doc if name == "lifetime_payback.json" else real(name)
+        try:
+            return rb._s11_year_rows()
+        finally:
+            rt._json = real
+
+    rows = rb._s11_year_rows()
+    page = (rt.ROOT / "index.html").read_text()
+    assert rows in page, "index.html does not carry the lifetime rows as the builder renders them"
+    assert "unrounded" not in rows, rows
+    note = (f"${gross['cumulative_usd']:,} to the nearest dollar, "
+            f"${gross['margin_usd']:,} above it")
+    assert lp["gross_recovery"]["recovery_date_established"] is False
+    assert rows.count(note + " in the configured case</b>") == 1, rows
+    # The label follows the artifact's decision, not a rule in the builder.
+    settled = copy.deepcopy(lp)
+    settled["gross_recovery"].update(recovery_date_established=True,
+                                     smallest_margin_is_thin=False, thin_margin_usd=1)
+    for group in settled["change_date_cases"].values():
+        for stored in group:
+            stored["gross"] = copy.deepcopy(gross)
+    settled["gross_recovery"].update(
+        margin_usd_min=gross["margin_usd"], margin_usd_max=gross["margin_usd"],
+        crossing_date_earliest=gross["date"], crossing_date_latest=gross["date"])
+    out = rows_with(settled)
+    assert note + "</b>" in out and "in the configured case" not in out, out
+    # A margin the stored cases do not carry, or figures the artifact no longer
+    # labels as whole dollars, stop the row.
+    for label, edit in (
+            ("no rounding label", lambda d: d.pop("rounding")),
+            ("a rounding label for another precision",
+             lambda d: d.update(rounding="every dollar figure is rounded to the cent")),
+            ("no gross_recovery block", lambda d: d.pop("gross_recovery")),
+            ("a configured case that is not the table's",
+             lambda d: d["change_date_cases"]["main"][1]["gross"].update(
+                 margin_usd=gross["margin_usd"] + 1))):
+        broken = copy.deepcopy(lp)
+        edit(broken)
+        try:
+            rows_with(broken)
+        except SystemExit:
+            continue
+        raise AssertionError(f"the lifetime rows rendered with {label}")
+    return ("the lifetime rows state the cumulative value to the nearest dollar, label the "
+            "gross margin as the configured case's while no recovery date is established, "
+            "and refuse 4 artifacts that do not support the row")
+
+
+@case
+def case_tariff_stress_block_is_classified_data_and_the_page_carries_its_output():
+    blocks = {b.id: b for b in rb.validate_classification()}
+    owners = [bid for bid, b in blocks.items() if "tou_structure_stress.json" in b.text]
+    assert owners == ["s7#11"], owners
+    assert rb.CLASSIFICATION["s7#11"] == "data"
+    assert rb.DATA_BUILDERS["s7#11"] is rb._s7_tariff_stress
+    assert rb.CLASSIFICATION["s7#12"] == "prose" and "Recommendation" not in blocks["s7#12"].text
+    assert "{{BATTERY_SITE_LIMIT}}" in blocks["s7#12"].text, "s7#12 is no longer the recommendation"
+    output = rb._s7_tariff_stress()
+    page = (rt.ROOT / "index.html").read_text()
+    assert output in page, "index.html does not carry the stress block as the builder renders it"
+    # The committed artifact, by this file's arithmetic: 289.60 - (-97.01) = 386.61 from
+    # the two displayed figures; the artifact's own unrounded difference prints 386.62.
+    assert "−$97.01. That is $386.62 below the $289.60 annual fixed charge" in output
+    assert output.count("<tr") == 5
+    return "s7#11 is the one stress block, data-classified, and index.html carries its exact output"
+
+
+@case
+def case_tariff_stress_block_follows_the_producers_flag_at_the_fixed_charge():
+    """Balances just below, exactly at and just above the fixed charge, which
+    all display as the same cents (issue #321, review 3 finding 13).
+
+    The real charge is 365 x $0.79343 = $289.60195, stored as 289.6. The
+    producer compares at full precision and then rounds:
+      true balance 289.60095  stored 289.6, difference -0.0, flag true
+      true balance 289.60195  stored 289.6, difference  0.0, flag false
+      true balance 289.60295  stored 289.6, difference  0.0, flag false
+    All three print $289.60 beside a $289.60 charge."""
+    assert round(365 * 0.79343, 2) == 289.6
+
+    def scenario(true_balance, true_fixed=289.60195):
+        return {"label": "x", "precedent": "hypothetical", "baseline_delta_usd": 1.0,
+                "behavior_save_delta_usd": 1.0, "battery_marginal_delta_usd": 1.0,
+                "total_package_impact_usd": 3.0,
+                "post_package_signed_balance_usd": round(true_balance, 2),
+                "post_package_balance_minus_fixed_charge_usd": round(true_balance - true_fixed, 2),
+                "post_package_balance_below_fixed_charge": true_balance < true_fixed}
+
+    def doc(**scenarios):
+        d = _stress_doc(**scenarios)
+        d["annual_fixed_charge_usd"] = 289.6
+        return d
+
+    below, at, above = scenario(289.60095), scenario(289.60195), scenario(289.60295)
+    high = scenario(1000.0)
+    assert [s["post_package_signed_balance_usd"] for s in (below, at, above)] == [289.6] * 3
+    assert [s["post_package_balance_below_fixed_charge"] for s in (below, at, above)] == [
+        True, False, False]
+    head = ("<p>Each figure is a change in the signed annual credit balance before settlement. "
+            "None is a payable bill or a payable-bill reduction. ")
+    applied = "The model applies no annual true-up, credit forfeiture or minimum charge."
+    # JUST BELOW: the flag decides, and the sentence does not print "$0.00 below".
+    out = _render_stress(doc(midday_sop_narrowed=below, onpeak_widened=high))
+    assert out.endswith(
+        head + "In the narrowed-midday case, the implied post-package balance is $289.60. "
+        "That is less than one cent below the $289.60 annual fixed charge, so it is not a "
+        "payable bill; the settled amount is not determined. " + applied
+        + " The widened case leaves a balance of $1,000.00, above that charge.</p>"), out
+    assert "$0.00 below" not in out
+    # EXACTLY AT and JUST ABOVE: the same stored record, never described as above.
+    for name, record in (("at", at), ("above", above)):
+        out = _render_stress(doc(onpeak_shifted_later=record, onpeak_widened=high))
+        assert out.endswith(
+            head + "No tested case leaves a post-package balance below the $289.60 annual "
+            "fixed charge. " + applied + " The widened case leaves a balance of $1,000.00, "
+            "above that charge. The later case leaves a balance of $289.60, equal to that "
+            "charge to the cent.</p>"), (name, out[out.index("<p>"):])
+    # One below and one at the charge, with identical display.
+    out = _render_stress(doc(midday_sop_narrowed=below, onpeak_shifted_later=at))
+    assert out.endswith(
+        "That is less than one cent below the $289.60 annual fixed charge, so it is not a "
+        "payable bill; the settled amount is not determined. " + applied + " The later case "
+        "leaves a balance of $289.60, equal to that charge to the cent.</p>"), out
+    assert "above that charge" not in out
+    # A flag the stored cents contradict is still refused, in both directions.
+    refused = 0
+    for cents, flag in ((289.61, True), (289.59, False), (289.6, None), (289.6, "false")):
+        bad = scenario(cents)
+        bad["post_package_balance_below_fixed_charge"] = flag
+        d = doc(midday_sop_narrowed=bad)
+        d["scenarios_with_balance_below_fixed_charge"] = ["midday_sop_narrowed"] if flag else []
+        assert _stress_refuses(d), f"rendered a balance of {cents} with flag {flag!r}"
+        refused += 1
+    return ("balances just below, at and just above the fixed charge render from the "
+            f"producer's flag with identical display, and {refused} contradictory flags are refused")
 
 
 def main():

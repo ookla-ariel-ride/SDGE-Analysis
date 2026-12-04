@@ -97,11 +97,17 @@ Two things to understand about the flow:
    `data/` folder is the audit trail. `generate_report.py` fills chart placeholders from
    committed artifacts, including the matched balcony projection (§3.32). After a rerun,
    check both the chart data and prose figures against their sources (`CLAUDE.md` §3).
-2. **Two generations of billing model coexist.** `analyze*.py` price every 15-minute interval
-   independently (interval netting). `billing_model_nem.py` implements true NEM 2.0 monthly
-   per-TOU-period netting with NBC on positive physical interval net, and was compared
-   against the 12 actual bills; the two methods agree to ~0.5% on this dataset ($4,882 vs
-   $4,901, §6). Plan *rankings* and battery/behavior *deltas* come from the interval models;
+2. **Two generations of billing model coexist.** `analyze*.py` price the two meter channels
+   of every 15-minute interval separately at published table rates: imports at the full
+   rate, exports at the rate minus NBC (§3.1). `billing_model_nem.py` implements NEM 2.0
+   monthly per-TOU-period netting with NBC on positive physical interval net at bill-derived
+   rates, and was compared against the 12 actual bills. On EV-TOU-5 with CEA generation the
+   two totals are $4,881.73 (`data/plan_results.csv`) and $4,901.38
+   (`data/behavior_rebuild.json`, `baseline.model_bill`): a 0.4% difference. The two scripts
+   differ in netting method, NBC basis, rate basis and holiday convention at once; no
+   committed script separates those four contributions (§6.3). Plan *rankings* come from the
+   table-rate plan scripts; battery and behavior *deltas* come from the canonical `rates.py`
+   engine (§3.8, §3.13);
    absolute dollar levels in the report are anchored to actual bills, and forward projections
    are stated on the single §3.6 basis at constant 6/1/2026 rates.
 
@@ -131,8 +137,9 @@ Row 14 is the header; each subsequent row is one 15-minute interval, all fields 
 Critical semantics: `Consumption` is *grid import*, not household load, and `Generation` is
 *grid export*, not solar production. Self-consumed solar is invisible to this file, which is why
 the Enphase consumption data (§2.2) is required for load/production analysis. The export used
-here covered 2025-07-01 through 2026-07-23 (37,248 interval rows); all scripts then window to
-the last 365 days. Timestamps are parsed with
+here covers 2025-06-27 through 2026-07-26 (`data/gross_import_decomposition.json`,
+`meta.data_sources`); the model scripts window it to the 365 days
+2025-07-24 through 2026-07-23. One export is in use; no analysis reads a second one. Timestamps are parsed with
 `pd.to_datetime(Date + " " + Start Time, format="%m/%d/%Y %I:%M %p")`.
 
 ### 2.2 Enphase SAM 8760 hourly consumption (`enphase_sam8760_<year>.csv`)
@@ -249,7 +256,7 @@ baseline keeps actual dates only, since it reproduces what the statements demons
 | `BSC` | 0.79343 $/day | Base Services Charge, all residential plans |
 | `CEA_RELIEF` | −0.03871 | CEA Clean Impact rate-relief credit (the bill audit later proved it does not apply to this account; see §3.2/§6.2) |
 | `BASELINE_CREDIT` | −0.10663 | credit on net consumption up to 130% of baseline (TOU-DR1/DR2/DR-P only) |
-| `BASELINE` | S 10.4 / W 9.6 kWh/day | baseline allowance as coded, an initial climate-zone assumption; the bill audit fixed the home in the SDG&E Coastal zone, whose allowances the report states as 9.0/9.2. Immaterial to conclusions because the winning plan (EV-TOU-5) has no baseline credit; substitute your own zone's allowance from Schedule DR. |
+| `BASELINE` | S 9.0 / W 9.2 kWh/day | Schedule DR basic baseline allowance for the SDG&E Coastal zone, the zone printed on the detailed bill (`research/rates-reference.md`, "Baseline (Schedule DR, kWh/day)"; the Inland row is 10.4/9.6). It enters only the three baseline-credit plans (TOU-DR1/DR2/DR-P); the lowest-cost plan (EV-TOU-5) has no baseline credit. Substitute your own zone's allowance from Schedule DR. |
 
 **SDG&E delivery (UDC) totals, effective 6/1/2026** (from `analyze*.py`; S = summer, W = winter;
 same value on/off where the plan doesn't differentiate delivery):
@@ -287,7 +294,7 @@ The all-in retail rate per interval is `UDC + WFNBC_DWR + PCIA + CEA_gen` for a 
 `UDC + WFNBC_DWR + EECC` bundled. Export credit per kWh is `max(rate − NBC, 0)` (NEM 2.0:
 retail minus non-bypassable charges).
 
-### 3.1 `analysis/analyze.py` — plan billing model (interval netting, with relief credit)
+### 3.1 `analysis/analyze.py` — plan billing model (separate-channel table-rate pricing, with relief credit)
 
 **Purpose.** Price the 365-day usage record under all six eligible TOU plans, for both CEA and
 bundled-SDG&E generation, and emit the aggregate usage profiles.
@@ -301,8 +308,46 @@ bundled-SDG&E generation, and emit the aggregate usage profiles.
    Σ(`Consumption` × rate); credits = Σ(`Generation` × max(rate − NBC, 0)); energy = charges −
    credits. The CEA runs in this script add `CEA_RELIEF` to the generation rate.
 3. Baseline credit (TOU-DR1/DR2/DR-P only): group by calendar month; if monthly `Net` sum > 0,
-   credit `min(net, 1.3 × BASELINE[season] × days) × BASELINE_CREDIT`.
+   credit `min(net, 1.3 × BASELINE[season] × days) × BASELINE_CREDIT`. `BASELINE` is the
+   Coastal row (summer 9.0, winter 9.2 kWh/day). `days` counts the days of that calendar
+   month inside the window. A month takes the summer allowance when more than half of its
+   intervals fall in June to October. On this dataset the credit is −$461.24/yr on each of
+   the three plans (`data/plan_results.csv`, `baseline_credit`).
 4. Fixed charge = `BSC × 365`. Total = energy + baseline credit + fixed.
+
+**The netting method, stated exactly.** This is not the `rates.py` engine (§3.12b).
+
+- The script prices the two meter channels of every 15-minute row separately. Each
+  `Consumption` (import) kWh pays the full rate. Each `Generation` (export) kWh earns the
+  full rate minus NBC. Nothing is netted before pricing, and no month or TOU period is
+  floored at zero.
+- The rate is constant inside one (calendar month, TOU period) cell. With cell imports I,
+  cell exports E, cell rate r and NBC n, the cell costs I·r − E·(r − n). Read as netting,
+  this is the net kWh of the cell priced at the rate that excludes NBC, plus NBC on every
+  kWh of the import channel: (I − E)·(r − n) + I·n. A net-export cell earns r − n per net
+  kWh. The cells are calendar months, not billing periods.
+- The NBC basis is the gross import channel. `rates.py` charges NBC on the positive
+  physical interval net, `max(Consumption − Generation, 0)`. The two bases differ by NBC
+  times the sum of `min(Consumption, Generation)`. No committed script or artifact
+  publishes that difference for this dataset.
+- On the CEA rows PCIA sits inside the rate, so an export offsets it. `rates.py` does not
+  credit PCIA on a net-export cell (§3.6). The SDG&E-bundled rows use SDG&E's bundled
+  generation rate (`EECC`) and carry no PCIA term.
+- The rates are the published 6/1/2026 tables, one vintage for the whole year. This is the
+  labeled table-rate exception of `CLAUDE.md` §9 for the cross-plan ranking. Use the totals
+  to rank plans, not as bill levels.
+
+`analysis/test_analyze_plans.py` holds both scripts to this method. It runs each script on a
+synthetic 365-day `usage.csv` with 12 non-zero intervals and compares four plan totals with
+paper arithmetic on the published rate tables. It has nine cases. One interval carries
+import and export together, so a script that netted the interval first fails. Two months
+reach the Coastal 130% cap, and the Inland allowance gives a different credit there, so a
+script that used the Inland allowance fails. Two more fixtures hold the NBC identity. One
+imported kWh with no export must cost the rate once, not the rate plus a second NBC. One
+cell with 100 kWh imported and 40 kWh exported must cost (I − E)·(r − n) + I·n, which
+equals (I − E)·r + E·n, and must not cost (I − E)·r + I·n. One case reads both `bill()`
+docstrings for the two correct forms and the bundled-row PCIA statement. One case compares
+the declared `BASELINE` with the Coastal row of `research/rates-reference.md`.
 5. Usage statistics: annual import/export/net totals; import/export kWh by (season, period);
    the all-in EV-TOU-5+CEA rate applied per interval to get on-peak import cost; night
    (<6 am) import kWh; mean import/export/net per 15-minute interval grouped by hour of day;
@@ -324,7 +369,17 @@ bill audit later confirmed this is the correct model for this account (the bills
 product "Clean Impact Plus" with only a +$0.001/kWh adder and no relief line), so the
 committed `data/plan_results.csv` is this script's output; e.g. EV-TOU-5/CEA energy
 $4,592.12 + fixed $289.60 = total $4,881.73, matching the report's $4,882. Keep `analyze.py` if
-your CCA product does earn a credit; otherwise run this one.
+your CCA product does earn a credit; otherwise run this one. The netting method, the NBC
+basis and the Coastal baseline allowance are those of §3.1.
+
+**Comparison with the SDG&E plan tool.** `research/sdge-plan-comparison-capture.md` holds
+the tool's estimate for four plans this script also prices. The tool uses bundled SDG&E
+rates, so the comparison uses the `SDGE` rows of `data/plan_results.csv`. The order of the
+four plans is the same. The model is above the tool on each plan: EV-TOU-5 $4,575.58 vs
+$4,519.65 (+1.24%), EV-TOU-2 $5,536.82 vs $5,464.92 (+1.32%), TOU-DR1 $6,465.87 vs
+$6,373.78 (+1.44%), TOU-DR2 $6,720.42 vs $6,621.44 (+1.49%). The tool prices the last 12
+months of billed usage; this script prices the 365-day interval window. The two inputs are
+not the same year, and the cause of the 1.2% to 1.5% difference is not determined.
 
 ### 3.3 `analysis/battery_backup_sims.py` — arbitrage value + outage endurance
 
@@ -416,22 +471,78 @@ moved-load cost + 365 × BSC + baseline credit (TOU-DR1 only, same rule as §3.1
 (session-based shifts from `behavior_rebuild.py` §3.8 + the price-aware dispatch from
 `battery_dispatch_policies.py` §3.13, NBC on positive physical interval net, 6/1/2026 rates) after the
 pre-publication artifact–prose gate (`CLAUDE.md` §9) caught the stale script output still
-carrying a retired package-payback framing. Its schema:
+carrying a retired package-payback framing. `analysis/package_results.py` composes it and
+computes no new bill: every dollar figure is read from `behavior_rebuild.json` and
+`battery_dispatch_policies.json`, and the site limits are read from
+`data/service_headroom.json`. Its schema:
 
-- `basis` — provenance string (also records the actual 365-day billed baseline $3,282 on
-  2025-vintage tariffs);
-- `model_baseline_current_rates`: **4904** (= §3.6 output);
-- `packages.LOW`: `cost` 0, `savings_yr` 1221, `savings_range` [1009, 1700], `note`,
-  `projected_bill_current_rates_yr` **3683**;
-- `packages.MID`: `cost` 14500, `savings_yr` **3601**, `battery_alone_yr` **2466**
-  (price-aware; `battery_alone_post_ev_fix_yr` **2380**), `battery_alone_payback_yr` **5.9**
-  (`battery_alone_payback_evening_only_yr` 8.4),
-  `projected_bill_current_rates_yr` **1304**, `note` (single integrated shift-then-battery run);
-- `packages.HIGH`: `cost` 20400, `marginal_vs_mid_yr` **218** post-behavior (~27-yr marginal payback on the
+- `basis` — provenance string (also records the modeled baseline's window, 2025-07-24
+  through 2026-07-23, and the actual 365-day billed baseline $3,282 for service 2025-06-27
+  through 2026-06-26, a different window, billed at each period's own rates);
+- `quantity_label`, `settlement_modeled` (false) — every bill figure in the artifact is a
+  modeled signed annual balance before settlement, every savings figure is a modeled
+  change in that balance, and each payback divides a cost estimate by such a change. None
+  is a payable bill or a payable-bill reduction; the settled amount is not determined;
+- `model_baseline_current_rates`: **4901** (= §3.6 output);
+- `packages.LOW`: `cost` 0, `savings_yr` 1222, `savings_range` [1010, 1701], `note`,
+  `free_fix_scenario` "a", `projected_bill_current_rates_yr` **3679**;
+- `packages.MID`: `cost` 14500, `savings_yr` **3600**, `battery_alone_yr` **2464**
+  (price-aware; `battery_alone_post_ev_fix_yr` **2378**), `battery_alone_payback_yr` **5.9**,
+  `battery_alone_payback_post_fix_yr` **6.1**, `battery_alone_payback_evening_only_yr` 8.4,
+  `projected_bill_current_rates_yr` **1302**, `note` (single integrated shift-then-battery run);
+- `packages.MID.payback_load_basis` — names the load each payback is computed on. The 5.9
+  and the 8.4 are on `baseline_load_before_free_fix`; the 6.1 is on `load_after_free_fix`.
+  Compare 8.4 with 5.9, never with 6.1.
+- `packages.MID.dispatch_policy_comparison` — the published policy and the evening-only
+  policy on one load basis (`baseline_load_before_free_fix`): $2,464/yr and 5.9 yr against
+  $1,718/yr and 8.4 yr. `evening_only_payback_after_free_fix_yr` is null with status
+  `not_determined`: `battery_dispatch_policies.json` publishes the evening-only policy on
+  the baseline load only, so no committed artifact prices it on the load after the free fix.
+- `packages.HIGH`: `cost` 20400, `savings_yr` 3818, `marginal_vs_mid_yr` **218** post-behavior (~27-yr marginal payback on the
   $5,900 expansion, which it does not earn back inside the warranty; what it buys is
-  outage endurance);
+  outage endurance), `projected_bill_current_rates_yr` 1083;
+- `site_constraints` — the battery's interconnection verdict, copied from the
+  `battery_inverter` block of `data/service_headroom.json` (see below);
 - `superseded` — records that dividing hardware cost by combined behavior+battery savings is
   invalid; battery-alone payback is the right hardware metric.
+
+**`site_constraints`: the paybacks are hardware-only figures, and the installed payback is
+not determined.** The block carries `interconnection_verdict` ("FAILS as the panel
+stands"), the three `panel_tests`, `panel_tests_failed` (the ampacity leg of the 120%
+busbar rule and the sum-of-breakers rule), `panel_tests_not_determined` (the
+breaker-position leg of the 120% rule), `backfeed_breaker_a` 60.0 and
+`busbar_backfeed_shortfall_a` 45.0. It lists four `alternative_connections` (a supply-side
+tap, the sum-of-breakers rule after a branch change, a listed power control system, a
+main-breaker downgrade) with `alternative_connections_priced` false and
+`connection_cost_usd` null. `installed_payback_determined` is false and
+`installed_payback_status` is `not_determined`. The reason is in
+`installed_payback_reason`: the $14,500 cost is an installed-price estimate from
+`research/battery-research-notes.md`, not a quote for a connection this panel supports,
+and no artifact prices any alternative connection.
+
+The block keeps panel suitability and the connection quote apart. Both are needed
+(`installed_payback_requires`), and `installed_payback_blockers` names each one that is
+missing.
+
+- `load_side_connection_status` is `fail` when either leg of the 120% busbar rule fails,
+  `pass` only when both legs pass, and `not_determined` otherwise.
+  `panel_supports_load_side_connection` is false, true or `not_determined` to match. Here
+  the status is `fail`.
+- `connection_quote_present` is false and `connection_quote_status` is `absent`.
+  `connection_quote_source` gives the reason: neither the intake schema nor any committed
+  artifact has a field for an installer quote.
+- `installed_payback_determined` is true only with status `pass` and a quote present. A
+  panel that passes both legs without a quote still gives `not_determined`. Because no
+  quote field exists, the flag is false for every household.
+- Here the blockers are `load_side_connection_failed` and `connection_quote_absent`.
+
+**Fail-closed dependency on `data/service_headroom.json`.** `package_results.py` reads the
+committed artifact that `service_headroom.py` writes. It stops with `SystemExit` when the
+file is missing, when the `battery_inverter` block or one of its fields is missing, or when
+a field has an unknown value. It does not publish a payback without the site verdict
+beside it. Run `service_headroom.py` first when its inputs changed.
+`analysis/test_package_results.py` covers the read, the both-legs rule, the quote
+requirement, the fail-closed paths and the load-basis labels.
 
 **Run (historical):** the generating script was removed; regenerate package figures with the integrated pipeline (`behavior_rebuild.py` + `battery_dispatch_policies.py`) instead (script output only; rebuild the
 committed artifact from §3.6/§3.8 results as above).
@@ -573,8 +684,19 @@ committed artifact from §3.6/§3.8 results as above).
    (`post_behavior.mid.battery_marginal`, currently **$2,378**, the integrated
    shift-then-battery marginal; it reads the artifact because a hardcoded $1,347 carried from
    the retired `package_sims.py` went stale across two pipeline reruns); 25-year horizon; payback linearly interpolated; NPV over 10 years at
-   4% discount. Results: median payback 5.7 yr (p10 5.0, p90 6.6), 100% probability of
-   payback within a 10-year warranty, median 10-yr NPV +$7,516. This distribution brackets
+   4% discount. The saving of year *yr* is the year-1 saving × (1 + escalation)^(yr − 1) ×
+   (1 − fade)^(yr − 1), with the escalation and fade of that draw. Every statistic is a statistic of a per-draw quantity
+   (`_monte_carlo_stats()`): draw *i* has its own payback year and its own ten-year net
+   value, `Σ(yr 1..10) s_yr / 1.04^yr − price[i]`, and `npv10_at_4pct_median` is the median
+   of those net values. It is not the median discounted saving minus the median price; a
+   median is not additive, so that difference is the net value of no draw. A draw that does
+   not repay within 25 years has payback NaN: the payback percentiles skip it, and it
+   counts as not repaid within the warranty. The simulation varies only escalation, fade
+   and installed price; the dispatch policy is fixed at the base case. Results
+   (`data/deep_results.json`, `monte_carlo`): median payback 5.7 yr (p10 5.0, p90 6.6), 100%
+   probability of payback within a 10-year warranty, median 10-yr NPV +$7,548. These are hardware-only figures on an
+   assumed installed-price range, not a site quote; the installed payback is not determined
+   (`data/package_results.json`, `site_constraints`). This distribution brackets
    the §3.13 price-aware basis (~5.9–6.1 yr simple payback at $2,378–2,464/yr).
 
 **Run:** `python3 deep_analyses.py` next to the three inputs.
@@ -685,14 +807,17 @@ contiguous candidate run ≥ 30 min whose *peak* excess ≥ 8 kW (the EV charges
 nothing else in the house sustains 8 kW); EV kWh per interval = clip(excess, 0, 11.5 kW) ×
 0.25 h, capped at the interval's actual import. Detected: 563 sessions, 13,806 kWh/yr
 (vs ~13,100 expected), of which 911 kWh on-peak, 1,708 off-peak, 11,188 already
-super-off-peak.
+super-off-peak. The 1,708 kWh covers every off-peak hour: 312.1 kWh sits at 9pm to
+midnight and 1,395.4 kWh in the other off-peak hours (`ev_shift_band_split.a`, below).
 
 **Scenario ladder (energy conserved, not lump-summed).** Shifted kWh are removed from their
 source intervals and poured into super-off-peak intervals starting at the next midnight,
-honoring the 11.5 kW charger cap net of EV charging already present in the destination.
+under a destination cap of 2.875 kWh per 15-minute interval (11.5 kW; "The destination
+cap" below).
 (a) EV-only, 100% compliance: 2,618 kWh moved, **$1,222/yr** saved; (b) EV-only, 80%
-compliance (seeded RNG): $1,010; (c) + 25% of remaining on-peak house load: $1,701;
-(d) stretch, + 50%: $2,180. (Canonical engine, NBC on positive physical interval net; the script imports
+compliance (one seeded draw): $1,010; (c) + 25% of remaining on-peak house load: $1,701;
+(d) stretch, + 50%: $2,181. All four are compliance scenarios, with the limits stated
+under "What the scenarios do not model" below. (Canonical engine, NBC on positive physical interval net; the script imports
 `rates.py`.) A 13.5 kWh / 11.5 kW / 90%-RTE battery re-simulated on top of
 (a): $1,887/yr marginal on the baseline → **$1,752/yr after behavior** ($135/yr of
 double-counting avoided). These battery figures are the evening-only dispatch
@@ -705,14 +830,142 @@ workpaper illustration of *why* behavior and hardware must be simulated in one p
 
 **Output `data/behavior_rebuild.json`.** Keys: `window`; `baseline` (`model_bill` $4,901.38
 on the canonical interval-net NBC engine, matching §3.6's **$4,901**).
-Load shifts preserve gross imports but can change interval overlap and therefore NBC.
+A load shift conserves load, not gross import: shifted load that lands in an interval with
+recorded export reduces that export and adds less import ("Import and export after a
+shift" below). A shift can also change the positive interval net, and therefore NBC.
 `actual_billed` $3,282, so use conditional deltas, per the in-file note;
 `month_min/max`;
 `imports_kwh`, `exports_kwh`, `onpeak_import_kwh`); `detection` (rule string, `sessions`,
 `ev_kwh_total/expected/onpeak/offpeak/sop_already`, `avg_session_kwh`); `scenarios.a–d`
-(`label`, `bill`, `saved`, `month_min/max`, `kwh_moved`, plus `sessions_moved` /
-`house_kwh_moved` where applicable); `battery` (`spec`, `marginal_on_baseline`,
-`marginal_after_scenario_a`, `double_count_avoided`); `note`.
+(`label`, `bill`, `saved`, `month_min/max`, `kwh_moved`, plus `sessions_selected` /
+`sessions_moved` / `house_kwh_moved` where applicable); `battery` (`spec`, `marginal_on_baseline`,
+`marginal_after_scenario_a`, `double_count_avoided`); `note`; `scenario_assumptions`;
+`quantity_label`; `settlement_modeled` (false); `ev_shift_band_split`;
+`high_power_intervals`; `shifted_load_channels`. Each `scenario_assumptions` entry
+carries a `destination_cap` block.
+
+**The destination cap (`scenario_assumptions.*.destination_cap`).** The cap is 2.875 kWh
+per 15-minute interval, which is 11.5 kW (`charger.kw`, household intake). What counts
+against it differs by scenario (`counts_against_cap`).
+
+- Scenarios a and b: the detected EV charging already in the interval plus the EV kWh
+  that the shift places there.
+- Scenarios c and d: those two quantities plus the house-load kWh that the scenario
+  places there. `shift_house()` receives them as `occupied`, so the house-load shift
+  fills only the room that the EV shift left. For the EV kWh the basis is the charger
+  power. For the house load the basis is "assumed" (`basis_for_house_load`): no evidence
+  ties household load to the charger rating.
+
+`check_destination_cap()` tests the occupancy at every destination interval after the
+last shift of the scenario (`checked`: "after the shift" for a and b, "after both shifts"
+for c and d) and stops the run when an interval is above the cap. On a household with no
+EV, `occupied` is the whole import of the interval. The cap does not limit the whole
+import of an interval (`whole_interval_import_capped` false). The largest 15-minute import
+is 4.49 kWh before any shift, 5.04 kWh after scenarios a, b and c, and 5.34 kWh after
+scenario d (`shifted_load_channels.scenarios.*.largest_interval_import_kwh_before` and
+`_after`).
+
+**Import and export after a shift (`shifted_load_channels`).** `physical_channels()`
+turns each shifted load series into the two meter channels. Load added to an interval
+first reduces the export recorded in that interval, and only the remainder raises import.
+Load removed from a source interval reduces import and leaves export as recorded. A
+15-minute record does not show whether load and export coincide inside an interval; the
+rule treats them as coincident (`coincidence_within_interval` "assumed").
+
+| Scenario | kWh added to destinations | of which met by recorded export | Import after | Export after |
+|---|---|---|---|---|
+| baseline | | | 23,376.5 | 9,963.5 |
+| a | 2,618.4 | 70.5 | 23,306.0 | 9,893.0 |
+| b | 2,116.0 | 40.7 | 23,335.7 | 9,922.8 |
+| c | 3,396.3 | 80.9 | 23,295.6 | 9,882.6 |
+| d | 4,174.1 | 96.6 | 23,279.9 | 9,866.9 |
+
+All of the export-met kWh is in the super-off-peak 6am to 2pm group; none is in midnight
+to 6am. In scenario a, 61 destination intervals have recorded export, and 70.5 of the
+165.0 kWh placed in the 6am to 2pm group meets it. Import and export each fall by the
+export-met kWh, so the signed net of every interval is the same as when the shifted
+import is paired with the recorded export. The scenario bills do not change
+(`effect_on_scenario_bills`): the billing engine reads period sums of import less export
+and the positive interval net. The script bills each scenario both ways and stops when
+the two differ. The routing matters to a model that reads the two channels separately:
+the battery and panel models take both channels from it (§3.13, §3.32).
+
+**Where the moved kWh came from and went (`ev_shift_band_split.a`, `.b`).** The split is
+read from the placement trace and reports kWh only. For scenario a the 2,618.4 kWh moved
+has this source (`source_kwh_by_band`): 911.0 kWh on-peak (34.8%), 312.1 kWh off-peak at
+9pm to midnight (11.9%), 1,395.4 kWh in the other off-peak hours (53.3%). Its destination
+(`destination_kwh_by_group`) is 2,453.4 kWh in super-off-peak midnight to 6am and 165.0 kWh
+in super-off-peak 6am to 2pm; 0.0 kWh lands outside super-off-peak.
+`source_band_to_destination_group_kwh` is the cross table, paired first in, first out
+within each pool, in the order the placement rule poured the energy. `kwh_placed_earlier_than_source` is 50.9 kWh (32.9 kWh from on-peak,
+18.0 kWh from 9pm to midnight). Scenario b: 753.5 / 216.1 / 1,146.4 kWh by source band,
+2,018.0 and 98.0 kWh by destination, 0.0 kWh placed earlier.
+
+**No dollar share per band (`ev_shift_band_split.dollar_attribution`).**
+`per_band_dollar_share` is "not_determined". `scenarios.a.saved` and `scenarios.b.saved`
+are each one re-billed year against the baseline year, for the combined shift. No run moves
+one band's kWh alone, and monthly per-period netting does not make the saving additive
+across bands, so a kWh share is not a dollar share. A matched re-bill per band (the baseline
+year with only that band's kWh moved, at the same rates) settles it; none is run.
+
+**High-power intervals are a separate quantity (`high_power_intervals`).** The battery
+models withhold service from an interval outside on-peak when the interval's whole import
+is at or above 2.5 kW (`analysis/battery_dispatch_policies.py`, `serve_ok`). That test is
+not the session detector above, which needs a contiguous run of at least two intervals,
+each at least 2.5 kW above the rolling baseline, with a peak excess of at least 8 kW. An
+interval can pass the 2.5 kW test and belong to no detected session, and the EV shift moves
+detected session kWh only. `by_band` gives, per band, the interval count, the import kWh,
+the detected EV kWh, and the import kWh that scenario a does not move. On-peak: 2,606.8 kWh
+in 1,888 intervals, of which 911.0 kWh is detected EV. Off-peak (both bands): 2,548.2 kWh,
+of which scenario a moves 1,707.5 kWh and leaves 840.7 kWh. No matched re-bill prices a
+move of the load that is not detected EV.
+
+**What the dollar figures are (`quantity_label`).** Every model bill in the artifact
+(`baseline.model_bill`, `scenarios.*.bill`) is a signed annual balance before settlement:
+the sum of the 13 signed monthly balances that `rates.bill_nem` returns for this window,
+one per calendar month it touches. Every `saved` and marginal figure is a change in that
+balance. None is a payable bill or a payable-bill reduction, because the script applies
+no annual true-up, credit forfeiture or minimum charge. `baseline.actual_billed` is the
+one billed amount.
+
+`baseline.actual_billed_window` gives the billed $3,282 its own window: 2025-06-27 to
+2026-06-26, 365 days, 13 bill periods, source `data/electric_bill_summary.csv` (sum of
+`current_charges`), with `same_window_as_model` false. The model window is 2025-07-24 to
+2026-07-23. The two figures cover different days as well as different rate vintages
+(§3.27).
+
+**What the scenarios do not model (`scenario_assumptions.a–d`).** Each scenario has
+`kind` "compliance scenario". It answers "what is the bill if this energy moves", not
+"can the household move it".
+
+- **No trip deadline and no vehicle availability.** `trip_deadline_enforced` and
+  `vehicle_availability_modeled` are false in all four. The placement enforces two
+  constraints only: the destination cap per 15-minute interval (above), and energy
+  conservation. The `destination_rule` searches super-off-peak intervals with room from
+  the midnight after the session starts, forward without a time limit, then backward from
+  the end of the data window when the forward search runs out.
+- **Scenario a, measured delay (`shift_delay`).** 152 of the 563 detected sessions hold
+  energy that moves (`pools_moved`); 2,618.4 kWh moves and 0.0 kWh stays unplaced. Per
+  kWh, the delay from source interval to destination interval is median 16.5 h, p90
+  20.5 h, max 27.5 h. 1,433.6 kWh lands more than 12 h later and 33.6 kWh more than 24 h
+  later. 50.9 kWh lands earlier than its source, all of it placed by the backward search
+  at the end of the window. Per session, 103 complete more than 12 h later and 4 more
+  than 24 h later. Pairing is first in, first out within each session.
+- **Scenario b is one seeded draw.** `selection_seed` 42, `selection_probability` 0.8,
+  `selection_draws_run` 1. The draw selects 456 of 563 sessions
+  (`scenarios.b.sessions_selected`); 123 of them hold energy that moves, 2,116.0 kWh
+  (`scenarios.b.sessions_moved`, equal to `shift_delay.pools_moved`). One draw gives no
+  spread, so the $1,010 has no interval around it.
+- **Scenarios c and d use an assumed share.** `movable_share` 0.25 and 0.5,
+  `movable_share_basis` "assumed", `appliances_identified` false, `deadline_enforced`
+  false. The house energy is the stated share of every on-peak interval's remaining
+  non-EV import: 777.9 kWh (c) and 1,555.7 kWh (d). No appliance is identified, so
+  whether that load can move is not determined. `house_shift_delay` gives the delay per
+  kWh from source to destination: median 7.75 h, p90 10.5 h, max 18.75 h in both
+  scenarios; 37.4 kWh (c) and 79.3 kWh (d) land more than 12 h later.
+
+The delay figures are diagnostics. `analysis/test_behavior_rebuild.py` checks them against
+a paper trace and checks that tracing does not change the shift.
 
 ### 3.9 `analysis/soiling_analysis.py` — soiling loss from rain-recovery events
 
@@ -744,7 +997,7 @@ every query variant, so no satellite irradiance exists and normalization is dete
    (this year's evidence) 217 kWh ≈ $68/yr; scenario B (2024-cleaning evidence) 1,106 kWh ≈
    $348/yr, both at the script's $0.315/kWh blended value (an earlier blended estimate,
    retained in the committed artifact; `lifetime_payback.py` §3.12 later refined the
-   current-TOU blended value to $0.3009/kWh, immaterial to the order-of-magnitude verdict).
+   current-TOU blended value to $0.3011/kWh, immaterial to the order-of-magnitude verdict).
 
 **Output `data/soiling_results.json`.** Keys: `meta` (window, sources, thresholds);
 `production_crosscheck`; `pvoutput` / `enphase` (each with `n_days_used`, `n_clear_days`,
@@ -793,8 +1046,11 @@ vs **125** at solar midday 10–14 h (on-peak 16–21 h: 164): overnight chargin
 dirtiest window, midday the cleanest. Household import footprint: **5,490 kg CO2/yr**.
 Moving the 2,575 mistimed EV kWh to midday saves 153 kg/yr, while moving it overnight would
 add 239 kg/yr (midday beats overnight by 391 kg/yr). Solar exports avoid ~**1,217 kg/yr**.
-Cost cross-check: on the post-May-2026 EV-TOU-5 windows, weekday 10–14 h is super-off-peak
-at the same price as overnight, so the cleaner choice is free on weekdays.
+Cost: on the post-May-2026 EV-TOU-5 windows, weekday 10–14 h is super-off-peak, the same
+posted rate period as overnight. Equal posted rates do not settle the cost of midday
+against overnight charging. Midday load can meet recorded export in its interval and
+changes the positive interval net that carries NBC; overnight load cannot. No re-bill
+prices the two placements against each other, so the cost difference is not determined.
 
 **Output schema.** `source` (endpoints, sample days, method); `intensity_kg_per_mwh`
 (`annual_avg_by_hour` [24], `by_season_by_hour` {DJF/MAM/JJA/SON × 24},
@@ -853,10 +1109,23 @@ artifact.
 an in-session computation; now reproduced by the committed `analysis/lifetime_payback.py`
 (§3.12, the "script per headline number" gate, `CLAUDE.md` §9). Cumulative value = each
 year's actual production × a blended $/kWh value from the recent load/value profile,
-using the TOU structure in force that year,
+using the TOU structure in force when the energy was produced,
 scaled by the utility's rate history (a rate index, not today's rates back-cast over
-history). The curve crosses $37,845 in **~fall 2025** (gross), or **~early 2024** if the 30%
-federal ITC was claimed (net cost $26,492). Current-year model value of solar: **$4,952/yr**: a
+history). The model steps the TOU structure on a configured date, 2026-03-01, so 2026 is
+valued day by day (§3.12) and comes to $3,233 in the configured case. The curve **reaches
+$37,845** (gross) during 2026 in every stored case, and no recovery date is established:
+across the six stored cases the margin on 2026-07-23 ranges from $16 to $2,353 and the
+crossing date ranges from 2026-03-01 to 2026-07-23 (`gross_recovery`, §3.12). Two inputs
+that the evidence does not settle set those ranges: the change date, which the committed
+evidence cannot separate from 2026-02-28 to 2026-05-01 in the main scenario, and the
+assumed Mar/Apr weekday midday window. The configured case is one of the six: it crosses
+on 2026-07-22 and stands at $37,868 on 2026-07-23, a margin of $23. The curve crosses the
+net cost of $26,492 in **2024**, at 77% of that year's production, if the 30% federal ITC
+was claimed; the calendar date of that crossing is not determined, because the committed
+daily production series do not cover 2024 from January 1, so cumulative production from
+the start of that year cannot be dated. In the main scenario the dated part of 2024
+places that crossing no earlier than 2024-08-01; without the assumed window the dated
+part gives no bound. Current-year model value of solar: **$4,952/yr**: a
 no-solar counterfactual re-billed on the validated netting model (NBC on positive physical interval net) costs
 $9,853/yr vs the modeled $4,901/yr baseline. Caveat: the rate-index scaling of historical
 value is approximate and does not reconstruct historical household use. The model does
@@ -901,7 +1170,42 @@ was already committed, and copies the other six keys through unchanged):
   worth ~$1,772–2,268/yr** at current rates.
 - `cleaning` — archived cadence estimates copied by `extra_results.py`, without a reproduced calculation.
   They do not establish an optimum, future recovered energy, cleaning payback, or a purchase recommendation.
-- `trueup` — annual true-up cross-check (charges $1,005.31, credits $492.91, net $512.40).
+- `trueup` — archived annual true-up ledger amounts (charges $1,005.31, credits $492.91,
+  net $512.40). `provenance.trueup_arithmetic_check` confirms only that charges minus
+  credits equals the stored net. No committed bill artifact carries these ledger lines, so
+  this is arithmetic on three stored numbers, not a reconciliation against a statement.
+- `provenance` — classifies every top-level key (`provenance.keys.<key>.kind`). Six keys are
+  `archived_record`: `phantom`, `price_map`, `nbt`, `cleaning`, `trueup`, `ev_fleet`. The
+  script copies each through unchanged and does not recompute it, so a byte-identical
+  regeneration is not evidence that an archived value is still current. Two keys are
+  `calculated`: `escalation` (with one archived input, the retired $1,743 base saving) and
+  `provenance` itself. The block also holds two calculated comparisons:
+  `ev_fleet_detector_comparison` (§3.12c) and `trueup_arithmetic_check`.
+
+  **Upstream artifacts (`provenance.upstream_artifacts`).** The script reads two sibling
+  artifacts: `behavior_rebuild.json` (`detection.sessions`, `detection.ev_kwh_total`) for
+  the detector comparison, and `battery_dispatch_policies.json`
+  (`post_behavior.mid.battery_marginal`) for the basis sentence of `escalation`. Their
+  generators write into the working directory, and `data/` holds the last promoted run.
+  `_resolve_artifact()` therefore reads the copy in the working directory of this run when
+  one exists, and the committed `data/` copy otherwise (`resolution_rule`, the precedence
+  that `package_results.py` uses). A working-directory copy that differs from the committed
+  copy wins, and the script prints a notice. For each file the block records `read_from`,
+  the `sha256` of the bytes read, `matches_committed_copy` and `written_by`. A
+  working-directory copy that is byte-identical to the committed copy is recorded as
+  `data/<name>`, so the artifact does not depend on the directory of the run.
+
+  Two consequences follow. First, `data/extra_results.json` changes whenever either
+  upstream artifact changes by one byte, because its hash is recorded: regenerate
+  `extra_results.json` after `behavior_rebuild.py` and `battery_dispatch_policies.py`.
+  Second, the script stops with `SystemExit` when neither copy exists, when a copy does
+  not parse, or when a needed field is missing. It does not fall back past a broken copy.
+
+  The detector comparison carries a `status`. It is `available` here. It is
+  `not_applicable` when `behavior_rebuild.json` publishes its `detection` block as the
+  no-EV stub; the rest of the artifact is then unaffected. It is `unavailable`, with a
+  `reason`, when a detector wall-kWh figure used as a divisor is zero; the script then
+  computes no ratio.
 - (the former `lifetime` key moved to its own script-owned artifact,
   `data/lifetime_payback.json`, written by `analysis/lifetime_payback.py` on every derived
   run and byte-diffed by the §9 gate; the hand-recorded copy here had drifted.)
@@ -919,15 +1223,98 @@ with crossover markers.
 **Method (documented in the docstring).**
 1. **Blended $/kWh today** = (no-solar counterfactual bill − with-solar bill) ÷ annual
    production, both computed with the §3.6 netting model (`billing_model_nem.bill`) at
-   current rates, computed under both TOU structures: the pre-2026 windows (sop
-   midnight–6 am, plus 10 am–2 pm in Mar/Apr only) for historical years, and the current
-   windows for the present year. The no-solar load series is the hourly whole-home
+   current rates, computed under both TOU structures: the windows the model applies
+   before its configured change date, 2026-03-01 (sop midnight–6 am on weekdays, plus 10 am–2 pm in Mar/Apr; midnight–2 pm
+   on weekends and the eight tariff holidays, through `rates.off_peak_day`) for
+   production before that date, and the current windows for production from that date
+   on. The weekend and holiday window is the one
+   `tou_audit.py`'s `as_billed` rule reproduces from the audited statements before
+   2026-03-01; earlier years have no interval data, so the same windows are assumed for
+   them. The Mar/Apr weekday midday window is assumed: no audited statement before
+   2026-03-01 covers a March or April. The artifact carries the result without it
+   (`sensitivity_without_march_april_midday`). The no-solar load series is the hourly whole-home
    consumption (monitoring consumption meter) re-billed as if all imported.
-2. **Each historical year's value** = that year's actual metered production × the
-   old-structure blended $/kWh × (that year's utility average residential rate ÷ the current
-   average rate), a published-rate index, never today's rates back-cast.
+2. **Each year's value** = that year's actual metered production × the blended $/kWh of
+   the TOU structure in force when it was produced × (that year's utility average
+   residential rate ÷ the current average rate), a published-rate index, never today's
+   rates back-cast. The model steps the structure on `TOU_CHANGE_DATE` (2026-03-01, the
+   configured date; the evidence for each scenario is described below), inside a calendar
+   year. That year is valued day by day from the dated daily production in
+   `data/pvoutput_daily.csv`: days before the change date at the old-structure value,
+   days from it on at the current-structure value (`blend_for()`). The artifact records
+   the configured split in `tou_change`: 2,098 kWh before the date and 7,795 kWh from it
+   on.
 3. **Crossovers**: cumulative value vs invoice gross, and vs invoice × 0.70 (30% federal ITC
-   for 2019 systems).
+   for 2019 systems). A crossing carries a calendar date only when dated daily production
+   covers its year from January 1; the date is then the first day on which the running
+   value reaches the target. Otherwise the artifact carries the year and the share of that
+   year's production at the crossing, with `date` null and the reason in `date_basis`.
+   Where part of such a year is dated (`data/cleaning_study_daily.csv`),
+   `crossing_date_bounds()` places the year's undated production first on the earliest
+   undated day and then on the latest one. The two placements bound the crossing day,
+   and `date_bounds` stores each bound that is tighter than the year itself (`not_before`,
+   `not_after`; null where the dated part gives none).
+4. **Change dates the evidence cannot separate.** For each scenario the script derives
+   the range of change dates that give every metered interval the same TOU period
+   (`unseparated_change_dates()`), computes the gross-cost result at the earliest,
+   configured and latest date of that range (`change_date_cases()`), and compares the
+   stored cases (`gross_recovery()`). The page states a recovery date only when
+   `gross_recovery.recovery_date_established` is true.
+
+**Evidence for the change date, per scenario.** `data/tou_audit_summary.json` →
+`midday_sop_changeover` supports this much: within the statement period 2/27/26–3/27/26,
+a changeover on 2026-02-28, 2026-03-01 or 2026-03-02 leaves the same best residual
+(0.54 kWh), so the audit lists the three days as `indistinguishable_days` and cannot tell
+them apart. `configured` (2026-03-01) is the day the audit code is set to, not a day the
+residuals select. The payback script uses that configured day as its central case. The
+audit's fit (`tou_audit.refit_changeover()`) treats weekday 10 am–2 pm as off-peak before
+the candidate day. Its three-day tie is therefore the bound on the change date only for
+a model whose earlier windows have no weekday midday super-off-peak period in March: the
+scenario without the assumed Mar/Apr window (`sensitivity_without_march_april_midday`).
+
+In the main scenario the earlier windows already carry the weekday 10 am–2 pm period in
+March and April. The earlier and the current windows then put every hour of every day
+from 2026-02-28 through 2026-04-30 in the same TOU period, and they first differ on
+2026-05-01 (`windows_differ()`). Every change date from 2026-02-28 to 2026-05-01 gives
+each metered interval the same period, so the printed TOU quantities are the same for
+all of them and the committed evidence cannot separate them. 2026-05-01 is the last
+change date with identical interval assignments. No later change date is scored against
+the statements, so that day is not an upper bound that the bills establish. The artifact
+stores both ranges in `tou_change.unseparated_dates`: `main`
+2026-02-28 to 2026-05-01, and `without_march_april_midday` 2026-02-28 to 2026-03-02, one
+day either side of the configured date.
+
+**Limit of the valuation inside that range.** The interval assignment is the same for
+every change date in a range. The valuation is not: `blend_for()` prices each day at one
+of two annual blended values and steps between them on the chosen date. In the main
+scenario a change on 2026-05-01 prices March and April production at $0.4224 per kWh
+and a change on 2026-02-28 prices it at $0.3011, although both structures assign those
+intervals alike. An annual blended rate that steps on any date in the range prices March
+and April at one of two annual averages. A month-by-month valuation of the change year,
+which would price those months by their own period mix, is not implemented. The artifact
+therefore stores the result at both ends of each range beside the configured date
+(`change_date_cases`): in the main scenario, production valued before the change date
+runs from 2,046 kWh (2026-02-28) to 5,285 kWh (2026-05-01).
+
+**Fail-closed checks.** The script exits with `SystemExit`, before the artifact write, when:
+
+- `data/pvoutput_daily.csv` is missing, a row does not parse, a day appears twice, or a
+  kWh value is negative or not finite (`load_dated_production()`);
+- the dated days of a year that the series covers from January 1 do not sum to that
+  year's `PROD` entry within 1.0 kWh (`DATED_TOLERANCE_KWH`, `year_days()`); two
+  production records for one year that disagree stop the run;
+- the year that contains the change date is not covered on every day through the last
+  production date (`cumulative_table()`); an annual total cannot be split at a date;
+- the as-billed windows fail an audited bucket, no audited statement covers the first day
+  on which a scenario's earlier and current windows differ, or the range without the
+  Mar/Apr window is not the audit's own tie (`unseparated_change_dates()`);
+- the configured change date lies outside a scenario's range (`change_date_cases()`);
+- the load or production input does not cover the exact valuation window, or the energy
+  balance fails (`derive_blended()`).
+
+A year that the dated series does not cover from January 1 is not an error unless it
+contains the change date: the script values it from the annual total and publishes no
+calendar date for a crossing inside it.
 
 **Where its inputs come from.** The per-house facts are read from `private/household.yaml`
 through `analysis/household.py`, which fails closed when the file or a required key is
@@ -938,19 +1325,57 @@ is a literal in the script.
 
 **Constants at the top of the file** (edit for your system): `ITC` 0.30 (a public tariff
 rate, not a household fact), `PROD` {2020–2026 actual kWh; 2026 partial}, `RATE_IDX` {approx.
-SDG&E average residential ¢/kWh by year, 32→48}, `FALLBACK_OLD` **0.4869** $/kWh (pre-2026
-TOU structure at current rates), `FALLBACK_NEW` **0.3009** $/kWh (current TOU structure). Both are
+SDG&E average residential ¢/kWh by year, 32→48}, `TOU_CHANGE_DATE` 2026-03-01 (the
+configured change date, one of the dates the evidence leaves open),
+`DATED_PRODUCTION` `pvoutput_daily.csv`, `PARTIAL_DATED_PRODUCTION`
+`cleaning_study_daily.csv`, `THIN_MARGIN_DAYS` 7, `DATE_AGREEMENT_DAYS` 1,
+`FALLBACK_OLD` **0.4224** $/kWh (the TOU structure before the change date, at current
+rates), `FALLBACK_NEW` **0.3011** $/kWh (current TOU structure). Both are
 fallbacks only; when the raw inputs are present both blended values and the production
 denominator are derived from the data and written to `data/lifetime_payback.json`.
 
-**Results.** Gross crossover **~fall 2025** (~Sep–Oct, 73% through the year); net-of-ITC
-crossover **~early 2024** (~Mar). Headline values live in
+**Results.** In the configured case 2026 production through 2026-07-23 is worth $3,233,
+and cumulative value is $37,868 against the $37,845 gross cost: that case crosses on
+2026-07-22 and holds a margin of $23 on 2026-07-23. It is one of six stored cases, and it
+is not the result. Every stored case reaches the gross cost during 2026
+(`gross_recovery.every_case_reaches_gross_cost`). Across the six cases the margin on
+2026-07-23 runs from $16 to $2,353 (`margin_usd_min`, `margin_usd_max`) and the crossing
+date runs from 2026-03-01 to 2026-07-23 (`crossing_date_earliest`,
+`crossing_date_latest`), so `recovery_date_established` is false and no recovery date is
+published. The rule: a date is established only when every stored case crosses on a
+dated day, those days lie within 1 day of each other, and the smallest margin is at least
+the value of the last 7 days of production at the current-structure blended value ($115,
+`thin_margin_usd`). Per scenario (`gross_recovery.by_scenario`): the main scenario
+crosses between 2026-06-29 and 2026-07-23 with margins of $16 to $409; the scenario
+without the assumed Mar/Apr weekday midday window crosses on 2026-03-01 in all three of
+its cases, with margins of $2,338 to $2,353. No audited statement tests the window, so
+which scenario holds is not determined. Net-of-ITC
+cost ($26,492) crossed in **2024**, at 77% of that year's production; the date is not
+determined, because the committed daily production series do not cover 2024 from
+January 1, so cumulative production from the start of that year cannot be dated, and a
+share of an annual total does not establish a calendar date or a season. The dated part
+of 2024 is 5,472 kWh, from 2024-07-03 to 2024-10-10; the other 11,182 kWh of the annual
+total has no dates (`crossover.net_itc.date_bounds`). The crossing needs 12,885 kWh of
+2024 production, more than the undated part, so in the main scenario it falls no earlier
+than 2024-08-01 (`not_before`); its latest day is not bounded. Without the assumed
+Mar/Apr weekday midday window the old-structure blended value is $0.4500/kWh instead of
+$0.4224, cumulative value reaches $40,191 by 2026-07-23 with the configured 2026-03-01
+change date, and the net cost is
+crossed at 52% of 2024 production. That crossing needs 8,685 kWh, less than the undated
+part, so the dated part gives no bound. Every dollar figure in the artifact is rounded
+once, to the nearest dollar, from its unrounded value (`rounding`); a margin is rounded
+from the unrounded difference, so whole-dollar figures need not add up exactly.
+Every target carries an explicit `reached` state, `margin_usd`
+and `date_basis` in `crossover`. Headline values live in
 `data/lifetime_payback.json` (script-owned, §9-gated). Caveat printed with the results: the rate
 index is approximate and historical production uses the recent load/value profile. The
 model does not calculate an uncertainty interval for crossover dates.
 
-**Run:** `python3 analysis/lifetime_payback.py` (no data files needed; it reads
-`private/household.yaml` for the three per-house facts and carries the rest as constants).
+**Run:** `python3 analysis/lifetime_payback.py`. It reads `private/household.yaml` for
+the three per-house facts and the committed `data/pvoutput_daily.csv` for the dated
+split, and it exits without either. Without `usage.csv`, `samA.csv` and `samB.csv` in
+the working directory it uses the fallback blended values and does not write the
+artifact.
 
 ---
 
@@ -960,9 +1385,11 @@ model does not calculate an uncertainty interval for crossover dates.
 Single source of truth for bill-derived rate constants and the NEM billing mechanics
 (energy netted per month/season/period; NBC on positive physical interval net; BSC per day). Imported by
 `billing_model_nem.py`, `behavior_rebuild.py`, and `battery_dispatch_policies.py`.
-Legacy `analyze.py` retains published rate-table values (differ slightly from billed
-values, e.g. UDC on-peak 0.31711 vs 0.30203), acceptable for cross-plan ranking, not for
-absolute dollars; this is why its $4,861 differs from the canonical $4,901 baseline.
+Legacy `analyze.py` and `analyze_norelief.py` retain published rate-table values (differ
+slightly from billed values, e.g. UDC on-peak 0.31711 vs 0.30203) and their own netting
+method and NBC basis (§3.1), acceptable for cross-plan ranking, not for absolute dollars.
+Their EV-TOU-5/CEA total is $4,881.73 (`data/plan_results.csv`) against the canonical
+$4,901.38 baseline.
 
 ### 3.12c EV-fleet validation data (in `extra_results.json → ev_fleet` + `wall_charger_daily.csv`)
 
@@ -972,22 +1399,38 @@ independent energy measurements):
 
 1. **Tesla app Charge Stats** (trailing 12 months, Aug 2025–Jul 2026, battery-side kWh,
    captured 2026-07-24): combined home 12,828 kWh across 612 sessions, supercharging
-   1,300 kWh (9% of total), rated miles added 41,221. Against the detector's 13,806 kWh
-   wall-side, the implied wall-to-battery gap is 6.5%, plausibly (not provably) charging
-   loss, since typical AC loss is 8–12% and the app window and meter year overlap heavily
-   but are not identical. Blended app peak share ~5.8% vs detector on-peak 6.4%.
+   1,300 kWh (9% of total), rated miles added 41,221. The archived cross-check was
+   recorded against an earlier detector run: 560 sessions and 13,723 kWh wall-side
+   (`ev_fleet.crosscheck`). On those figures the implied wall-to-battery gap is 6.5%. The
+   current detector finds 563 sessions and 13,806.4 kWh (`data/behavior_rebuild.json`,
+   `detection`), 3 sessions and 83.4 kWh more, and on those figures the gap is 7.1%
+   (`provenance.ev_fleet_detector_comparison.wall_to_battery_gap`;
+   `archived_record_matches_current_detector` is false). Either gap is plausibly (not
+   provably) charging loss, since typical AC loss is 8–12% and the app window and meter
+   year overlap heavily but are not identical. Blended app peak share ~5.8% vs archived
+   detector on-peak 6.4%; the current detector's on-peak share is 6.6% (911.0 of
+   13,806.4 kWh). The 612 app sessions and the detector sessions cover different windows,
+   so the two counts are not comparable one for one.
 2. **Tesla Wall Connector daily export** (`data/wall_charger_daily.csv`: columns `date,kwh`,
-   wall-side, Jul 1–24 2026): a short clean window (20 July days, Jul 1–20): charger
-   708.9 vs detector 706.1 kWh: 99.6% aggregate agreement, r = 0.985 daily; individual
-   days scatter more (mean |diff| 2.4 kWh/day, ~7% of a typical charging day), so the
-   agreement is at the totals level. The export's final rows show the Wall Connector's
-   batched-upload lag (excluded from the clean window; full aligned period agrees to 94.6%).
+   wall-side, Jul 1–24 2026): an archived comparison (`ev_fleet.wall_charger_daily`) over
+   a short clean window (20 July days, Jul 1–20). It records charger 708.9 kWh against
+   706.1 kWh from the archived detector, 99.6% aggregate agreement and r = 0.985 daily;
+   individual days scatter more (mean |diff| 2.4 kWh/day, ~7% of a typical charging day),
+   so the agreement is at the totals level. The export's final rows show the Wall
+   Connector's batched-upload lag (excluded from the clean window; full aligned period
+   agrees to 94.6%). The 20 charger rows sum to 708.9 kWh. No committed artifact holds the
+   daily detector series, and no committed script recomputes the 706.1 kWh, the 99.6% or
+   the correlation. These figures describe the archived detector (560 sessions,
+   `provenance.keys.ev_fleet.recorded_against_detector`). Agreement between the charger
+   export and the current 563-session detector is not determined.
 3. **Owner odometers** (Model 3 LR AWD, Model Y LR AWD; ~34,000 driven mi/yr lifetime
    average): a scale sanity-check only. With the app's energy totals this yields ~420 Wh/mi
    battery-side effective consumption (~83% of rated), consistent with real-world AWD
    consumption rather than detector over-attribution.
 The `ev_fleet` JSON block records all three plus per-car TOU splits and the household's
-zero-ICE status.
+zero-ICE status. It is an archived record (`provenance.keys.ev_fleet.kind`): every ratio in
+`ev_fleet.crosscheck`, including its verdict, was derived from the stored detector figures
+and stays as archived.
 
 ### 3.13 `battery_dispatch_policies.py` — dispatch-policy comparison (published battery basis)
 
@@ -1007,8 +1450,10 @@ midday super-off-peak cell) to 14.0¢ (grid top-up), against table import rates 
 lot costs and applies the conservative gate described below before charging.
 The whole-stream rebill establishes savings; this price range alone does not prove
 final settled profit for every stored lot. Ordering matters: solar surplus charges before the
-grid (10am–2pm is both super-off-peak and peak solar). EV-spillover intervals (≥2.5 kW
-outside on-peak) are excluded from service. Results
+grid (10am–2pm is both super-off-peak and peak solar). High-power intervals (whole-interval import ≥2.5 kW
+outside on-peak) are excluded from service on a household with an EV. The code names this
+rule `ev_spillover`; it is a power test, not the EV session detector, and 840.7 kWh of the
+off-peak load it withholds is not detected EV charging (§3.8, `high_power_intervals`). Results
 (`data/battery_dispatch_policies.json`): 1×PW3 $1,718 / $1,952 / $2,327 / **$2,464** per
 year; 27 kWh $2,064 / $2,296 / $2,793 / **$2,933**; the published policy runs
 ~1.01 / 0.60 cycles per day. The report's battery economics use it
@@ -1053,7 +1498,7 @@ most expensive eligible lot whose recorded delivered cost is below the import's
 finite avoided cost. Trace comparisons are decision-time evidence, not a guarantee
 of final settled profit for each lot: subsequent actions can change monthly settlement.
 The final whole-stream counterfactual rebill supplies the policy's savings result.
-The discharge window, EV-spillover exclusion, both-flows rule and super-off-peak
+The discharge window, high-power exclusion, both-flows rule and super-off-peak
 exclusion remain; grid top-up also passes the conservative charge gate.
 
 The committed current-year policy comparison is `data/battery_dispatch_policies.json`.
@@ -1061,6 +1506,20 @@ For one Powerwall 3, evening-only saves $1,718/yr, two-window saves $1,952/yr,
 greedy saves $2,327/yr, and the published price-aware policy saves $2,464/yr.
 After the free EV shift, the published battery marginal is $2,378/yr for one unit
 and $2,596/yr for the 27 kWh configuration. These are model results at frozen June 2026 rates.
+
+**The channels the post-behavior runs read (`post_behavior_channels`).**
+`free_fix_channels()` returns both meter channels after the free fix. Load that the fix
+adds to an interval first reduces the export recorded in that interval, and only the
+remainder raises import (`behavior_rebuild.physical_channels`, §3.8;
+`coincidence_within_interval` "assumed"). The block records 2,618.4 kWh moved, 70.5 kWh of
+it met by recorded export, import 23,306.0 kWh and export 9,893.0 kWh. A dispatch model
+reads import and export separately. A shifted import series beside the recorded export
+shows the same kWh twice in an interval, once as import and once as surplus; the routed
+pair does not. The billed saving of the free fix itself is the same on either pair,
+because the signed interval nets are equal. Every model that dispatches hardware on the
+post-fix year takes the pair from this function: `battery_plan_matrix.py`,
+`battery_sizing_curve.py`, `tou_structure_stress.py`, `uncertainty_propagation.py`,
+`irreducible_bill.py`, `extended_findings.py` and `portable_solar_storage.py`.
 
 The perfect-foresight artifact reports a $2,543.47/yr optimum and a $79.47/yr gap
 against the published whole-dollar saving, 3.23% of that saving.
@@ -1153,12 +1612,13 @@ walking up from the CWD (then from the script's location), so the documented
 `supercharge_delta`, `weekend_sop` (CLAUDE.md §1b compliant: weekend non-EV import in
 hours ≥14 is physically moved into the same day's 0–14 super-off-peak intervals,
 spread uniformly, and both the baseline and the shifted year are re-billed with
-`rates.bill_nem`; half-shift $387/yr, full shift $772/yr),
+`rates.bill_nem`; half-shift $415/yr, full shift $829/yr),
 `representative_year`, `gas_decomposition` (364-day
 HDD regression: floor 0.376 therms/day → 137 therms/yr; slope 0.1812 therms/HDD → 206
 therms/yr), `nbt_2039` (price-aware battery marginal $2,500–2,534/yr under 3–8¢ flat
 exports vs $2,464 under NEM 2.0), and `tornado_battery` (payback swings: dispatch 2.5 yr >
-install quote 2.0 > escalation 0.9 > EV-fix interaction 0.2 around the 5.9-yr base).
+install cost 2.0 > escalation 0.9 > EV-fix interaction 0.2 around the 5.9-yr base; the
+install-cost lever swings an installed-price estimate, not a site quote).
 **DSGS is not one of these levers** (issue #10): every other lever varies an annual input,
 but the DSGS backtest is a partial-season observation (2025-07-24..2025-10-30 only), so
 `BATT_COST / (G + dsgs_dollars)` would misrepresent four months of VPP revenue as a full
@@ -1247,17 +1707,26 @@ relief credit), it bills the same 365 days without a battery and with the §3.13
 price-aware 13.5 kWh / 11.5 kW PW3 dispatch (`run_batt` imported from
 `battery_dispatch_policies.py`) under each plan's own rates. Rates are published
 rate-table values (the `CLAUDE.md` §9 canonical-rates exception for cross-plan ranking),
-and billing replicates `analyze_norelief.py` exactly (interval netting, export credit =
-max(rate − NBC, 0), BSC × 365, holiday-as-weekend TOU assignment) so the no-battery column
+and billing replicates `analyze_norelief.py` exactly (each 15-minute import priced at the
+full rate, each 15-minute export credited at max(rate − NBC, 0), §3.1; BSC × 365;
+holiday-as-weekend TOU assignment) so the no-battery column
 ties out to the committed `data/plan_results.csv` (asserted in-script). All three plans
 share the same 2026 three-period TOU windows, so a single dispatch trace is billed under
 each plan. Results: EV-TOU-5 $4,882 → $2,424 (battery value **$2,458/yr**), EV-TOU-2
 $5,843 → $4,084 ($1,759), TOU-ELEC $6,356 → $5,308 ($1,048); the battery is worth the most
-on EV-TOU-5, so it strengthens the plan answer. The artifact also records a
+on EV-TOU-5 among these three table-rate plans. The matrix tests only the three leaders
+of the no-battery comparison; it does not rank the other plans with storage. The artifact also records a
 `canonical_crosscheck_ev_tou_5` block ($4,901 no-battery / $2,464 battery value from
-`battery_dispatch_policies.json`, asserted within $100): the small differences vs the
-table-rate column are the rate basis (published tables vs bill-derived) and the holiday
-convention (§6.5). Run from `private/verify` (repo root found by walking up); writes
+`battery_dispatch_policies.json`, asserted within $100). The two no-battery balances
+differ by $19.65 ($4,901.38 against $4,881.73). The engines differ in more than one way:
+the rate basis (published tables against bill-derived), the billing rule (each interval's
+import and export priced as separate channels, against monthly net energy per TOU period),
+and the NBC basis (inside the import rate and out of the export credit, against the
+positive physical net of each interval). Both use the canonical holiday calendar
+(`rates.period_at`, §6.5), so the calendar is not a cause. No run changes one input or
+rule at a time, so the cause of the $19.65 is not determined. The bill-derived engine
+prices only EV-TOU-5, the billed plan, so this
+block checks the battery value of that one plan. It is not a second ranking of plans. Run from `private/verify` (repo root found by walking up); writes
 `data/battery_plan_matrix.json` atomically.
 
 **Two fields per bill (issue #177).** Every modeled total is written twice. The bare field
@@ -1296,12 +1765,19 @@ dispatch, then bill the whole modified year under the plan's own table rates. Th
 dispatch trace is: `shift_ev` selects intervals by TOU period label only (on/off → SOP)
 and all three plans share the 2026 three-period windows. **Baseline:** deltas against the
 same plan's modeled no-package year (the `no_battery` column), published-table basis, one
-rate vintage. Results (2,618 kWh moved): EV-TOU-5 $4,882 → $1,251 (package save
-**$3,631/yr**), EV-TOU-2 $5,843 → $3,264 ($2,579), TOU-ELEC $6,356 → $4,856 ($1,500);
+rate vintage. Results (2,618 kWh moved): EV-TOU-5 $4,882 → $1,250 (package save
+**$3,631/yr**), EV-TOU-2 $5,843 → $3,263 ($2,580), TOU-ELEC $6,356 → $4,856 ($1,501);
 the package, like the bare battery, is worth the most on EV-TOU-5. A second fail-closed
 crosscheck asserts the table-rate EV-TOU-5 package save against the canonical engine's
-`post_behavior.mid.combined_save` ($3,601, bill-derived rates) within $100 (the observed
-gap is $30, the same rate-basis difference as the battery crosscheck), and a dispatch
+`post_behavior.mid.combined_save` ($3,600, bill-derived rates) within $100. The observed
+difference between the two methods is $31 ($3,631 against $3,600). It is not attributed
+to the rate basis alone: as in the battery crosscheck above, the two engines also bill
+imports, exports and PCIA by different rules. `bill_plan()` prices each interval's import
+and export as separate channels at table rates; PCIA and NBC sit inside the import rate,
+and each exported kWh is credited at that rate less NBC, which keeps PCIA in the credit.
+`rates.bill_nem` nets energy per month and TOU period, credits a net-negative period
+without PCIA, and charges NBC on the positive physical net of each interval. No run changes one input or rule at a time, so no split
+of the $31 between rates and billing rules is established. A dispatch
 artifact with no `post_behavior.mid` block aborts the run. A household with no EV
 (`household.has_ev` false) degenerates cleanly rather than refusing: `detect_sessions`
 returns an EV-free year, `kwh_moved` records 0, and the package row equals the battery
@@ -1323,7 +1799,7 @@ dispatch_policies.billed()`); the charge/discharge decision differs between them
 but that decision difference also changes how much load each policy serves (Run A cycles
 4,958 kWh/yr against Run B's 2,394), so this does not isolate a pure objective effect at
 matched utilization; see the throughput caveat below. Runs B and C carry their own copy of
-`run_batt`'s ≥2.5 kW EV-spillover exclusion, and gate it the same way: on
+`run_batt`'s ≥2.5 kW high-power exclusion, and gate it the same way: on
 `behavior_rebuild.EV_ANALYSIS` (the intake flag `household.has_ev`, issue #246), so a
 household with no EV has every off-peak import battery-servable in all three runs.
 
@@ -1456,15 +1932,41 @@ spelling out a separate NBT-specific generation-credit rate was found. The scrip
 direct statement as the primary assumption (the most specific evidence for what this
 household's account receives) but publishes a Delivery-only alternative alongside
 it (`generation_component_sensitivity` in the artifact) so the reader sees the range this
-ambiguity creates: $2,106.33/yr (primary) vs $2,458.39/yr (Delivery-only). Removing the
+ambiguity creates before settlement: $2,106.33/yr (primary) vs $2,458.39/yr
+(Delivery-only). Each is a difference between two modeled annual totals with no annual
+settlement applied, so neither is a payable-bill difference. Removing the
 Generation credit raises the NBT bill and widens the grandfathering value, so the primary
 figure is the more conservative (lower) of the two. Import side stays gross-billed at
 `rates.allin()` (no monthly netting), the same assumption `extended_findings.py`'s own
 `bill_flat_export()` already uses for its flat-credit NBT proxy.
 
-**Grandfathering result.** NEM 2.0 modeled bill $4,901.38/yr vs NBT counterfactual
-$7,007.70/yr (both vintages) → **$2,106.33/yr** grandfathering value (computed from the
-full-precision bill figures before rounding either total to display precision; subtracting
+**What the published range is, and what it is not.** The artifact labels the quantity
+(`quantity_label`): a pre-settlement scenario value, the difference between two modeled
+annual totals that use different billing methods. The NBT total charges the year's gross
+imports at the all-in import rate (`rates.allin()`), adds fixed charges and subtracts the
+year's export credits. The NEM 2.0 total (`rates.bill_nem()`) nets imports against exports
+within each month and TOU period and prices each net quantity: a net import at the energy
+rate, a net export at the credit rate. It adds fixed charges and a non-bypassable charge
+on positive interval net imports. `settlement_modeled` is false and `settled_value` is
+`not_determined`.
+`settlement_not_modeled` lists the four mechanics the script does not apply: a credit bank
+carried between months or years, forfeiture of unused credits at true-up, a minimum-bill
+or fixed-charge floor on a credit balance, and net surplus compensation at annual
+settlement. The range is therefore not a payable-bill difference.
+
+The range $2,106.33 to $2,458.39 has one source (`range_sources_count` 1,
+`range_source`): whether the export credit includes SDG&E's bundled Generation component.
+Its width is `range_width_usd_per_yr` $352.06, equal to
+`generation_component_export_credit_usd_per_yr`, the Generation-component credit on this
+household's exports. The two vintages add no width in this tariff year, and the script
+varies no other input. The range is a two-point sensitivity on one assumption, not an
+uncertainty interval.
+
+**Grandfathering result.** NEM 2.0 modeled annual balance before settlement $4,901.38/yr
+vs the NBT counterfactual balance $7,007.70/yr (both vintages) → **$2,106.33/yr**
+grandfathering value, a difference between two balances before settlement and not a
+payable-bill difference (computed from the
+full-precision balances before rounding either total to display precision; subtracting
 the two rounded totals shown here gives $2,106.32, one cent off, and the artifact's own stored
 value, rounded once at the end, is the correct one), kWh-weighted realized
 export credit ~4.7¢/kWh (this household's exports concentrate at midday, exactly where the
@@ -1483,7 +1985,7 @@ own 9-year schedule escalates, and 2039 is 13 years beyond even that lock period
 the identical `bp.run_batt` dispatch (so only the export-pricing assumption differs) and
 billing both the no-battery and with-battery series through
 its own `bill_nbt()`. Result: **$2,517.25/yr** for both vintages (NBT26/NBT00 year-1 figures
-again coincide), **+$51.25** above the NEM 2.0 figure (consistent with the nbt_2039
+again coincide), **+$53.25** above the NEM 2.0 figure (consistent with the nbt_2039
 finding that the battery is worth more once exports price at NBT rather than near-retail), and
 inside the existing flat 3–8¢ bracket ($2,500–2,534/yr), within $2.75 of the 5¢
 figure (vs −$16.75 from the 3¢ figure and +$17.25 from the 8¢ figure). The
@@ -1518,7 +2020,7 @@ script replaces it with a backtest: the real 2025 DSGS Option 3 event calendar, 
 against this household's own measured 15-minute load and solar, for a hypothetical
 Powerwall 3 (this household owns no battery today). Every figure in the artifact is
 labeled hypothetical for that reason. `run_batt_vpp` carries its own copy of `run_batt`'s
-≥2.5 kW EV-spillover exclusion and gates it on the same intake flag
+≥2.5 kW high-power exclusion and gates it on the same intake flag
 (`behavior_rebuild.EV_ANALYSIS`, `household.has_ev`, issue #246), which is what keeps its
 empty-calendar byte-identity to `run_batt` true on a household with no EV as well.
 
@@ -1599,10 +2101,20 @@ independently against the raw 361,008-row dataset.
   Guidelines, Fifth Edition (89 pages, TN 269649): zero occurrences of "net energy
   metering", "net billing", "NBT", or "grandfath"; its 4 "NEM" hits are all the unrelated
   term "VNEM" (Virtual Net Energy Metering, a multi-tenant billing arrangement). Olivine's
-  FAQ has no NEM mention either. Consistent with `nem3_grandfathering.py`'s (issue #9,
-  §3.18) own finding that NEM 2.0 forfeiture (SDG&E tariff Schedule NEM Special Condition
-  7(b), D.16-04-020) is triggered by adding generating/storage equipment past a nameplate
-  threshold, not by enrolling existing equipment in a demand-response program.
+  FAQ has no NEM mention either. That is a searched absence in the program documents. It
+  is not an assurance from the tariff or the utility that enrollment leaves NEM status
+  unchanged. The NEM-ST tariff governs legacy treatment, and
+  `grandfathering_interaction_finding` keeps four cases apart
+  (`research/sb868-portable-solar-storage.md` §4): (a) program enrollment of installed
+  equipment, where an effect is neither established nor ruled out; (b) added generation
+  under Special Condition 9(b), where this household's remaining headroom and the
+  consequence of exceeding the limit are not determined
+  (`data/marginal_capacity_value.json` `verdict_check`); (c) a separately interconnected
+  system, where the applicable tariff depends on the proposed connection and is not
+  determined; (d) a storage-only addition, where Special Condition 9(d) preserves the
+  remaining legacy period, except that specified SGIP reservations accepted on or after
+  June 4, 2024 require transition to NBT. The household owns no battery, so (d) describes
+  a hypothetical purchase.
 
 **Dispatch model.** `run_batt_vpp()` mirrors `battery_dispatch_policies.run_batt()`'s
 PUBLISHED policy for non-event intervals — it gates its own charging on that policy's own
@@ -1773,7 +2285,7 @@ turn this into a payback-year figure (§3.14):
 `dsgs_excluded_note` reads this artifact's two union-scenario net-revenue figures
 read-only ($138.52 primary, $197.70 0%-reserve sensitivity, both over the observed
 2025-07-24..2025-10-30 window) and reports them as an
-additive dollar amount on top of the arbitrage-only `base_payback_yr` (6.2 yr). Across the
+additive dollar amount on top of the arbitrage-only `base_payback_yr` (5.9 yr). Across the
 14 individual aggregation schedules
 (`per_aggregation_sensitivity`), the additive DSGS dollars run $96.99–$213.19 over that
 same window, the
@@ -1933,7 +2445,7 @@ Plus product-adder rate is 0.001/kWh on every one of the 21 statements.
 `case_cca_rate_is_flat_across_the_whole_corpus` asserts it against the extracted rows. This
 contrasts with `data/rate_vintages.csv`'s `generation_printed_comparison` rows,
 which show SDG&E's printed bundled-generation (EECC) comparison table moving repeatedly
-over the same the captured period (e.g. summer on-peak 0.38826 → 0.40592 → 0.47019): the bundled
+over the same the captured period (e.g. summer on-peak 0.38826 → 0.40592 → 0.47019 → 0.48396): the bundled
 comparison table moved with the tariff vintage while the CCA's own charged rate this
 household paid did not move once. This is what the 21 statements on
 file show, not a property of the CCA tariff going forward; a later statement
@@ -2234,7 +2746,7 @@ script re-runs the same published price-aware dispatch (`run_batt` on
 kWh, holding power at 11.5 kW, the rate both shipping Tesla configs share) and a power
 grid (5–15 kW, holding energy at 13.5 kWh, the base Powerwall 3), on both current
 behavior and post-behavior (EV-shifted) load, on the measured year via the same canonical
-engine (`rates.bill_nem`) and the identical EV-spillover exclusion rule (≥2.5 kW outside
+engine (`rates.bill_nem`) and the identical high-power exclusion rule (≥2.5 kW outside
 on-peak is never battery-served) at every grid point. Both shipping configs' own capacity
 and power (13.5 kWh, 27 kWh, 11.5 kW) are added to the grids as exact points, so they lie
 on the swept curve.
@@ -2288,16 +2800,17 @@ physically sensible result. If the SOC iteration ever failed to converge within 
 `_steady_state_run()` raises `SystemExit` naming the capacity and power at fault instead
 of returning an unconverged result.
 
-**Cost model, fit to same-power quotes only.** The energy sweep holds power fixed at 11.5
-kW, so its cost model is fit to only the two real quoted configs that also run at 11.5 kW,
+**Cost model, fit to same-power price estimates only.** The energy sweep holds power fixed at 11.5
+kW, so its cost model is fit to only the two configurations that also run at 11.5 kW. Their
+costs are the installed-price estimates of `research/battery-research-notes.md`, not site quotes:
 PW3 $14,500/13.5 kWh and PW3+Expansion $20,400/27 kWh, giving slope $437.04/kWh, intercept
-$8,600.00. `index.html` §6's other two quoted configs (IQ 5P $8,500/5 kWh at 3.8 kW, IQ
+$8,600.00. `index.html` §6's other two priced configs (IQ 5P $8,500/5 kWh at 3.8 kW, IQ
 10C $13,000/10 kWh at 7.1 kW) are excluded from this fit and kept only as documented
 context (`cost_model.excluded_from_fit`): their own kW differs from the 11.5 kW reference,
 so blending them in would price some of their lower power capability into a per-kWh rate
 applied to a fixed-power sweep. A four-config fit gives slope $512.80/kWh, materially
 higher for exactly that reason, and is not used. Because both shipping configs are the
-fit's only two anchors, the fitted cost at 13.5 kWh and 27 kWh equals their real quoted
+fit's only two anchors, the fitted cost at 13.5 kWh and 27 kWh equals their estimated
 cost exactly (no residual). The power sweep reports the physical curve (dollars saved, kWh
 served) only; no real anchor isolates power-only cost scaling, so its cost and payback
 stay `null` (**not determined**, CLAUDE.md §0), never guessed from the energy-fit slope.
@@ -2356,7 +2869,7 @@ charging capacity than the symmetric fallback gave them); power elasticity moves
 0.003 → 0.0023 current-behavior and from 0.0004 → ~1e-15 (a true zero: `save_usd` is
 identical to the penny at kw = 10, 11.5, 12.5, 15 once the confound is removed)
 post-behavior. Both changes sharpen the qualitative conclusion (energy binds, power does
-not): the energy/power elasticity ratio moves from ~158× to 193.0× current-behavior;
+not): the energy/power elasticity ratio moves from ~158× to 191.7× current-behavior;
 post-behavior's ratio is no longer a finite number to report (there is no measurable local
 power sensitivity left to form a ratio against, so
 `sensitivity.energy_elasticity_ratio_to_power_real` reports `null` in place of a large
@@ -2375,25 +2888,26 @@ price real per-product hardware), so it is not "fixed" there. Instead,
 `sensitivity.energy_elasticity_charge_held_fixed_diagnostic` recomputes the same local
 derivative a second way, counterfactually holding the 15 kWh flanking point's charge rate
 at 5 kW too (diagnostic only; it does not touch the published `energy_sweep_at_11.5kw`
-rows or `energy_elasticity`). Result: 0.4500 (charge-held-fixed) vs 0.4495 (published,
-real-hardware) current-behavior, a 0.1% difference; 0.3662 vs 0.3657 post-behavior, a 0.1%
-difference. The >150×-energy-vs-power conclusion is unaffected either way (193.2× vs
-193.0× current-behavior; post-behavior has no finite power elasticity to compare against
+rows or `energy_elasticity`). Result: 0.4503 (charge-held-fixed) vs 0.4499 (published,
+real-hardware) current-behavior, a 0.1% difference; 0.3666 vs 0.3658 post-behavior, a 0.2%
+difference. The >150×-energy-vs-power conclusion is unaffected either way (191.9× vs
+191.7× current-behavior; post-behavior has no finite power elasticity to compare against
 under either variant). The published `energy_elasticity` stays the real-hardware number
 (it is more representative: every point really does run its own product's real charge
 rate); the diagnostic exists to show the confound's size is negligible next to the ~190×
 gap driving the conclusion.
 
 **Shipping products located on the curve.** At 13.5 kWh / 11.5 kW: $2,463.36/yr saved
-current-behavior (payback 5.88 yr, exactly the real $14,500 quote's own payback, since
+current-behavior (hardware-only payback 5.89 yr, exactly the payback of the $14,500 price estimate, since
 13.5 kWh is one of the fit's only two anchors, matching §6's cited ~5.9–6.1 yr range),
-$2,378.36/yr post-behavior (payback 6.09 yr, exactly the §6 figure). At 27 kWh / 11.5 kW:
-$2,931.09/yr current-behavior, $2,597.80/yr post-behavior (payback 7.85 yr). Both are
+$2,378.30/yr post-behavior (payback 6.10 yr, the §6 figure). At 27 kWh / 11.5 kW:
+$2,931.09/yr current-behavior, $2,597.64/yr post-behavior (payback 7.85 yr). Both are
 cross-checked against `battery_dispatch_policies.json`'s own published `pw3`/`pw3x` save
-and `post_behavior.mid`/`high.battery_marginal` figures, within $2.15. That canonical
+and `post_behavior.mid`/`high.battery_marginal` figures, within $1.91 (the largest gap
+is the 27 kWh current-behavior point, $2,933 against $2,931.09). That canonical
 artifact is deliberately single-pass (correcting its own boundary condition is a separate
 concern outside this issue's scope), so a small, expected gap between the two remains;
-$2.15 against $1,000+ savings figures is itself evidence the steady-state iteration is a
+$1.91 against $1,000+ savings figures is itself evidence the steady-state iteration is a
 minor refinement here. The **gap between the economic optimum and what can actually be
 bought**: the knee (20 kWh) marks the first capacity whose own marginal kWh no longer
 clears the 10-year payback bar, 15 kWh is the largest capacity that still does, and no
@@ -2444,7 +2958,7 @@ finite avoided cost exceeds the lot's recorded decision-time cost (§3.13). This
 guarantee final settled profit for each lot. This study checks how
 close that gets to the best any controller could do on this house's own measured year, at
 identical hardware (13.5 kWh, 11.5 kW discharge / 5 kW charge, Tesla's own datasheet,
-issue #40; 90% round-trip) and the identical EV-spillover exclusion (≥2.5 kW outside
+issue #40; 90% round-trip) and the identical high-power exclusion (≥2.5 kW outside
 on-peak never battery-served, and, like `run_batt`'s, applied only on a household whose
 intake says it has an EV: `ev_spillover_mask()` reads `behavior_rebuild.EV_ANALYSIS` and is
 all-False otherwise, issue #246; the published comparison it quotes from
@@ -2630,11 +3144,11 @@ physically move through the battery at all.
 **Day-ahead forecast (the realistic middle case): a disclosed underperformance, not a bug.** This
 case commits to a full day's charge/discharge schedule in advance, planned against only a
 persistence forecast: yesterday's actual house-net profile, time-of-day aligned, stands in
-for tomorrow's forecast, including a forecast of which future intervals will see
-EV-spillover (also persisted from yesterday's real mask; handing the planning LP the real
-future EV mask would give it perfect advance knowledge and undercut the "forecast quality,
-not perfect knowledge" premise, and roughly half of this house's true EV-spillover
-intervals cannot be reliably anticipated by persistence). The real EV-exclusion rule and
+for tomorrow's forecast, including a forecast of which future intervals will fall
+under the high-power exclusion (also persisted from yesterday's real mask; handing the planning LP the real
+future mask would give it perfect advance knowledge and undercut the "forecast quality,
+not perfect knowledge" premise, and roughly half of this house's true excluded high-power
+intervals cannot be reliably anticipated by persistence). The real exclusion rule and
 real SOC/power feasibility are both still enforced at execution regardless of what the
 plan assumed. Forecast error: MAE 0.6682 kWh, RMSE 1.1766 kWh per 15-minute interval (a
 sizable per-interval error). **Result: $1,714.12/yr saved, worse than the shipping
@@ -2725,8 +3239,8 @@ charge/discharge still caught, and the same combined-power-cap violation caught 
 for day 0, energy conservation, SOC bounds under heavy load, a nonzero real prior-day
 contribution to a bucket the next day also touches, `perfect=True` reporting exactly zero
 forecast error and reacting to a same-day spike a persistence forecast would have missed,
-and the real EV-exclusion rule enforced at execution even when a forecast-based plan,
-blind to a real future spillover spike, would otherwise have discharged into it) need no
+and the real high-power exclusion enforced at execution even when a forecast-based plan,
+blind to a real future high-power spike, would otherwise have discharged into it) need no
 private archive at all; cases requiring the $0.000001 agreement with `rates.bill_nem`, the real
 annual solve's conservation and cyclic closure, the
 day-ahead-never-beats-perfect-foresight bound (day-ahead vs the shipping policy is deliberately not
@@ -2751,16 +3265,15 @@ set.
 **Corpus check first (the issue's own first acceptance criterion).** Before inventing
 hypothetical scenarios, the household's own bill corpus was checked for a structural
 change that already happened. It has one: `tou_audit.py`'s `refit_changeover()`
-independently fits the exact changeover day for the weekday 10am-2pm window from statement
-residuals (35.4 kWh unexplained assuming no changeover, 0.5 kWh assuming one) and pins it
-to `tou_audit.
-MIDDAY_SOP_START` (2026-03-01, ambiguous only within the enclosing
-2026-02-28..03-02 weekend). Before that date those hours were off-peak; after,
-super-off-peak. That is exactly the shape of the "midday super-off-peak narrowed"
+independently fits the changeover day for the weekday 10am-2pm window from statement
+residuals (35.4 kWh unexplained assuming no changeover, 0.5 kWh assuming one). The fit
+ties on three days, 2026-02-28, 2026-03-01 and 2026-03-02, and does not select one of
+them; `tou_audit.MIDDAY_SOP_START` is set to 2026-03-01. Before the changeover those
+hours were off-peak; after, super-off-peak. That is exactly the shape of the "midday super-off-peak narrowed"
 scenario, so that scenario reverts to the pre-2026-03-01 structure directly: measured,
 in-corpus precedent. `lifetime_payback.py` separately hardcodes a third, older window
-shape (`_per_old`: midday SOP only in March/April, pre-2026) for its multi-year valuation,
-but unlike the 2026-03-01 change, no `tou_audit.py` function scores it against a bill, and
+shape (`_per_old`: weekday midday SOP only in March/April, before 2026-03-01) for its multi-year valuation,
+but unlike the 2026-03-01 change, no `tou_audit.py` function scores that March/April window against a bill, and
 the bill corpus here only starts 2024-05-25. It is noted as a lead for a future audit and
 is not treated as measured precedent.
 
@@ -2825,16 +3338,46 @@ structure inside this same script (none is read from a sibling artifact), so eve
 comparison is apples-to-apples on identical code and identical physical data. A combined
 `total_package_impact_usd = baseline_delta -
 behavior_delta - battery_delta` answers
-"which structural change hurts most, and by how much": how much more (or less) a
-fully-optimized household (EV shift + price-aware battery) would pay per year under that
-scenario, holding physical usage fixed.
+"which structural change moves the signed balance most, and by how much": the change in
+the signed annual credit balance before settlement of a fully-optimized household (EV
+shift + price-aware battery) under that scenario, holding physical usage fixed. It is not
+a change in what the household pays.
+
+**Every dollar figure is a signed credit balance before settlement, not a payable bill.**
+The artifact states this in `quantity_label`: each `*_usd` figure is a signed annual
+credit balance before annual settlement (the sum of the 13 signed monthly balances from
+`rates.bill_nem`, one per calendar month that the modeled year touches;
+`monthly_balances_summed` 13), or a change in one. `settlement_modeled` is false and
+`payable_bill_after_settlement` is `not_determined`: the script applies no annual true-up,
+no credit forfeiture and no minimum charge. A negative `total_package_impact_usd` is a
+lower signed balance. It is not a payable-bill reduction of that size.
+
+The artifact compares each post-package balance with one floor, `annual_fixed_charge_usd`
+$289.60 (`rates.BSC` × the billing days of the modeled year). Per scenario it writes
+`post_package_signed_balance_usd`, `post_package_balance_minus_fixed_charge_usd` and
+`post_package_balance_below_fixed_charge`; the current structure carries the same three in
+`current_balance_diagnostics` ($1,300.81, $1,011.21 above the floor).
+
+| Scenario | Change in signed balance | Post-package signed balance | Balance minus fixed charge |
+|---|---|---|---|
+| On-peak widened | −$522.93 | $777.89 | +$488.29 |
+| On-peak shifted later | +$136.25 | $1,437.06 | +$1,147.46 |
+| Midday super-off-peak narrowed | −$1,397.83 | −$97.01 | −$386.62 |
+| Summer extended | −$0.81 | $1,300.00 | +$1,010.40 |
+
+`scenarios_with_balance_below_fixed_charge` names one scenario, `midday_sop_narrowed`. Its
+post-package balance is a net credit of $97.01, $386.62 below the fixed charge. What the
+household pays in that case is not determined, because the settlement of a credit balance
+is not modeled.
 
 **Independent cross-check.** The current-structure figures this script recomputes from
 scratch ($4,901.38 baseline, $1,222.26 behavior save) agree with `behavior_rebuild.json`'s
 scenario (a) to the cent, an independent proof that the reused pipeline (`shift_ev`) is
-wired correctly (`test_tou_structure_stress.py`). The battery marginal ($2,378.36) is
-deliberately $0.80 off `battery_dispatch_policies.json`'s post-behavior MID figure
-($2,377.56); see the steady-state boundary paragraph immediately below for why.
+wired correctly (`test_tou_structure_stress.py`). The battery marginal ($2,378.30) is
+deliberately $0.80 off the single-pass post-behavior MID figure ($2,377.50,
+`uncertainty_results.json` `calibration.mid_nominal_single_pass`;
+`battery_dispatch_policies.json` rounds it to $2,378); see the steady-state boundary
+paragraph immediately below for why.
 
 **Steady-state battery boundary.** `run_batt` always starts at `soc0=cap/2` and runs the
 year once: a one-time year-1 boundary condition, not a steady annual cycle, the same issue
@@ -2856,17 +3399,21 @@ own `battery_marginal_
 delta_usd` and `total_package_impact_usd` are unchanged to the
 cent** (the near-identical boundary drift across scenarios cancels almost entirely in the
 differencing); only the current structure's own absolute battery marginal moved, from
-$2,377.56 (the one-shot figure) to $2,378.36 (the steady-state figure), an $0.80
+$2,377.50 (the one-shot figure) to $2,378.30 (the steady-state figure), an $0.80
 correction, confirming the boundary artifact was real but immaterial to every published
 dollar figure in this section.
 
 **Result: a counterintuitive finding, checked against the physical data.** On-peak
-shifting later hurts most (**+$136.25/yr** even after the EV shift and battery): the
+shifting later raises the signed annual credit balance before settlement the most
+(**+$136.25/yr**, with the EV shift and battery applied; `worst_scenario`). This is a
+change in a signed balance, not a cost to the household; the change in the settled payable
+amount is not determined. The cause is physical: the
 newly-captured evening hour (9-10pm) is pure grid import with no solar to offset it (731.8
 kWh imported, 0 kWh exported in that slot across the measured year, every day of the week;
 the on-peak window applies daily, weekends included). Widening on-peak and narrowing the
-midday super-off-peak window each lower this household's bill (−$522.93/yr and
-−$1,397.77/yr): both reclassify hours when this household is a heavy net exporter
+midday super-off-peak window each lower this household's signed balance before settlement
+(−$522.93/yr and −$1,397.83/yr; the second is not a payable-bill reduction, see the
+table above): both reclassify hours when this household is a heavy net exporter
 (10am-4pm weekday: 6,508 kWh exported vs 459 kWh imported across the 10am-4pm weekday
 window in the measured year) into periods with a materially higher export credit rate, a
 windfall a grid-dependent household would not see. This inverts the naive "wider/narrower
@@ -2874,7 +3421,9 @@ window = worse" intuition for a net-exporting solar household specifically; the
 import/export figures above are the evidence. The summer extension is roughly neutral
 (−$0.81/yr).
 
-**Tests** `analysis/test_tou_structure_stress.py`, 15 cases: `period_variant` reproduces
+**Tests** `analysis/test_tou_structure_stress.py`, 26 cases, including hand arithmetic
+for the balance diagnostics, the quantity label and `settlement_modeled` false, and the
+committed flag on the midday scenario: `period_variant` reproduces
 `rates.period` exactly at CURRENT's parameters; `assign_structure` preserves physical
 load; each scenario's window reclassification checked directly (midday-narrowed reverts
 weekday 10-14 to off-peak while leaving 0-6 and on-peak alone; widened reclassifies 14-16;
@@ -2910,8 +3459,8 @@ propagation, but it is not the uncertainty this project has actually measured el
 issue #4 found the escalation trend itself "not determined" (`data/tou_spread.json`'s
 `per_period.summer/winter` verdicts: a structural break, not a survives-scrutiny trend);
 the three-way production validation (`data/threeway_production_validation.csv`) shows two
-production series disagreeing on the same physical production by a few
-percent; the soiling analysis (`data/soiling_results.json`) has two different rate
+production series (PVOutput and the Enphase record) whose annual totals differ by about 2%,
+and whether those two series are independently sensed is not determined; the soiling analysis (`data/soiling_results.json`) has two different rate
 estimates depending on which evidence window is trusted ("split evidence" in its own
 words); round-trip efficiency is a nameplate spec, never independently measured here; and
 the battery-marginal base case is itself conditional on an EV-charging behavior shift
@@ -2926,11 +3475,11 @@ byte-identical; this script never imports `deep_analyses.py`).
 |---|---|---|
 | Escalation | Uniform(0%, 12%) | **Estimated.** `data/tou_spread.json`'s `battery.uniform_ladder` bounding range (3/5/8/12%); the escalation trend itself is "not determined" in that artifact, so this is a bounding scenario range, not a measured rate. Floor kept at the old model's 0%; ceiling asserted at build time to equal the ladder's own top scenario, so a future `tou_spread.json` regeneration cannot silently drift out of sync. |
 | Degradation (battery capacity fade) | Uniform(0.5%, 2.5%)/yr | Manufacturer (Powerwall 3) warranty degradation curve, unchanged from the old Monte Carlo. This is battery fade. The report does not determine the separate solar panel degradation rate; see index.html §9 and §3.26 below. |
-| Install cost | Uniform($12,500, $17,000) | Quoted installer cost bound, unchanged from the old Monte Carlo. |
+| Install cost | Uniform($12,500, $17,000) | **Assumed.** An installed-price range, the same bounds as the `deep_analyses.py` Monte Carlo (§3.5). No site quote exists (`data/package_results.json`, `site_constraints.connection_quote_present` false), and no committed source derives the two bounds. |
 | EV-behavior persistence | Beta(2,1) compliance fraction *c*, mean 0.667 | **Estimated.** Blends `battery_dispatch_policies.json`'s pre-behavior marginal (the published `pw3` save, *c*=0) and post-behavior marginal (`post_behavior.mid.battery_marginal`, *c*=1), the only two compliance points the pipeline computes. This is a modeled, not-yet-implemented change (§7 recommends it as a pending action, "do it this week"; this household has not sustained it), which is why the prior is the mild Beta(2,1) and not a more confident Beta(4,1). The mild skew toward *c*=1 reflects only the indirect evidence that ~80% of this household's EV charging already lands in favorable windows unshifted (2,618 of ~13,100 kWh/yr currently mis-timed, per `behavior_rebuild.py`'s own session detection). |
 | Soiling / production loss | Triangular(0, 0, lossB) | `data/soiling_results.json`'s two named, different scenarios, reframed relative to the observed baseline: the Green Button `Generation` column is this year's actual, already-soiled production, and scenario A **is** "this year's evidence", so the observed data already embeds roughly scenario A's own loss, and scaling it down by scenario A's raw loss fraction would double-subtract that loss. `lossB` = the incremental further loss (as a fraction of measured annual generation) to reach `scenario_B_2024_cleaning_evidence`'s worse, dirtier rate, relative to that same observed baseline, never scenario B's raw loss applied on top of an already-reduced series. Converted into a battery-saving derate via a calibrated sensitivity (below). |
 | Round-trip efficiency (RTE) | Uniform(85%, 95%) | **Engineering estimate** around the Powerwall 3 nameplate 90% round-trip spec (`battery_dispatch_policies.py`'s `ETA = sqrt(0.90)`); no independent RTE measurement exists in this repo for this household. |
-| Production measurement spread | Normal(mean 1.0, sd ≈2.05%) | **Empirical.** `data/threeway_production_validation.csv`'s 365-day PVOutput-vs-Enphase-meter comparison. The sd used is the annual relative gap between the two full-year totals (≈2.05%), not the larger day-to-day relative std (≈2.8%): the annual gap tracks the mean daily gap instead of shrinking by 1/√365, which is evidence the two meters disagree systematically (a persistent accounting/calibration gap), so each day is not an independent noisy draw that would average out. The draw is routed through the same calibrated generation-sensitivity as soiling (`soil_slope_loss`/`soil_slope_surplus`, below), never applied as a direct 1:1 multiplier on the dollar saving: a production-measurement discrepancy and a soiling-driven generation change are uncertainty about the identical physical quantity, so an equal-fraction change from either source must move the saving identically, provided it is on the same side. A shortfall from either source routes through `soil_slope_loss`; a surplus from either source routes through `soil_slope_surplus` (issue #89; the two are separate numbers because `scale_production()`'s loss/surplus reallocation is asymmetric by physical design). A 1:1 response would overstate this lever's swing roughly 1/`soil_slope`-fold. |
+| Production measurement spread | Normal(mean 1.0, sd ≈2.05%) | **Assumed sensitivity, not a measured error distribution** (`inputs.production_measurement_spread.stats.prod_sigma_status`). The sd is set to one number: the absolute relative difference between the PVOutput and Enphase full-year totals in `data/threeway_production_validation.csv` (365 days, ≈2.05%; the larger day-to-day relative std is ≈2.8%, and the artifact records both). One observed difference cannot estimate a standard deviation. It bounds the true production error only if the two series are independently sensed, and that is **not determined** (`stats.source_independence`): nothing in this repository establishes how the PVOutput series is acquired relative to the Enphase record, and a shared instrument hides a shared error. The CSV's `meter_derived` column is an arithmetic check, not an independent sensor, and this script does not read it. The draw is routed through the same calibrated generation-sensitivity as soiling (`soil_slope_loss`/`soil_slope_surplus`, below), never applied as a direct 1:1 multiplier on the dollar saving: a production-measurement discrepancy and a soiling-driven generation change are uncertainty about the identical physical quantity, so an equal-fraction change from either source must move the saving identically, provided it is on the same side. A shortfall from either source routes through `soil_slope_loss`; a surplus from either source routes through `soil_slope_surplus` (issue #89; the two are separate numbers because `scale_production()`'s loss/surplus reallocation is asymmetric by physical design). A 1:1 response would overstate this lever's swing roughly 1/`soil_slope`-fold. |
 
 **Calibrating the RTE and soiling saving-sensitivity from the real engine.** The script
 does not guess how much a change in round-trip efficiency or a soiling-driven generation
@@ -2950,7 +3499,7 @@ is fit by least squares to each lever's points, kept separate per side (issue #1
 +0.497 vs +0.535 per unit RTE), but each side's own slope is applied to that side's own
 nominal value first, and the two dollar results are then blended by `c`. Soiling is
 likewise two slopes, a loss side and a steeper surplus side (issue #89):
-`soil_slope_loss_mid` +0.1392/`_pre` +0.1037, `soil_slope_surplus_mid` +0.1967/`_pre`
+`soil_slope_loss_mid` +0.1391/`_pre` +0.1037, `soil_slope_surplus_mid` +0.1967/`_pre`
 +0.1620 at this household's calibration. At this household's real `lossB` (5.28%, the
 Monte Carlo's actual 0-`lossB` range), the four slopes move the battery marginal by
 roughly 0.55–1.04% at the top of that range, `soil_slope_loss_pre` the smallest effect,
@@ -2961,7 +3510,7 @@ single pass from a fixed `cap/2` start, the same boundary treatment
 `tou_structure_stress.py`'s own `_steady_state_
 battery` applies for issue #14,
 reimplemented locally here. This nominal recomputation (`pre_nominal` $2,463.36,
-`mid_nominal` $2,378.36) legitimately differs from `battery_dispatch_policies.json`'s own
+`mid_nominal` $2,378.30) legitimately differs from `battery_dispatch_policies.json`'s own
 committed figures (the published `pw3` save $2,464, `post_behavior.mid.battery_marginal`
 $2,378)
 by ~$1-2, the known, expected size of the steady-state-vs-single-pass difference and not a
@@ -3040,12 +3589,20 @@ less after a production loss. The model the script uses is simpler and needs no
 floored at 0, with only the excess spilling into import, which is otherwise untouched
 (monotonic in `gen_scale` by construction, never negative for a loss). Export is tied to
 production, so it absorbs a shortfall first, however much of it exists, including any
-simultaneous-flow portion, since `gen0` already is the real gross export for that
-interval. `gen0` is used directly, with no scenario-specific reconstruction, matching the
-existing convention that export is independent of which `imp_base` scenario (real vs.
-EV-shifted) is under test; because the reallocation never reads `imp_base` at all, the
-post-behavior calibration gets the same treatment by construction and cannot drift out of
-sync between the two scenarios.
+simultaneous-flow portion, since `gen0` already is the gross export for that
+interval.
+
+**One pair of meter channels per scenario.** `marginal(imp_base, gen_base, ...)` takes
+the import and export channels of one scenario together. The pre-behavior runs read the
+recorded pair. The post-behavior runs read the pair that
+`battery_dispatch_policies.free_fix_channels()` returns: load that the free fix adds to
+an interval reduces the export recorded there before it raises import (§3.8), so the
+post-fix export is lower than the recorded export wherever shifted load meets surplus
+(70.5 kWh in the year, `post_behavior_channels.kwh_met_by_recorded_export`). No
+post-behavior run pairs the shifted import with the recorded export. The shifted load is
+routed first and production is scaled second. `scale_production()`'s docstring states
+when the other order gives the same two channels, and `test_uncertainty_propagation.py`
+holds a hand-built interval for each side.
 
 **The correction, quantified and energy-conservation-checked.** At this household's own
 `lossB` (5.28%), the lost 872.2 kWh/yr splits into 790.7 kWh less export and 81.6 kWh more
@@ -3055,9 +3612,9 @@ was being self-consumed, invisible to export-only scaling entirely, and it incre
 import (billed near the full retail rate) instead of only reducing export (billed at the
 lower NEM credit rate), which confirms the issue's own "likely understates" hypothesis
 with a specific, quantified mechanism. The artifact preserves the historical export-only slope, 0.0561, and reports a
-current loss-side slope of 0.1392 (`old_vs_new_soil_slope`), about 2.5 times larger.
+current loss-side slope of 0.1391 (`old_vs_new_soil_slope`), about 2.5 times larger.
 Their different billing/model vintages mean this comparison does not isolate the
-original fix's effect. The current `soil_slope_mid * lossB` product is about 0.74%. At the original issue #60 resolution, the corrected calibration made a modest change
+original fix's effect. The current `soil_slope_mid * lossB` product is about 0.73%. At the original issue #60 resolution, the corrected calibration made a modest change
 to the then-published Monte Carlo (soiling/production-measurement-spread remain low-swing tornado
 levers, dominated by install cost, escalation and degradation): median payback unchanged
 at 5.8 yr, p10 unchanged at 5.1 yr, p90 narrows slightly from 6.9 to 6.8 yr, 10-yr NPV
@@ -3081,9 +3638,9 @@ not one 3-point line through all three, since the physical relationship is piece
 (`np.where`, vectorized-safe for both the Monte Carlo's array draws and
 tornado()/escalation_downside_sensitivity()'s scalar calls). At this household's own
 `lossB` (5.28%), the current surplus-side slope is 0.1967 and the loss-side slope
-is 0.1392, a ratio of about 1.41. Extrapolating the loss-side fit predicts $2,360.88
-against a modeled surplus dispatch result of $2,353.66. The artifact records a
-$7.21 gap, 0.30% of the nominal marginal value, before displayed-value rounding
+is 0.1391, a ratio of about 1.41. Extrapolating the loss-side fit predicts $2,360.83
+against a modeled surplus dispatch result of $2,353.60. The artifact records a
+$7.23 gap, 0.30% of the nominal marginal value, before displayed-value rounding
 (`calibration.production_reconstruction.surplus_slope_fix`). The separate surplus
 fit removes that extrapolation gap by construction. A smaller residual from averaging
 mid/pre slopes is treated separately below; neither check is a measured household saving.
@@ -3109,8 +3666,8 @@ and pre-behavior calibration runs into one value, then applying it to the alread
 `c`-blended `base_marginal = c*mid + (1-c)*pre`, uses a slope that is half pre-behavior at
 `c=1` (pure post-behavior), so the real mid-only calibration point is never exactly
 reproduced, and symmetrically at `c=0`. Quantified at this household's real soil-surplus
-point in the current artifact: the averaged-slope prediction is $2,355.84 against
-the modeled dispatch result of $2,353.66, a $2.18 difference between displayed
+point in the current artifact: the averaged-slope prediction is $2,355.78 against
+the modeled dispatch result of $2,353.60, a $2.18 difference between displayed
 values (about 0.09%). `save1_of()` now applies each
 side's own slope to that side's own nominal value first (`mid*factor_mid`,
 `pre*factor_pre`), then blends the two resulting dollar figures by `c`
@@ -3177,23 +3734,23 @@ a fixed-seed RNG has no sampling variance left to be close about.
 `install_cost`, `dispatch_policy` (a discrete design choice among the four policies,
 not an uncertain physical input), `post_behavior` (a 2-point sensitivity: G vs G_POST),
 and `escalation_5yr_avg` (an average-uplift approximation over a narrower 0-8% band). This
-script's own ranking, most-to-least swing on the real measured year: **install_cost** and
-**escalation** (1.6 yr each, over $12.5-17k and 0-12% respectively), **degradation** and
-**round_trip_efficiency** (0.3 yr each), **ev_persistence** (0.2 yr), **soiling** and
-**production_measurement_spread** (0.1 yr each at published precision, this order matching
-the artifact's own `tornado.ranked_by_swing`; both round to the same 0.1 yr on the rounded
+script's own ranking, most-to-least swing on the real measured year: **install_cost**
+(1.5 yr, over $12.5-17k), **escalation** (1.4 yr, over 0-12%), **round_trip_efficiency**
+(0.3 yr), **degradation** and **ev_persistence** (0.2 yr each), **soiling** and
+**production_measurement_spread** (0.0 yr each at published precision, this order matching
+the artifact's own `tornado.ranked_by_swing`; both round to the same 0.0 yr on the rounded
 `swing_yr` the script actually ranks by, so the tie is broken by insertion order, not by
-the full-precision values; both route through the same calibrated generation-sensitivity,
-see below, which shrinks their realistic-range effect below a tenth of a year at full
-precision (0.055 and 0.079 yr respectively, issue #116) even though both round up to 0.1
-at the published 1dp). Reconciliation: `install_cost` (the one directly shared lever, same
-band) matches closely (old 2.1 yr vs new 1.6 yr; both root in the same
+the full-precision values; both route through the same generation-sensitivity,
+see below, which holds their realistic-range effect below a tenth of a year at full
+precision (0.033 and 0.046 yr respectively, `swing_yr_precise`)). Reconciliation:
+`install_cost` (the one directly shared lever, same
+band) matches closely (old 2.0 yr vs new 1.5 yr; both root in the same
 `post_behavior.mid.battery_marginal`-derived base case); `escalation`'s larger swing here
-(1.6 yr vs the old model's 0.9 yr) is an expected reordering, not a disagreement, since
+(1.4 yr vs the old model's 0.9 yr) is an expected reordering, not a disagreement, since
 the old sweep used a narrower 0-8% band with an average-uplift approximation and this one
 sweeps the full 0-12% ladder-bound range directly; `ev_persistence` generalizes the old
 `post_behavior` 2-point lever into a continuous Beta(2,1) blend across the same two
-endpoints and lands on a swing of the same order (0.2 yr vs 0.3 yr); `dispatch_policy`
+endpoints and lands on a swing of the same order (0.2 yr vs 0.2 yr); `dispatch_policy`
 (the old model's largest lever, 2.5 yr) has no counterpart here because it is a design
 choice the household makes, not an uncertain input to propagate, and this Monte Carlo
 holds it fixed at the published policy throughout, matching the old model's own base case; `soiling`,
@@ -3203,7 +3760,7 @@ regenerated into the artifact's own
 `tornado.reconciliation_vs_extended_results_tornado_battery` field.
 
 **The full-model result (`battery_marginal_only_full_model`, N=5,000, seed 43, on the real
-measured year).** Payback median 5.8 yr (p10-p90 5.1-6.8 yr); under this model's stated
+measured year).** Payback median 5.5 yr (p10-p90 4.8-6.5 yr); under this model's stated
 assumptions, 5,000 of 5,000 draws repay within the 10-yr warranty and within 15 years; 0
 of 5,000 draws never repaid within the 25-year horizon this script treats as the outer
 bound of "never" (the same horizon `deep_analyses.py`'s own loop already uses,
@@ -3217,11 +3774,11 @@ independence assumption are themselves correct, several of which are labeled "es
 above. The artifact records this distinction in a dedicated `epistemic_caveat` field,
 separate from the sampling-only `finite_sample_caveat`, and the report states the result
 as conditional on the model, never as an unconditional real-world guarantee. NPV: 10-yr
-median $8,854 at a 4% discount rate ($5,494 at 7%); 15-yr median $20,944 at 4% ($13,881 at
-7%), reported per draw as the standard `-price + PV(savings)`, unlike the old artifact's
-own `npv10_at_4pct_median` (a `median(npv) - median(price)` convention, reproduced exactly
-but only inside `legacy_reproduction()` for special-case matching, not used for this
-full-model figure).
+median $8,853 at a 4% discount rate ($5,494 at 7%); 15-yr median $20,944 at 4% ($13,880 at
+7%), reported per draw as the standard `-price + PV(savings)`. `data/deep_results.json`'s
+`npv10_at_4pct_median` and `legacy_reproduction()` use the same definition: the median of
+each draw's own ten-year net value, never the median saving minus the median price
+(`legacy_reproduction.diffs.npv10_at_4pct_median` is 0, at $7,548).
 
 **Run** from `private/verify` per the standard sandbox (needs `usage.csv`/`samA.csv`/
 `samB.csv`/`rates.py`/`behavior_rebuild.py`/`battery_dispatch_policies.py` beside it, plus
@@ -3465,10 +4022,13 @@ for 2026 is read from the SAM hourly load series archive (SAM 8760, reusing
 `deep_analyses.py`'s own `samA`/`samB` concatenation pattern exactly: same index
 construction, same source files, never reinvented): 2,643.3 kWh for the comparison window.
 An arithmetic identity check (`Net_kwh` (bill, exact) + measured PVOutput
-production for the window = 2,681.4 kWh) agrees within 1.44%, cross-meter noise consistent
-with this repo's already-documented ~2% PVOutput-vs-Enphase-meter gap
-(`data/threeway_production_validation.csv`, `uncertainty_propagation.py`'s own calibrated
-`prod_sigma`). No CT/SAM-8760 archive exists before 2025 (`enphase_sam8760_2025.csv` is
+production for the window = 2,681.4 kWh) differs from the SAM figure by 1.44%
+(`period_2026_ct_vs_identity_agreement_pct_diff`). The cause of that difference is not
+determined, and it is not an empirical error bound: the saved export does not establish
+the SAM sensing point or that the two series are acquired separately
+(`period_2026_identity_check_basis`). For scale, the PVOutput and Enphase full-year totals
+in `data/threeway_production_validation.csv` differ by about 2.05%, the one number that
+`uncertainty_propagation.py` uses as its assumed `prod_sigma` (§3.25). No CT/SAM-8760 archive exists before 2025 (`enphase_sam8760_2025.csv` is
 the earliest), so the 2024 side is not measured; it is estimated as `Net_kwh_2024` (346.0,
 exact) plus the estimated 2024 production, and the artifact says so explicitly.
 
@@ -3530,8 +4090,8 @@ choices below changes the method itself.
    series the hourly simulation actually scales (the meter-derived `CT_load -
    GreenButton_import +
 GreenButton_export` series). Using the
-   separately-measured PVOutput total instead, which differs by ~1.7% (a real,
-   already-documented cross-meter gap), makes the "exact" identity match gross import
+   PVOutput total instead, which differs by ~1.7% (the cause of the difference is not
+   determined), makes the "exact" identity match gross import
    while implying a net import different from the bill-exact fact it is supposed to be
    pinned to. The identity is therefore derived from the meter-derived series' own sum;
    the PVOutput figure remains the separate, clearly-labeled weather/seasonal-rate
@@ -3660,7 +4220,7 @@ cannot silently drift out of sync with this script's documented reconciliation).
 
 **The question (issue #30).** `billing_model_nem.py`'s native 365-day rolling window
 (2025-07-24 .. 2026-07-23) prices the whole year at frozen 6/1/2026 rates
-and prints **$4,901/yr**. The 13 real billing periods (`data/bill_periods_electric.csv`,
+and prints **$4,901/yr**, a modeled annual balance before settlement. The 13 real billing periods (`data/bill_periods_electric.csv`,
 cross-checked against `data/electric_bill_summary.csv`) span a different 365-day window,
 2025-06-27..2026-06-26, and accrued **$3,282.22** of real `current_charges`. §6.3 used to
 attribute the whole ~$1,622 gap to "rate vintage": the bills were mostly rendered on
@@ -3683,12 +4243,13 @@ otherwise price differently. The generation-side gap is not a vintage effect:
 `analysis/cca_rate_extraction.py`'s own committed `data/cca_generation_rates.csv` shows
 CEA's charged per-TOU generation rate never moved once across the whole CCA era and is
 identical to `rates.CEA`'s current table, re-verified here against these specific 13
-periods; what remains is the same TOU-window-shape confound this script names as a
-`residual_total` candidate, quantified for generation dollars specifically. And two small,
+periods; what remains on the generation side is a measured difference between billed and
+modeled generation dollars. The TOU-window calendar is one candidate contributor to it,
+and the attribution to window shape alone is not established (below). And two small,
 real, unmodeled generation-side line items with no `rates.py` counterpart at all, CEA's
 "Clean Impact Plus" (CIP) per-kWh product adder and a per-period state surcharge tax, are
-separated into their own terms so that `generation_tou_window_effect` does not carry money
-that is not a TOU-window-shape effect.
+separated into their own terms so that `generation_tou_window_effect` does not carry
+them.
 
 ```
 $4,901.38   native_window_total              billing_model_nem's own window, current vintage,
@@ -3696,8 +4257,10 @@ $4,901.38   native_window_total              billing_model_nem's own window, cur
   + $-53.96    window_effect                   bill-aligned window vs. native window, BOTH SIDES
                                              modeled the same way
   + $-273.12   generation_tou_window_effect    NOT a vintage effect (CEA's rate is proven flat and
-                                             equal to current) -- the TOU-window-shape confound,
-                                             quantified for generation dollars (see below)
+                                             equal to current) -- a billed-versus-modeled
+                                             generation difference ($-290.53) plus a $17.41
+                                             delivery/PCIA netting-restart component; cause
+                                             not isolated (see below)
   + $+13.09    cip_adder_usd                   real, unmodeled CEA product adder -- no rates.py
                                              counterpart, so neither vintage nor window-shape
   + $+3.94     state_surcharge_tax_usd         real, unmodeled per-period state tax -- same
@@ -3724,15 +4287,19 @@ vintage" term in this decomposition; CEA charged exactly today's rate throughout
 analysis year.
 
 **The sourced-vs-total caveat.** `total_vintage_effect` is **-$72.89, about 4.5% of the
-$1,619.16 gap**, but this is the sourced, measurable portion of rate vintage, not a
-ceiling on the true total. `delivery_vintage_effect` is a clean comparison only over the
+$1,619.16 gap**, but this is the sourced, measurable portion of rate vintage. It is
+neither a ceiling nor a floor on the true total. `delivery_vintage_effect` is a clean
+comparison only over the
 kWh `rates_history.py` can actually source a historical delivery rate for; **1,168.3 kWh
 across 247 days** (the off-peak delivery bucket this household net-exported through for
 most of the analysis year) has no sourced historical rate at all, and that slice's own
 vintage effect (unknown, where generation's is zero by evidence) is folded into
 `residual_total` instead, indistinguishable there from a model-vs-bill mechanics gap (the
-second candidate below). If that unpriced slice's real historical rate differed materially
-from today's, the true total vintage effect could be somewhat larger than 4.5%.
+second candidate below). The script prices those kWh at the current rate on both sides
+(`_delivery_and_pcia_kwh()`, the `unpriced` branch), so their rate difference is omitted
+from the term. The omitted difference can offset or reinforce the sourced -$72.89; its
+sign and size are unknown, so the missing rates prevent a bound on the total vintage
+effect.
 `delivery_vintage_effect` alone is **-$47.39 (about 2.9%)**, still confirming issue #3's
 finding (delivery price level barely moved) at the scale of the whole year, for the
 portion it can measure. `fixed_charge_vintage_effect` is **-$25.50 (about 1.6%)**, an
@@ -3740,7 +4307,12 @@ undisputed structural change (Monthly Service Fee → Base Services Charge, Octo
 issue #7) with no sourcing gap at all (it's a real, fully known dollar figure on both
 sides).
 
-**`generation_tou_window_effect` (-$273.12, about 16.8% of the gap).** It differences
+**`generation_tou_window_effect` (-$273.12, about 16.9% of the gap): a measured
+difference with two components, not an isolated effect of the TOU calendar.** The key name
+is kept for its readers and does not establish a cause
+(`generation_tou_window_effect_meaning`). No run reprices the same intervals with only the
+TOU calendar changed, so the share of the difference that the calendar causes is not
+determined. It differences
 `bill_window_current_vintage_total` (delivery + PCIA computed by
 `_delivery_and_pcia_kwh()`, called separately per bill period and summed) against
 `bill_window_all_current_vintage_modeled_total` (`billing_model_nem.bill()` called once on
@@ -3753,15 +4325,20 @@ pieces:
   `billing_model_nem.load()` assigns every historical interval's TOU period via
   `rates.period_at()`'s current window shape, applied uniformly to every historical date;
   the real statements billed generation against kWh bucketed by whichever window shape was
-  actually in force at the time. Since CEA's on/off/sop rates differ by roughly
-  $0.11-0.47/kWh, reclassified kWh produces a real dollar gap.
+  actually in force at the time. CEA's on/off/sop rates differ by roughly
+  $0.11-0.47/kWh, so kWh classified into a different TOU period is priced differently.
+  The different period assignment is therefore one candidate contributor to this
+  difference, together with ordinary rounding and any other difference between billed and
+  modeled TOU kWh; the script does not separate them
+  (`generation_clean_tou_effect_meaning`).
   `_verify_and_compute_generation_side_
   fees()` independently confirms, for every
   period, that the three real TOU-cell dollars plus CIP plus the surcharge tax reconstruct
-  the real `cca_generation` figure to the cent; nothing else is hiding in this figure
-  beyond the TOU-window-shape confound and ordinary rounding.
+  the real `cca_generation` figure to the cent, so no other generation-side line item is
+  inside this figure.
 - `delivery_pcia_restart_artifact_usd` (**+$17.41**, split $15.96 delivery / $1.45 PCIA):
-  a per-bill-period-restart artifact. Bill periods don't align with calendar-month
+  a per-bill-period-restart artifact, not a generation dollar and not a TOU-window-shape
+  effect (`delivery_pcia_restart_artifact_usd_meaning`). Bill periods don't align with calendar-month
   boundaries, so a calendar month that nets positive overall can split at a bill-period
   boundary into a negative-looking fragment that `_delivery_and_pcia_kwh()`'s own
   zero-clamp drops. That function run on the bill-aligned window as one continuous frame
@@ -3818,14 +4395,15 @@ delivery_only=True)` call): run against the real corpus, that call
 for the full reasoning.
 3. **A documented, pre-existing TOU-window vintage limitation, inherited unmodified from
    `billing_model_nem.py`.** `rates.py`'s own docstring records that the weekday 10am-2pm
-   super-off-peak window took effect 2026-03-01 (before that, those hours were off-peak)
+   super-off-peak window took effect 2026-03-01 (before that, those hours were off-peak;
+   the bill audit ties 2026-02-28, 2026-03-01 and 2026-03-02 and does not select one)
    and warns that applying the current window to earlier dates "misallocates 250-360 kWh
    per period between off-peak and super-off-peak." `billing_model_nem.load()` (reused
    here read-only, per CLAUDE.md) assigns every historical interval's TOU period via the
    current window rule uniformly, so this limitation is baked into both
    `native_window_total` and every per-period figure this script computes (including
-   `generation_tou_window_effect`'s own construction above, which is exactly this same
-   confound quantified for generation specifically). The data shows a striking,
+   `generation_tou_window_effect`'s own construction above, where the same assignment is
+   one candidate contributor to the generation difference). The data shows a striking,
    observed-not-confirmed pattern: 99.0% of `residual_total` (-$1,223.95 of -$1,236.21)
    falls in the 9 periods ending before 2026-03-01, and the 4 periods ending on or after
    it net to only -$12.27 combined (`notes.residual_concentration` in the artifact). The
@@ -3888,7 +4466,7 @@ index.html §13; not independently recorded in any structured data file or in th
 document), so the floor is never costed. This script re-measures the floor directly from
 interval data (not by reading `phantom`'s hand-recorded numbers), prices it two
 independent ways, and reconciles them. Its battery section dispatches through
-`battery_dispatch_policies.run_batt`, whose EV-spillover exclusion runs only on a household
+`battery_dispatch_policies.run_batt`, whose high-power exclusion runs only on a household
 whose intake says it has an EV, so `battery_interaction.caveat` is a claim about that gate
 and follows the same flag (`behavior_rebuild.EV_ANALYSIS`, issue #246): the confound it
 describes cannot arise on a household with no EV, and the caveat then says so instead.
@@ -4099,7 +4677,7 @@ series, isolating the floor's own effect (no EV-shift behavior model stacked on 
 the real measured year, removing the ~1 kW floor cuts the battery's own marginal saving by
 roughly 45%: the floor persists into the 4-9pm on-peak window the battery discharges into,
 so a smaller floor leaves less expensive import for the battery to displace. Reported with
-a noted, uncorrected confound: `run_batt`'s EV-spillover gate is evaluated on each
+a noted, uncorrected confound: `run_batt`'s high-power gate is evaluated on each
 series' own import values, so a small amount of energy becomes servable only in the
 counterfactual purely because the floor's removal pushed it under the gate threshold, not
 because of any real behavioral change (~$29/yr in the conservative direction on the real
@@ -4192,7 +4770,8 @@ calculation, the confidence-label distinction, and byte-identical artifact regen
 
 **Purpose (issue #20).** Appliance-by-appliance paybacks understate the last gas
 conversion, because only the final one could ever release a per-meter fixed charge. This
-script prices the remaining two gas conversions (water heater, furnace) as ordered steps,
+script prices the remaining two gas conversions (water heater, furnace) alone, together,
+and in each of the two possible sequences,
 checks whether a per-meter charge exists to release at all, enumerates every remaining gas
 end use, checks service headroom, and researches meter removal, reusing
 `heat_pump_conversion.py` (issue #1/#109) and `service_headroom.py` (issue #6) instead of
@@ -4214,10 +4793,11 @@ own intercept.
 isolate_heating_therms()` unmodified: the HDD regression's floor
 (137 therms/yr) and heating slope (205 therms/yr) sum to the annual total by construction
 (a regression's own intercept and slope are complementary components of the same fit). A
-second, independent cross-check was added here: the trailing 12 real gas *statements'* own
-printed therms sum to 341, against the daily meter file's 342, two different meter-read
-processes (a monthly statement read vs. a 15-minute-resolution daily export) agreeing to
-0.3%.
+second, independent cross-check was added here: the printed therms of the 12 gas
+*statements* in the fixed audit (service 2025-06-27 to 2026-06-26) sum to 341, against the
+342 rounded, annualized therms from daily meter readings over a different window. The two
+meter-read processes (a monthly statement read and an export of one total per day) agree
+to 0.3%.
 
 What the floor actually *is*, beyond "at least the water heater," is reported here as
 **not determined**, and not filled in from a private inference. Reading
@@ -4243,14 +4823,145 @@ meter cannot be confirmed removable after only the two named conversions until
 `household.appliance_fuels` is answered directly. A fully costed dryer conversion, if one
 turns out to be needed, is out of this issue's own scope box and is named as a follow-up.
 
-**AC3/AC4: water-heater costing and real-interval electric rebilling.** The floor's own
-gas savings are priced by `floor_savings_by_period()`, a sibling of
-`heat_pump_conversion.
-gas_savings_by_period()` built by reusing that module's own
-segment-tier-pricing helpers (`_flat_segment_cost`, `_segment_day_ranges`,
-`_segment_real_or_proxy_therms`, `_other_fees_day_ranges`, `_segment_heat_from_days`,
-`load_gas_detail`, and `_gas_service_segment_tier_cost` itself) instead of reimplementing
-them.
+**AC3/AC4: water-heater costing and real-interval electric rebilling.** The gas saving
+of the floor is priced by `floor_savings_by_period()`, a sibling of
+`heat_pump_conversion.gas_savings_by_period()`. Both use one function,
+`heat_pump_conversion.period_gas_charges()`, which prices the three per-therm charges of
+one billing period in one state. A saving is the difference between two states of the same
+period (`period_gas_saving()`): the period as billed, and the period with the appliance's
+therms removed.
+
+**One allocation of each statement's billed therms (`ALLOCATION_RULE`,
+`allocate_period_therms()`).** Two estimates claim therms from one meter read: the
+non-heating floor (the regression's daily floor times the period's days) and space heating
+(each day's HDD share of the annual estimate, capped at that day's reading less the floor,
+`_capacity_capped_days()`). The daily readings of a period do not sum to its billed therms,
+so the two claims together can exceed what the statement billed. The 2026-06-01 statement
+bills 15 therms against 11.28 of floor and 5.84 of capped heating. Each statement's billed
+therms are therefore allocated once, in this order:
+
+1. The floor, at most the billed therms.
+2. Space heating, at most the billed therms that the floor leaves. Heating that does not
+   fit is clipped, every day of the period by the same factor (`allocated_heating_days()`).
+3. The rest: billed therms that neither estimate claims.
+
+The same allocated therms are removed from the gas bill and converted to replacement
+electricity, in the single-appliance states and in the joint state. The generator stops
+when an appliance's gas-state therms and electric-load therms differ by more than rounding,
+for the year and for each statement (`therm_allocation.by_appliance`, `by_statement`,
+`gas_and_electricity_use_the_same_therms_on_every_statement` true). The electric therms of
+a statement are read back from the added-load series that a billing call priced: the kWh
+that series holds on the days the statement's therms were placed on, divided by
+`kwh_per_therm` (`therm_allocation.by_statement_basis`). The read-back covers these
+series: for the water heater, every UEF and schedule case of the standalone re-bill and
+the series of the joint re-bill; for the furnace, the series of the joint re-bill. It
+excludes three groups of series. The standalone furnace re-bill belongs to the other
+generator, `heat_pump_conversion.py`, and is not read back here. The share scenarios and
+the payback crossover scale a series built from the same schedule, and those scaled
+series are not read back. The
+largest statement difference is 0.0003 therms for the water heater and 0.0 for the
+furnace (`largest_statement_difference_therms`).
+
+**Each statement day's water-heater therms convert to electricity on that date for 338
+of the 365 statement days; the other 27 days (7.59375 therms), which fall before the
+electric window, are a modeled placement on the same month and day in 2026, inside it
+(`therm_allocation.water_heater_electric_schedule`, `water_heater_electric_schedule()`).**
+The gas statements and the electric interval year do not cover the same days. The
+electric window runs 2025-07-24 to 2026-07-23; the statements of the fixed annual window
+hold 365 statement days (`statement_days`).
+338 of them fall inside the electric window and keep their date. The other 27, all on
+the statement dated 2025-07-30, fall before the window and are placed on the
+electric-window day with the same calendar month and day. No electric day is left without
+water-heater load (`electric_days_with_no_water_heater_load` 0). The rule applies to every
+water-heater electric figure: each UEF and schedule case, every share scenario, the
+standalone payback crossover and the joint re-bill (`applies_to`). The generator stops
+when a statement day has no day with the same calendar date in the electric window.
+
+On the fixed annual window the allocation places 341.0 billed therms: water heater
+134.20, space heating 141.05, rest 65.76. Heating is clipped by 4.15 therms/yr in all, on
+the statements dated 2025-10-29 (0.69), 2026-04-30 (1.33), 2026-06-01 (2.12) and 2026-06-30
+(0.01) (`heat_pump_conversion.json` `therm_allocation.statements_with_clipped_heating`).
+The 141.05 allocated and 4.15 clipped therms are quoted from `heat_pump_conversion.json`
+(`reconciled_heating_therms_yr`, `therm_allocation.heating_therms_clipped_to_billed_yr`),
+which sums its statement rows after it rounds each to a hundredth of a therm.
+`gas_states.appliance_therms` in the endgame artifact rounds the unrounded annual sums
+instead and carries 141.04 and 4.14 (`appliance_therms_rounding`); the two artifacts
+describe the same therms. Row rounding accumulates, so a column of rounded statement rows
+can differ from its annual figure by more than a hundredth:
+`gas_states.by_statement_sum_less_annual_therms` holds, per column, the sum of the
+rounded rows less the annual figure. It is 0.01 therms for the furnace column and for the
+clipped-heating column, which is the 141.05 against 141.04 and the 4.15 against 4.14
+above. It is -0.02 therms for the water-heater column: the rounded water-heater rows sum
+to 0.02 therms less than the 134.20 annual figure. `therm_conservation_check`
+confirms, per statement, that the four parts equal the billed therms and that each state's
+read equals the billed therms less the therms that state removes.
+
+**One series of segment totals, and a prorated counterfactual read
+(`SEGMENT_TOTAL_SERIES`, `COUNTERFACTUAL_READ_RULE`).** A statement prints one meter read
+for the period. Where a rate changes mid-cycle, the statement splits that total across the
+rate segments by their share of the period's days and bills each share. A state with gas
+removed is billed the same way, in two steps:
+
+1. The state's period read is the billed therms less the therms removed in that period,
+   never below zero.
+2. Each rate segment of every per-therm charge (Gas Service, the Gas Energy Charge, and
+   the Public Purpose Programs / State Regulatory Fee line) holds its day-count share of
+   that read (`_segment_billed_therms()`, in `period_gas_charges()`).
+
+Only the sum of the removed therms enters the price. The day on which a therm was burned
+does not. In a two-day, 20-therm period priced at $1 then $2, the bill is $30; removing 10
+therms leaves a 10-therm read prorated 5 and 5, which costs $15, so the saving is $15
+whichever day the therms came off. The daily Green Button readings are a different
+quantity. They decide how many heating therms a day can carry and never where a therm sits
+on a bill: on the 2026-01-29 statement's 5-day segment the daily readings sum to 16.24
+therms and the day-count share is 11.25.
+
+The shares are not rounded to whole therms. A counterfactual read is fractional and no
+statement shows how such a read rounds, so every state, the as-billed state included, is
+priced on unrounded shares. A modeled as-billed charge can therefore differ from the
+printed one by the price of a fraction of a therm per segment.
+
+What the tracked data shows about the statement proration: `data/bill_gas_detail.csv`
+carries printed segment therms for the fee line only, where that line splits
+(2025-01-29 and 2026-01-29). Both are the day-count shares rounded to a whole therm (15 and 82 of 97
+therms against 15.16 and 81.84; 11 and 61 of 72 against 11.25 and 60.75; 5 and 27 of 32
+days). The file carries no printed segment therms for Gas Service or the Gas Energy
+Charge, so tracked data cannot check those lines. A read-only pass over the private gas
+statements found every printed segment quantity within half a therm of its day-count share
+and summing to the period total, wherever Gas Service or the Gas Energy Charge splits. No
+committed test repeats that pass.
+
+**Two checks that stop the run (`flat_rate_check`, `therm_conservation_check`).**
+`gas_removal_states()` re-prices the four states at one dollar a therm on each of the
+three charges and both tiers. With one rate, segment boundaries cannot change a charge, so
+each state must cost three dollars times its therms: as billed $1,023.00, water heater
+removed $620.41, furnace removed $599.87, both removed $197.28. The generator stops when a
+state differs. Because every state prorates a read that is never negative,
+`therms_removed_beyond_billed` is 0.0.
+
+**A split fee line takes dates only from quantities that reproduce them
+(`_other_fees_day_ranges()`).** The fee line prints a split by therm count, with no day
+counts and no dates. Its segments take the day ranges of a day-based charge type only when
+both conditions hold for the same period: that charge type splits into the same number of
+segments, and the fee line's printed therm quantities equal the day-count proration of the
+period's therms over those ranges to within half a therm and sum to the period's therms
+(`_fee_therms_match_day_proration()`). The Gas Energy Charge is tried first, then Gas
+Service. Equal segment counts alone establish nothing: two 15-day energy segments beside
+fee quantities of 5 and 25 therms do not date the fee change, and the pricing run stops;
+the matched rate selection reports the same case as `unavailable`. Both
+statements that split in this corpus pass (2025-01-29 and 2026-01-29, the quantities
+above).
+
+**A segment with no printed nonbaseline rate.** Such a segment billed no nonbaseline
+therms. The unrounded share can still sit a fraction of a therm above the day-count share
+of the allowance, because the statement rounds both to whole therms.
+`_gas_service_charge()` prices the segment wholly at the baseline rate when the billed
+total exceeds the allowance share by at most `SEGMENT_ALLOCATION_TOLERANCE_THERMS` (0.5
+therm, inclusive). Beyond that, the therms above the allowance have no rate and are not
+priced. `period_gas_saving()` stops the run when a removal changes them, and
+`all_electric_endgame.gas_removal_states()` stops the run for any state total that holds
+them. The largest overflow in the fixed annual window is 0.46875 therms (2025-10-29,
+segment 0).
 
 **Top-of-ladder pricing, confirmed with a hand-worked example.** Pricing the floor at the
 *bottom* of each Gas Service segment's tier ladder, on the reasoning that "always-on usage
@@ -4267,21 +4978,14 @@ not its inverse. Concrete counterexample: a 60-therm period, 20-therm baseline a
 $2.00/$2.38 rates, removing 11 floor therms. True whole-bill savings `bill(60) -
 bill(49)`
 = 11 × $2.38 = **$26.18** (every removed therm was marginal); the bottom-of-ladder method
-gives 11 × $2.00 = **$22.00**, a 16% understatement. The script therefore reuses
-`_gas_service_
-segment_tier_cost()` directly, via a thin tolerance wrapper,
-`_priced_at_top_of_ladder()`. That function's own strict 1e-6 fail-closed tolerance is
-appropriate for heating, whose inputs are capacity-capped against real per-day meter data,
-but too strict for the floor's own day-proportion-only inputs, which have no such
-real-daily counterpart; the wrapper folds a small, documented estimation-noise overflow
-back to the baseline rate, exactly the bill's own evidence when a segment never printed a
-nonbaseline rate at all, and still fails closed on anything larger. The largest overflow
-observed on this corpus, restricted to the trailing-12-statement window this tolerance is
-actually exercised against, is 0.46875 therms on the 2025-10-29 period's Gas Service
-segment 0, 93.75% of the 0.5-therm tolerance: a thin margin, though a single real
-occurrence and not a systematic pattern. Regression-tested by
-`case_priced_at_top_of_ladder_spills_into_nonbaseline` and a hand-computed case
-reproducing the counterexample above exactly.
+gives 11 × $2.00 = **$22.00**, a 16% understatement. The published saving is that
+whole-bill delta, priced as two states by `period_gas_charges()`. The marginal-slice form
+of the same saving, `_priced_at_top_of_ladder()` (a thin wrapper around
+`heat_pump_conversion._gas_service_segment_tier_cost()`), stays as the independent second
+statement that `gas_removal_states()` checks the state differences against (below).
+Regression-tested by `case_priced_at_top_of_ladder_spills_into_nonbaseline` and
+`case_priced_at_top_of_ladder_matches_reviewers_hand_worked_example`, which reproduces the
+counterexample above.
 
 Two further real-data traps matter in any per-day gas-cost allocation:
 
@@ -4297,23 +5001,27 @@ Two further real-data traps matter in any per-day gas-cost allocation:
   daily resolution is not consulted for the floor's own capacity at all
   (`_floor_capped_days()`'s own docstring has the full account).
 - **An uncapped floor can exceed a low-usage period's own real billed total.** With the
-  day-level cap removed, the lowest-usage statement in the corpus (2025-07-30, 9 real
-  billed therms over 32 days) would be assigned 10.5 floor-therms by the annual-average
+  day-level cap removed, the lowest-usage statement of the fixed annual window
+  (2025-07-30, 9 billed therms over 32 days, rank 12 of the 12 in that window) would be
+  assigned 10.5 floor-therms by the annual-average
   constant alone, more floor gas than the meter actually read that month, since the
   regression's floor is a year-round average and this household's real non-heating usage
   is not perfectly flat month to month. `_floor_capped_days()` caps at the *period's own
   real billed total* (`bill_periods_gas.csv`'s own `therms` column) divided evenly across
   its days instead: the real, non-noisy meter read, not the noisy daily export.
+  Across the whole corpus the minimum is the 8-therm statement of 2026-08-28, which is
+  outside the fixed annual window and enters no saving.
 
-Restricted throughout to the trailing 12 real statements (the same window
+Restricted throughout to the 12 gas statements of the fixed audit (service 2025-06-27 to
+2026-06-26, the same window
 `heat_pump_
-conversion.py`'s own $416.25/yr heating figure implicitly resolves to, and the
-same window that independently reproduces index.html's existing $922.34/yr all-in gas
-total exactly), `floor_savings_by_period()` gives **$360.38/yr** (134.2 floor-therms/yr)
-as the current annual gas cost of the *whole* non-heating floor. Bottom-of-ladder pricing
-would give $340.04/yr; correct top-of-ladder pricing generally costs more than the bottom
-tier, especially in winter periods where heating pushes the segment total past the
-baseline allowance. Because that floor's own composition beyond the water heater is not
+conversion.py`'s own $406.87/yr heating figure resolves to),
+`floor_savings_by_period()` gives **$360.38/yr** (134.2 floor-therms/yr) as the current
+annual gas cost of the *whole* non-heating floor. The as-billed state of that window prices
+at $922.08 on the unrounded series, against $922.34 of printed charges
+(`gas_states.as_billed_vs_printed_usd`, difference −$0.26). The difference is the
+statements' whole-therm rounding of each segment. Savings are differences between states
+on the one series, not against the printed total. Because that floor's own composition beyond the water heater is not
 determined (above) and cannot be separated from a single, unsplit gas meter regardless,
 this is reported as an explicit **upper bound** on the water heater step's own true
 savings, not a precise water-heater-only figure
@@ -4324,16 +5032,27 @@ computation above is mechanically correct *if* the whole floor is water heating,
 composition is not determined (AC2); publishing its own payback alone would treat an
 unverified assumption as settled precision, which CLAUDE.md §0 forbids.
 `water_heater_share_sensitivity()` re-runs the same real-interval-billed computation (a
-real re-price: `floor_savings_by_period()`'s own `water_heater_share` parameter scales
-`floor_per_day` before re-running the full tier-pricing loop, and
+real re-price: `floor_savings_by_period()`'s own `water_heater_share` parameter takes that
+share of each statement's placed floor before re-running the full tier-pricing loop, and
 `wh_
 electric_cost_scenarios()` re-sizes the HPWH's own electric load from the scaled
 therms; a linear dollar-scaling of the 100% figure would be wrong, since tiered rates
-aren't exactly linear in therms) at explicit water-heater-share scenarios: 100% (the pure
+aren't exactly linear in therms) at three scenarios: `100pct_full_floor` (the pure
 computation, still a live possibility if this household has neither a gas dryer nor gas
-cooking), and two shares derived from `third_end_use_gap`'s own external dryer-usage
-benchmark inverted to a water-heater share (72.3% if a dryer is present at that
-benchmark's low end, 21.2% at its high end).
+cooking), and two dryer scenarios, `if_dryer_present_at_benchmark_low` and
+`if_dryer_present_at_benchmark_high`.
+
+Each dryer scenario subtracts the benchmark's therms from the allocated floor
+(`water_heater_share_scenarios()`, `water_heater_share_leaving()`). The allocated floor is
+the 134.20 floor therms the statements hold (`allocated_floor_therms_yr`,
+`allocated_floor_therms()`). It is not the 137-therm floor of the HDD regression, and no
+share is inverted from a percentage of that regression floor. The low end of the dryer
+benchmark is 38 therms/yr, which leaves the water heater 96.20 therms, a 71.7% share
+(`water_heater_share` 0.7168). The high end is 108 therms/yr, which leaves 26.20 therms, a
+19.5% share (0.1952). Every statement keeps that share of the floor it holds. The
+generator stops when a named quantity leaves the water heater nothing. The percentages in
+`third_end_use_gap` are of the regression floor (`pct_of_floor_denominator_therms_yr` 137)
+and the share scenarios do not use them.
 
 **Those three scenarios are not a "bounded sensitivity range."**
 `cooking_fuel_
@@ -4341,7 +5060,7 @@ evidence()` and `gas_end_use_enumeration()` already say gas cooking (in
 addition to a dryer) might also share the same non-heating floor, unresolved by the same
 missing `household.
 appliance_fuels` answer; if cooking is gas, the true water-heater
-share could sit *below* the 21.2% "low" scenario, so calling those three a bound would
+share could sit *below* the 19.5% "low" scenario, so calling those three a bound would
 overstate the evidence. `COOKING_
 THERMS_YR_RANGE` (40–60 therms/yr for a typical 4-burner
 gas range/cooktop, chefsresource.com and prodhut.com, 2026, corroborated in order of
@@ -4353,9 +5072,10 @@ dryer's.
 **The dryer-and-cooking-high-ends-combined residual is not a fourth scenario.** Publishing
 that residual (`residual_if_dryer_and_cooking_both_present_at_benchmark_high`) as a live
 fourth "scenario", complete with its own $0.00/yr floor savings, $0.00/yr net savings, and
-a "no payback" table row, would be wrong: on this household's real 137-therm/yr floor, 108
-dryer-therms/yr + 60 cooking-therms/yr = 168 exceeds the entire floor, so that residual
-share rounds to **0.0**. That is internally impossible for this household, a stronger
+a "no payback" table row, would be wrong: 108 dryer-therms/yr + 60 cooking-therms/yr = 168
+exceeds the 134.20 floor therms the statements hold and the regression's 137-therm floor
+(78.8% plus 43.8% = 122.6% of the regression floor, `pct_of_floor_denominator`), so that
+residual share is **0.0**. That is internally impossible for this household, a stronger
 defect than being unverified: the issue's own body states "water heating is gas today,"
 and `gas_end_use_enumeration`'s own `non_heating_floor.floor_composition` already states
 the floor is "at minimum the water heater", so a scenario asserting the water heater's own
@@ -4367,7 +5087,7 @@ show the water heater itself uses zero gas. Publishing that arithmetic as a four
 scenario would overstate certainty in the opposite direction from the earlier concern
 (CLAUDE.md §0 forbids asserting a known-false input as a live outcome just as much as it
 forbids overclaiming an unverified one). The script reports exactly three live scenarios
-(100%/72.3%/21.2%) plus a separate, non-scenario `benchmark_incompatibility_check`: the
+(100%/71.7%/19.5%) plus a separate, non-scenario `benchmark_incompatibility_check`: the
 mechanical residual-share number is kept (a checkable computation showing exactly how far
 the two high ends overshoot the floor), but it carries no
 `floor_savings_annual_usd`/`electric_cost_increase_usd`/`annual_net_savings_usd`/`payback`
@@ -4386,9 +5106,10 @@ Electric load placement mirrors `heat_pump_conversion.build_hp_load_series` /
 `electric_cost_scenarios` exactly (absorb existing solar first, spill into new grid import
 only once that interval's export is exhausted, re-bill the whole measured year with
 `rates.bill_nem()`, CLAUDE.md §1b) with a different day-weighting
-(`build_wh_load_series`): the floor runs at a roughly constant daily rate, so each real
-calendar day gets an equal share, spread `uniform`, concentrated in `super_off_peak`, or
-concentrated in `on_peak` (the high-cost bracket partner). `super_off_peak` is
+(`build_wh_load_series`): each electric day gets the share of the annual kWh that its
+allocated water-heater therms are of the year's (the schedule above, passed as
+`day_therms`). Within the day the load is spread `uniform`, concentrated in
+`super_off_peak`, or concentrated in `on_peak` (the high-cost bracket partner). `super_off_peak` is
 `rates.period()`'s "sop" code, a HPWH's realistic discretionary-timer placement. The
 scenario is named for the rate period it targets: on this household's EV-TOU-5 tariff sop
 runs 00:00–06:00 plus weekday 10:00–14:00 and weekend 00:00–14:00, mostly overnight and
@@ -4405,12 +5126,12 @@ federal minimum UEF for a residential gas storage water heater (0.60, the low en
 convention `FURNACE_AFUE`'s own comment establishes.
 
 At the headline UEF (3.88), `uniform` distribution, 100%-floor basis: electric cost
-increase **$224.41/yr**, net savings **$135.97/yr**, central-install ($4,200) payback
-**30.9 yr** (20.6 yr low / 58.8 yr high install). At the more conservative 72.3%-share
-basis: net savings $101.57/yr, central payback 41.4 yr. At the 21.2%-share basis: net
-savings $32.25/yr, central payback 130.2 yr. The `super_off_peak` lean is far better on
-the 100% basis ($72.35/yr electric increase, net $288.03/yr) and the `on_peak` lean erases
-savings entirely ($433.20/yr electric increase, net **negative**), the same
+increase **$224.03/yr**, net savings **$136.35/yr**, central-install ($4,200) payback
+**30.8 yr** (20.5 yr low / 58.7 yr high install). At the more conservative 71.7%-share
+basis: net savings $99.13/yr, central payback 42.4 yr. At the 19.5%-share basis: net
+savings $29.35/yr, central payback 143.1 yr. The `super_off_peak` lean is far better on
+the 100% basis ($72.38/yr electric increase, net $288.00/yr) and the `on_peak` lean erases
+savings entirely ($431.14/yr electric increase, net **negative**), the same
 real-interval-billing sensitivity `heat_pump_conversion.py` already established for the
 furnace, now shown for the water heater too. Install-cost bracket ($2,800–$8,000, central
 $4,200) is general contractor-pricing guidance (Angi/Fixr/HomeGuide/hotwater.com, 2026)
@@ -4463,62 +5184,60 @@ figure that could not be verified against a current, fetchable SDG&E tariff PDF,
 unclear whether that figure (if current) would cover a licensed plumber's line
 inspection/pressure test. It is flagged per CLAUDE.md §0, with what would settle it named.
 
-**AC7 — sequencing and two paybacks.** AC1's own $0-fixed-charge finding makes the issue's
-own "credit the release only to the final step" rule trivially satisfied either way
-(crediting $0 to whichever step is last changes nothing), so `sequencing_and_paybacks()`
-orders steps by cost-effectiveness (shorter marginal payback first) instead, and reports
-the final step's own payback both with and without the (zero) credit explicitly, so that
-triviality is checkable. Both figures below are on the pure 100%-water-heater-share basis
-(the share rule above); `not_verified_caveat` points to `water_heater_share_sensitivity`
-for the same figures at the more conservative shares.
+**AC7 — two steps, two illustrative sequences, no installation order.** AC1's
+$0-fixed-charge finding makes the "credit the release only to the final step" rule
+trivially satisfied either way: crediting $0 to whichever step is last changes nothing.
+`sequencing_and_paybacks()` reports each step's standalone payback with and without the
+(zero) credit, for both steps (`final_step_alone_payback.by_final_step`), because neither
+step is established as the final one. `standalone_payback_ranking` lists the two steps by
+standalone simple payback, shorter first. It ranks two annual figures and is not an
+installation order (`standalone_payback_ranking_basis`). All figures below are on the pure
+100%-water-heater-share basis (the share rule above); `not_verified_caveat` points to
+`water_heater_share_sensitivity` for the same figures at the lower shares.
 
-Complete-transition payback carries two corrections, both a direct consequence of fixing
-the tier-pricing direction and both required by CLAUDE.md §9 once found: naively summing
-the water heater's own $135.97/yr and the furnace's own $86.66/yr independently-computed
-marginal savings (plus the $0 release) gives $222.63/yr, but each is computed as if it
-alone were removed from the same original bill and rebilled against the same original
-solar.
+**Four directly priced gas states (`sequencing_and_paybacks.gas_states`).**
+`gas_removal_states()` prices the fixed annual window in four states, all on the one
+allocation and the one series: as billed $922.08, water heater removed $561.70, furnace
+removed $515.22, both removed $174.22 (`gas_charges_usd`). The states hold 341.0, 206.8,
+199.96 and 65.76 therms (`state_therms`). Every gas saving in the artifact is a difference
+between two of them.
 
-*Gas-side correction, at segment level.* Under a convex (tiered) rate, two independent
-single-removal computations both claim credit for the same top-of-ladder (nonbaseline)
-dollars whenever both reach into it; `tier_interaction_overstatement()` quantifies this
-and nets it out (Gas Service component only; the flat Gas Energy Charge/other_fees rates
-have no tier interaction regardless of granularity).
+- An appliance alone is the as-billed state less that appliance's removed state: water
+  heater $360.38/yr, furnace $406.87/yr.
+- Both together is the as-billed state less the both-removed state: $747.86/yr.
+- The final step is the first appliance's removed state less the both-removed state
+  (`final_step_gas_savings_usd`): the furnace after the water heater $387.48/yr, the water
+  heater after the furnace $341.00/yr.
 
-**Why the correction is computed per segment** (issue #20). Both figures it corrects,
-`floor_savings_by_period()` in this file and
-`heat_pump_conversion.gas_savings_by_period()`, price at segment level (issue #109: each
-Gas Service segment's own rate, split at every mid-cycle rate change within a billing
-period), so the correction must too. `bill_periods_gas.csv`'s own period-blended
-`baseline_rate`/`nonbaseline_rate`/`baseline_allowance_therms` columns are a different
-basis: this household's real gas corpus has nine periods with a mid-cycle Gas Service rate
-change (`bill_gas_detail.csv`, e.g. 2025-01-29: 5 days at $1.56901/$1.87417, 27 days at
-$1.61980/$1.91783, two different billed rates inside one statement), so whenever such a
-period fell in the trailing window a period-blended correction subtracted from two
-segment-level figures did not produce a true joint figure. The function computes the same
-F-vs-H interaction per Gas Service segment, reusing `floor_savings_by_period()`'s own
-`_floor_capped_days()` and `heat_pump_conversion.gas_savings_by_period()`'s own
-`_capacity_capped_days()` for the day-level floor/heating allocation, and
-`_segment_day_ranges()` / `_segment_heat_from_days()` / `_segment_real_or_proxy_therms()`,
-all reused directly from `heat_pump_conversion.py`, then summed across segments. (One
-subtlety: the segment's own total therms, `t_s`, is still priced by day-proportion, not
-real daily meter data, even though the heating side's own day-level capacity cap uses real
-data. That is `_floor_segment_total_therms()`'s own established convention, reused here
-for the same reason: the floor's own removed quantity is never exactly zero on any real
-day, so the real-daily path would fail closed on this household's own trailing period
-whose early days precede `gas.csv`'s coverage start, a fail-closed condition heating's own
-H-only real-daily-data usage never triggers, since H is legitimately zero on every day
-outside `gas.csv`'s coverage.) The segment-level fix moved the overstatement from
-**$28.18/yr** (period-blended) to **$28.74/yr** (segment-level) on this household's real
-data, a small divergence confirmed by `test_all_electric_endgame.py`'s own regression
-tests (a hand-worked two-segment synthetic fixture, and an end-to-end real-archive
-comparison against the retired period-level formula, both showing the two bases disagree).
+The final step is therefore two priced states. It is not a standalone figure less an
+overlap that another basis estimates.
+
+*Gas-side interaction.* The two standalone gas savings sum to $767.25/yr, which is
+$19.39/yr more than the joint $747.86/yr (`interaction_usd`,
+`tier_interaction_overstatement_usd`). `interaction_by_charge_type_usd` puts all of it on
+Gas Service: $19.39, against $0.00 for the Gas Energy Charge and $0.00 for other fees.
+Every state prorates its own period read and no state removes more than the billed
+therms, so the two flat charges are additive. The gap comes from the tier ladder alone:
+both standalone savings take the same nonbaseline therms off the top.
+
+*The check is not a tautology (`marginal_slice_check`).* `_marginal_slice_saving()`
+re-derives the joint saving a second way: two sequenced marginal slices per segment, in
+each order, with `_priced_at_top_of_ladder()` for Gas Service and `_flat_segment_cost()`
+for the two flat charges. It checks the tier arithmetic on the same proration. Both orders
+give $747.86. The generator stops unless each agrees with the state difference to half a
+cent. `check_states_match_standalone_figures()` also stops the run unless the states
+reproduce the two published standalone gas savings.
+
+This household's real gas corpus has 12 statements with a mid-cycle Gas Service rate change
+(`bill_gas_detail.csv`, e.g. 2025-01-29: 5 days at $1.56901/$1.87417, 27 days at
+$1.61980/$1.91783), so the states price each segment at its own printed rates. A
+period-blended rate is a different basis.
 
 *Electric-side correction: one joint physical allocation and rebill.*
 `joint_electric_cost_scenario()` sums the furnace and water-heater added-load series
 from their existing placement functions, absorbs solar once, and calls `rates.bill_nem()`
 once. `electric_interaction_overstatement()` compares this joint increase with the two
-independent increases: the current correction is **$0.08/yr**.
+independent increases: the current correction is **$0.07/yr** ($543.95 joint against $224.03 + $319.85).
 
 For monthly bucket net `n`, energy cost is `E*max(n,0) - C*max(-n,0)`, where
 `E = energy()` and `C = credit()`. NBC separately adds `NBC*max(interval_net,0)`.
@@ -4561,86 +5280,307 @@ joint-scenario electric cost on a shape this script's other reads of
 billing purposes does not interact with the panel-level cumulative-headroom check
 `service_headroom_check()` (AC5) already makes for both loads together.
 
-Both corrections are netted out of the headline figure ("one pipeline per package
-figure... never by adding numbers from different models," CLAUDE.md §9). Combined install
-$18,729, combined net savings **$193.81/yr** (naive sum $222.63/yr minus the $28.74/yr
-segment-level gas correction minus the $0.08/yr electric correction), **96.6 yr** payback.
-Final step alone (furnace, the longer-payback step and so ordered last): standalone
-payback **167.7 yr**, identical with and without the credit (the furnace's own figure has
-no interaction term of its own; it is a single-conversion computation). Neither payback
+The combined figure is directly priced ("one pipeline per package figure... never by
+adding numbers from different models," CLAUDE.md §9): the both-removed gas saving less one
+joint electric rebill (`combined_savings_basis`). $747.86 − $543.95 = **$203.91/yr**
+combined net saving, on a combined install of $18,729: **91.8 yr** payback. The naive sum
+of the two standalone net savings is $223.37/yr ($136.35 + $87.02). It exceeds the
+combined figure by $19.46: the $19.39 gas interaction plus the $0.07 electric interaction
+(`standalone_sum_less_corrections_usd` $203.91 is the cross-check).
+
+**Standalone and sequenced paybacks answer different questions.**
+
+- **Standalone** (`final_step_alone_payback.by_final_step`, `savings_basis` "standalone"):
+  the water heater 30.8 yr on $136.35/yr, the furnace **167.0 yr** on $87.02/yr. Each is
+  the step as if it were the only conversion, identical with and without the $0 credit. It
+  is not the payback of a step taken after the other.
+- **Sequenced** (`sequenced_step_paybacks.by_order`, final step `savings_basis`
+  "incremental"): the first step at its standalone saving, the final step at the joint
+  saving minus the first step's saving, so the two step savings add back to the joint
+  result (`step_savings_add_back_to_joint` true).
+
+| Sequence (`sequence_kind` "illustrative") | First step | Final step adds | Final-step payback |
+|---|---|---|---|
+| `water_heater_then_furnace` | water heater, $136.35/yr, 30.8 yr | furnace, $67.56/yr | 215.1 yr ($14,529) |
+| `furnace_then_water_heater` | furnace, $87.02/yr, 167.0 yr | water heater, $116.89/yr | 35.9 yr ($4,200) |
+
+Both sequences sum to $203.91/yr. The $19.46/yr between a step's standalone and
+incremental saving is the two interactions (`interaction_overstatement_usd`). Each step
+carries a `status` of `payback` or `no_payback`; a step with a non-positive saving has a
+null `payback_years`. The two sequences are priced the same way and neither is a chosen or
+preferred sequence (`sequence_note`). The matched basis carries the same block under
+`matched_june2026_basis.sequenced_step_paybacks`; a reader of one basis takes every figure
+from that basis's block.
+
+**The installation order is not determined (`installation_order`).** Every block that
+compares the two steps carries `installation_order` "not_determined" and
+`installation_order_missing_inputs`: the installation dates of the two appliances (the
+length and season of the interval between them), a discount rate for that interval, and
+the decision objective. This holds at every water-heater share, on both install-cost bases
+and on both price bases. The savings here are repeated whole-year figures. Both sequences
+end at the same joint saving and the same combined cost
+(`same_joint_saving_and_combined_install_in_both_sequences` true) and differ only between
+the two installations. What each appliance saves in that interval depends on its dates,
+because the furnace saves in the heating months and the water heater all year.
+`case_summer_interval_reverses_an_annually_dominant_step` holds a dated interval in which
+the step that dominates on annual figures is behind.
+
+`annual_comparison()` states what the annual figures do establish, as facts about annual
+figures: `lower_install_cost_step`, `larger_annual_net_saving_step`, and `annual_dominance`
+("holds" when one step costs no more and saves no less per year than the other and is
+strictly better on one of the two). At the headline 100% share the water heater costs less
+($4,200 against $14,529) and saves more per year ($136.35 against $87.02), so
+`annual_dominance` holds on both price bases. That is not an order. No payback here
 represents a confirmed meter removal: whether a third end use (AC2) remains unpriced and
 unconverted is not determined.
 
-**The sequencing order is checked against the share uncertainty
-`water_heater_share_sensitivity()` (above) establishes** (issue #20). At a low-enough,
-still-plausible share, the water heater's own payback could exceed the furnace's own
-167.7-year standalone payback, reversing the published order, so a single order derived
-from the 100%-water-heater-share basis alone would be unchecked.
-`sequencing_share_robustness()` reuses `sequencing_and_paybacks()` itself to probe the
-order at each of the three named share scenarios above, and bisects for the numeric share
-at which the water heater's own central-install payback first reaches the furnace's own
-167.7-year target (`_crossover_water_heater_share()`, reusing `HPC.payback_and_npv()` and
-a leaner single-scenario version of the water-heater rebill, `_wh_net_savings_at_share()`,
-the same `floor_savings_by_period()` and `build_wh_load_series()` calls
-`wh_electric_cost_scenarios()` already makes, restricted to the one (headline UEF,
-uniform) combination this search needs; `build_wh_load_series()`'s own "uniform"
-allocation is exactly linear in `ann_wh_kwh`, since it has no share-dependent branching at
-all, so it is computed once and scaled per trial share instead of rebuilt on every one of
-the search's own dozens of trials). On this household's real data the published order
-(water heater first) **holds at every one of the three named scenarios** (100%/72.3%/21.2%
-all keep the water heater first) **on the furnace's own standalone install-cost basis**
-(the basis `complete_transition_payback`'s own `combined_install` uses, CLAUDE.md §2), and
-the numeric crossover sits at **16.30% water-heater share** on that basis, below the
-lowest illustrative scenario shown (21.2%), so the order does not flip anywhere this
-report illustrates on that basis, though a lower, unruled-out true share could still flip
-it. The result is wired into `sequencing_and_paybacks()`'s own output as a
-`share_robustness` field (`named_scenarios`, `robust_across_named_scenarios`,
-`crossover_water_heater_share`, `crossover_note`).
+**Price basis: the published figures mix two rate vintages; a matched basis is published
+beside them.** Both `data/heat_pump_conversion.json` and `data/all_electric_endgame.json`
+carry a `price_basis` block.
 
-**The order check runs on both install-cost bases this report publishes for the furnace**
-(issue #20). `heat_pump_conversion.json` and this report's own furnace section also
-publish a marginal-over-AC-replacement basis ($4,098 installed, 47.3-yr payback, the more
-realistic basis for a homeowner already due for an AC replacement, and the one this report
-elsewhere calls more realistic), which `sequencing_share_robustness()`'s own
-`combined_install` does not use, so a claim checked on the standalone basis alone would be
-incomplete about which basis it was checked against. On this household's real data the
-order does not survive on the marginal basis: the 21.2%-share water-heater scenario's own
-130.2-yr payback loses to the 47.3-yr marginal-basis furnace, reversing the order at a
-scenario this report explicitly illustrates, and the marginal-basis crossover sits at
-**62.69% water-heater share**, above the 21.2% scenario but below the 72.3% and 100% scenarios.
-The same check therefore runs twice: `sequencing_share_robustness()` takes an optional
-`furnace_payback_years_marginal` argument and, when supplied, runs the identical named-
-scenario probe and crossover bisection a second time via a factored-out helper
-(`_share_robustness_on_basis()`), returning the result as a separate `marginal_basis`
-field (`furnace_payback_years_basis`, `furnace_payback_years`, `named_scenarios`,
-`robust_across_named_scenarios`, `crossover_water_heater_share`, `crossover_note`).
-`combined_install` itself stays on the standalone basis throughout (CLAUDE.md §2's
-one-basis-per-projection rule); this reversal is a caveat on how far the sequencing
-conclusion generalizes, and the published $193.81/yr combined savings figure stands.
+- `price_basis.published_result` (`single_rate_vintage` false). Electricity is
+  `rates.bill_nem()` at the frozen June 2026 constants. Gas is each historical statement's
+  own printed rates, segment by segment (`data/bill_gas_detail.csv`). The two fuels are at
+  different vintages, so the published net savings and paybacks ($406.87/yr avoided gas,
+  $87.02/yr furnace net, $136.35/yr water-heater net, $203.91/yr combined, 167.0, 47.1 and
+  91.8 yr) are not a one-vintage projection (`CLAUDE.md` §9).
+- `price_basis.matched_june2026_basis` (`single_rate_vintage` true). Electricity is
+  unchanged. Gas uses the rates in force on 2026-06-01, the date the electricity rates
+  took effect: for each charge type, the rate segment of the 2026-06-30 statement whose
+  own service days include that date. The rates are baseline 2.00489, non-baseline 2.37832,
+  gas energy 0.26781, other fees 0.15104 $/therm. They price the same therms, periods and
+  tier positions as the published result (`quantity_basis`).
+
+**How the matched gas rates are selected (`gas_statement_selection`,
+`gas_rate_source_rows`).** The script does not type the statement.
+`select_matched_gas_statement()` picks it by service coverage of the date the electricity
+rates took effect. That date is the typed constant `rates.RATES_EFFECTIVE_DATE`
+(`datetime.date(2026, 6, 1)`); `electricity_rate_effective_date()` stops the run unless
+the value is exactly a `datetime.date`. No docstring is parsed, so the selection also runs
+under `python -OO`. The statement issue date plays no part, because another household on
+a different billing cycle covers the same tariff month under a different issue date.
+
+1. The script takes the one gas statement whose printed service period contains the rate
+   date (`matched_by` "service_period_contains_rate_date"). Here that is the 2026-06-30
+   statement, service period 2026-05-29 to 2026-06-26.
+2. Inside that statement, for each charge type, `matched_gas_rate_basis()` takes the
+   segment whose own service days include the rate date (`_segment_covering()`). Gas
+   Service and the Gas Energy Charge carry day counts. A Public Purpose Programs / State
+   Regulatory Fee line that splits carries therm counts. It takes the day ranges of a
+   day-based charge type only when the segment counts agree and its printed therm
+   quantities reproduce the day-count proration of those ranges (above); otherwise the
+   matched basis is `unavailable`. On the selected statement the fee line does not split. `gas_rate_source_rows` records each
+   chosen segment with its service dates. Here the Gas Service segment starts on
+   2026-05-29 and the Gas Energy Charge segment starts on 2026-06-01; both end on
+   2026-06-26.
+3. There is no fallback. A statement that ended before the rate date is never selected,
+   however close: its rates belong to another service period. The matched basis is then
+   `unavailable`, and the `reason` names the latest earlier statement and says that its
+   rates are not used.
+
+The matched block carries one of three `status` values, in both artifacts
+(`price_basis.matched_june2026_basis.status`, and the top-level
+`matched_june2026_basis.status` of the endgame artifact).
+
+- `available`: one statement qualifies and prints all four rates. This household has this
+  status.
+- `unavailable`, with a `reason`: no statement's service period contains the rate date,
+  more than one does, the selected statement lacks a charge type, its segment day counts
+  do not locate the date, or the covering segment prints no value for a rate. The script
+  does not price a missing rate as zero and does not borrow it from another segment or
+  another statement. The published-basis
+  result does not depend on the matched block, so the generator still completes.
+- `not_applicable`: the household has no gas service. The no-gas artifact is
+  `{"applicable": false, "reason": ..., "price_basis": {"matched_june2026_basis":
+  {"status": "not_applicable", ...}}}`.
+
+The endgame script stops when the status in `heat_pump_conversion.json` differs from the
+status that `bill_gas_detail.csv` gives now. Run `heat_pump_conversion.py` first.
+
+| Figure | Published basis | Matched June 2026 basis |
+|---|---|---|
+| Furnace avoided gas | $406.87/yr | $379.86/yr |
+| Furnace realized gas rate | $2.8845/therm | $2.6932/therm |
+| Furnace net saving, COP 2.8 | +$7.00/yr | −$20.01/yr |
+| Furnace net saving, COP 3.5 | +$87.02/yr | +$60.01/yr |
+| Furnace net saving, COP 4.2 | +$140.35/yr | +$113.34/yr |
+| Furnace payback, COP 3.5, standalone | 167.0 yr | 242.1 yr |
+| Furnace payback, COP 3.5, marginal over AC replacement | 47.1 yr | 68.3 yr |
+| Furnace payback, COP 4.2, standalone | 103.5 yr | 128.2 yr |
+| Furnace payback, COP 4.2, marginal over AC replacement | 29.2 yr | 36.2 yr |
+| Water-heater avoided gas (100% share) | $360.38/yr | $347.61/yr |
+| Water-heater net saving (headline UEF, 100% share) | $136.35/yr | $123.58/yr |
+| Water-heater payback, central install | 30.8 yr | 34.0 yr |
+| Gas charges, as-billed state | $922.08/yr | $866.83/yr |
+| Joint gas saving, both removed | $747.86/yr | $707.44/yr |
+| Naive sum of the two net savings | $223.37/yr | $183.59/yr |
+| Gas interaction (Gas Service tier ladder) | $19.39/yr | $20.04/yr |
+| Combined net saving | $203.91/yr | $163.49/yr |
+| Complete-transition payback | 91.8 yr | 114.6 yr |
+| Furnace saving as the final step, after the water heater | $67.56/yr | $39.91/yr |
+| Furnace payback as the final step | 215.1 yr | 364.0 yr |
+| Water-heater saving as the final step, after the furnace | $116.89/yr | $103.48/yr |
+| Water-heater payback as the final step | 35.9 yr | 40.6 yr |
+
+All uniform-schedule furnace rows are uniform heating; the schedule cases are below. The
+final-step rows are the two illustrative sequences, not an order.
+
+The matched basis lowers every furnace net saving by $27.01/yr. At COP 2.8 on the uniform
+schedule the sign changes (`net_savings_sign_changes_vs_published_basis` true) and there
+is no payback. The standalone payback ranking does not change
+(`standalone_payback_ranking_changes_vs_published_basis` false). The keys are
+`gas_savings_annual_usd_matched_june2026_basis`, `payback_matched_june2026_basis.<cop>`,
+`payback_by_schedule_case_matched_june2026_basis` and
+`shortest_payback_over_all_published_cases_matched_june2026_basis`
+in the heat-pump artifact, and `matched_june2026_basis` in the endgame artifact. The
+endgame's matched block covers the headline scenario only (`scope`); the share sensitivity,
+share robustness and reconciliation sections stay on the published basis.
+
+Limitation (`price_basis.matched_june2026_basis.limitation`): the matched basis is not a
+forecast of winter gas prices. The Gas Energy Charge reprices within most billing cycles
+in this corpus, and this basis applies one observed June 2026 value to therms burned
+mostly in winter. Which basis better predicts a future year is not determined; a dated
+winter gas tariff on the same vintage as the electric rates would settle it.
+
+**Furnace payback on every schedule case (`payback_by_schedule_case`,
+`schedule_case_paybacks()`).** The heat-pump artifact publishes, per COP, the payback on
+each of the three schedule cases it rebills (`uniform`: each heating day's kWh spread
+evenly across that day; `off_peak`: in that day's super-off-peak intervals; `on_peak`: in
+that day's on-peak intervals), on both install-cost bases and both price bases. Each entry
+carries `status` (`payback` or `no_payback`) and `within_useful_life` against the study's
+15-year horizon (`npv_horizon_years`). The household's actual heating schedule is not
+determined, so no case is the expected one.
+
+Published price basis, simple payback in years (standalone $14,529 / over AC replacement
+$4,098), with the annual net saving:
+
+| COP | Uniform | Super-off-peak | On-peak |
+|---|---|---|---|
+| 2.8 | $7.00: 2,075.6 / 585.4 | $268.64: 54.1 / 15.3 | −$295.03: no payback |
+| 3.5 | $87.02: 167.0 / 47.1 | $296.33: 49.0 / 13.8 | −$154.61: no payback |
+| 4.2 | $140.35: 103.5 / 29.2 | $314.78: 46.2 / 13.0 | −$61.01: no payback |
+
+`shortest_payback_over_all_published_cases` reads all nine cases per cost basis. On the
+over-AC-replacement cost the shortest is 13.0 yr (COP 4.2, super-off-peak), and two cases
+fall within 15 years (13.0 and 13.8 yr; `cases_within_useful_life`). The shortest
+uniform-schedule case is 29.2 yr (`shortest_uniform_schedule`), outside 15 years. On the
+standalone cost the shortest is 46.2 yr and no case falls within 15 years. Three cases, all
+on-peak, have no payback (`cases_with_no_payback`). On the matched basis the over-AC
+shortest is 14.2 yr (COP 4.2, super-off-peak), the one case within 15 years; COP 3.5 and
+2.8 on that schedule are 15.2 and 17.0 yr; four cases have no payback (the three on-peak
+cases and COP 2.8 uniform); the standalone shortest is 50.5 yr. A simple payback within 15
+years and a negative discounted NPV can hold together; the artifact carries both.
+
+**The standalone payback ranking is checked against the share uncertainty that
+`water_heater_share_sensitivity()` (above) establishes.**
+`sequencing_share_robustness()` probes each of the three named share scenarios and
+compares the water heater's central-install standalone payback with the furnace's payback
+across shares (`_crossover_water_heater_share()`, reusing `HPC.payback_and_npv()` and
+`_wh_net_savings_at_share()`, a single-scenario version of the water-heater rebill at the
+headline UEF and the uniform placement). The result is the `share_robustness` field of
+`sequencing_and_paybacks`.
+
+**The crossover has five explicit outcomes (`crossover_outcome`).** A reader takes
+`crossover_outcome` first and `crossover_water_heater_share` second. The outcome is one of
+`crossing_at_share`, `no_crossing_water_heater_shorter_at_every_share`,
+`no_crossing_furnace_shorter_at_every_share`, `endpoint_tie`, and `no_finite_payback` (with
+`crossover_no_finite_payback_for` naming the appliance). A null share never stands for one
+of them, and a finite payback compared with a missing one does not raise. The search runs
+over shares from 0.0001 to 1 (`crossover_searched_shares`). Each block also carries
+`crossover_kind` "standalone_payback_crossover" and
+`crossover_establishes_installation_order` false: a crossover is the share at which two
+standalone simple paybacks are equal. It does not say which appliance to install first.
+
+- Against the furnace's **167.0-year standalone** payback ($14,529 installed), the outcome
+  is `crossing_at_share` at **16.6% water-heater share** (`crossover_water_heater_share`
+  0.1663), below the lowest illustrated scenario (19.5%). The standalone payback ranking is
+  the same at all three named scenarios
+  (`standalone_payback_ranking_same_across_named_scenarios` true): water heater 30.8, 42.4
+  and 143.1 yr.
+- Against the furnace's **47.1-year marginal-over-AC-replacement** payback ($4,098
+  installed), reported as `marginal_basis`, the outcome is `crossing_at_share` at **64.0%
+  water-heater share** (0.6404), between the 19.5% and 71.7% scenarios. The ranking differs
+  across the named scenarios on this basis.
+
+**Per scenario: annual facts, and no order.** Each named scenario carries
+`standalone_payback_ranking`, `lower_install_cost_step`, `larger_annual_net_saving_step`,
+`annual_dominance`, `step_with_lower_cost_and_larger_annual_saving`, and
+`installation_order` "not_determined" with its missing inputs. The furnace saves
+$87.02/yr in every row.
+
+| Water-heater share | Furnace at $14,529 (standalone): annual dominance | Furnace at $4,098 (over AC replacement): annual dominance |
+|---|---|---|
+| 100% ($136.35/yr) | holds, water heater | does not hold |
+| 71.7% ($99.13/yr) | holds, water heater | does not hold |
+| 19.5% ($29.35/yr) | does not hold | holds, furnace |
+
+At 19.5% on the standalone basis the water heater ranks first by payback (143.1 yr against
+167.0 yr) and costs less, but it saves $29.35/yr against the furnace's $87.02/yr. At 100%
+and 71.7% on the over-AC basis the water heater saves more but costs more ($4,200 against
+$4,098). In all six cells the installation order is not determined: an annual dominance
+is a fact about repeated whole-year figures, and the order depends on the installation
+dates, the discount rate and the objective. The true share is not verified and can sit
+below 19.5% (above). `combined_install` stays on the standalone basis throughout
+(CLAUDE.md §2); the published-basis combined saving is $203.91/yr and the matched-basis
+one is $163.49/yr.
+
+**Gas usage by period kind (`gas_usage_by_period_kind`).** A statement period and a
+calendar month are different period kinds, and the artifact publishes them under separate
+keys. `statement_period_therms` (source `data/bill_periods_gas.csv`, the fixed annual
+statements) gives 341.0 therms and $922.34 billed; the highest statement is 72 therms
+($203.25, statement date 2026-01-29), the second highest 61 therms ($170.88), the lowest
+9 therms ($22.94). `calendar_month_meter_therms` (source `data/gas_monthly_therms.csv`,
+daily meter readings by calendar month) gives 342.6 therms over 11 complete months and two
+partial ones (2025-07, 2026-07); the highest complete month is 2025-12 at 67.0 therms, the
+second highest 2026-01 at 65.9, the lowest 2026-06 at 12.2. Statement dollars belong with
+statement therms (`note`).
 
 **AC8 — reconciliation.** The furnace figures are cited directly from
 `heat_pump_conversion.json` without recomputation, so they agree exactly by construction.
 The water heater figure (100%-share basis) is compared against
 `extended_results.json -> gas_decomposition`'s own older `hpwh_saving_yr` ($205/yr, a flat
 "midday solar timer" rate estimate): this script's own real-interval-billed net savings
-($135.97/yr at the headline UEF/uniform basis) is $69.03/yr lower, as expected, since the
-two price the same conversion by different methods, one at this repo's own real-interval
-rigor and one at a flat-rate proxy. A third reconciliation: `heat_pump_conversion.py`'s
-own module docstring already documents that its day-level capacity cap excludes 59.81
-therms/yr of HDD-regression heating signal it cannot pin to a specific real day (205 raw
-vs. 145.19 reconciled); this script puts a dollar figure on that gap (**$174.45/yr**,
-trailing-12 billed total minus this script's own floor savings minus
-`heat_pump_conversion.json`'s own heating savings, plus the $28.74/yr segment-level
-`tier_interaction_overstatement_usd` from AC3/AC4 above). That addition matters (issue
-#20): `floor_savings_usd` and `heating_savings_usd` are each an independently-computed
-marginal gas saving (the correct basis for "this step alone," per AC3's own docstring), so
-naively subtracting both from the billed total double-subtracts the same shared
-nonbaseline-tier dollars `tier_interaction_overstatement()` already prices, the identical
-correction `complete_transition_payback` applies to its own combined savings above. Adding
-the overstatement back turns the naive, double-subtracted residual into the true
-unattributed gap (billed total minus the joint gas savings from removing both). The
-corrected figure is credited to neither conversion step, matching
-`heat_pump_conversion.py`'s own conservative treatment of the underlying therms.
+($136.35/yr at the headline UEF/uniform basis) is $68.65/yr lower (`gap_usd` −68.65).
+
+The two estimates do not price the same conversion (`gap_note`,
+`old_estimate_assumptions`, `new_estimate_assumptions`):
+
+- The flat estimate converts 80% of the regression's non-heating floor
+  (`floor_share_converted` 0.8), treats every therm of gas input as delivered heat (gas
+  water-heater efficiency 1.0), and uses a heat-pump COP of 3.5. It prices gas at one flat
+  rate per therm and the replacement electricity at one flat midday value per kWh.
+- The interval estimate converts the whole floor the statements hold (134.20 therms,
+  `floor_share_converted` 1.0) at a gas water-heater efficiency of 0.6 and a heat-pump UEF
+  of 3.88. It prices gas at each statement's printed tiered rates and re-bills the added
+  load on 15-minute intervals under a uniform schedule.
+
+No matched calculation moves from one estimate to the other one input at a time, so the
+$68.65 difference is not decomposed into floor share, efficiency, schedule and price
+(`difference_decomposed` false). Within the interval estimate alone,
+`water_heater_conversion.electric_cost_by_scenario.central_3.88` is the schedule-only
+comparison: its `uniform`, `super_off_peak` and `on_peak` cases share one UEF (3.88). The
+table's other UEF keys (`low_3.5`, `high_4.0`) change the efficiency as well.
+
+Two further quantities are published separately and are not the same thing.
+
+- `printed_charges_less_modeled_joint_saving`: `residual_usd` **$174.48/yr** is the
+  statements' printed charges less the modeled joint gas saving ($922.34 − $747.86,
+  `printed_less_modeled_residual()`). Its two components are the gas that the both-removed
+  state still bills ($174.22) and the difference between the printed charges and the
+  modeled as-billed state ($0.26). It is a residual between printed and modeled
+  quantities. It is not the value of heating therms that the allocation does not place.
+- `regression_heating_therms_not_allocated`: the HDD regression's annual heating estimate
+  is 205 therms and the allocation places 141.05 on statements, so 63.95 therms/yr are not
+  allocated. The quantity has two parts.
+  `of_which_placed_on_no_statement_therms_yr` is 59.80: the regression's estimate less the
+  day-level capacity-capped heating. The cap holds each day's heating to that day's metered
+  therms less the daily floor, and the therms it rejects reach no statement.
+  `of_which_clipped_to_billed_therms_yr` is 4.15: capped heating that exceeds the billed
+  therms its statement has left after the floor. It is clipped on the statements dated
+  2025-10-29, 2026-04-30, 2026-06-01 and 2026-06-30 (`clipped_statements`), whose billed
+  therms are all allocated already, so this allocation establishes no further avoided
+  charge for it. Neither part is credited to a conversion step, and `usd` is
+  "not_determined" for both.
 
 **Reproduction.** `all_electric_endgame.json` is written directly to `data/` (repo-root
 discovery via `heat_pump_conversion.ROOT`, atomic tmp-then-replace, the same convention
@@ -4657,8 +5597,10 @@ solar export (48.0 kWh across a 10-day window) are shown to jointly claim only t
 48.0 kWh once while their dollar increases remain additive. A second fixture starts
 at -0.75 kWh interval net and adds 0.5 kWh per load: its independently derived gap is
 `sum(0.25 * (energy - credit + NBC)) = $11.8272` across 960 intervals. This case fails
-if joint cost is replaced by the independent sum. The reconciliation's own `unattributed_usd` correction (checked end-to-end
-against the real archive: `naive + tier_interaction_overstatement_usd`); a naming/mask
+if joint cost is replaced by the independent sum. The printed-less-modeled residual has a hand calculation
+(`case_printed_less_modeled_residual_hand_calc`) and a real-archive case that also covers
+the allocation and the two period kinds
+(`case_real_archive_residual_allocation_and_period_kinds`); a naming/mask
 check on `build_wh_load_series`'s sop-targeting scenario (`super_off_peak`, confirmed to
 place load only in `p == "sop"` intervals); `water_heater_share_sensitivity()` reporting
 exactly three scenarios plus a non-priced `benchmark_incompatibility_check`;
@@ -4666,7 +5608,25 @@ exactly three scenarios plus a non-priced `benchmark_incompatibility_check`;
 monkeypatched, deterministic net-savings functions so its logic is tested independent of
 the real archive; and `tier_interaction_overstatement()`'s segment-level rewrite checked
 against a hand-worked two-segment fixture and against an end-to-end reconstruction of the
-retired period-level formula on the real archive, both showing the two bases diverge. Each case that guards a fix was verified by reverting that fix, confirming the case fails, then re-applying it. Real-archive cases (end-to-end `build()`, byte-identical regeneration) are
+retired period-level formula on the real archive, both showing the two bases diverge. The
+one-series rule has its own cases: a tier ladder where a joint saving priced from two
+series differs from the saving on one series
+(`case_reviewers_ladder_joint_saving_is_priced_on_one_series`,
+`case_states_on_two_series_cannot_be_combined`); the final step as the difference of two
+priced states on the real archive; each price basis carrying its own final-step device and
+figures; the five crossover outcomes, including a missing payback that does not raise
+(`case_crossover_outcome_*`); a payback ranking that does not become an order
+(`case_share_robustness_separates_the_payback_ranking_from_the_order`); and a dated summer
+interval that reverses an annually dominant step
+(`case_summer_interval_reverses_an_annually_dominant_step`).
+`test_heat_pump_conversion.py` covers the segment totals as the statement proration and
+not the daily meter sum, the tier position that follows the billed segment total, the
+counterfactual read prorated like the original read (the two-day $15 example), a flat-rate
+saving that does not depend on segment boundaries, an allocation that never places more
+therms than the statement billed, clipped heating as the same therms for gas and
+electricity, a split fee that equal segment counts do not date, the nine schedule cases by
+hand, the typed rate date, selection with docstrings stripped, selection by the covering
+segment, and the absence of a fallback to an earlier cycle. Each case that guards a fix was verified by reverting that fix, confirming the case fails, then re-applying it. Real-archive cases (end-to-end `build()`, byte-identical regeneration) are
 gated behind `SkipCase`.
 
 ### 3.30 `analysis/dry_run.py` — what would this generator change? (tooling; owns no artifact)
@@ -4864,15 +5824,15 @@ estimate cannot know.
 
 **The value, and why it is what it is.** Both years go through `rates.bill_nem_monthly()`
 (monthly per-period NEM 2.0 netting, NBC on positive physical interval net, BSC per day) at constant current
-rates, and `per_added_kw.bill_delta_usd_yr` is the difference: $482.54/yr for 1,637.7
-added kWh, 29.46¢ per added kWh, labelled modeled. A settlement decomposition is computed
+rates, and `per_added_kw.bill_delta_usd_yr` is the difference: $481.36/yr for 1,637.7
+added kWh, 29.39¢ per added kWh, labelled modeled. A settlement decomposition is computed
 independently from the tariff's own pieces and must reproduce the engine's delta to the
 cent, so the artifact can say why: in a (month, season, period) bucket the increment lowers
 the net by its whole amount, offset and export alike; while the bucket stays net-positive
 that kWh is worth `rates.energy()` (it cancels an import at the retail rate), the part that
 pushes a bucket below zero settles at `rates.credit()`, and NBC is saved only on the kWh
 that displaced a gross import. On this household 1,555.5 kWh net inside still-net-positive
-buckets, 82.2 kWh run three winter off-peak buckets to surplus, and $5.42 is NBC. That is
+buckets, 82.2 kWh run three winter off-peak buckets to surplus, and $4.23 is NBC. That is
 also the export-crediting note the figure carries: an added kWh that leaves the meter is
 credited the way the bills credit it, not at an unconditional `credit()` call.
 
@@ -4892,20 +5852,35 @@ Degradation: the added kW produces at the measured array's own specific yield in
 measured year, with no first-year uplift and no degradation adjustment, because nothing
 committed measures either. Rates: constant current rates, the same vintage as every other
 modeled figure; the bills the engine is validated against were partly on older tariffs.
-NEM 2.0: the value applies to an expansion inside the growth cap, which keeps that status.
+NEM 2.0: the value is that of a kW billed under NEM 2.0 netting. Whether this household
+can add it under its existing tariff treatment is not determined (`verdict_check`, below).
 
 **The payback is not a figure this repo publishes.** Retrofit dollars per watt is a fact
 about a local installer market on a date, which nothing here collects. The artifact carries
-a $/W ladder (`payback_sensitivity`, $2.00 to $4.00/W, 4.1 to 8.3 years on this value)
+a $/W ladder (`payback_sensitivity`, $2.00 to $4.00/W, 4.2 to 8.3 years on this value)
 labelled as an assumption at every rung, and `EXPANSION_PAYBACK_YEARS` stays a
 `report_tokens.KNOWN_GAPS` entry whose reason now names the artifact as the yield half and
 the uncollected $/W as what still blocks it.
 
-**The §8 verdict, re-checked.** `verdict_check` restates the growth cap (the greater of
-10% of DC nameplate or 1 kW, Schedule NEM Special Condition 7(b): 1.005 kW here, so the
-priced kW sits inside it) and compares the derived value with the grandfathering bracket
-in `data/nem3_grandfathering.json`: $2,106.33 to $2,458.39/yr is 4.4 to 5.1 times what
-the permitted kW earns. The "no" does not move.
+**What `verdict_check` does and does not establish.** The tariff rule (`tariff_rule`) is
+NEM-ST Special Condition 9(b), sheet 27, effective February 14, 2024: growth by the greater
+of 10% of the ORIGINAL interconnected nameplate capacity or 1 kW, subject to annual onsite
+load (`research/sb868-portable-solar-storage.md` §4). The only capacity input in this repo
+is today's DC nameplate, which establishes neither the original capacity nor earlier
+additions. Three fields are therefore "not_determined": `remaining_expansion_headroom`,
+`added_kw_within_remaining_allowance`, and `loss_of_existing_tariff_treatment_if_exceeded`.
+`inputs_that_would_settle_it` lists four: the original interconnected capacity and the
+utility's capacity method, every addition since interconnection, annual onsite load as the
+utility applies it, and the proposed connection route.
+
+`conditional_allowance` is arithmetic under three stated assumptions (today's DC nameplate
+equals the original capacity, no addition since, the onsite-load limit does not bind): 1.005
+kW. Its `status` is "conditional arithmetic, not a finding about this household".
+`nem2_status_value_usd_yr` repeats the modeled, pre-settlement range from
+`data/nem3_grandfathering.json`, $2,106.33 to $2,458.39/yr.
+`grandfathering_over_added_kw_value` (4.4 to 5.1) divides that range by the modeled value
+of the priced kW. It is a ratio of two modeled figures. It is not an amount that this
+addition puts at risk, and it supports no purchase verdict on its own.
 
 **Fail-closed behaviour.** The run stops, writing nothing, on a missing `household.yaml`
 (through `household.py`), a missing or non-positive nameplate, a fractional or zero
@@ -4923,19 +5898,20 @@ atomically. Two runs are byte-identical (sha256), which
 is not linear in the increment. `MARGINAL_KW_GRANDFATHERING_MULTIPLE` recomputes the
 `verdict_check` ratio from `data/nem3_grandfathering.json` and the bill delta and refuses
 the artifact if its own copy has drifted. §8 publishes the four in one place, in the
-sentence that follows the export-valuation range, with a `modeled` pill and the cap
-clause; `test_report_consistency.py`'s §8 pins hold that sentence to the artifact and
+sentence that follows the export-valuation range, with a `modeled` pill and the
+not-determined headroom clause; `test_report_consistency.py`'s §8 pins hold that sentence to the artifact and
 refuse any other sentence that attaches a price to added capacity.
 
-**Tests.** `analysis/test_marginal_capacity_value.py` (13 cases): synthetic frames prove the
+**Tests.** `analysis/test_marginal_capacity_value.py` (14 cases): synthetic frames prove the
 value is the bill delta and that no cell of the price map times the added kWh reproduces it
 where a bucket changes sign; the decomposition is reconciled against the engine on frames
 where a bucket stays positive, starts negative, and flips; placement is import-first with
 energy conserved; each hour's increment lands on its own quarter-hours and DST days carry
 none; the fixed ceiling clips only hours whose scaled energy exceeds it; the clipping case
 follows the intake's counts and refuses malformed ones; a rising bill is refused; the
-payback ladder is labelled an assumption and refuses to divide by nothing; the committed
-artifact is internally consistent; the generator fails closed without `private/`; and, with
+payback ladder is labelled an assumption and refuses to divide by nothing; `verdict_check`
+does not determine headroom from today's nameplate, and the committed artifact states no
+headroom; the committed artifact is internally consistent; the generator fails closed without `private/`; and, with
 the archive, two runs reproduce the committed bytes. Not verified end to end in CI (§6.7's
 second tier): it needs both SAM exports and the raw Green Button file, and its tie-out
 against the committed real-year `meter_derived` column would reject any synthetic year.
@@ -4945,8 +5921,14 @@ against the committed real-year `meter_derived` column would reject any syntheti
 
 This study models prospective hardware. The household owns no battery. Every Powerwall
 case is hypothetical. The study uses the measured 2025-07-24 through 2026-07-23 meter
-window and frozen June 2026 rates. Original NEM hardware savings are model bill differences
-from the post-free-fix baseline at those same rates. They exclude the separate free-behavior saving.
+window and frozen June 2026 rates. Original NEM hardware savings are differences between
+modeled annual balances before settlement, taken from the post-free-fix baseline at those
+same rates. They exclude the separate free-behavior saving. The post-fix rows read the
+import and export channels of `battery_dispatch_policies.free_fix_channels()`: shifted
+load first reduces the export recorded in its destination interval (§3.8), so no interval
+carries the shifted load as import beside the surplus that the load consumes. The
+generator stops when the routed export exceeds the recorded export or when the routing
+changes an interval net.
 The schema-version-3 artifact includes joint home/balcony cases. Its NBT sensitivity below uses signed cost ledgers and matched behavior baselines.
 Equipment, circuit, export-settlement, and legal evidence appears in
 [`research/sb868-portable-solar-storage.md`](research/sb868-portable-solar-storage.md).
@@ -4956,7 +5938,8 @@ These exploratory results do not establish lawful grid-parallel operation or a p
 and `samB.csv` in its working directory, plus `private/household.yaml`. It uses
 `behavior_rebuild.load()` and `battery_dispatch_policies.free_fix_shift()` without a
 separate TOU calendar. Added PV uses §3.31's production derivation, DC nameplate,
-three-way tie-out, and independent monitoring reconciliation. Both DST transition days
+three-way tie-out, and reconciliation with the production CT's record (the separate
+acquisition of that record is not established). Both DST transition days
 carry zero added PV. Every meter row represents 0.25 elapsed hours.
 
 `dispatch()` preserves gross import and export channels. It accounts separately for
@@ -5066,7 +6049,7 @@ Payback points copy `financial_sensitivities.incremental_complete_cost_sensitivi
 Its assumed complete incremental costs are $1,000, $2,500, $5,000, and $7,500.
 Those costs cover only the named addition, including its connection and installation;
 they exclude home storage already present in the starting case. Simple payback divides
-that cost by the purchase's own first-year bill saving. Free behavior savings never
+that cost by the purchase's own first-year modeled saving. Free behavior savings never
 enter that denominator. The projection preserves negative savings and null paybacks.
 No-extra-credit and hypothetical-credit curves are separate assumptions, rather than
 confidence bounds. Actual complete cost and actual payback remain undetermined.
@@ -5522,12 +6505,18 @@ same way from `extended_results.json` and `carbon_fullyear_results.json`. After 
 check the generated `D` block and prose numbers, then search the HTML for the old figures
 (`CLAUDE.md` §3).
 
-**Report structure conventions (preserve on regeneration; specs in `CLAUDE.md` §§9–11).**
+**Report structure conventions (preserve on regeneration; specs in `CLAUDE.md` §9 and `REPORT-REQUIREMENTS.md` §§10–11).**
 
-- **One rate vintage per projection:** the §7 package cards state projected bills **at
-  constant 6/1/2026 rates**: LOW ~$3,700/yr (~$307/mo), MID ~$1,302/yr (~$109/mo) vs the
-  ~$4,901/yr no-change model baseline, never against the $3,282 actual (billed largely on
-  2025 tariffs), which is noted as non-comparable.
+- **One rate vintage per projection:** the §7 package cards state each package's modeled
+  annual balance before settlement **at constant 6/1/2026 rates**
+  (`data/package_results.json → packages.*.projected_bill_current_rates_yr`): LOW $3,679,
+  MID $1,302, HIGH $1,083, against the $4,901 no-change model baseline, never against the
+  $3,282 actual (service 2025-06-27 to 2026-06-26, billed at each period's own rates),
+  which is noted as non-comparable. These
+  are sums of signed monthly balances. The artifact's `quantity_label` states that none is
+  a payable bill, that no annual true-up, credit forfeiture or minimum charge is applied,
+  and that the settled amount is not determined. The cards must not print a per-month
+  bill: a twelfth of a pre-settlement balance is not a monthly payment.
 - **Confidence labels:** inline pills tag claims as `measured`
   (meters/bills/checked source records), `modeled` (stated model assumptions at current rates), or
   `estimated` (rate index, single cleaning event, cited external program terms). §§1–10
@@ -5544,8 +6533,10 @@ check the generated `D` block and prose numbers, then search the HTML for the ol
   gives purchase actions. Stable `sN` anchors remain. The matched hardware screen
   precedes recommendations; each purchase keeps its own saving, complete cost, and limits.
 - **Provenance note:** the closing small-print of §14 (and the equivalent README
-  blockquote) carries the required "How this report was produced" statement: generation,
-  independent review, adversarial review, rework. It must survive every regeneration.
+  blockquote) carries the required "How this report was produced" statement. It is one
+  neutral statement with no tool or model name; a review or re-work clause appears only
+  when it is true for the run (`REPORT-REQUIREMENTS.md` §11). It must survive every
+  regeneration.
 
 ### 5.1 The Version row (`analysis/stamp_report_version.py`, issue #251)
 
@@ -5594,7 +6585,7 @@ row directly after Window, `<span class="meta-v" id="report-version">YYYY-MM-DD 
 
 ### 5.2 Prose-block length (`analysis/prose_blocks.py`, issue #255)
 
-CLAUDE.md §10 caps a paragraph of running prose at about 800 characters. The cap had no
+REPORT-REQUIREMENTS.md §10 caps a paragraph of running prose at about 800 characters. The cap had no
 instrument, and an audit found 46 blocks over it, the longest near 3,800 characters.
 `prose_blocks.py` is the instrument. It parses a page with the standard library's
 `html.parser`, returns every running-prose block with its source line and visible-text
@@ -5653,7 +6644,7 @@ gate that keeps them gone.
   because §5.2's 4-word floor exists for the 800-character cap, which a three-word card
   cannot break, while a three-word card can shout a word as loudly as a paragraph.
   Headings are in for the same reason, with one exception: the em-dash metric alone skips
-  them, because CLAUDE.md §10 makes a heading verdict part of the design language, the
+  them, because REPORT-REQUIREMENTS.md §10 makes a heading verdict part of the design language, the
   same as a day-band label or a table cell, so an em dash there is a typographic separator
   the template asks for. That exemption is about dashes; an ALL-CAPS word, an intensifier
   or an `"X, not Y"` tail in a heading is the same habit it is in a paragraph and is
@@ -5703,7 +6694,7 @@ gate that keeps them gone.
   default measures all three tiers, so an ordinary run always checks it.
 - **The thresholds and their provenance.** Em dashes ≤ 3.0 per 1,000 words and ALL-CAPS =
   0 are the acceptance criteria of issue #252; `"X, not Y"` ≤ 1.5 per 1,000 words and
-  intensifiers = 0 are those of issue #253; the 800-character block cap is CLAUDE.md §10
+  intensifiers = 0 are those of issue #253; the 800-character block cap is REPORT-REQUIREMENTS.md §10
   by way of issue #255. They are ceilings, and the committed page sits under every one:
   the basic tier reads 0.1 em dashes per 1,000 non-heading words and 0.2 tails per 1,000
   words over 8,208 words, the advanced tier 0.1 and 1.1 over 15,343 words, and both carry
@@ -5765,33 +6756,47 @@ lose regardless).
 a 27-day gap; the October 2025 statement closed it, giving a complete 365-day actual of
 **$3,282/yr** (12 statements, 13 billing periods; see `data/electric_bill_summary.csv`,
 whose `days` column sums to 365 and whose delivery+generation columns sum to $3,282.22).
-The interval model said $4,861; proper monthly per-TOU-period netting with NBC on positive physical interval net (`billing_model_nem.py`) gives **$4,901**, so the netting method itself agrees to
-~0.5% and is not the source of the gap. The model prices the *entire* year at current
-6/1/2026 rates, while the bills were mostly rendered on cheaper 2025 tariffs, which makes
-rate vintage the obvious candidate for the ~$1,622 gap. Issue #3 measured that on two
-matched periods and found delivery price level barely moved while its shape rotated hard;
-§3.27 (`analysis/reprice_by_vintage.py`, issue #30) measures it over all 13 billing
+The table-rate plan script (§3.2) gives $4,881.73 for EV-TOU-5 with CEA generation
+(`data/plan_results.csv`). Monthly per-TOU-period netting with NBC on positive physical
+interval net (`billing_model_nem.py`) gives **$4,901.38**. The two totals differ by $19.65
+(0.4%), against a model-to-bill gap of $1,619.16, so the choice between these two billing
+methods is not the source of the gap. The 0.4% combines four differences (netting method,
+NBC basis, rate basis, holiday convention); no committed script separates them. The model
+prices the *entire* year at current 6/1/2026 rates, while the statements span earlier
+tariffs, so rate vintage is one candidate for the gap. It is not the measured driver.
+Issue #3 measured it on two matched periods and found delivery price level barely moved
+while its shape rotated hard; §3.27 (`analysis/reprice_by_vintage.py`, issue #30) measures it over all 13 billing
 periods, against the actual UDC delivery tariff in force each period and the real fixed
-charge, cleanly separated from CEA generation.
+charge, separated from CEA generation. The driver of the gap is not determined.
 
-The result: rate vintage (delivery + fixed charge) explains **-$73 of the sourced gap
-(about 4.5%)**, small, and consistent with issue #3's finding at the scale of the whole
-year, for the portion `rates_history.py` can price. This is a measured floor: 1,168.3 kWh
-across 247 days of off-peak delivery has no sourced historical rate at all and folds into
-the residual below, so the true total vintage effect could be somewhat larger than 4.5%
-(§3.27's sourced-vs-total caveat). A second confound, that the native model's rolling
-window (2025-07-24 minus 365 days) and the bill-aligned window (2025-06-27..2026-06-26)
-are not the same 365 days, explains only -$54 (about 3.3%), once compared on a
+The result: sourced rate-vintage changes (delivery + fixed charge) account for **-$73 of
+the gap (about 4.5%)**, small, and consistent with issue #3's finding at the scale of the
+whole year, for the portion `rates_history.py` can price. Most of the gap stays
+unresolved (the -$1,236 below). The -$72.89 is the sourced
+portion, not a floor: 1,168.3 kWh across 247 days of off-peak delivery has no sourced
+historical rate, and the calculation assigns those kWh the current rate on both sides.
+The omitted rate difference can offset or reinforce the sourced -$72.89. Its sign and size
+are unknown, so the missing rates prevent a bound on the total vintage effect (§3.27's
+sourced-vs-total caveat). The two annual totals also cover different service dates. The
+$4,901.38 model window runs 2025-07-24 to 2026-07-23, priced throughout at 6/1/2026 rates.
+The $3,282.22 actual covers service 2025-06-27 to 2026-06-26, billed at each period's own
+rates, which include the delivery rates effective 2026-06-01. A second confound, that
+these two windows are not the same 365 days, explains only -$54 (about 3.3%), once
+compared on a
 like-for-like modeled basis.
 
-The largest correction is neither of those. **generation_tou_window_effect, -$273 (about
-16.8%)**, is a window-shape effect and no vintage effect: `data/cca_generation_rates.csv`
+The largest attributed term is neither of those. **generation_tou_window_effect, -$273
+(about 16.9%)**, is no vintage effect: `data/cca_generation_rates.csv`
 shows CEA's charged generation rate never moved and equals today's rate exactly, on every
-one of these 13 periods. It is the same TOU-window-shape confound the model already
-carries for delivery, quantified here for generation dollars specifically, with two small
+one of these 13 periods. The term is a measured difference with two components: billed
+TOU-only generation dollars less a continuous-window model of them (-$290.53), and a
+delivery/PCIA netting-restart component (+$17.41). The model assigns TOU periods by the
+current window calendar on every date, which is one candidate contributor; no run changes
+only the calendar, so attribution to window shape alone is not established and the cause
+is not isolated. Two small
 real-but-unmodeled generation-side fees (CEA's "Clean Impact Plus" product adder, +$13 or
-0.8%, and a per-period state surcharge tax, +$4 or 0.2%) separated into their own terms so
-they do not ride inside the window-shape figure.
+0.8%, and a per-period state surcharge tax, +$4 or 0.2%) are separated into their own
+terms so they do not ride inside this figure.
 
 The remaining **-$1,236 (about 76.3%)** is the still-undecomposed model-vs-bill gap; §3.27
 names three non-exclusive candidates (unsourceable historical PCIA/NBC vintage, an
@@ -5806,7 +6811,8 @@ import energy above 2.5 kW in the on-peak and 6–9 am windows, but only ~931 kW
 session energy is identifiably the EV (§3.5); the rest includes house loads (HVAC,
 cooking) that may not be movable. The published behavior bracket does not use that crude
 cap; it comes from the §3.8 session-based model: **$1,010–1,222/yr** for EV-timing alone
-(80–100% compliance), **$1,701/yr** adding a 25% flexible-house-load shift ($2,180/yr at
+(80–100% compliance; compliance scenarios with no trip deadline, and the 80% figure is one
+seeded draw, §3.8), **$1,701/yr** adding a 25% flexible-house-load shift ($2,181/yr at
 the aggressive 50% stretch).
 
 **6.5 Holiday handling — RESOLVED.** This section used to record a per-script inconsistency:
@@ -5818,13 +6824,27 @@ guard against a private copy reappearing. Kept as a heading because other sectio
 
 **6.6 Other limitations** (from report §14): rate tables go stale on SDG&E (Jan/Jun) and
 CEA (Feb/Jun) revision cycles; TOU-DR-P event surcharges are only modeled in the §3.5
-wildcard; battery installed prices are estimates; the simple 6.2-yr price-aware
-battery-alone payback in `package_results.json` (8.4 yr evening-only) uses no discounting
+wildcard; battery installed prices are estimates, and the installed payback is not determined
+because no supported connection is priced (`package_results.json`, `site_constraints`;
+§3.4); the simple price-aware battery-alone paybacks in `package_results.json` (5.9 yr on
+the baseline load, 6.1 yr on the load after the free fix; 8.4 yr evening-only on the
+baseline load) use no discounting
 or escalation (the Monte Carlo in §3.5 and the published escalation ladder in
 `battery_dispatch_policies.json` §3.13 handle both); the endurance sims' full-SOC and
 14-day-cap assumptions (§4); `deep_analyses.py` reads `base_save` from
 `battery_dispatch_policies.json` (`post_behavior.mid.battery_marginal`), so rerun order
 matters (§7): regenerate the dispatch artifact before the Monte Carlo.
+
+**One artifact field is not bit-stable across regenerations.**
+`data/heat_pump_conversion.json` → `isolation.floor_therms_per_day` is an `np.polyfit`
+intercept. The repository history holds two serialized values for it that differ in the
+last digits: 0.37596640615294263 in earlier commits, and 0.3759664061529428 in the
+committed artifact. Six read-only recomputations on the current machine each give
+0.3759664061529428. The environments that produced the two values are not recorded, so
+the cause of the difference is not determined. Byte identity of this artifact is therefore
+shown for repeated runs in one environment only; it is not established across machines or
+numerical-library builds, and a byte-identity check can fail on this one field without any
+change to the method. No published figure depends on those digits.
 
 **6.7 What CI actually verifies, and what stays local-only (issue #44).** A green CI badge
 on a pull request is a claim about a specific, checkable set of properties, recorded here
@@ -5986,7 +7006,9 @@ coverage.
       battery × plan matrix; ties out to `plan_results.csv`, cross-checks the dispatch
       artifact); then `package_results.py` → composes `data/package_results.json` (the
       LOW/MID/HIGH package artifact) from the behavior + dispatch artifacts, no new
-      computation;
+      computation. It also reads the committed `data/service_headroom.json` and fails
+      closed without it, so run `service_headroom.py` before it when that artifact is
+      absent or its inputs changed;
    8. `lifetime_payback.py` (if you have solar and the install invoice) → the invoice, the
       date it was paid and the PTO date come from `private/household.yaml`; update the
       script's own `PROD`/`RATE_IDX`/blended constants first (§3.12);
@@ -6003,7 +7025,7 @@ coverage.
 5. **Rebuild the derived artifacts** (§3.7): daily-production cross-validation, weather
    regression, bill-summary CSVs; or skip them for a plan/battery-only analysis.
 6. **Refresh `index.html`.** When regenerating from scratch, start from
-   `report-template.html` (the de-personalized skeleton; see `CLAUDE.md` §10 and
+   `report-template.html` (the de-personalized skeleton; see `REPORT-REQUIREMENTS.md` §10 and
    `reusable-prompt.md` Phase D) and fill its `{{TOKEN}}` placeholders; when updating in
    place, replace every array in the `D = {...}` block from the new
    `report_data.json`/`monthly.csv`/dispatch output, then update the static tables and
@@ -6016,19 +7038,24 @@ coverage.
 
 ## 8. LLM configuration and AI workflow
 
-This analysis was produced with LLM agents operating under written, committed rules. The
-configuration, so a reader can audit the process or reproduce it:
+This analysis was produced with AI assistance, under the owner's direction and under
+written, committed rules. The configuration, so a reader can audit the process or
+reproduce it:
 
-- **Tools and roles.** Generated with Claude Cowork (Fable 5); independently reviewed with
-  Claude Code (Fable 5), which also runs the repo's operations (regeneration gates, privacy
-  scans, deployments); adversarially reviewed with Codex (GPT-5.6 Sol), invoked with an
-  explicit `--base` so the review scope covers everything since the last reviewed commit.
-  The report's §14 provenance note records this chain and survives every regeneration
-  (`CLAUDE.md` §11).
+- **Tools and roles.** The analysis, the report and the supporting documents are
+  AI-assisted. The data, methods and conclusions went through an independent review and an
+  adversarial review, and the analysis was re-worked to incorporate the findings. An
+  adversarial review takes an explicit base commit, so its scope covers everything since
+  the last reviewed commit. Agent sessions also run the repo's operations (regeneration
+  gates, privacy scans, deployments). The report's §14 provenance note states this as one
+  neutral sentence, names no tool or model, and survives every regeneration
+  (`REPORT-REQUIREMENTS.md` §11). No tool or model is credited in the report, in this
+  document, or in a committed artifact.
 - **Agent contract.** `CLAUDE.md` is the binding operating manual for any agent working in
   this repo: the evidence-only mandate (§0), bill-validation-first ordering (§1), payback
-  honesty (§2), privacy enforcement (§4), the pre-publication gates (§9), and the report
-  spec (§10). `reusable-prompt.md` is the entry-point prompt that rebuilds the entire
+  honesty (§2), privacy enforcement (§4), and the pre-publication gates (§9). The report
+  design, provenance and README requirements live in `REPORT-REQUIREMENTS.md` (§§10–12).
+  `reusable-prompt.md` is the entry-point prompt that rebuilds the entire
   analysis for a new household; `report-template.html` is the report shell it fills.
 - **Review loop.** Work lands on main; adversarial reviews run against the last-reviewed
   base; every finding is either fixed and verified (with the fix's own regeneration-gate
@@ -6136,23 +7163,24 @@ into a finished report with a paid LLM API key and no agentic coding tool at all
   output); changing one artifact value changes the resolved token(s) it feeds and
   invalidates only the block(s) whose scope named it; both are asserted by call-count in
   `test_generate_report.py`.
-- **Provenance overrides.** `report_tokens.py`'s `GENERATION_TOOL` / `REVIEW_TOOL_1` /
-  `REVIEW_TOOL_2` resolve from `private/household.yaml`'s `provenance` block (issue #135;
-  they were hardcoded constants before, which made every reproduction publish this
-  household's process). They are household data, which is why `_is_household_sourced`
-  deliberately excludes them from the `household_token` egress label: this module replaces
-  all three, so re-resolving them against `household.yaml` would check a value that never
-  travels. `resolve_tokens_with_gaps()` does not resolve them at all, because a household
-  with no review recorded leaves those fields null and `report_tokens.py` refuses to
-  render a name that would claim one, so resolving them would turn the documented default
-  into a blocking failure. They are then overridden for this module's output only:
-  `GENERATION_TOOL` becomes `"{provider} ({model})"`, the actual provider/model that run
-  used; `REVIEW_TOOL_1`/`REVIEW_TOOL_2` become a fixed, digit-free disclaimer that no
-  review is recorded for the run, which is never overridable (`--human-answers` cannot
-  touch it), because a script cannot verify a review happened and must never assert one it
-  did not perform. `test_generate_report.py` asserts a sneaked-in override attempt for the
-  review clause is ignored and that neither of `report_tokens.py`'s original review-tool
-  strings ever survives into the generated file.
+- **Provenance override.** `report_tokens.py` builds `PROVENANCE_STATEMENT` from four
+  true-or-false answers in the `provenance` block of `private/household.yaml`
+  (`ai_assisted`, `independent_review_performed`, `adversarial_review_performed`,
+  `reworked_after_review`). It refuses any answer that is not a YAML boolean, and it
+  refuses a re-work claimed with no review. The answers are household data, which is why
+  `_is_household_sourced` deliberately excludes the token from the `household_token`
+  egress label: this module replaces the statement, so re-resolving it against
+  `household.yaml` would check a value that never travels. `resolve_tokens_with_gaps()`
+  does not resolve the token at all (`PROVENANCE_OVERRIDDEN`), because a run of this
+  script is a new page and no household answer about an earlier page describes it.
+  `apply_provenance_overrides()` then writes `GENERATED_PROVENANCE_STATEMENT` for this
+  module's output only: a fixed, digit-free sentence that names no provider and no model
+  and says that no independent or adversarial review of this specific run has been
+  performed. The provider and model of the run stay in the private run manifest. The
+  statement is never overridable (`--human-answers` cannot touch it), because a script
+  cannot check that a review happened and must never assert one it did not perform.
+  `test_generate_report.py` asserts that the generated file never claims a review or a
+  re-work.
 - **Human-in-the-loop completion and final write.** `human`-classified blocks, and the
   three `KNOWN_GAPS` tokens (`report_tokens.py`) that appear in live template markup
   outside any `TODO` comment, are filled only from a caller-supplied `--human-answers`
@@ -6316,6 +7344,84 @@ covering publication, rollback and concurrency use temp files or the committed `
 artifacts and therefore run in a clean checkout and in CI (`.github/workflows/tests.yml`);
 skipping the whole suite would have let a broken lock pass the documented command with
 exit code 0.
+
+**Corpus-consistency gate (`analysis/test_corpus_consistency.py`).** `parse_bills.py`
+rewrites the bill artifacts; other generators and hand-edited sentences describe the same
+corpus. A refresh that stops after the parser leaves the bill artifacts on the new corpus
+and the rest of the publication on the old one. This suite makes that state fail. Its
+authority is the manifest `data/bill_corpus_boundary.json` (statements published,
+statement-date span, service-period span, and the gas equivalents). The electric period
+count comes from `data/bill_periods_electric.csv`, after the suite checks that CSV against
+the manifest. The suite derives every expectation from those two files, so a complete
+refresh needs no edit to the suite. The suite also checks the manifest against itself:
+it ties each count and date to another committed file or to another manifest field (the
+export record to the published set, the window-coverage block to
+`data/behavior_rebuild.json` and the period CSV, the gas presence check to
+`SUMMARY_STATEMENTS_GAS` in `parse_bills.py`).
+
+The suite checks each publication site on its own. Four structures carry that:
+
+- `SITES`: one entry per place in `README.md`, `TECHNICAL.md` or `index.html` that states
+  a corpus count or a span date. An entry is an id, a file, a kind, a short anchor
+  pattern, and the derived fact that each figure in the anchor must equal. The anchor must
+  match exactly once. A reworded or removed sentence loses its anchor and fails under its
+  own id; a second sentence with the same figure cannot stand in for it. The kinds have
+  separate derivations: `corpus` (the full published corpus, which moves on every
+  refresh), `audit` (the fixed annual audit sample from the two bill-summary CSVs, which
+  must not move with the corpus), and `subset` (a derived subset with its own artifact).
+- `CLAIM_SHAPES`: the wordings that `check_census()` treats as a corpus claim, whatever
+  value they carry: a count before "statements", "periods", "bills" or "PDFs" (or a
+  hyphenated "-statement", "-period", "-bill"), a day total of 100 or more within 60
+  characters of a corpus word, a date-to-date span, and a statement named as an extreme
+  of the corpus by usage. The census also searches for each current
+  corpus value in any wording. Every hit must be a listed site or an exemption.
+- `EXEMPT`: census hits that are not corpus-size or corpus-span claims, each with a
+  pattern and a statement of what the figure is. An exemption that matches nothing fails
+  the census, so a stale one is removed.
+- `check_artifact_strings()`: the same two steps for the note strings inside the corpus
+  artifacts (`ARTIFACT_SITES`, `ARTIFACT_EXEMPT`), where a generator can hard-code a count
+  that no extent field records. A record that a note names as an extreme of the corpus is
+  accepted only at the derived value.
+
+It has 15 cases. Five check the committed tree: the bill artifacts match the manifest;
+every whole-corpus artifact records the manifest's extent; every fixed-window artifact
+stays inside the corpus; every listed site states its derived value; every listed artifact
+string states the corpus. One checks that every corpus-shaped claim in the three prose
+files is listed or exempt, and that injected sentences, some with a wrong figure, are each
+reported in each file. One checks that every script that reads a bill artifact is
+classified, so a new consumer cannot join the corpus unchecked. The other eight are
+negative cases on synthetic trees or generated mutations, and each fails when the checker
+stays silent:
+
+- a refresh of the bill artifacts alone is reported at every downstream extent and at
+  every listed site and artifact string whose figure moved, and at no fixed-audit site;
+- a manifest that the bill CSVs do not match is reported;
+- each listed site reports a moved value, a reworded sentence, both at once, a removed
+  sentence and a duplicated anchor;
+- the reworded count sentence that an earlier form of the suite accepted (a changed
+  count with "billing" added before the noun) is reported by its listed site and by the
+  census;
+- each count and date of the manifest is reported when it alone moves by one;
+- every extent that an artifact check reads is reported when it alone moves;
+- each listed artifact string reports its mutations, and a wrong count injected into each
+  artifact is reported;
+- a reworded corpus sentence, an artifact that dropped its extent field, a missing
+  artifact, a missing audit summary and an artifact that is no longer JSON each fail
+  closed under their own id.
+
+Stated limits. A new sentence in a wording outside `CLAIM_SHAPES` is invisible: a bare
+"all N" with no statement, period, bill or PDF noun is not a census shape, nor is a
+singular noun, a day total under 100 or with no corpus word nearby, or a number above
+twenty written as a word. Listed sites of those shapes are checked; only an unlisted new
+one is missed. An exemption says that a figure is a different quantity; it does not
+derive that figure. Whether an anchor is attached to the right fact is a reading made
+once, when the entry is written. Prose outside the three files and strings in artifacts
+outside `ARTIFACT_STRING_FILES` are not read.
+
+The suite reads tracked files only and runs in CI. Every expectation is derived from the
+manifest and the bill CSVs. When a listed sentence is reworded, update that entry's anchor
+in the same change; a new corpus-shaped sentence needs a `SITES` or `EXEMPT` entry. Never
+change an expected value to make a sentence pass.
 
 **Current corpus.** 29 electric periods spanning 854 continuous days with no
 gaps between consecutive periods; the 13 periods of the report's audited year sum to 365
@@ -6897,11 +8003,15 @@ hook, the place CLAUDE.md §4 calls the real gate.
 
 ## 12. The irreducible bill (`analysis/irreducible_bill.py`)
 
-Added for issue #7. Every payback the report quotes is against a *projected* annual bill.
-Only one component of that bill is owed no matter what the household buys or does: a
-per-day fixed charge (Base Services Charge, or the Monthly Service Fee it replaced). This
-script states that strict floor in dollars, as a share of the trailing 12 months of actual
-bills and of each `package_results.json` package's own projected bill.
+Added for issue #7. Every payback the report quotes divides a cost by a change in a
+modeled annual balance before settlement. Only one component is owed no matter what the
+household buys or does: a per-day fixed charge (Base Services Charge, or the Monthly
+Service Fee it replaced). This script states that strict floor in dollars, as a share of
+the fixed 12-statement audit of actual bills (service 2025-06-27 to 2026-06-26) and of
+each `package_results.json` package's own
+modeled balance (`projected_bill_current_rates_yr`). The package denominators are
+pre-settlement balances, so those shares are shares of a modeled balance. They are not
+shares of the bill that the household pays, which is not determined.
 
 Non-bypassable charges (NBC) from the bills are reported alongside it as a
 **separate** figure (real money, currently owed, that cannot be avoided by switching
@@ -6911,9 +8021,10 @@ usage. NBC depends on the applicable imported-energy base. The canonical NEM-ST 
 while the tariff specifies metered-interval net consumption; see the
 [NBC clarification](#nbc-meter-interval-clarification). Under the model's convention, a
 purchase that reduces positive physical interval net reduces modeled NBC too; this script's
-own `compute_package_gross_imports()` shows it: MID and HIGH import less gross power than
-the baseline, and `build_package_floor_fractions()` recomputes a *lower* NBC dollar figure
-for both as a direct result. Only the fixed charge is invariant under every purchase, by
+own `compute_package_gross_imports()` shows it: LOW, MID and HIGH each import less gross
+energy than the baseline (−70.5, −267.4 and −192.9 kWh, `gross_import_kwh_vs_baseline`),
+and `build_package_floor_fractions()` recomputes a *lower* NBC dollar figure
+for all three. Only the fixed charge is invariant under every purchase, by
 construction, and that invariance is what a floor requires. The denominators of those
 fractions come from `data/package_results.json`, so before dividing, the script checks that
 the artifact carries the same EV applicability as this run: its
@@ -6989,14 +8100,19 @@ Each period's Non-Bypassable Charges / Wildfire Fund Charge / Total Taxes & Fees
 read from its own chunk only.
 
 **The 12-month floor.** `build_floor()` sums `fixed_charge` alone over
-`parse_bills.SUMMARY_STATEMENTS_ELEC`, this repo's own existing definition of "the most
-recent 12 months of bills," reused (12 statements; 2025-10-31 splits into two periods,
-both in-window, so the window covers 13 periods). **One rate vintage per period:** each
+`parse_bills.SUMMARY_STATEMENTS_ELEC`, the fixed audit window that the bill summaries
+already use: service 2025-06-27 to 2026-06-26 (12 statements; 2025-10-31 splits into two
+periods, both in-window, so the window covers 13 periods). The window is a fixed list of
+statements. It does not move when a later statement enters the corpus, so it is not the
+latest 12 statements in `data/bill_periods_electric.csv`. **One rate vintage per period:**
+each
 period's `fixed_charge` is what that period billed, $16.00/month before 2025-10-01 and the
 per-day Base Services Charge from 2025-10-01 (the CPUC Resolution E-5355 transition; see
 `analysis/rates_history.py`); today's rate is never applied backward onto an older period.
-In the current window, 4 of 13 periods billed the flat Monthly Service Fee and 9 billed
-the per-day Base Services Charge. On the most recent 12-month window the strict floor is
+In the audit window, 4 of 13 periods billed the flat Monthly Service Fee
+(`strictly_irreducible_monthly_service_fee_usd` = $50.67) and 9 billed the per-day Base
+Services Charge (`strictly_irreducible_base_services_charge_usd` = $213.43). Over the audit window (service 2025-06-27 to
+2026-06-26) the strict floor is
 `strictly_irreducible_usd` = **$264.10, 8.05%** of that window's $3,282.22 billed total.
 `non_bypassable_usd_historical` is reported alongside it and not summed in: **$479.76,
 14.62%**, real money billed over the same window, but not itself a floor (see below).
@@ -7022,13 +8138,15 @@ headline saving is even reachable, and how much of what's left is movable. Built
 - `non_bypassable_usd` is `compute_package_gross_imports()`'s per-package modeled
   positive physical interval-net kWh × `rates.NBC`, re-running the exact package definitions
   `battery_dispatch_policies.py` already committed to (LOW =
-  `behavior_rebuild.shift_ev()`'s 100%-EV-shift scenario; MID/HIGH =
+  the 100%-EV-shift scenario, as the two meter channels that
+  `battery_dispatch_policies.free_fix_channels()` returns; MID/HIGH =
   `battery_dispatch_policies.run_batt()` at 13.5/27.0 kWh usable, on
-  `PUBLISHED_POLICY`),
-  read-only against the raw interval export. The direction is case-by-case (LOW's imports
-  are unchanged by construction; MID's and HIGH's move in either direction depending on
-  dispatch, with round-trip loss only one of the influences), so a "held constant,
-  conservative understatement" assumption would be wrong. This term is not held constant
+  `PUBLISHED_POLICY`, dispatched on those channels),
+  read-only against the raw interval export. LOW's gross import is 70.5 kWh below the
+  baseline (23,306.0 against 23,376.5 kWh): that much shifted charging meets export
+  recorded in its destination interval (§3.8, `shifted_load_channels`). MID's and HIGH's
+  gross imports depend on dispatch, with round-trip loss only one of the influences, so a
+  "held constant, conservative understatement" assumption would be wrong. This term is not held constant
   across packages, and it is not itself irreducible; a different or larger purchase would
   move it further.
 - `combined_usd` sums both for reference; it is not itself a floor.
@@ -7046,21 +8164,23 @@ for LOW/the baseline, so a purchase moves it. `strictly_irreducible_usd` and
 `non_bypassable_usd` are therefore reported as separate figures, with only the former
 called a floor. `twelve_month_floor` is untouched by either rule and stays entirely
 historical on purpose: it answers "what did these components actually cost over the last
-12 real months," a different question from "what fraction of a current-rate projected bill
-is each component."
+12 real months," a different question from "what fraction of a current-rate modeled
+balance is each component."
 
 On the current artifacts, the fixed term is $289.60/yr for every package.
 The non-bypassable term uses each package's own positive interval-net quantity, including
-physical exports. LOW's unchanged gross imports do not imply unchanged NBC.
+physical exports. The routing of shifted load through recorded export lowers LOW's gross
+import and leaves its interval nets, and therefore its NBC, as they are without the
+routing.
 
 | Package | Fixed fraction | NBC ($/yr) | NBC fraction | Combined fraction |
 |---|---:|---:|---:|---:|
-| HIGH | 26.7% | $485.50 | 44.8% | 71.6% |
+| HIGH | 26.7% | $485.66 | 44.8% | 71.6% |
 | LOW | 7.9% | $486.74 | 13.2% | 21.1% |
-| MID | 22.2% | $484.06 | 37.2% | 59.4% |
+| MID | 22.2% | $484.12 | 37.2% | 59.4% |
 
-**Baseline floor fraction (`build_baseline_floor_fraction()`).** The $4,901/yr model
-includes $289.60/yr fixed charges and
+**Baseline floor fraction (`build_baseline_floor_fraction()`).** The $4,901/yr modeled
+annual balance before settlement includes $289.60/yr fixed charges and
 $488.15/yr NBC, a combined $777.75/yr.
 Only the fixed term is irreducible. The historical `twelve_month_floor` uses actual
 billed components and remains a separate rate-vintage comparison.
@@ -7068,8 +8188,11 @@ billed components and remains a separate rate-vintage comparison.
 **Minimum-bill provision.** This household's pre-2025-10-01 statements (the template
 dropped the block after that date) carry a "Minimum Charge Adjustment" concept in their
 Net Metering Summary glossary: if the household is a net generator **for the year**, basic
-service fees plus taxes represent all it owes. No statement in the 26-period corpus ever
-prints this as an actual dollar line item (checked by regex over every statement's text).
+service fees plus taxes represent all it owes. No statement in the 29-period corpus ever
+prints this as an actual dollar line item. `build_minimum_bill_provision()` in
+`analysis/irreducible_bill.py` searches the text of every statement with
+`_MIN_CHARGE_LINE_ITEM` on each run, and the committed artifact records
+`minimum_bill_provision.dollar_line_item_ever_printed` as an empty list.
 The provision's own trigger condition is the **annual sum** of `net_kwh`, where "the year"
 means the utility's own annual NEM true-up year; a single period being net-negative does
 not trigger it, and an arbitrary 12-statement billing window is the wrong sum. Testing
@@ -7081,13 +8204,13 @@ The window being summed is the true-up year, and no billing-statement window: ev
 statement prints its own "True-Up Date:" field (`bill_decomposition._TRUE_UP_FIELD`,
 reused read-only), and this household's true-up date is **12/26 (2024, 2025) then 12/28
 (2026)**, anchored to the 12/27/2019 PTO date. `SUMMARY_STATEMENTS_ELEC`'s 13 periods
-straddle two different true-up years on this corpus (its first 6 periods print true-up
+straddle two different true-up years on this corpus (its first 7 periods print true-up
 date 12/26/2025, its last 6 print 12/28/2026), so summing across the whole window would
 mix partial data from two different actual settlement years, which is not "net generator
 for the year" in the sense the provision means it. `statement_true_up_date()` reads each
 statement's printed field, and `group_periods_by_true_up_year()` groups every period in
 the corpus (the whole corpus, since a true-up year can, and here does, sit partly outside
-the rolling window) by which true-up year it accrues toward, then checks whether the
+the fixed bill audit) by which true-up year it accrues toward, then checks whether the
 corpus covers a complete cycle: contiguous periods, ending exactly on the true-up date,
 totalling a real year's days (365, or 366 across a leap February). On this corpus exactly
 one true-up year is complete: **12/26/2025**, running 2024-12-27 through 2025-12-26 (365
@@ -7100,11 +8223,15 @@ changes the figure and not only its label. `annual_net_kwh_sum`/`annual_net_gene
 report that true-up-year figure; `annual_trigger_basis`/`annual_trigger_limitation` say
 whether a complete cycle was found (here: yes) or the closest available approximation is
 being used instead, with the limitation stated; `true_up_years` carries the full per-year
-detail (including the two incomplete years: 2024-12-26, only 216 of 365 days covered since
-the corpus starts mid-cycle, and 2026-12-28, still accruing at 182 days).
+detail (including the two incomplete years: 2024-12-26, only 216 of at least 365 days covered since
+the corpus starts mid-cycle, and 2026-12-28, still accruing at 273 days). A complete
+cycle is 365 or 366 days (`_TRUE_UP_YEAR_MIN_DAYS`, `_TRUE_UP_YEAR_MAX_DAYS`). The artifact
+records the days covered (`total_days`) and no cycle length for an incomplete year: the
+true-up date before 2024-12-26 is earlier than the corpus, so the length of that cycle is
+not determined from tracked data.
 `monthly_net_position_window` and `any_period_net_generator_in_window` are separate,
-explicitly month-level, informational detail over the rolling billing window and are not
-the trigger. A test with a mixed-sign synthetic true-up year (`test_irreducible_bill.py`)
+explicitly month-level, informational detail over the fixed bill audit's periods (service
+2025-06-27 to 2026-06-26) and are not the trigger. A test with a mixed-sign synthetic true-up year (`test_irreducible_bill.py`)
 proves the sum-then-sign rule independently of any PDF, and a corpus-dependent test proves
 the true-up-year grouping itself separates the printed dates correctly and that its annual
 sum differs from the naive window sum. Separately, `research/rates-reference.md`'s
@@ -7163,7 +8290,7 @@ numerically different from `twelve_month_floor`'s historical split, so the curre
 split is no no-op. `case_true_up_years_group_by_printed_true_up_date` (real-corpus,
 `SkipCase`-guarded) pins that the printed true-up dates separate into three groups
 (2024-12-26, 2025-12-26, 2026-12-28), only the middle one is a complete cycle, and the
-`SUMMARY_STATEMENTS_ELEC` rolling window neither contains nor excludes it wholly; it
+`SUMMARY_STATEMENTS_ELEC` fixed bill audit neither contains nor excludes it wholly; it
 straddles it. `case_true_up_year_annual_sum_differs_from_naive_window_sum` pins that the
 true-up-year annual sum (12,124 kWh) differs from the naive window sum (13,102 kWh) on the
 real corpus.

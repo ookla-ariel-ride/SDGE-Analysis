@@ -1,33 +1,37 @@
 {
  "applicable": true,
- "basis": "furnace figures cited directly from heat_pump_conversion.json (issues #1/#109), not recomputed; water-heater figures built by reusing heat_pump_conversion.py's own segment-tier gas-pricing helpers for the non-heating floor and its own real-interval electric-rebilling pattern; service-headroom figures reused from service_headroom.json (issue #6) and its own physical_fit() function",
+ "basis": "furnace figures cited directly from heat_pump_conversion.json, not recomputed; water-heater figures built by reusing heat_pump_conversion.py's own segment-tier gas-pricing helpers for the non-heating floor and its own real-interval electric-rebilling pattern; service-headroom figures reused from service_headroom.json and its own physical_fit() function",
  "fixed_charge_check": {
   "bill_evidence": [
    {
+    "corpus_statements": 28,
     "line_items": [
      "Gas Service: 1 therm @ $2.04568 (4 of 32 days) + 8 therms @ $2.03321 (28 of 32 days) = $18.32",
      "Gas Energy Charge, Public Purpose Programs, State Regulatory Fee: each a flat $/therm rate on every therm (page 2-3 of the PDF)"
     ],
-    "note": "a low-usage statement from the fixed annual window -- its printed line items contain no flat minimum or fixed charge",
+    "note": "a 9-therm statement, usage rank 26 of 28 parsed statements (1 is the highest; the corpus runs from 8 to 97 therms) and rank 12 of the 12 in the fixed annual window (9 to 72 therms) -- its printed line items contain no flat minimum or fixed charge",
     "pdf": "private/1-raw-data/gas-bills/sdge_gas_2025-07-30.pdf",
     "period": "Jun 27, 2025 - Jul 28, 2025",
     "statement_date": "2025-07-30",
     "therms": 9.0,
-    "total_charges_usd": 22.94
+    "total_charges_usd": 22.94,
+    "usage_rank_in_corpus": 26
    },
    {
+    "corpus_statements": 28,
     "line_items": [
      "Gas Service: 36 baseline therms @ $2.02136 + 25 nonbaseline therms @ $2.37552 = $132.16",
      "Gas Energy Charge: 10 therms @ $.47997 (5 of 31 days) + 51 therms @ $.52402 (26 of 31 days) = $31.53",
      "Public Purpose Programs: 61 therms @ $.115410 = $7.04",
      "State Regulatory Fee: 61 therms @ $.002500 = $0.15"
     ],
-    "note": "the highest-usage statement in the corpus -- every component is volumetric here too",
+    "note": "a 61-therm statement, usage rank 6 of 28 parsed statements (1 is the highest; the corpus runs from 8 to 97 therms) and rank 2 of the 12 in the fixed annual window (9 to 72 therms) -- every component is volumetric here too",
     "pdf": "private/1-raw-data/gas-bills/sdge_gas_2025-12-30.pdf",
     "period": "Nov 26, 2025 - Dec 26, 2025",
     "statement_date": "2025-12-30",
     "therms": 61.0,
-    "total_charges_usd": 170.88
+    "total_charges_usd": 170.88,
+    "usage_rank_in_corpus": 6
    }
   ],
   "regression": {
@@ -37,33 +41,33 @@
    "note": "full-corpus diagnostic: all 28 parsed periods, statement dates 2024-06-27 through 2026-09-29; newer statements extend this evidence without moving the fixed annual savings window. The fitted per-statement intercept is small relative to a typical bill and within roughly one standard error of zero given this corpus's own scatter -- consistent with, not merely suggestive of, a genuinely zero fixed charge; the bill PDFs above are the harder evidence, this regression is a cross-check on the same claim, not a replacement for reading the bill",
    "slope_usd_per_therm": 2.612
   },
-  "resolution": "no tension between index.html's existing 'near-zero fixed floor' regression claim and a per-meter fixed charge -- the regression is correct because there genuinely is no such charge on this rate, confirmed by reading two real bill PDFs directly (a 9-therm summer statement and a 61-therm winter statement) line by line, not merely inferred from the regression's own intercept alone",
+  "resolution": "no tension between index.html's existing 'near-zero fixed floor' regression claim and a per-meter fixed charge -- the regression is correct because there genuinely is no such charge on this rate, confirmed by reading two real bill PDFs directly (a 9-therm statement and a 61-therm statement) line by line, not merely inferred from the regression's own intercept alone",
   "verdict": "confirmed -- GR-Residential has no separate fixed/customer gas charge; every line item on both bill PDFs read directly is a $/therm rate or a percentage of one"
  },
  "furnace_conversion": {
-  "gas_savings_annual_usd": 416.25,
+  "gas_savings_annual_usd": 406.87,
   "install_cost_marginal_over_ac_usd": 4098,
   "install_cost_standalone_usd": 14529,
   "payback_central_cop_3_5": {
-   "annual_electric_cost_increase_usd": 329.59,
-   "annual_gas_savings_usd": 416.25,
-   "annual_net_savings_usd": 86.66,
+   "annual_electric_cost_increase_usd": 319.85,
+   "annual_gas_savings_usd": 406.87,
+   "annual_net_savings_usd": 87.02,
    "marginal_over_ac_replacement": {
     "npv": {
-     "4pct": -3134,
-     "5pct": -3198
+     "4pct": -3130,
+     "5pct": -3195
     },
-    "payback_years": 47.3
+    "payback_years": 47.1
    },
    "standalone": {
     "npv": {
-     "4pct": -13565,
-     "5pct": -13629
+     "4pct": -13561,
+     "5pct": -13626
     },
-    "payback_years": 167.7
+    "payback_years": 167.0
    }
   },
-  "source": "data/heat_pump_conversion.json (issues #1/#109, reused directly)"
+  "source": "data/heat_pump_conversion.json (reused directly)"
  },
  "gas_end_use_enumeration": {
   "annual_total_therms_meter": 342,
@@ -96,8 +100,10 @@
   },
   "third_end_use_gap": {
    "basis": "external benchmark (HomeGuide/SlashPlan-class contractor and DOE-adjacent usage guides, 2026), not measured for this household and not evidence a dryer exists here -- sizes the possibility only, for the case where it does. Not separable from other shares of the 137-therm/yr floor with the single, unsplit gas meter this household has. The cooking benchmark above sizes a SECOND, independent possibility the same way -- both can in principle draw on the SAME floor at once, see water_heater_share_sensitivity's own benchmark_incompatibility_check.",
-   "gap": "NOT DETERMINED whether a third gas end use (cooking, and/or a clothes dryer) remains unconverted after the water-heater and furnace steps this issue's own body names -- household.appliance_fuels, the one public-ok source for this household's own fuel mix, was never answered. If either is gas, the meter cannot actually be removed after just those two conversions.",
+   "gap": "NOT DETERMINED whether a third gas end use (cooking, and/or a clothes dryer) remains unconverted after the water-heater and furnace steps priced here -- household.appliance_fuels, the one public-ok source for this household's own fuel mix, was never answered. If either is gas, the meter cannot actually be removed after just those two conversions.",
    "not_priced_here": true,
+   "pct_of_floor_denominator": "the HDD regression's annual non-heating floor (non_heating_floor_therms_yr). The share scenarios in water_heater_conversion.water_heater_share_sensitivity do not use these percentages: each subtracts the benchmark's therms from the floor therms the statements hold (water_heater_conversion.floor_therms_annual)",
+   "pct_of_floor_denominator_therms_yr": 137,
    "possible_cooking_basis": "typical 4-burner gas range/cooktop annual usage -- chefsresource.com ('How Many Therms Does a Gas Stove Use?') and prodhut.com, both 2026, corroborated in order of magnitude by a separate monthly-usage-pattern estimate (learnmetrics.com, 3-10 therms/month = 36-120 therms/yr, 2026); consumer/contractor-guide tier evidence, the SAME evidentiary standard DRYER_THERMS_PER_MONTH_RANGE above already uses, not a primary utility or DOE study -- not measured for this household and not evidence that cooking here is gas",
    "possible_cooking_pct_of_floor_range": [
     29.2,
@@ -115,20 +121,708 @@
     38,
     108
    ],
-   "recommendation": "answer household.appliance_fuels directly (a single interview question, DATA-SOURCES-CHEATSHEET.md section E1) to resolve this before treating either conversion as sufficient to remove the gas meter; a fully costed gas-to-electric dryer conversion, if one turns out to be needed, is out of this issue's own scope box and is a good candidate for a follow-up issue."
+   "recommendation": "answer household.appliance_fuels directly (a single interview question, DATA-SOURCES-CHEATSHEET.md section E1) to resolve this before treating either conversion as sufficient to remove the gas meter; a fully costed gas-to-electric dryer conversion, if one turns out to be needed, is not part of this study."
+  }
+ },
+ "gas_usage_by_period_kind": {
+  "calendar_month_meter_therms": {
+   "complete_months": 11,
+   "highest_complete_month": {
+    "complete_month": true,
+    "days_with_readings": 31,
+    "month": "2025-12",
+    "therms": 67.0
+   },
+   "lowest_complete_month": {
+    "complete_month": true,
+    "days_with_readings": 30,
+    "month": "2026-06",
+    "therms": 12.2
+   },
+   "months": [
+    {
+     "complete_month": false,
+     "days_with_readings": 7,
+     "month": "2025-07",
+     "therms": 3.1
+    },
+    {
+     "complete_month": true,
+     "days_with_readings": 31,
+     "month": "2025-08",
+     "therms": 14.3
+    },
+    {
+     "complete_month": true,
+     "days_with_readings": 30,
+     "month": "2025-09",
+     "therms": 12.3
+    },
+    {
+     "complete_month": true,
+     "days_with_readings": 31,
+     "month": "2025-10",
+     "therms": 13.3
+    },
+    {
+     "complete_month": true,
+     "days_with_readings": 30,
+     "month": "2025-11",
+     "therms": 39.7
+    },
+    {
+     "complete_month": true,
+     "days_with_readings": 31,
+     "month": "2025-12",
+     "therms": 67.0
+    },
+    {
+     "complete_month": true,
+     "days_with_readings": 31,
+     "month": "2026-01",
+     "therms": 65.9
+    },
+    {
+     "complete_month": true,
+     "days_with_readings": 28,
+     "month": "2026-02",
+     "therms": 50.7
+    },
+    {
+     "complete_month": true,
+     "days_with_readings": 31,
+     "month": "2026-03",
+     "therms": 24.5
+    },
+    {
+     "complete_month": true,
+     "days_with_readings": 30,
+     "month": "2026-04",
+     "therms": 17.3
+    },
+    {
+     "complete_month": true,
+     "days_with_readings": 31,
+     "month": "2026-05",
+     "therms": 16.2
+    },
+    {
+     "complete_month": true,
+     "days_with_readings": 30,
+     "month": "2026-06",
+     "therms": 12.2
+    },
+    {
+     "complete_month": false,
+     "days_with_readings": 24,
+     "month": "2026-07",
+     "therms": 6.1
+    }
+   ],
+   "partial_months": [
+    "2025-07",
+    "2026-07"
+   ],
+   "second_highest_complete_month": {
+    "complete_month": true,
+    "days_with_readings": 31,
+    "month": "2026-01",
+    "therms": 65.9
+   },
+   "source": "data/gas_monthly_therms.csv (daily meter readings by calendar month)",
+   "total_therms": 342.6
+  },
+  "note": "two different period kinds: a statement period is the printed service period a statement billed; a calendar month is the daily meter readings summed by month. They are not interchangeable, and statement dollars belong with statement therms",
+  "statement_period_therms": {
+   "agrees_with_gas_bill_summary_csv": true,
+   "annual_billed_usd": 922.34,
+   "annual_therms": 341.0,
+   "highest": {
+    "billed_usd": 203.25,
+    "service_period": "Dec 27, 2025 - Jan 27, 2026",
+    "statement_date": "2026-01-29",
+    "therms": 72.0
+   },
+   "lowest": {
+    "billed_usd": 22.94,
+    "service_period": "Jun 27, 2025 - Jul 28, 2025",
+    "statement_date": "2025-07-30",
+    "therms": 9.0
+   },
+   "second_highest": {
+    "billed_usd": 170.88,
+    "service_period": "Nov 26, 2025 - Dec 26, 2025",
+    "statement_date": "2025-12-30",
+    "therms": 61.0
+   },
+   "source": "data/bill_periods_gas.csv (the fixed annual statements)",
+   "statements": [
+    {
+     "billed_usd": 22.94,
+     "service_period": "Jun 27, 2025 - Jul 28, 2025",
+     "statement_date": "2025-07-30",
+     "therms": 9.0
+    },
+    {
+     "billed_usd": 34.35,
+     "service_period": "Jul 29, 2025 - Aug 26, 2025",
+     "statement_date": "2025-08-28",
+     "therms": 13.0
+    },
+    {
+     "billed_usd": 30.64,
+     "service_period": "Aug 27, 2025 - Sep 25, 2025",
+     "statement_date": "2025-09-29",
+     "therms": 12.0
+    },
+    {
+     "billed_usd": 35.61,
+     "service_period": "Sep 26, 2025 - Oct 27, 2025",
+     "statement_date": "2025-10-29",
+     "therms": 14.0
+    },
+    {
+     "billed_usd": 93.57,
+     "service_period": "Oct 28, 2025 - Nov 25, 2025",
+     "statement_date": "2025-11-28",
+     "therms": 34.0
+    },
+    {
+     "billed_usd": 170.88,
+     "service_period": "Nov 26, 2025 - Dec 26, 2025",
+     "statement_date": "2025-12-30",
+     "therms": 61.0
+    },
+    {
+     "billed_usd": 203.25,
+     "service_period": "Dec 27, 2025 - Jan 27, 2026",
+     "statement_date": "2026-01-29",
+     "therms": 72.0
+    },
+    {
+     "billed_usd": 164.55,
+     "service_period": "Jan 28, 2026 - Feb 26, 2026",
+     "statement_date": "2026-03-02",
+     "therms": 58.0
+    },
+    {
+     "billed_usd": 56.06,
+     "service_period": "Feb 27, 2026 - Mar 27, 2026",
+     "statement_date": "2026-03-31",
+     "therms": 22.0
+    },
+    {
+     "billed_usd": 44.54,
+     "service_period": "Mar 28, 2026 - Apr 28, 2026",
+     "statement_date": "2026-04-30",
+     "therms": 19.0
+    },
+    {
+     "billed_usd": 36.22,
+     "service_period": "Apr 29, 2026 - May 28, 2026",
+     "statement_date": "2026-06-01",
+     "therms": 15.0
+    },
+    {
+     "billed_usd": 29.73,
+     "service_period": "May 29, 2026 - Jun 26, 2026",
+     "statement_date": "2026-06-30",
+     "therms": 12.0
+    }
+   ]
   }
  },
  "joint_electric_cost_scenario": {
   "basis": "uniform distribution for both loads, furnace at central COP 3.5, water heater at the headline UEF -- matching each conversion's own headline scenario basis",
-  "combined_added_kwh": 1556,
-  "electric_cost_increase_usd": 554.08,
-  "furnace_added_kwh": 948,
-  "solar_absorbed_kwh": 447,
+  "combined_added_kwh": 1529,
+  "electric_cost_increase_usd": 543.95,
+  "furnace_added_kwh": 921,
+  "solar_absorbed_kwh": 437,
   "water_heater_added_kwh": 608
+ },
+ "matched_june2026_basis": {
+  "complete_transition_payback": {
+   "combined_annual_net_savings_usd": 163.49,
+   "combined_install_usd": 18729,
+   "combined_savings_basis": "directly priced: the both-removed gas state's saving less one joint electric rebill",
+   "naive_summed_annual_net_savings_usd": 183.59,
+   "net_savings_change_vs_published_basis_usd": -40.42,
+   "net_savings_sign_changes_vs_published_basis": false,
+   "npv": {
+    "4pct": -16911,
+    "5pct": -17032
+   },
+   "payback_years": 114.6,
+   "published_basis_combined_annual_net_savings_usd": 203.91,
+   "published_basis_payback_years": 91.8,
+   "standalone_sum_less_corrections_usd": 163.48
+  },
+  "electric_interaction_overstatement_usd": 0.07,
+  "final_step_alone_payback": {
+   "by_final_step": {
+    "furnace": {
+     "identical_because_credit_is_zero": true,
+     "install_usd": 14529,
+     "step": "furnace",
+     "with_fixed_charge_credit": {
+      "npv": {
+       "4pct": -13862,
+       "5pct": -13906
+      },
+      "payback_years": 242.1
+     },
+     "without_fixed_charge_credit": {
+      "npv": {
+       "4pct": -13862,
+       "5pct": -13906
+      },
+      "payback_years": 242.1
+     }
+    },
+    "water_heater": {
+     "identical_because_credit_is_zero": true,
+     "install_usd": 4200,
+     "step": "water_heater",
+     "with_fixed_charge_credit": {
+      "npv": {
+       "4pct": -2826,
+       "5pct": -2917
+      },
+      "payback_years": 34.0
+     },
+     "without_fixed_charge_credit": {
+      "npv": {
+       "4pct": -2826,
+       "5pct": -2917
+      },
+      "payback_years": 34.0
+     }
+    }
+   },
+   "note": "reported both ways, making the 'only the last step gets it' framing checkable -- with fixed_charge_release_usd=0.0 (fixed_charge_check's finding) the two are numerically identical, which is the correct, checkable outcome of that rule on THIS rate, not a shortcut around it",
+   "savings_basis": "standalone",
+   "savings_basis_note": "each step's STANDALONE payback, as if it were the only conversion, published for both steps because neither is established as the final one. It is not the payback of a step taken after the other; that sequenced figure is sequenced_step_paybacks.by_order[...].final_step"
+  },
+  "furnace_central_cop_3_5": {
+   "annual_electric_cost_increase_usd": 319.85,
+   "annual_gas_savings_usd": 379.86,
+   "annual_net_savings_usd": 60.01,
+   "marginal_over_ac_replacement": {
+    "npv": {
+     "4pct": -3431,
+     "5pct": -3475
+    },
+    "payback_years": 68.3
+   },
+   "net_savings_change_vs_published_basis_usd": -27.01,
+   "net_savings_sign_changes_vs_published_basis": false,
+   "published_basis_annual_net_savings_usd": 87.02,
+   "savings_basis": "standalone",
+   "source": "data/heat_pump_conversion.json payback_matched_june2026_basis (reused directly)",
+   "standalone": {
+    "npv": {
+     "4pct": -13862,
+     "5pct": -13906
+    },
+    "payback_years": 242.1
+   }
+  },
+  "gas_states": {
+   "allocation_rule": "each statement's billed therms are allocated once, in this order: the non-heating floor (the regression's daily floor times the period's days, at most the billed therms), then space heating (the day-level capacity-capped heating, at most the billed therms the floor leaves), then the rest. Heating that does not fit is clipped, every day of the period by the same factor. Avoided gas and replacement electricity use these same therms in every state",
+   "appliance_therms": {
+    "billed": 341.0,
+    "furnace": 141.04,
+    "furnace_clipped_to_billed": 4.14,
+    "other_floor_uses": 0.0,
+    "rest": 65.76,
+    "water_heater": 134.2
+   },
+   "appliance_therms_rounding": "each annual figure is the unrounded statement quantities summed, then rounded to a hundredth of a therm. by_statement rounds each statement first and the row rounding accumulates, so a column of rounded rows can differ from its annual figure by more than a hundredth. gas_states.by_statement_sum_less_annual_therms holds, per column, the sum of the rounded rows less the annual figure. data/heat_pump_conversion.json sums rounded statement rows (reconciled_heating_therms_yr, therm_allocation.heating_therms_clipped_to_billed_yr); quote heating therms from that artifact",
+   "as_billed_vs_printed_usd": null,
+   "by_statement": [
+    {
+     "as_billed_usd": 21.81,
+     "billed_therms": 9.0,
+     "both_saving_usd": 21.81,
+     "furnace_alone_saving_usd": 0.0,
+     "furnace_therms": 0.0,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.0,
+     "statement_date": "2025-07-30",
+     "water_heater_alone_saving_usd": 21.81,
+     "water_heater_therms": 9.0
+    },
+    {
+     "as_billed_usd": 32.63,
+     "billed_therms": 13.0,
+     "both_saving_usd": 27.55,
+     "furnace_alone_saving_usd": 0.0,
+     "furnace_therms": 0.0,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 2.1,
+     "statement_date": "2025-08-28",
+     "water_heater_alone_saving_usd": 27.55,
+     "water_heater_therms": 10.9
+    },
+    {
+     "as_billed_usd": 29.46,
+     "billed_therms": 12.0,
+     "both_saving_usd": 27.71,
+     "furnace_alone_saving_usd": 0.0,
+     "furnace_therms": 0.0,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.72,
+     "statement_date": "2025-09-29",
+     "water_heater_alone_saving_usd": 27.71,
+     "water_heater_therms": 11.28
+    },
+    {
+     "as_billed_usd": 35.05,
+     "billed_therms": 14.0,
+     "both_saving_usd": 35.05,
+     "furnace_alone_saving_usd": 5.51,
+     "furnace_therms": 1.97,
+     "furnace_therms_clipped_to_billed": 0.69,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.0,
+     "statement_date": "2025-10-29",
+     "water_heater_alone_saving_usd": 30.28,
+     "water_heater_therms": 12.03
+    },
+    {
+     "as_billed_usd": 88.01,
+     "billed_therms": 34.0,
+     "both_saving_usd": 76.57,
+     "furnace_alone_saving_usd": 50.15,
+     "furnace_therms": 18.38,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 4.72,
+     "statement_date": "2025-11-28",
+     "water_heater_alone_saving_usd": 30.5,
+     "water_heater_therms": 10.9
+    },
+    {
+     "as_billed_usd": 157.18,
+     "billed_therms": 61.0,
+     "both_saving_usd": 122.53,
+     "furnace_alone_saving_usd": 94.28,
+     "furnace_therms": 35.05,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 14.3,
+     "statement_date": "2025-12-30",
+     "water_heater_alone_saving_usd": 32.6,
+     "water_heater_therms": 11.65
+    },
+    {
+     "as_billed_usd": 186.83,
+     "billed_therms": 72.0,
+     "both_saving_usd": 133.93,
+     "furnace_alone_saving_usd": 104.77,
+     "furnace_therms": 38.14,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 21.83,
+     "statement_date": "2026-01-29",
+     "water_heater_alone_saving_usd": 33.65,
+     "water_heater_therms": 12.03
+    },
+    {
+     "as_billed_usd": 148.42,
+     "billed_therms": 58.0,
+     "both_saving_usd": 106.26,
+     "furnace_alone_saving_usd": 78.93,
+     "furnace_therms": 29.33,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 17.39,
+     "statement_date": "2026-03-02",
+     "water_heater_alone_saving_usd": 31.55,
+     "water_heater_therms": 11.28
+    },
+    {
+     "as_billed_usd": 53.7,
+     "billed_therms": 22.0,
+     "both_saving_usd": 42.3,
+     "furnace_alone_saving_usd": 15.87,
+     "furnace_therms": 6.39,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 4.7,
+     "statement_date": "2026-03-31",
+     "water_heater_alone_saving_usd": 26.8,
+     "water_heater_therms": 10.9
+    },
+    {
+     "as_billed_usd": 46.05,
+     "billed_therms": 19.0,
+     "both_saving_usd": 46.05,
+     "furnace_alone_saving_usd": 16.89,
+     "furnace_therms": 6.97,
+     "furnace_therms_clipped_to_billed": 1.33,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.0,
+     "statement_date": "2026-04-30",
+     "water_heater_alone_saving_usd": 29.16,
+     "water_heater_therms": 12.03
+    },
+    {
+     "as_billed_usd": 37.85,
+     "billed_therms": 15.0,
+     "both_saving_usd": 37.85,
+     "furnace_alone_saving_usd": 10.41,
+     "furnace_therms": 3.72,
+     "furnace_therms_clipped_to_billed": 2.12,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.0,
+     "statement_date": "2026-06-01",
+     "water_heater_alone_saving_usd": 28.83,
+     "water_heater_therms": 11.28
+    },
+    {
+     "as_billed_usd": 29.83,
+     "billed_therms": 12.0,
+     "both_saving_usd": 29.83,
+     "furnace_alone_saving_usd": 3.07,
+     "furnace_therms": 1.1,
+     "furnace_therms_clipped_to_billed": 0.01,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.0,
+     "statement_date": "2026-06-30",
+     "water_heater_alone_saving_usd": 27.17,
+     "water_heater_therms": 10.9
+    }
+   ],
+   "by_statement_sum_less_annual_therms": {
+    "billed": 0.0,
+    "furnace": 0.01,
+    "furnace_clipped_to_billed": 0.01,
+    "other_floor_uses": 0.0,
+    "rest": 0.0,
+    "water_heater": -0.02
+   },
+   "counterfactual_read_rule": "a state's period read is the statement's billed therms less the therms removed in that period, never below zero; every per-therm charge then prices its rate segments on the day-count shares of that read. The shares are not rounded to whole therms: a counterfactual read is fractional and the statements do not show how one rounds",
+   "final_step_basis": "the first appliance's removed state less the both-removed state: two directly priced states on one segment-total series",
+   "final_step_gas_savings_usd": {
+    "furnace_after_water_heater": 359.83,
+    "water_heater_after_furnace": 327.58
+   },
+   "flat_rate_check": {
+    "agrees": true,
+    "basis": "the four states re-priced at one dollar a therm on each of the three charges and both tiers. With one rate the rate segment boundaries cannot change a charge, so each state must cost three dollars times its therms; the generator stops otherwise",
+    "state_charges_usd": {
+     "as_billed": 1023.0,
+     "both_removed": 197.28,
+     "furnace_removed": 599.87,
+     "water_heater_removed": 620.41
+    },
+    "state_therms_times_rate_usd": {
+     "as_billed": 1023.0,
+     "both_removed": 197.28,
+     "furnace_removed": 599.87,
+     "water_heater_removed": 620.41
+    },
+    "usd_per_therm": 3.0
+   },
+   "gas_charges_usd": {
+    "as_billed": 866.83,
+    "both_removed": 159.38,
+    "furnace_removed": 486.96,
+    "water_heater_removed": 519.21
+   },
+   "gas_savings_usd": {
+    "both": 707.44,
+    "furnace_alone": 379.86,
+    "water_heater_alone": 347.61
+   },
+   "interaction_by_charge_type_usd": {
+    "gas_energy": 0.0,
+    "gas_service": 20.04,
+    "other_fees": 0.0
+   },
+   "interaction_usd": 20.04,
+   "marginal_slice_check": {
+    "agrees_with_state_difference": true,
+    "basis": "the joint saving re-derived as two sequenced marginal slices per segment, in each order; it must match the difference between the as-billed and both-removed states to half a cent or the generator stops. It checks the tier arithmetic on the same proration",
+    "both_removed_saving_usd": {
+     "furnace_first": 707.44,
+     "water_heater_first": 707.44
+    }
+   },
+   "segment_total_series": "each statement's period read, allocated to a rate segment by that segment's share of the period's days (the statement's own proration; unrounded)",
+   "state_therms": {
+    "as_billed": 341.0,
+    "both_removed": 65.76,
+    "furnace_removed": 199.96,
+    "water_heater_removed": 206.8
+   },
+   "statements": 12,
+   "therm_conservation_check": {
+    "agrees": true,
+    "basis": "per statement, water heater + other floor uses + furnace + rest equal the billed therms, and each state's read equals the billed therms less the therms that state removes; the generator stops otherwise",
+    "billed_therms": 341.0,
+    "placed_therms": 341.0
+   },
+   "therms_removed_beyond_billed": 0.0,
+   "water_heater_share": 1.0
+  },
+  "installation_order": "not_determined",
+  "installation_order_missing_inputs": [
+   "the installation dates of the two appliances (the length and season of the interval between them)",
+   "a discount rate for that interval",
+   "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+  ],
+  "installation_order_note": "the preferred installation order is not determined. The savings here are repeated whole-year figures. Both orders end at the same joint saving and combined cost and differ only between the two installations; what each appliance saves in that interval depends on its dates, because the furnace saves in the heating months and the water heater all year. The installation dates, a discount rate and the decision objective are not inputs of this artifact.",
+  "scope": "headline scenario only: water heater at the headline UEF, central install cost and 100% water-heater share; furnace at central COP 3.5, standalone install cost. The share sensitivity, share robustness and reconciliation sections are published-basis only.",
+  "sequenced_step_paybacks": {
+   "annual_comparison": {
+    "annual_comparison_basis": "repeated whole-year figures at each step's standalone saving; a step dominates when it costs no more and saves no less per year than the other, and is strictly better on one of the two",
+    "annual_dominance": "holds",
+    "installation_order": "not_determined",
+    "installation_order_missing_inputs": [
+     "the installation dates of the two appliances (the length and season of the interval between them)",
+     "a discount rate for that interval",
+     "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+    ],
+    "larger_annual_net_saving_step": "water_heater",
+    "lower_install_cost_step": "water_heater",
+    "step_with_lower_cost_and_larger_annual_saving": "water_heater",
+    "steps": {
+     "furnace": {
+      "install_usd": 14529,
+      "standalone_annual_net_savings_usd": 60.01,
+      "standalone_payback_years": 242.1
+     },
+     "water_heater": {
+      "install_usd": 4200,
+      "standalone_annual_net_savings_usd": 123.58,
+      "standalone_payback_years": 34.0
+     }
+    }
+   },
+   "basis": "each step priced in sequence: the first step at its standalone saving, the final step at its incremental saving (joint saving minus the first step's saving), so the two step savings add back to the joint saving. Standalone install costs for both steps. Simple payback is install cost divided by that step's saving; a non-positive saving has no payback.",
+   "by_order": {
+    "furnace_then_water_heater": {
+     "final_step": {
+      "annual_incremental_net_savings_usd": 103.48,
+      "install_usd": 4200,
+      "npv": {
+       "4pct": -3049,
+       "5pct": -3126
+      },
+      "payback_years": 40.6,
+      "savings_basis": "incremental",
+      "standalone_annual_net_savings_usd": 123.58,
+      "standalone_minus_incremental_usd": 20.1,
+      "standalone_payback_years": 34.0,
+      "standalone_status": "payback",
+      "status": "payback",
+      "step": "water_heater"
+     },
+     "first_step": {
+      "annual_net_savings_usd": 60.01,
+      "install_usd": 14529,
+      "npv": {
+       "4pct": -13862,
+       "5pct": -13906
+      },
+      "payback_years": 242.1,
+      "savings_basis": "standalone",
+      "status": "payback",
+      "step": "furnace"
+     },
+     "joint_annual_net_savings_usd": 163.49,
+     "sequence": [
+      "furnace",
+      "water_heater"
+     ],
+     "sequence_kind": "illustrative",
+     "step_savings_add_back_to_joint": true,
+     "step_savings_sum_usd": 163.49
+    },
+    "water_heater_then_furnace": {
+     "final_step": {
+      "annual_incremental_net_savings_usd": 39.91,
+      "install_usd": 14529,
+      "npv": {
+       "4pct": -14085,
+       "5pct": -14115
+      },
+      "payback_years": 364.0,
+      "savings_basis": "incremental",
+      "standalone_annual_net_savings_usd": 60.01,
+      "standalone_minus_incremental_usd": 20.1,
+      "standalone_payback_years": 242.1,
+      "standalone_status": "payback",
+      "status": "payback",
+      "step": "furnace"
+     },
+     "first_step": {
+      "annual_net_savings_usd": 123.58,
+      "install_usd": 4200,
+      "npv": {
+       "4pct": -2826,
+       "5pct": -2917
+      },
+      "payback_years": 34.0,
+      "savings_basis": "standalone",
+      "status": "payback",
+      "step": "water_heater"
+     },
+     "joint_annual_net_savings_usd": 163.49,
+     "sequence": [
+      "water_heater",
+      "furnace"
+     ],
+     "sequence_kind": "illustrative",
+     "step_savings_add_back_to_joint": true,
+     "step_savings_sum_usd": 163.49
+    }
+   },
+   "fixed_charge_release_usd": 0.0,
+   "installation_order": "not_determined",
+   "installation_order_missing_inputs": [
+    "the installation dates of the two appliances (the length and season of the interval between them)",
+    "a discount rate for that interval",
+    "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+   ],
+   "installation_order_note": "the preferred installation order is not determined. The savings here are repeated whole-year figures. Both orders end at the same joint saving and combined cost and differ only between the two installations; what each appliance saves in that interval depends on its dates, because the furnace saves in the heating months and the water heater all year. The installation dates, a discount rate and the decision objective are not inputs of this artifact.",
+   "interaction_overstatement_usd": 20.11,
+   "same_joint_saving_and_combined_install_in_both_sequences": true,
+   "sequence_kind": "illustrative",
+   "sequence_note": "each of the two possible sequences is priced the same way and published under by_order; neither is a chosen or preferred sequence"
+  },
+  "standalone_payback_ranking": [
+   "water_heater",
+   "furnace"
+  ],
+  "standalone_payback_ranking_basis": "standalone simple payback ranking: the appliance with the shorter standalone payback is listed first. It ranks two annual figures and is not an installation order.",
+  "standalone_payback_ranking_changes_vs_published_basis": false,
+  "status": "available",
+  "tier_interaction_overstatement_usd": 20.04,
+  "water_heater": {
+   "annual_electric_cost_increase_usd": 224.03,
+   "annual_gas_savings_usd": 347.61,
+   "annual_net_savings_usd": 123.58,
+   "central_install": {
+    "npv": {
+     "4pct": -2826,
+     "5pct": -2917
+    },
+    "payback_years": 34.0
+   },
+   "net_savings_change_vs_published_basis_usd": -12.77,
+   "net_savings_sign_changes_vs_published_basis": false,
+   "published_basis_annual_net_savings_usd": 136.35
+  }
  },
  "meter_removal_research": {
   "future_reconnection_cost": {
-   "confidence": "not determined -- flagged explicitly per CLAUDE.md section 0 rather than guessed",
+   "confidence": "not determined -- stated as such rather than guessed",
    "finding": "NOT DETERMINED. A gas meter fully removed (not merely capped) and later wanted again is, functionally, a NEW gas service installation, not a same-day reconnection: SDG&E's own 'Schedule SE' (Service Establishment Charge) tariff governs new/re-instituted service, and a secondary source cited a $5.85 SEC figure, but this could not be verified against a current, fetchable SDG&E tariff PDF during this research, and it is not clear that figure (if current) covers the full real cost of restoring gas to a fully-capped/removed line (a licensed plumber's line inspection/pressure test and a permit are the typical real-world requirements for bringing a capped gas line back into service, per general industry practice, not an SDG&E-specific citation).",
    "what_would_settle_it": "SDG&E's own current Gas Rules tariff book (Rule 11 and Schedule SE), or a direct call to SDG&E's tariff line (858-654-1748 / tariffbook@sdge.com, found via sdge.com/rates-and-regulations/current-and-effective-tariffs, 2026-08)"
   },
@@ -155,160 +849,776 @@
    ]
   }
  },
+ "price_basis": {
+  "matched_june2026_basis": {
+   "electricity": "rates.bill_nem() at the frozen June 2026 tariff constants in analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective 2026-06-01), applied to every interval of the measured year",
+   "gas": "the rates in force on 2026-06-01, the electricity rate effective date: for each charge type, the rate segment of the 2026-06-30 gas statement whose service days include that date (data/bill_gas_detail.csv), applied to the same water-heater floor and heating therms, periods and tier positions as the published result",
+   "gas_rate_source": "data/bill_gas_detail.csv",
+   "gas_rate_source_rows": [
+    {
+     "charge_type": "gas_service",
+     "columns": [
+      "baseline_rate",
+      "nonbaseline_rate"
+     ],
+     "segment": 0,
+     "segment_service_end": "2026-06-26",
+     "segment_service_start": "2026-05-29",
+     "statement_date": "2026-06-30"
+    },
+    {
+     "charge_type": "gas_energy",
+     "columns": [
+      "energy_rate"
+     ],
+     "segment": 1,
+     "segment_service_end": "2026-06-26",
+     "segment_service_start": "2026-06-01",
+     "statement_date": "2026-06-30"
+    },
+    {
+     "charge_type": "other_fees",
+     "columns": [
+      "other_fees_rate"
+     ],
+     "segment": 0,
+     "segment_service_end": "2026-06-26",
+     "segment_service_start": "2026-05-29",
+     "statement_date": "2026-06-30"
+    }
+   ],
+   "gas_rates_usd_per_therm": {
+    "baseline_rate": 2.00489,
+    "energy_rate": 0.26781,
+    "nonbaseline_rate": 2.37832,
+    "other_fees_rate": 0.15104
+   },
+   "gas_statement_selection": {
+    "electricity_rate_date_source": "analysis/rates.py RATES_EFFECTIVE_DATE",
+    "electricity_rate_effective_date": "2026-06-01",
+    "matched_by": "service_period_contains_rate_date",
+    "rule": "the gas statement whose printed service period contains the electricity rate effective date and, inside it, for each charge type the rate segment whose own service days include that date; when no statement in the corpus contains the date the matched basis is unavailable, because an earlier statement's rates belong to a different service period; the statement issue date is not used",
+    "service_period_end": "2026-06-26",
+    "service_period_start": "2026-05-29",
+    "statement_date": "2026-06-30"
+   },
+   "keys": [
+    "matched_june2026_basis"
+   ],
+   "limitation": "not a forecast of future winter gas prices: the Gas Energy Charge reprices within most billing cycles in this corpus, and this basis applies one observed June 2026 value to therms burned mostly in winter. Which basis better predicts a future year is not determined; a dated winter gas tariff on the same vintage as the electric rates would settle it.",
+   "quantity_basis": "The matched case freezes prices and retains historical quantities and tier positions.",
+   "single_rate_vintage": true,
+   "status": "available"
+  },
+  "published_result": {
+   "electricity": "rates.bill_nem() at the frozen June 2026 tariff constants in analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective 2026-06-01), applied to every interval of the measured year",
+   "gas": "each historical gas statement's own printed rates, segment by segment (data/bill_gas_detail.csv): the water heater over the 12 statements in water_heater_conversion.floor_savings_by_period, the furnace as stated in data/heat_pump_conversion.json price_basis.published_result",
+   "keys": [
+    "water_heater_conversion",
+    "furnace_conversion",
+    "sequencing_and_paybacks",
+    "reconciliation",
+    "therm_allocation"
+   ],
+   "note": "the two fuels are priced at different vintages, so these net savings and paybacks are not a one-vintage projection",
+   "single_rate_vintage": false
+  }
+ },
  "reconciliation": {
   "furnace_vs_heat_pump_conversion_json": {
    "agreement": "exact by construction",
-   "gas_savings_annual_usd": 416.25,
+   "gas_savings_annual_usd": 406.87,
    "source": "data/heat_pump_conversion.json (cited directly, not recomputed)"
   },
-  "unattributed_heating_signal": {
-   "floor_savings_usd": 360.38,
-   "heating_savings_usd": 416.25,
-   "note": "heat_pump_conversion.py's own module docstring already documents that its day-level capacity cap excludes 59.81 therms/yr of HDD-regression heating signal it cannot pin to a specific real day (205 raw vs 145.19 reconciled) -- this script quantifies that gap in DOLLARS for the first time, by comparing the trailing-12-statement billed total against the TRUE joint gas savings from removing both the floor and the heating slice together, not the naive sum of the two steps' own independently-computed marginal savings",
-   "resolution": "not credited to either conversion step, conservatively, matching heat_pump_conversion.py's own treatment of the underlying therms",
-   "tier_interaction_correction_note": "unattributed_usd is trailing_12_billed_total_usd minus floor_savings_usd minus heating_savings_usd PLUS this tier_interaction_overstatement_usd (Finding 1, Codex review pass, issue #20 round 3): floor_savings_usd and heating_savings_usd are each computed as if it alone were removed from the original bill (tier_interaction_overstatement()'s own docstring), so naively subtracting both from the billed total double-subtracts the shared nonbaseline-tier dollars they both reach into -- the same overstatement complete_transition_payback already corrects for (sequencing_and_paybacks). Adding it back here turns the naive, double-subtracted residual into the TRUE unattributed gap: billed total minus the joint (not summed) gas savings from removing both.",
-   "tier_interaction_overstatement_usd": 28.74,
-   "trailing_12_billed_total_usd": 922.34,
-   "unattributed_therms_yr": 59.81,
-   "unattributed_usd": 174.45
+  "printed_charges_less_modeled_joint_saving": {
+   "components_usd": {
+    "gas_still_billed_in_the_both_removed_state": 174.22,
+    "printed_charges_less_modeled_as_billed_state": 0.26
+   },
+   "label": "residual between the statements' printed charges and the modeled joint gas saving",
+   "modeled_joint_gas_saving_usd": 747.86,
+   "note": "this residual is what the statements charged less what the model removes when both appliances convert. It is the gas the both-removed state still bills (the floor's other uses and the therms the allocation places with neither appliance) plus the difference between the printed charges and the modeled as-billed state. It is not the value of the regression's heating therms that the allocation does not place; no dollar value is determined for those therms (reconciliation.regression_heating_therms_not_allocated)",
+   "printed_charges_usd": 922.34,
+   "residual_usd": 174.48
+  },
+  "regression_heating_therms_not_allocated": {
+   "allocated_heating_therms_yr": 141.05,
+   "clipped_statements": [
+    "2025-10-29",
+    "2026-04-30",
+    "2026-06-01",
+    "2026-06-30"
+   ],
+   "clipped_statements_source": "data/heat_pump_conversion.json therm_allocation.statements_with_clipped_heating",
+   "not_allocated_therms_yr": 63.95,
+   "note": "the HDD regression's annual heating estimate less the heating therms the allocation places on statements. It has two parts. of_which_placed_on_no_statement_therms_yr is the regression's estimate less the day-level capacity-capped heating: the cap holds each day's heating to that day's metered therms less the daily floor, and what it rejects reaches no statement. of_which_clipped_to_billed_therms_yr is capped heating that exceeds the billed therms its statement has left after the floor: it is clipped on the dated statements in clipped_statements, whose billed therms are all allocated already, so this allocation establishes no further avoided charge for it. Neither part is credited to a conversion step and no dollar value is determined for either; printed_charges_less_modeled_joint_saving is a different quantity",
+   "of_which_clipped_to_billed_therms_yr": 4.15,
+   "of_which_placed_on_no_statement_therms_yr": 59.8,
+   "regression_heating_therms_yr": 205,
+   "rounding": "allocated and clipped heating therms are quoted from data/heat_pump_conversion.json (reconciled_heating_therms_yr and therm_allocation.heating_therms_clipped_to_billed_yr), which sums its statement rows after rounding each to a hundredth of a therm. sequencing_and_paybacks.gas_states.appliance_therms rounds the unrounded annual sums instead. Row rounding accumulates, so the two differ by sequencing_and_paybacks.gas_states.by_statement_sum_less_annual_therms",
+   "usd": "not_determined"
   },
   "water_heater_vs_extended_results_gas_decomposition": {
-   "gap_note": "the two are expected to differ -- they price the SAME conversion by genuinely different methods, one of them (this script's) at this repo's own established real-interval-billing rigor and one (extended_findings.py's) at a flat-rate proxy",
-   "gap_usd": -69.03,
-   "new_estimate_net_usd_yr": 135.97,
-   "new_method": "real 15-minute intervals, solar absorbed first, whole year re-billed with rates.bill_nem() (this script, CLAUDE.md section 1b)",
+   "difference_decomposed": false,
+   "gap_note": "the two estimates price different conversions. The flat estimate (data/extended_results.json gas_decomposition.hpwh_saving_yr) converts 80% of the regression's non-heating floor, treats every therm of gas input as delivered heat (gas water-heater efficiency 1), and prices gas at one flat rate per therm and the replacement electricity at one flat midday value per kWh, at a heat-pump COP of 3.5. The interval estimate converts the whole floor the statements hold (134.20 therms) at a gas water-heater efficiency of 0.6 and a heat-pump UEF of 3.88, prices gas at each statement's printed tiered rates, and re-bills the added load on 15-minute intervals under a uniform schedule. No matched calculation moves from one estimate to the other one input at a time, so the $68.65 difference is not decomposed into floor share, efficiency, schedule and price. Within the interval estimate alone, water_heater_conversion.electric_cost_by_scenario.central_3.88 is the schedule-only comparison: its uniform, super_off_peak and on_peak cases share one UEF (3.88). The table's other UEF keys change the efficiency as well",
+   "gap_usd": -68.65,
+   "new_estimate_assumptions": {
+    "electricity_price": "the year re-billed on 15-minute intervals, uniform schedule",
+    "floor": "the floor therms the statements hold (water_heater_conversion.floor_therms_annual)",
+    "floor_share_converted": 1.0,
+    "gas_price": "each statement's printed tiered rates",
+    "gas_water_heater_efficiency": 0.6,
+    "heat_pump_water_heater_uef": 3.88
+   },
+   "new_estimate_net_usd_yr": 136.35,
+   "new_method": "real 15-minute intervals, solar absorbed first, whole year re-billed with rates.bill_nem() (this script)",
+   "old_estimate_assumptions": {
+    "electricity_price": "one flat midday value per kWh",
+    "floor": "the HDD regression's annual non-heating floor",
+    "floor_share_converted": 0.8,
+    "gas_price": "one flat rate per therm",
+    "gas_water_heater_efficiency": 1.0,
+    "heat_pump_water_heater_cop": 3.5
+   },
    "old_estimate_net_usd_yr": 205,
    "old_method": "flat 'midday solar timer' rate estimate (extended_findings.py's gas_decomposition), not real-interval billed"
   }
  },
  "sequencing_and_paybacks": {
-  "basis": "cost-effectiveness: whichever step's own marginal payback is shorter goes first. AC1's own finding (a genuinely $0 fixed gas charge on this rate) makes the issue's own 'credit the meter-release value only to the final step' rule trivially satisfied either way -- crediting $0 to whichever step is last changes nothing, so there is no fixed-charge-driven reason to sequence one way over the other, unlike a rate WITH a real per-meter charge would produce. This order is derived from the 100%-water-heater-share basis alone -- see this section's own share_robustness (added separately, in build()) for whether it survives the water-heater-share uncertainty water_heater_share_sensitivity establishes.",
+  "basis": "`standalone_payback_ranking` lists the two steps by standalone simple payback, shorter first; it is an annual comparison and `installation_order` is not determined. fixed_charge_check's finding (a genuinely $0 fixed gas charge on this rate) makes the rule 'credit the meter-release value only to the final step' trivially satisfied either way -- crediting $0 to whichever step is last changes nothing, so there is no fixed-charge-driven reason to sequence one way over the other, unlike a rate WITH a real per-meter charge would produce. The ranking is derived from the 100%-water-heater-share basis alone -- see this section's own share_robustness for the same annual comparison across the water-heater-share scenarios water_heater_share_sensitivity establishes.",
   "complete_transition_payback": {
-   "combined_annual_net_savings_usd": 193.81,
+   "combined_annual_net_savings_usd": 203.91,
    "combined_install_usd": 18729,
-   "electric_interaction_note": "combined_annual_net_savings_usd also subtracts this correction -- see electric_interaction_overstatement() (Finding 1, Codex adversarial review, issue #20 round 2): summing each step's own independently-rebilled electric-cost increase can understate the joint cost across monthly-energy or physical interval NBC zero boundaries. Physical overlap alone does not imply a positive dollar interaction.",
-   "electric_interaction_overstatement_usd": 0.08,
-   "naive_summed_annual_net_savings_usd": 222.63,
+   "combined_savings_basis": "directly priced: the both-removed gas state's saving less one joint electric rebill",
+   "electric_interaction_note": "combined_annual_net_savings_usd also subtracts this correction -- see electric_interaction_overstatement(): summing each step's own independently-rebilled electric-cost increase can understate the joint cost across monthly-energy or physical interval NBC zero boundaries. Physical overlap alone does not imply a positive dollar interaction.",
+   "electric_interaction_overstatement_usd": 0.07,
+   "naive_summed_annual_net_savings_usd": 223.37,
    "npv": {
-    "4pct": -16574,
-    "5pct": -16717
+    "4pct": -16462,
+    "5pct": -16612
    },
-   "payback_years": 96.6,
-   "tier_interaction_note": "combined_annual_net_savings_usd is the naive sum of each step's own independently-computed marginal GAS savings, minus BOTH the tier_interaction_overstatement_usd correction (this field) AND the electric_interaction_overstatement_usd correction (below) -- see tier_interaction_overstatement() and electric_interaction_overstatement() (CLAUDE.md section 9: composite figures must not silently add numbers from two separate models). naive_summed_annual_net_savings_usd is kept alongside for transparency, not used in the payback below.",
-   "tier_interaction_overstatement_usd": 28.74
+   "payback_years": 91.8,
+   "standalone_sum_less_corrections_usd": 203.91,
+   "tier_interaction_note": "the two standalone GAS savings summed, less the joint gas saving, each a difference between directly priced states on one segment-total series (gas_removal_states()). Every state prorates its own period read, so the gap comes from the Gas Service tier ladder alone: both standalone savings take the same nonbaseline therms off the top. combined_annual_net_savings_usd is priced directly; naive_summed_annual_net_savings_usd less this correction and electric_interaction_overstatement_usd is the cross-check, standalone_sum_less_corrections_usd (composite figures must not silently add numbers from two separate models).",
+   "tier_interaction_overstatement_usd": 19.39
   },
   "final_step_alone_payback": {
-   "identical_because_credit_is_zero": true,
-   "install_usd": 14529,
-   "note": "reported both ways per the issue's own AC7 text, making the 'only the last step gets it' framing checkable -- with fixed_charge_release_usd=0.0 (AC1's own finding) the two are numerically identical, which is the correct, checkable outcome of that rule on THIS rate, not a shortcut around it",
-   "step": "furnace",
-   "with_fixed_charge_credit": {
-    "npv": {
-     "4pct": -13565,
-     "5pct": -13629
+   "by_final_step": {
+    "furnace": {
+     "identical_because_credit_is_zero": true,
+     "install_usd": 14529,
+     "step": "furnace",
+     "with_fixed_charge_credit": {
+      "npv": {
+       "4pct": -13561,
+       "5pct": -13626
+      },
+      "payback_years": 167.0
+     },
+     "without_fixed_charge_credit": {
+      "npv": {
+       "4pct": -13561,
+       "5pct": -13626
+      },
+      "payback_years": 167.0
+     }
     },
-    "payback_years": 167.7
+    "water_heater": {
+     "identical_because_credit_is_zero": true,
+     "install_usd": 4200,
+     "step": "water_heater",
+     "with_fixed_charge_credit": {
+      "npv": {
+       "4pct": -2684,
+       "5pct": -2785
+      },
+      "payback_years": 30.8
+     },
+     "without_fixed_charge_credit": {
+      "npv": {
+       "4pct": -2684,
+       "5pct": -2785
+      },
+      "payback_years": 30.8
+     }
+    }
    },
-   "without_fixed_charge_credit": {
-    "npv": {
-     "4pct": -13565,
-     "5pct": -13629
-    },
-    "payback_years": 167.7
-   }
+   "note": "reported both ways, making the 'only the last step gets it' framing checkable -- with fixed_charge_release_usd=0.0 (fixed_charge_check's finding) the two are numerically identical, which is the correct, checkable outcome of that rule on THIS rate, not a shortcut around it",
+   "savings_basis": "standalone",
+   "savings_basis_note": "each step's STANDALONE payback, as if it were the only conversion, published for both steps because neither is established as the final one. It is not the payback of a step taken after the other; that sequenced figure is sequenced_step_paybacks.by_order[...].final_step"
   },
   "fixed_charge_release_usd": 0.0,
-  "last_step": "furnace",
-  "not_verified_caveat": "the water-heater half of both paybacks above (complete_transition_payback and, when the water heater is the last step, final_step_alone_payback) is built on the PURE 100%-water-heater assumption, NOT VERIFIED against this household's own actual fuel mix -- see water_heater_conversion.water_heater_share_sensitivity for the same figures at explicit, illustrative water-heater-share scenarios (not a proven bound -- see that section's own basis)",
-  "order": [
-   "water_heater",
-   "furnace"
+  "gas_states": {
+   "allocation_rule": "each statement's billed therms are allocated once, in this order: the non-heating floor (the regression's daily floor times the period's days, at most the billed therms), then space heating (the day-level capacity-capped heating, at most the billed therms the floor leaves), then the rest. Heating that does not fit is clipped, every day of the period by the same factor. Avoided gas and replacement electricity use these same therms in every state",
+   "appliance_therms": {
+    "billed": 341.0,
+    "furnace": 141.04,
+    "furnace_clipped_to_billed": 4.14,
+    "other_floor_uses": 0.0,
+    "rest": 65.76,
+    "water_heater": 134.2
+   },
+   "appliance_therms_rounding": "each annual figure is the unrounded statement quantities summed, then rounded to a hundredth of a therm. by_statement rounds each statement first and the row rounding accumulates, so a column of rounded rows can differ from its annual figure by more than a hundredth. gas_states.by_statement_sum_less_annual_therms holds, per column, the sum of the rounded rows less the annual figure. data/heat_pump_conversion.json sums rounded statement rows (reconciled_heating_therms_yr, therm_allocation.heating_therms_clipped_to_billed_yr); quote heating therms from that artifact",
+   "as_billed_vs_printed_usd": {
+    "as_billed_state_usd": 922.08,
+    "difference_usd": -0.26,
+    "note": "the as-billed state priced on the unrounded day-count shares against the statements' printed charges (data/bill_periods_gas.csv billed_amount). A statement bills whole therms per segment; the series does not round, so the two differ by the price of fractions of a therm. Savings are differences between states on this one series, not against the printed total.",
+    "printed_charges_usd": 922.34
+   },
+   "by_statement": [
+    {
+     "as_billed_usd": 22.92,
+     "billed_therms": 9.0,
+     "both_saving_usd": 22.92,
+     "furnace_alone_saving_usd": 0.0,
+     "furnace_therms": 0.0,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.0,
+     "statement_date": "2025-07-30",
+     "water_heater_alone_saving_usd": 22.92,
+     "water_heater_therms": 9.0
+    },
+    {
+     "as_billed_usd": 34.35,
+     "billed_therms": 13.0,
+     "both_saving_usd": 28.98,
+     "furnace_alone_saving_usd": 0.0,
+     "furnace_therms": 0.0,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 2.1,
+     "statement_date": "2025-08-28",
+     "water_heater_alone_saving_usd": 28.98,
+     "water_heater_therms": 10.9
+    },
+    {
+     "as_billed_usd": 30.58,
+     "billed_therms": 12.0,
+     "both_saving_usd": 28.76,
+     "furnace_alone_saving_usd": 0.0,
+     "furnace_therms": 0.0,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.72,
+     "statement_date": "2025-09-29",
+     "water_heater_alone_saving_usd": 28.76,
+     "water_heater_therms": 11.28
+    },
+    {
+     "as_billed_usd": 35.44,
+     "billed_therms": 14.0,
+     "both_saving_usd": 35.44,
+     "furnace_alone_saving_usd": 5.45,
+     "furnace_therms": 1.97,
+     "furnace_therms_clipped_to_billed": 0.69,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.0,
+     "statement_date": "2025-10-29",
+     "water_heater_alone_saving_usd": 30.58,
+     "water_heater_therms": 12.03
+    },
+    {
+     "as_billed_usd": 93.61,
+     "billed_therms": 34.0,
+     "both_saving_usd": 81.36,
+     "furnace_alone_saving_usd": 53.04,
+     "furnace_therms": 18.38,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 4.72,
+     "statement_date": "2025-11-28",
+     "water_heater_alone_saving_usd": 32.18,
+     "water_heater_therms": 10.9
+    },
+    {
+     "as_billed_usd": 170.88,
+     "billed_therms": 61.0,
+     "both_saving_usd": 132.9,
+     "furnace_alone_saving_usd": 101.94,
+     "furnace_therms": 35.05,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 14.3,
+     "statement_date": "2025-12-30",
+     "water_heater_alone_saving_usd": 35.09,
+     "water_heater_therms": 11.65
+    },
+    {
+     "as_billed_usd": 203.25,
+     "billed_therms": 72.0,
+     "both_saving_usd": 145.33,
+     "furnace_alone_saving_usd": 113.41,
+     "furnace_therms": 38.14,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 21.83,
+     "statement_date": "2026-01-29",
+     "water_heater_alone_saving_usd": 36.37,
+     "water_heater_therms": 12.03
+    },
+    {
+     "as_billed_usd": 164.57,
+     "billed_therms": 58.0,
+     "both_saving_usd": 117.57,
+     "furnace_alone_saving_usd": 87.09,
+     "furnace_therms": 29.33,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 17.39,
+     "statement_date": "2026-03-02",
+     "water_heater_alone_saving_usd": 34.69,
+     "water_heater_therms": 11.28
+    },
+    {
+     "as_billed_usd": 55.93,
+     "billed_therms": 22.0,
+     "both_saving_usd": 44.05,
+     "furnace_alone_saving_usd": 16.5,
+     "furnace_therms": 6.39,
+     "furnace_therms_clipped_to_billed": 0.0,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 4.7,
+     "statement_date": "2026-03-31",
+     "water_heater_alone_saving_usd": 27.89,
+     "water_heater_therms": 10.9
+    },
+    {
+     "as_billed_usd": 44.62,
+     "billed_therms": 19.0,
+     "both_saving_usd": 44.62,
+     "furnace_alone_saving_usd": 16.36,
+     "furnace_therms": 6.97,
+     "furnace_therms_clipped_to_billed": 1.33,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.0,
+     "statement_date": "2026-04-30",
+     "water_heater_alone_saving_usd": 28.25,
+     "water_heater_therms": 12.03
+    },
+    {
+     "as_billed_usd": 36.23,
+     "billed_therms": 15.0,
+     "both_saving_usd": 36.23,
+     "furnace_alone_saving_usd": 10.01,
+     "furnace_therms": 3.72,
+     "furnace_therms_clipped_to_billed": 2.12,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.0,
+     "statement_date": "2026-06-01",
+     "water_heater_alone_saving_usd": 27.62,
+     "water_heater_therms": 11.28
+    },
+    {
+     "as_billed_usd": 29.7,
+     "billed_therms": 12.0,
+     "both_saving_usd": 29.7,
+     "furnace_alone_saving_usd": 3.06,
+     "furnace_therms": 1.1,
+     "furnace_therms_clipped_to_billed": 0.01,
+     "other_floor_uses_therms": 0.0,
+     "rest_therms": 0.0,
+     "statement_date": "2026-06-30",
+     "water_heater_alone_saving_usd": 27.05,
+     "water_heater_therms": 10.9
+    }
+   ],
+   "by_statement_sum_less_annual_therms": {
+    "billed": 0.0,
+    "furnace": 0.01,
+    "furnace_clipped_to_billed": 0.01,
+    "other_floor_uses": 0.0,
+    "rest": 0.0,
+    "water_heater": -0.02
+   },
+   "counterfactual_read_rule": "a state's period read is the statement's billed therms less the therms removed in that period, never below zero; every per-therm charge then prices its rate segments on the day-count shares of that read. The shares are not rounded to whole therms: a counterfactual read is fractional and the statements do not show how one rounds",
+   "final_step_basis": "the first appliance's removed state less the both-removed state: two directly priced states on one segment-total series",
+   "final_step_gas_savings_usd": {
+    "furnace_after_water_heater": 387.48,
+    "water_heater_after_furnace": 341.0
+   },
+   "flat_rate_check": {
+    "agrees": true,
+    "basis": "the four states re-priced at one dollar a therm on each of the three charges and both tiers. With one rate the rate segment boundaries cannot change a charge, so each state must cost three dollars times its therms; the generator stops otherwise",
+    "state_charges_usd": {
+     "as_billed": 1023.0,
+     "both_removed": 197.28,
+     "furnace_removed": 599.87,
+     "water_heater_removed": 620.41
+    },
+    "state_therms_times_rate_usd": {
+     "as_billed": 1023.0,
+     "both_removed": 197.28,
+     "furnace_removed": 599.87,
+     "water_heater_removed": 620.41
+    },
+    "usd_per_therm": 3.0
+   },
+   "gas_charges_usd": {
+    "as_billed": 922.08,
+    "both_removed": 174.22,
+    "furnace_removed": 515.22,
+    "water_heater_removed": 561.7
+   },
+   "gas_savings_usd": {
+    "both": 747.86,
+    "furnace_alone": 406.87,
+    "water_heater_alone": 360.38
+   },
+   "interaction_by_charge_type_usd": {
+    "gas_energy": 0.0,
+    "gas_service": 19.39,
+    "other_fees": 0.0
+   },
+   "interaction_usd": 19.39,
+   "marginal_slice_check": {
+    "agrees_with_state_difference": true,
+    "basis": "the joint saving re-derived as two sequenced marginal slices per segment, in each order; it must match the difference between the as-billed and both-removed states to half a cent or the generator stops. It checks the tier arithmetic on the same proration",
+    "both_removed_saving_usd": {
+     "furnace_first": 747.86,
+     "water_heater_first": 747.86
+    }
+   },
+   "segment_total_series": "each statement's period read, allocated to a rate segment by that segment's share of the period's days (the statement's own proration; unrounded)",
+   "state_therms": {
+    "as_billed": 341.0,
+    "both_removed": 65.76,
+    "furnace_removed": 199.96,
+    "water_heater_removed": 206.8
+   },
+   "statements": 12,
+   "therm_conservation_check": {
+    "agrees": true,
+    "basis": "per statement, water heater + other floor uses + furnace + rest equal the billed therms, and each state's read equals the billed therms less the therms that state removes; the generator stops otherwise",
+    "billed_therms": 341.0,
+    "placed_therms": 341.0
+   },
+   "therms_removed_beyond_billed": 0.0,
+   "water_heater_share": 1.0
+  },
+  "installation_order": "not_determined",
+  "installation_order_missing_inputs": [
+   "the installation dates of the two appliances (the length and season of the interval between them)",
+   "a discount rate for that interval",
+   "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
   ],
+  "installation_order_note": "the preferred installation order is not determined. The savings here are repeated whole-year figures. Both orders end at the same joint saving and combined cost and differ only between the two installations; what each appliance saves in that interval depends on its dates, because the furnace saves in the heating months and the water heater all year. The installation dates, a discount rate and the decision objective are not inputs of this artifact.",
+  "not_verified_caveat": "the water-heater half of the paybacks above (complete_transition_payback and the water heater's own final_step_alone_payback entry) is built on the PURE 100%-water-heater assumption, NOT VERIFIED against this household's own actual fuel mix -- see water_heater_conversion.water_heater_share_sensitivity for the same figures at explicit, illustrative water-heater-share scenarios (not a proven bound -- see that section's own basis)",
+  "sequenced_step_paybacks": {
+   "annual_comparison": {
+    "annual_comparison_basis": "repeated whole-year figures at each step's standalone saving; a step dominates when it costs no more and saves no less per year than the other, and is strictly better on one of the two",
+    "annual_dominance": "holds",
+    "installation_order": "not_determined",
+    "installation_order_missing_inputs": [
+     "the installation dates of the two appliances (the length and season of the interval between them)",
+     "a discount rate for that interval",
+     "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+    ],
+    "larger_annual_net_saving_step": "water_heater",
+    "lower_install_cost_step": "water_heater",
+    "step_with_lower_cost_and_larger_annual_saving": "water_heater",
+    "steps": {
+     "furnace": {
+      "install_usd": 14529,
+      "standalone_annual_net_savings_usd": 87.02,
+      "standalone_payback_years": 167.0
+     },
+     "water_heater": {
+      "install_usd": 4200,
+      "standalone_annual_net_savings_usd": 136.35,
+      "standalone_payback_years": 30.8
+     }
+    }
+   },
+   "basis": "each step priced in sequence: the first step at its standalone saving, the final step at its incremental saving (joint saving minus the first step's saving), so the two step savings add back to the joint saving. Standalone install costs for both steps. Simple payback is install cost divided by that step's saving; a non-positive saving has no payback.",
+   "by_order": {
+    "furnace_then_water_heater": {
+     "final_step": {
+      "annual_incremental_net_savings_usd": 116.89,
+      "install_usd": 4200,
+      "npv": {
+       "4pct": -2900,
+       "5pct": -2987
+      },
+      "payback_years": 35.9,
+      "savings_basis": "incremental",
+      "standalone_annual_net_savings_usd": 136.35,
+      "standalone_minus_incremental_usd": 19.46,
+      "standalone_payback_years": 30.8,
+      "standalone_status": "payback",
+      "status": "payback",
+      "step": "water_heater"
+     },
+     "first_step": {
+      "annual_net_savings_usd": 87.02,
+      "install_usd": 14529,
+      "npv": {
+       "4pct": -13561,
+       "5pct": -13626
+      },
+      "payback_years": 167.0,
+      "savings_basis": "standalone",
+      "status": "payback",
+      "step": "furnace"
+     },
+     "joint_annual_net_savings_usd": 203.91,
+     "sequence": [
+      "furnace",
+      "water_heater"
+     ],
+     "sequence_kind": "illustrative",
+     "step_savings_add_back_to_joint": true,
+     "step_savings_sum_usd": 203.91
+    },
+    "water_heater_then_furnace": {
+     "final_step": {
+      "annual_incremental_net_savings_usd": 67.56,
+      "install_usd": 14529,
+      "npv": {
+       "4pct": -13778,
+       "5pct": -13828
+      },
+      "payback_years": 215.1,
+      "savings_basis": "incremental",
+      "standalone_annual_net_savings_usd": 87.02,
+      "standalone_minus_incremental_usd": 19.46,
+      "standalone_payback_years": 167.0,
+      "standalone_status": "payback",
+      "status": "payback",
+      "step": "furnace"
+     },
+     "first_step": {
+      "annual_net_savings_usd": 136.35,
+      "install_usd": 4200,
+      "npv": {
+       "4pct": -2684,
+       "5pct": -2785
+      },
+      "payback_years": 30.8,
+      "savings_basis": "standalone",
+      "status": "payback",
+      "step": "water_heater"
+     },
+     "joint_annual_net_savings_usd": 203.91,
+     "sequence": [
+      "water_heater",
+      "furnace"
+     ],
+     "sequence_kind": "illustrative",
+     "step_savings_add_back_to_joint": true,
+     "step_savings_sum_usd": 203.91
+    }
+   },
+   "fixed_charge_release_usd": 0.0,
+   "installation_order": "not_determined",
+   "installation_order_missing_inputs": [
+    "the installation dates of the two appliances (the length and season of the interval between them)",
+    "a discount rate for that interval",
+    "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+   ],
+   "installation_order_note": "the preferred installation order is not determined. The savings here are repeated whole-year figures. Both orders end at the same joint saving and combined cost and differ only between the two installations; what each appliance saves in that interval depends on its dates, because the furnace saves in the heating months and the water heater all year. The installation dates, a discount rate and the decision objective are not inputs of this artifact.",
+   "interaction_overstatement_usd": 19.46,
+   "same_joint_saving_and_combined_install_in_both_sequences": true,
+   "sequence_kind": "illustrative",
+   "sequence_note": "each of the two possible sequences is priced the same way and published under by_order; neither is a chosen or preferred sequence"
+  },
   "share_robustness": {
-   "basis": "checks whether the headline sequencing order (water heater first, furnace last, computed on the 100%-water-heater-share basis) survives the SAME share uncertainty water_heater_share_sensitivity() already establishes -- the true share is not verified and could sit below every scenario shown there. Checked against the furnace's own STANDALONE install-cost basis (matching combined_install's own basis above, CLAUDE.md section 2) by default; a SECOND check against the furnace's own marginal-over-AC-replacement install-cost basis is also reported below (marginal_basis) -- that basis is NOT the one combined_install actually uses, so marginal_basis is a diagnostic on a different hypothetical, not a second combined-savings figure",
-   "crossover_note": "the water_heater_share below which the water heater's own central-install payback would exceed the furnace's own 167.7-year standalone payback, reversing the published order, found by bisection on the SAME real-interval gas/electric re-pricing this section's own named scenarios use (not a linear extrapolation)",
-   "crossover_water_heater_share": 0.163,
+   "basis": "at each water-heater share scenario: the two steps' install costs, annual net savings and standalone simple paybacks, and which step ranks first on each. These are repeated whole-year comparisons; the preferred installation order is not determined at any share. The true share is not verified and could sit below every scenario shown. Compared against the furnace's STANDALONE install cost (the basis of combined_install); marginal_basis repeats the comparison against the furnace's marginal-over-AC-replacement install cost, a different hypothetical and not a second combined-savings figure",
+   "crossover_establishes_installation_order": false,
+   "crossover_kind": "standalone_payback_crossover",
+   "crossover_no_finite_payback_for": [],
+   "crossover_note": "a standalone payback crossover: the water_heater_share at which the water heater's standalone central-install simple payback equals the furnace's 167-year standalone simple payback, found by bisection on the same real-interval gas/electric re-pricing the named scenarios use. Below it the furnace has the shorter standalone payback. It ranks two standalone paybacks and does not establish which appliance should be installed first.",
+   "crossover_outcome": "crossing_at_share",
+   "crossover_searched_shares": [
+    0.0001,
+    1.0
+   ],
+   "crossover_water_heater_share": 0.1663,
+   "installation_order": "not_determined",
+   "installation_order_missing_inputs": [
+    "the installation dates of the two appliances (the length and season of the interval between them)",
+    "a discount rate for that interval",
+    "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+   ],
    "marginal_basis": {
-    "crossover_note": "the water_heater_share below which the water heater's own central-install payback would exceed the furnace's own 47.3-year marginal_over_ac_replacement payback, reversing the published order, found by bisection on the SAME real-interval gas/electric re-pricing this section's own named scenarios use (not a linear extrapolation)",
-    "crossover_water_heater_share": 0.6269,
-    "furnace_payback_years": 47.3,
+    "crossover_establishes_installation_order": false,
+    "crossover_kind": "standalone_payback_crossover",
+    "crossover_no_finite_payback_for": [],
+    "crossover_note": "a standalone payback crossover: the water_heater_share at which the water heater's standalone central-install simple payback equals the furnace's 47.1-year marginal_over_ac_replacement simple payback, found by bisection on the same real-interval gas/electric re-pricing the named scenarios use. Below it the furnace has the shorter standalone payback. It ranks two standalone paybacks and does not establish which appliance should be installed first.",
+    "crossover_outcome": "crossing_at_share",
+    "crossover_searched_shares": [
+     0.0001,
+     1.0
+    ],
+    "crossover_water_heater_share": 0.6404,
+    "furnace_install_usd": 4098,
+    "furnace_payback_years": 47.1,
     "furnace_payback_years_basis": "marginal_over_ac_replacement",
+    "installation_order": "not_determined",
+    "installation_order_missing_inputs": [
+     "the installation dates of the two appliances (the length and season of the interval between them)",
+     "a discount rate for that interval",
+     "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+    ],
     "named_scenarios": {
      "100pct_full_floor": {
-      "last_step": "furnace",
-      "order": [
+      "annual_comparison_basis": "repeated whole-year figures at each step's standalone saving; a step dominates when it costs no more and saves no less per year than the other, and is strictly better on one of the two",
+      "annual_dominance": "does_not_hold",
+      "furnace_annual_net_savings_usd": 87.02,
+      "furnace_install_usd": 4098,
+      "installation_order": "not_determined",
+      "installation_order_missing_inputs": [
+       "the installation dates of the two appliances (the length and season of the interval between them)",
+       "a discount rate for that interval",
+       "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+      ],
+      "larger_annual_net_saving_step": "water_heater",
+      "lower_install_cost_step": "furnace",
+      "standalone_payback_ranking": [
        "water_heater",
        "furnace"
       ],
-      "water_heater_annual_net_savings_usd": 135.97,
-      "water_heater_payback_years": 30.9,
+      "step_with_lower_cost_and_larger_annual_saving": null,
+      "water_heater_annual_net_savings_usd": 136.35,
+      "water_heater_install_usd": 4200,
+      "water_heater_payback_years": 30.8,
       "water_heater_share": 1.0
      },
-     "21pct_if_dryer_present_at_benchmark_high": {
-      "last_step": "water_heater",
-      "order": [
+     "if_dryer_present_at_benchmark_high": {
+      "annual_comparison_basis": "repeated whole-year figures at each step's standalone saving; a step dominates when it costs no more and saves no less per year than the other, and is strictly better on one of the two",
+      "annual_dominance": "holds",
+      "furnace_annual_net_savings_usd": 87.02,
+      "furnace_install_usd": 4098,
+      "installation_order": "not_determined",
+      "installation_order_missing_inputs": [
+       "the installation dates of the two appliances (the length and season of the interval between them)",
+       "a discount rate for that interval",
+       "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+      ],
+      "larger_annual_net_saving_step": "furnace",
+      "lower_install_cost_step": "furnace",
+      "standalone_payback_ranking": [
        "furnace",
        "water_heater"
       ],
-      "water_heater_annual_net_savings_usd": 32.25,
-      "water_heater_payback_years": 130.2,
-      "water_heater_share": 0.212
+      "step_with_lower_cost_and_larger_annual_saving": "furnace",
+      "water_heater_annual_net_savings_usd": 29.35,
+      "water_heater_install_usd": 4200,
+      "water_heater_payback_years": 143.1,
+      "water_heater_share": 0.1952
      },
-     "72pct_if_dryer_present_at_benchmark_low": {
-      "last_step": "furnace",
-      "order": [
+     "if_dryer_present_at_benchmark_low": {
+      "annual_comparison_basis": "repeated whole-year figures at each step's standalone saving; a step dominates when it costs no more and saves no less per year than the other, and is strictly better on one of the two",
+      "annual_dominance": "does_not_hold",
+      "furnace_annual_net_savings_usd": 87.02,
+      "furnace_install_usd": 4098,
+      "installation_order": "not_determined",
+      "installation_order_missing_inputs": [
+       "the installation dates of the two appliances (the length and season of the interval between them)",
+       "a discount rate for that interval",
+       "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+      ],
+      "larger_annual_net_saving_step": "water_heater",
+      "lower_install_cost_step": "furnace",
+      "standalone_payback_ranking": [
        "water_heater",
        "furnace"
       ],
-      "water_heater_annual_net_savings_usd": 101.57,
-      "water_heater_payback_years": 41.4,
-      "water_heater_share": 0.723
+      "step_with_lower_cost_and_larger_annual_saving": null,
+      "water_heater_annual_net_savings_usd": 99.13,
+      "water_heater_install_usd": 4200,
+      "water_heater_payback_years": 42.4,
+      "water_heater_share": 0.7168
      }
     },
-    "robust_across_named_scenarios": false
+    "standalone_payback_ranking_same_across_named_scenarios": false
    },
    "named_scenarios": {
     "100pct_full_floor": {
-     "last_step": "furnace",
-     "order": [
+     "annual_comparison_basis": "repeated whole-year figures at each step's standalone saving; a step dominates when it costs no more and saves no less per year than the other, and is strictly better on one of the two",
+     "annual_dominance": "holds",
+     "furnace_annual_net_savings_usd": 87.02,
+     "furnace_install_usd": 14529,
+     "installation_order": "not_determined",
+     "installation_order_missing_inputs": [
+      "the installation dates of the two appliances (the length and season of the interval between them)",
+      "a discount rate for that interval",
+      "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+     ],
+     "larger_annual_net_saving_step": "water_heater",
+     "lower_install_cost_step": "water_heater",
+     "standalone_payback_ranking": [
       "water_heater",
       "furnace"
      ],
-     "water_heater_annual_net_savings_usd": 135.97,
-     "water_heater_payback_years": 30.9,
+     "step_with_lower_cost_and_larger_annual_saving": "water_heater",
+     "water_heater_annual_net_savings_usd": 136.35,
+     "water_heater_install_usd": 4200,
+     "water_heater_payback_years": 30.8,
      "water_heater_share": 1.0
     },
-    "21pct_if_dryer_present_at_benchmark_high": {
-     "last_step": "furnace",
-     "order": [
+    "if_dryer_present_at_benchmark_high": {
+     "annual_comparison_basis": "repeated whole-year figures at each step's standalone saving; a step dominates when it costs no more and saves no less per year than the other, and is strictly better on one of the two",
+     "annual_dominance": "does_not_hold",
+     "furnace_annual_net_savings_usd": 87.02,
+     "furnace_install_usd": 14529,
+     "installation_order": "not_determined",
+     "installation_order_missing_inputs": [
+      "the installation dates of the two appliances (the length and season of the interval between them)",
+      "a discount rate for that interval",
+      "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+     ],
+     "larger_annual_net_saving_step": "furnace",
+     "lower_install_cost_step": "water_heater",
+     "standalone_payback_ranking": [
       "water_heater",
       "furnace"
      ],
-     "water_heater_annual_net_savings_usd": 32.25,
-     "water_heater_payback_years": 130.2,
-     "water_heater_share": 0.212
+     "step_with_lower_cost_and_larger_annual_saving": null,
+     "water_heater_annual_net_savings_usd": 29.35,
+     "water_heater_install_usd": 4200,
+     "water_heater_payback_years": 143.1,
+     "water_heater_share": 0.1952
     },
-    "72pct_if_dryer_present_at_benchmark_low": {
-     "last_step": "furnace",
-     "order": [
+    "if_dryer_present_at_benchmark_low": {
+     "annual_comparison_basis": "repeated whole-year figures at each step's standalone saving; a step dominates when it costs no more and saves no less per year than the other, and is strictly better on one of the two",
+     "annual_dominance": "holds",
+     "furnace_annual_net_savings_usd": 87.02,
+     "furnace_install_usd": 14529,
+     "installation_order": "not_determined",
+     "installation_order_missing_inputs": [
+      "the installation dates of the two appliances (the length and season of the interval between them)",
+      "a discount rate for that interval",
+      "the decision objective (for example least cost outstanding, or most saving while only one step is done)"
+     ],
+     "larger_annual_net_saving_step": "water_heater",
+     "lower_install_cost_step": "water_heater",
+     "standalone_payback_ranking": [
       "water_heater",
       "furnace"
      ],
-     "water_heater_annual_net_savings_usd": 101.57,
-     "water_heater_payback_years": 41.4,
-     "water_heater_share": 0.723
+     "step_with_lower_cost_and_larger_annual_saving": "water_heater",
+     "water_heater_annual_net_savings_usd": 99.13,
+     "water_heater_install_usd": 4200,
+     "water_heater_payback_years": 42.4,
+     "water_heater_share": 0.7168
     }
    },
-   "robust_across_named_scenarios": true
+   "standalone_payback_ranking_same_across_named_scenarios": true
   },
+  "standalone_payback_ranking": [
+   "water_heater",
+   "furnace"
+  ],
+  "standalone_payback_ranking_basis": "standalone simple payback ranking: the appliance with the shorter standalone payback is listed first. It ranks two annual figures and is not an installation order.",
   "third_end_use_caveat": "neither payback above represents a CONFIRMED gas-meter removal: see third_end_use_gap -- whether a third gas end use (possibly cooking, possibly a clothes dryer) remains unconverted and unpriced after these two steps is not determined, so the meter cannot be confirmed removable yet even once both pay for themselves"
  },
  "service_headroom_check": {
   "ampacity_verdict": "not_determined",
-  "basis": "furnace heat pump reuses the existing A/C circuit (service_headroom.json's own heat_pump_replaces_ac case, verdict 'pass') -- that verdict credits the outgoing A/C's own removed demand against the historical summer coincident PEAK the panel's spare capacity is measured from; it says nothing about the incoming heat pump's own equipment ampacity (MCA), which this check never subtracts because no specific heat-pump model is selected anywhere in this issue's own furnace analysis (heat_pump_conversion.py prices a COP bracket, not one nameplate unit). The water heater's own new 30 A/240 V circuit, whose code load IS fixed and known, is checked against the SAME panel-wide spare capacity heat_pump_only's own case already establishes (fixed_added_load_a=0, i.e. before any new 240 V load); what is left after that subtraction is a CEILING on the furnace heat pump's own MCA, not a verified combined installation -- see known_gap",
+  "basis": "furnace heat pump reuses the existing A/C circuit (service_headroom.json's own heat_pump_replaces_ac case, verdict 'pass') -- that verdict credits the outgoing A/C's own removed demand against the historical summer coincident PEAK the panel's spare capacity is measured from; it says nothing about the incoming heat pump's own equipment ampacity (MCA), which this check never subtracts because no specific heat-pump model is selected anywhere in the furnace analysis (heat_pump_conversion.py prices a COP bracket, not one nameplate unit). The water heater's own new 30 A/240 V circuit, whose code load IS fixed and known, is checked against the SAME panel-wide spare capacity heat_pump_only's own case already establishes (fixed_added_load_a=0, i.e. before any new 240 V load); what is left after that subtraction is a CEILING on the furnace heat pump's own MCA, not a verified combined installation -- see known_gap",
   "hard_blocker": true,
-  "hard_blocker_note": "PHYSICAL PANEL SPACE, not ampacity, is the binding constraint: only 1 free full-size space(s) remain and a new 240 V water-heater circuit needs 2 -- this fails regardless of how much amperage headroom the ampacity check above shows. The furnace conversion frees no space of its own (it reuses the A/C's existing circuit), so it does not relieve this blocker either. Resolving it (a subpanel, tandem-breaker consolidation, or removing another circuit) is outside this issue's own scope box.",
-  "known_gap": "TWO gaps, not one. (1) service_headroom.json's own cases are built from a SUMMER coincident-peak measurement window (issue #6's own gross-load reconstruction); a water heater and a space-heating heat pump both draw the most in WINTER, a season the underlying measurement window does not cover -- the same already-documented gap heat_pump_conversion.py's own module docstring names for the furnace's added load. This check inherits that gap rather than resolving it. (2) No specific furnace heat-pump model has been selected anywhere in this issue's own analysis -- heat_pump_conversion.py prices a COP bracket (COP_SCENARIOS: 2.8/3.5/4.2), not one nameplate unit -- so spare_after_water_heater_a is a CEILING on the largest heat-pump MCA that would still fit, not a verified combined installation: this check cannot certify that any real unit fits (ampacity_verdict is 'not_determined' whenever that ceiling is non-negative). The one exception is a genuine 'fail': if spare_after_water_heater_a is already negative on BOTH bases, even a zero-amp heat pump would not fit, which holds regardless of gap (2). What would settle gap (2): a specific heat-pump model's nameplate MCA, checked against spare_after_water_heater_a.",
+  "hard_blocker_note": "PHYSICAL PANEL SPACE, not ampacity, is the binding constraint: only 1 free full-size space(s) remain and a new 240 V water-heater circuit needs 2 -- this fails regardless of how much amperage headroom the ampacity check above shows. The furnace conversion frees no space of its own (it reuses the A/C's existing circuit), so it does not relieve this blocker either. Resolving it (a subpanel, tandem-breaker consolidation, or removing another circuit) is not analyzed here.",
+  "known_gap": "TWO gaps, not one. (1) service_headroom.json's own cases are built from a SUMMER coincident-peak measurement window (service_headroom.py's gross-load reconstruction); a water heater and a space-heating heat pump both draw the most in WINTER, a season the underlying measurement window does not cover -- the same already-documented gap heat_pump_conversion.py's own module docstring names for the furnace's added load. This check inherits that gap rather than resolving it. (2) No specific furnace heat-pump model has been selected anywhere in this analysis -- heat_pump_conversion.py prices a COP bracket (COP_SCENARIOS: 2.8/3.5/4.2), not one nameplate unit -- so spare_after_water_heater_a is a CEILING on the largest heat-pump MCA that would still fit, not a verified combined installation: this check cannot certify that any real unit fits (ampacity_verdict is 'not_determined' whenever that ceiling is non-negative). The one exception is a genuine 'fail': if spare_after_water_heater_a is already negative on BOTH bases, even a zero-amp heat pump would not fit, which holds regardless of gap (2). What would settle gap (2): a specific heat-pump model's nameplate MCA, checked against spare_after_water_heater_a.",
   "physical_fit_basis": "spaces_free=1 (data/service_headroom.json, panel occupancy); a 240 V circuit needs 2 adjacent full-size spaces -- service_headroom.physical_fit() called directly, not reimplemented",
   "physical_fit_verdict": "fail",
   "spare_after_water_heater_a": {
@@ -322,6 +1632,270 @@
   "water_heater_code_load_a": 23.44,
   "water_heater_code_load_basis": "NEC 422.13 (water heater as a continuous load, 125% of nameplate) applied to a 4,500 W backup resistance element at 240.0 V -- matches the standard 30 A/240 V dedicated circuit every manufacturer spec sheet found calls for"
  },
+ "therm_allocation": {
+  "appliance_therms_rounding": "each annual figure is the unrounded statement quantities summed, then rounded to a hundredth of a therm. by_statement rounds each statement first and the row rounding accumulates, so a column of rounded rows can differ from its annual figure by more than a hundredth. gas_states.by_statement_sum_less_annual_therms holds, per column, the sum of the rounded rows less the annual figure. data/heat_pump_conversion.json sums rounded statement rows (reconciled_heating_therms_yr, therm_allocation.heating_therms_clipped_to_billed_yr); quote heating therms from that artifact",
+  "appliance_therms_yr": {
+   "billed": 341.0,
+   "furnace": 141.04,
+   "furnace_clipped_to_billed": 4.14,
+   "other_floor_uses": 0.0,
+   "rest": 65.76,
+   "water_heater": 134.2
+  },
+  "basis": "for each appliance, the therms its gas state removes and the therms its replacement electric load is built from, in the single-appliance and joint states alike, for the year and for each statement; the generator stops if they differ by more than rounding",
+  "by_appliance": {
+   "furnace": {
+    "by_statement": [
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 0,
+      "electric_load_therms": 0.0,
+      "gas_state_therms_removed": 0.0,
+      "statement_date": "2025-07-30"
+     },
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 0,
+      "electric_load_therms": 0.0,
+      "gas_state_therms_removed": 0.0,
+      "statement_date": "2025-08-28"
+     },
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 0,
+      "electric_load_therms": 0.0,
+      "gas_state_therms_removed": 0.0,
+      "statement_date": "2025-09-29"
+     },
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 12.9,
+      "electric_load_therms": 1.97,
+      "gas_state_therms_removed": 1.97,
+      "statement_date": "2025-10-29"
+     },
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 120.0,
+      "electric_load_therms": 18.38,
+      "gas_state_therms_removed": 18.38,
+      "statement_date": "2025-11-28"
+     },
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 228.8,
+      "electric_load_therms": 35.05,
+      "gas_state_therms_removed": 35.05,
+      "statement_date": "2025-12-30"
+     },
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 249.1,
+      "electric_load_therms": 38.14,
+      "gas_state_therms_removed": 38.14,
+      "statement_date": "2026-01-29"
+     },
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 191.5,
+      "electric_load_therms": 29.33,
+      "gas_state_therms_removed": 29.33,
+      "statement_date": "2026-03-02"
+     },
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 41.8,
+      "electric_load_therms": 6.39,
+      "gas_state_therms_removed": 6.39,
+      "statement_date": "2026-03-31"
+     },
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 45.5,
+      "electric_load_therms": 6.97,
+      "gas_state_therms_removed": 6.97,
+      "statement_date": "2026-04-30"
+     },
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 24.3,
+      "electric_load_therms": 3.72,
+      "gas_state_therms_removed": 3.72,
+      "statement_date": "2026-06-01"
+     },
+     {
+      "difference_therms": 0.0,
+      "electric_load_kwh": 7.2,
+      "electric_load_therms": 1.1,
+      "gas_state_therms_removed": 1.1,
+      "statement_date": "2026-06-30"
+     }
+    ],
+    "electric_load_kwh": 921,
+    "electric_load_therms": 141.05,
+    "gas_state_therms_removed": 141.04,
+    "kwh_per_therm": 6.5297,
+    "largest_statement_difference_therms": 0.0
+   },
+   "water_heater": {
+    "by_statement": [
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 27,
+      "days_on_the_same_date": 5,
+      "difference_therms": 0.0002,
+      "electric_load_kwh": 40.8,
+      "electric_load_therms": 9.0,
+      "gas_state_therms_removed": 9.0,
+      "statement_date": "2025-07-30",
+      "statement_days": 32
+     },
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 0,
+      "days_on_the_same_date": 29,
+      "difference_therms": 0.0003,
+      "electric_load_kwh": 49.4,
+      "electric_load_therms": 10.9,
+      "gas_state_therms_removed": 10.9,
+      "statement_date": "2025-08-28",
+      "statement_days": 29
+     },
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 0,
+      "days_on_the_same_date": 30,
+      "difference_therms": 0.0003,
+      "electric_load_kwh": 51.1,
+      "electric_load_therms": 11.28,
+      "gas_state_therms_removed": 11.28,
+      "statement_date": "2025-09-29",
+      "statement_days": 30
+     },
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 0,
+      "days_on_the_same_date": 32,
+      "difference_therms": 0.0003,
+      "electric_load_kwh": 54.5,
+      "electric_load_therms": 12.03,
+      "gas_state_therms_removed": 12.03,
+      "statement_date": "2025-10-29",
+      "statement_days": 32
+     },
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 0,
+      "days_on_the_same_date": 29,
+      "difference_therms": 0.0003,
+      "electric_load_kwh": 49.4,
+      "electric_load_therms": 10.9,
+      "gas_state_therms_removed": 10.9,
+      "statement_date": "2025-11-28",
+      "statement_days": 29
+     },
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 0,
+      "days_on_the_same_date": 31,
+      "difference_therms": 0.0003,
+      "electric_load_kwh": 52.8,
+      "electric_load_therms": 11.66,
+      "gas_state_therms_removed": 11.65,
+      "statement_date": "2025-12-30",
+      "statement_days": 31
+     },
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 0,
+      "days_on_the_same_date": 32,
+      "difference_therms": 0.0003,
+      "electric_load_kwh": 54.5,
+      "electric_load_therms": 12.03,
+      "gas_state_therms_removed": 12.03,
+      "statement_date": "2026-01-29",
+      "statement_days": 32
+     },
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 0,
+      "days_on_the_same_date": 30,
+      "difference_therms": 0.0003,
+      "electric_load_kwh": 51.1,
+      "electric_load_therms": 11.28,
+      "gas_state_therms_removed": 11.28,
+      "statement_date": "2026-03-02",
+      "statement_days": 30
+     },
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 0,
+      "days_on_the_same_date": 29,
+      "difference_therms": 0.0003,
+      "electric_load_kwh": 49.4,
+      "electric_load_therms": 10.9,
+      "gas_state_therms_removed": 10.9,
+      "statement_date": "2026-03-31",
+      "statement_days": 29
+     },
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 0,
+      "days_on_the_same_date": 32,
+      "difference_therms": 0.0003,
+      "electric_load_kwh": 54.5,
+      "electric_load_therms": 12.03,
+      "gas_state_therms_removed": 12.03,
+      "statement_date": "2026-04-30",
+      "statement_days": 32
+     },
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 0,
+      "days_on_the_same_date": 30,
+      "difference_therms": 0.0003,
+      "electric_load_kwh": 51.1,
+      "electric_load_therms": 11.28,
+      "gas_state_therms_removed": 11.28,
+      "statement_date": "2026-06-01",
+      "statement_days": 30
+     },
+     {
+      "days_on_the_same_calendar_date_of_the_electric_window": 0,
+      "days_on_the_same_date": 29,
+      "difference_therms": 0.0003,
+      "electric_load_kwh": 49.4,
+      "electric_load_therms": 10.9,
+      "gas_state_therms_removed": 10.9,
+      "statement_date": "2026-06-30",
+      "statement_days": 29
+     }
+    ],
+    "electric_load_kwh": 608,
+    "electric_load_therms": 134.2,
+    "gas_state_therms_removed": 134.2,
+    "kwh_per_therm": 4.5309,
+    "largest_statement_difference_therms": 0.0003
+   }
+  },
+  "by_statement_basis": "per statement, the therms the appliance's gas state removes against the therms its replacement electric load converts. The electric therms are read back from the added-load series that is re-billed: the kWh it holds on the days the statement's therms were placed on, divided by kwh_per_therm. The generator stops if a statement's two figures differ by more than the rounding of the annual total they are scaled from. The series read back are the ones the billing calls priced: for the water heater, every UEF and schedule case of the standalone re-bill and the joint re-bill's series; for the furnace, the joint re-bill's series. The share scenarios and the payback crossover scale a series built from the same schedule; those series are not read back",
+  "by_statement_source": "sequencing_and_paybacks.gas_states.by_statement",
+  "gas_and_electricity_use_the_same_therms": true,
+  "gas_and_electricity_use_the_same_therms_on_every_statement": true,
+  "rule": "each statement's billed therms are allocated once, in this order: the non-heating floor (the regression's daily floor times the period's days, at most the billed therms), then space heating (the day-level capacity-capped heating, at most the billed therms the floor leaves), then the rest. Heating that does not fit is clipped, every day of the period by the same factor. Avoided gas and replacement electricity use these same therms in every state",
+  "water_heater_electric_schedule": {
+   "applies_to": "every water-heater electric figure: each UEF and schedule case, every share scenario, the standalone payback crossover and the joint re-bill",
+   "days_on_the_same_calendar_date_of_the_electric_window": 27,
+   "days_on_the_same_date": 338,
+   "electric_days_with_no_water_heater_load": 0,
+   "electric_window": [
+    "2025-07-24",
+    "2026-07-23"
+   ],
+   "placed_on_electric_days": [
+    "2026-06-27",
+    "2026-07-23"
+   ],
+   "placement_is_modeled": true,
+   "rule": "each statement day's allocated water-heater therms are converted to electricity on that same date, except a statement day outside the electric window: its therms are placed on the electric-window day with the same calendar month and day, a modeled placement on a different date. The gas statements and the electric interval year do not cover the same days. This block counts both groups: days_on_the_same_date and therms_on_the_same_date keep their date; days_on_the_same_calendar_date_of_the_electric_window and therms_on_the_same_calendar_date_of_the_electric_window are the modeled placement, from statement_days_outside_the_electric_window to placed_on_electric_days. Each statement's replacement electricity is built from the therms its gas state removes",
+   "statement_days": 365,
+   "statement_days_outside_the_electric_window": [
+    "2025-06-27",
+    "2025-07-23"
+   ],
+   "therms_on_the_same_calendar_date_of_the_electric_window": 7.59375,
+   "therms_on_the_same_date": 126.60306
+  }
+ },
  "water_heater_conversion": {
   "baseline_electric_bill_usd": 4901.38,
   "electric_cost_by_scenario": {
@@ -332,17 +1906,17 @@
     },
     "on_peak": {
      "added_kwh": 608,
-     "electric_cost_increase_usd": 433.2,
-     "solar_absorbed_kwh": 105
+     "electric_cost_increase_usd": 431.14,
+     "solar_absorbed_kwh": 103
     },
     "super_off_peak": {
      "added_kwh": 608,
-     "electric_cost_increase_usd": 72.35,
-     "solar_absorbed_kwh": 219
+     "electric_cost_increase_usd": 72.38,
+     "solar_absorbed_kwh": 218
     },
     "uniform": {
      "added_kwh": 608,
-     "electric_cost_increase_usd": 224.41,
+     "electric_cost_increase_usd": 224.03,
      "solar_absorbed_kwh": 193
     }
    },
@@ -353,18 +1927,18 @@
     },
     "on_peak": {
      "added_kwh": 590,
-     "electric_cost_increase_usd": 420.2,
-     "solar_absorbed_kwh": 102
+     "electric_cost_increase_usd": 418.2,
+     "solar_absorbed_kwh": 100
     },
     "super_off_peak": {
      "added_kwh": 590,
-     "electric_cost_increase_usd": 70.18,
+     "electric_cost_increase_usd": 70.21,
      "solar_absorbed_kwh": 212
     },
     "uniform": {
      "added_kwh": 590,
-     "electric_cost_increase_usd": 217.68,
-     "solar_absorbed_kwh": 188
+     "electric_cost_increase_usd": 217.31,
+     "solar_absorbed_kwh": 187
     }
    },
    "low_3.5": {
@@ -374,18 +1948,18 @@
     },
     "on_peak": {
      "added_kwh": 674,
-     "electric_cost_increase_usd": 480.25,
-     "solar_absorbed_kwh": 115
+     "electric_cost_increase_usd": 477.96,
+     "solar_absorbed_kwh": 113
     },
     "super_off_peak": {
      "added_kwh": 674,
-     "electric_cost_increase_usd": 80.21,
+     "electric_cost_increase_usd": 80.24,
      "solar_absorbed_kwh": 242
     },
     "uniform": {
      "added_kwh": 674,
-     "electric_cost_increase_usd": 248.78,
-     "solar_absorbed_kwh": 214
+     "electric_cost_increase_usd": 248.35,
+     "solar_absorbed_kwh": 213
     }
    }
   },
@@ -471,190 +2045,202 @@
    "low_usd": 2800,
    "note": "general contractor-pricing guides (Angi, Fixr, HomeGuide, hotwater.com / A.O. Smith), 2026 -- not a CA-specific engineering study the way heat_pump_conversion.py's furnace figure is; central is Angi's own quoted installed average ($4,200), low/high are Fixr's/hotwater.com's own quoted brackets ($2,800-$8,000)"
   },
-  "not_verified_caveat": "payback below (and every figure derived from it, including sequencing_and_paybacks) is the PURE 100%-water-heater computation and is NOT VERIFIED against this household's own actual appliance fuel mix, which is not determined (see cooking_fuel_evidence). See water_heater_share_sensitivity for the same figures propagated across explicit, illustrative water-heater-share scenarios (NOT a proven bound -- the true share could be lower still) rather than asserting this one as the true answer -- CLAUDE.md section 0 (no false precision on an unverified input).",
+  "not_verified_caveat": "payback below (and every figure derived from it, including sequencing_and_paybacks) is the PURE 100%-water-heater computation and is NOT VERIFIED against this household's own actual appliance fuel mix, which is not determined (see cooking_fuel_evidence). See water_heater_share_sensitivity for the same figures propagated across explicit, illustrative water-heater-share scenarios (NOT a proven bound -- the true share could be lower still) rather than asserting this one as the true answer (no false precision on an unverified input).",
   "payback": {
    "central_3.88": {
-    "annual_electric_cost_increase_usd": 224.41,
+    "annual_electric_cost_increase_usd": 224.03,
     "annual_gas_savings_usd": 360.38,
-    "annual_net_savings_usd": 135.97,
+    "annual_net_savings_usd": 136.35,
     "central_install": {
      "npv": {
-      "4pct": -2688,
-      "5pct": -2789
+      "4pct": -2684,
+      "5pct": -2785
      },
-     "payback_years": 30.9
+     "payback_years": 30.8
     },
     "high_install": {
      "npv": {
-      "4pct": -6488,
-      "5pct": -6589
+      "4pct": -6484,
+      "5pct": -6585
      },
-     "payback_years": 58.8
+     "payback_years": 58.7
     },
     "low_install": {
      "npv": {
-      "4pct": -1288,
-      "5pct": -1389
+      "4pct": -1284,
+      "5pct": -1385
      },
-     "payback_years": 20.6
+     "payback_years": 20.5
     }
    },
    "high_4.0": {
-    "annual_electric_cost_increase_usd": 217.68,
+    "annual_electric_cost_increase_usd": 217.31,
     "annual_gas_savings_usd": 360.38,
-    "annual_net_savings_usd": 142.7,
+    "annual_net_savings_usd": 143.07,
     "central_install": {
      "npv": {
-      "4pct": -2613,
-      "5pct": -2719
+      "4pct": -2609,
+      "5pct": -2715
      },
      "payback_years": 29.4
     },
     "high_install": {
      "npv": {
-      "4pct": -6413,
-      "5pct": -6519
+      "4pct": -6409,
+      "5pct": -6515
      },
-     "payback_years": 56.1
+     "payback_years": 55.9
     },
     "low_install": {
      "npv": {
-      "4pct": -1213,
-      "5pct": -1319
+      "4pct": -1209,
+      "5pct": -1315
      },
      "payback_years": 19.6
     }
    },
    "low_3.5": {
-    "annual_electric_cost_increase_usd": 248.78,
+    "annual_electric_cost_increase_usd": 248.35,
     "annual_gas_savings_usd": 360.38,
-    "annual_net_savings_usd": 111.6,
+    "annual_net_savings_usd": 112.03,
     "central_install": {
      "npv": {
-      "4pct": -2959,
-      "5pct": -3042
+      "4pct": -2954,
+      "5pct": -3037
      },
-     "payback_years": 37.6
+     "payback_years": 37.5
     },
     "high_install": {
      "npv": {
-      "4pct": -6759,
-      "5pct": -6842
+      "4pct": -6754,
+      "5pct": -6837
      },
-     "payback_years": 71.7
+     "payback_years": 71.4
     },
     "low_install": {
      "npv": {
-      "4pct": -1559,
-      "5pct": -1642
+      "4pct": -1554,
+      "5pct": -1637
      },
-     "payback_years": 25.1
+     "payback_years": 25.0
     }
    }
   },
   "upper_bound_caveat": "floor_savings_annual_usd prices the WHOLE non-heating floor, which may include other gas end uses besides the water heater (gas_end_use_enumeration.non_heating_floor.floor_composition: not determined from committed public data) -- a HPWH replaces only the water-heater share, which cannot be separated from this household's single, unsplit gas meter, so this is an UPPER BOUND on the water heater step's own true gas savings, not a precise water-heater-only figure",
   "water_heater_share_sensitivity": {
-   "basis": "household.appliance_fuels was never answered at intake, so the floor's own composition beyond 'at least the water heater' is NOT DETERMINED (see gas_end_use_enumeration). These are ILLUSTRATIVE scenarios built from external, uncited-to-this-household usage benchmarks (a typical gas dryer and a typical gas range/cooktop), NOT a proven mathematical bound on the water heater's own true share: the 100pct scenario is the mechanically pure computation (and remains live if this household has neither a gas dryer nor gas cooking); the other two apply only the dryer benchmark, at its low and high end. A THIRD external benchmark (typical gas cooking, COOKING_THERMS_YR_RANGE) is not folded into a fourth scenario here -- see benchmark_incompatibility_check below, which shows the dryer's and cooking's own high ends together would claim more of the floor than exists, which is evidence those two specific high-end assumptions can't both hold at once for a household known to run a gas water heater, not evidence the water heater itself uses no gas. The true water-heater share -- and the true payback -- could still be lower than every scenario shown here (an even heavier dryer or cooking load, or another unlisted gas end use, cannot be ruled out from these benchmarks), or could be the full 100pct if this household has neither. Report the range as illustrative, not as a settled bracket, per CLAUDE.md section 0.",
+   "basis": "household.appliance_fuels was never answered at intake, so the floor's own composition beyond 'at least the water heater' is NOT DETERMINED (see gas_end_use_enumeration). These are ILLUSTRATIVE scenarios built from external, uncited-to-this-household usage benchmarks (a typical gas dryer and a typical gas range/cooktop), NOT a proven mathematical bound on the water heater's own true share: the 100pct scenario is the mechanically pure computation (and remains live if this household has neither a gas dryer nor gas cooking); the other two apply only the dryer benchmark, at its low and high end: each subtracts the benchmark's therms (dryer_therms_yr) from the allocated floor (allocated_floor_therms_yr, the floor therms the statements hold), so floor_therms_annual is what that dryer leaves the water heater and water_heater_share is their ratio. Every statement keeps that share of the floor it holds. A THIRD external benchmark (typical gas cooking, COOKING_THERMS_YR_RANGE) is not folded into a fourth scenario here -- see benchmark_incompatibility_check below, which shows the dryer's and cooking's own high ends together would claim more of the floor than exists, which is evidence those two specific high-end assumptions can't both hold at once for a household known to run a gas water heater, not evidence the water heater itself uses no gas. The true water-heater share -- and the true payback -- could still be lower than every scenario shown here (an even heavier dryer or cooking load, or another unlisted gas end use, cannot be ruled out from these benchmarks), or could be the full 100pct if this household has neither. Report the range as illustrative, not as a settled bracket.",
    "benchmark_incompatibility_check": {
+    "allocated_floor_therms_yr": 134.2,
     "combined_pct_of_floor": 122.6,
+    "combined_therms_yr": 168.0,
     "cooking_benchmark_high_pct_of_floor": 43.8,
+    "cooking_benchmark_high_therms_yr": 60.0,
     "dryer_benchmark_high_pct_of_floor": 78.8,
+    "dryer_benchmark_high_therms_yr": 108.0,
     "mechanical_residual_water_heater_share": 0.0,
     "not_a_scenario": true,
-    "note": "the dryer benchmark's own high end (78.8% of the floor) plus the cooking benchmark's own high end (43.8% of the floor) together claim 122.6% of the floor -- 22.6 percentage points over 100%, i.e. more gas than the floor actually contains. This household is KNOWN to have a gas water heater today (this issue's own body; gas_end_use_enumeration's own non_heating_floor.floor_composition: 'at minimum the water heater'), so a scenario claiming the water heater's own share is exactly zero would assert something already known false, not merely unverified. The correct reading is the reverse: these two SPECIFIC external, uncited-to-this-household high-end benchmarks cannot BOTH be true simultaneously for this household -- at most one applies at its own high end here, or both apply at less than their own high ends -- not that the water heater consumes zero gas. This is NOT a payback scenario: no floor_savings/electric_cost/net_savings/payback is computed or published for it.",
+    "note": "the dryer benchmark's own high end (108 therms/yr) plus the cooking benchmark's own high end (60 therms/yr) together claim 168 therms/yr, more than the 134.20 floor therms the statements hold and more than the regression's 137-therm floor (78.8% plus 43.8% = 122.6% of the regression floor). This household is KNOWN to have a gas water heater today (the premise this study prices; gas_end_use_enumeration's own non_heating_floor.floor_composition: 'at minimum the water heater'), so a scenario claiming the water heater's own share is exactly zero would assert something already known false, not merely unverified. The correct reading is the reverse: these two SPECIFIC external, uncited-to-this-household high-end benchmarks cannot BOTH be true simultaneously for this household -- at most one applies at its own high end here, or both apply at less than their own high ends -- not that the water heater consumes zero gas. This is NOT a payback scenario: no floor_savings/electric_cost/net_savings/payback is computed or published for it.",
+    "pct_of_floor_denominator": "regression_floor_therms_yr",
+    "regression_floor_therms_yr": 137,
     "verdict": "implausible_for_this_household"
    },
    "headline_uef": "central_3.88",
    "scenarios": {
     "100pct_full_floor": {
-     "annual_net_savings_usd": 135.97,
-     "electric_cost_increase_usd": 224.41,
+     "allocated_floor_therms_yr": 134.2,
+     "annual_net_savings_usd": 136.35,
+     "dryer_therms_yr": 0.0,
+     "electric_cost_increase_usd": 224.03,
      "floor_savings_annual_usd": 360.38,
      "floor_therms_annual": 134.2,
      "payback": {
       "central_install": {
        "npv": {
-        "4pct": -2688,
-        "5pct": -2789
+        "4pct": -2684,
+        "5pct": -2785
        },
-       "payback_years": 30.9
+       "payback_years": 30.8
       },
       "high_install": {
        "npv": {
-        "4pct": -6488,
-        "5pct": -6589
+        "4pct": -6484,
+        "5pct": -6585
        },
-       "payback_years": 58.8
+       "payback_years": 58.7
       },
       "low_install": {
        "npv": {
-        "4pct": -1288,
-        "5pct": -1389
+        "4pct": -1284,
+        "5pct": -1385
        },
-       "payback_years": 20.6
+       "payback_years": 20.5
       }
      },
      "water_heater_share": 1.0
     },
-    "21pct_if_dryer_present_at_benchmark_high": {
-     "annual_net_savings_usd": 32.25,
-     "electric_cost_increase_usd": 48.63,
-     "floor_savings_annual_usd": 80.88,
-     "floor_therms_annual": 29.09,
+    "if_dryer_present_at_benchmark_high": {
+     "allocated_floor_therms_yr": 134.2,
+     "annual_net_savings_usd": 29.35,
+     "dryer_therms_yr": 108.0,
+     "electric_cost_increase_usd": 43.73,
+     "floor_savings_annual_usd": 73.08,
+     "floor_therms_annual": 26.2,
      "payback": {
       "central_install": {
        "npv": {
-        "4pct": -3841,
-        "5pct": -3865
+        "4pct": -3874,
+        "5pct": -3895
        },
-       "payback_years": 130.2
+       "payback_years": 143.1
       },
       "high_install": {
        "npv": {
-        "4pct": -7641,
-        "5pct": -7665
+        "4pct": -7674,
+        "5pct": -7695
        },
-       "payback_years": 248.1
+       "payback_years": 272.6
       },
       "low_install": {
        "npv": {
-        "4pct": -2441,
-        "5pct": -2465
+        "4pct": -2474,
+        "5pct": -2495
        },
-       "payback_years": 86.8
+       "payback_years": 95.4
       }
      },
-     "water_heater_share": 0.212
+     "water_heater_share": 0.1952
     },
-    "72pct_if_dryer_present_at_benchmark_low": {
-     "annual_net_savings_usd": 101.57,
-     "electric_cost_increase_usd": 165.91,
-     "floor_savings_annual_usd": 267.48,
-     "floor_therms_annual": 99.22,
+    "if_dryer_present_at_benchmark_low": {
+     "allocated_floor_therms_yr": 134.2,
+     "annual_net_savings_usd": 99.13,
+     "dryer_therms_yr": 38.0,
+     "electric_cost_increase_usd": 160.58,
+     "floor_savings_annual_usd": 259.71,
+     "floor_therms_annual": 96.2,
      "payback": {
       "central_install": {
        "npv": {
-        "4pct": -3071,
-        "5pct": -3146
+        "4pct": -3098,
+        "5pct": -3171
        },
-       "payback_years": 41.4
+       "payback_years": 42.4
       },
       "high_install": {
        "npv": {
-        "4pct": -6871,
-        "5pct": -6946
+        "4pct": -6898,
+        "5pct": -6971
        },
-       "payback_years": 78.8
+       "payback_years": 80.7
       },
       "low_install": {
        "npv": {
-        "4pct": -1671,
-        "5pct": -1746
+        "4pct": -1698,
+        "5pct": -1771
        },
-       "payback_years": 27.6
+       "payback_years": 28.2
       }
      },
-     "water_heater_share": 0.723
+     "water_heater_share": 0.7168
     }
    }
   }

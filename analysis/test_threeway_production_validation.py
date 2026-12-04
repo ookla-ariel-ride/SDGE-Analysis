@@ -131,7 +131,7 @@ def case_window_dates_fails_closed_on_a_gap_in_the_shared_range():
 
 @case
 def case_window_dates_refuses_a_window_smaller_than_the_committed_artifact():
-    """Codex adversarial review pass 3: a truncated re-export of either
+    """A truncated re-export of either
     reference file (a partial 30-day refresh, say) that still happens to
     overlap the other file CONTIGUOUSLY passes the checks above with no
     signal anything shrank -- write_csv() would then silently replace a
@@ -405,7 +405,7 @@ def case_validation_stats_excludes_the_dst_dates_even_with_a_planted_outlier():
     derived = {d: 10.0 for d in dates}
     reference = {d: 10.0 for d in dates}
     derived[dst_day] = None          # what the real generator would write
-    reference[dst_day] = 999.0       # an independent instrument, unaffected by the SAM/DST issue
+    reference[dst_day] = 999.0       # a reference series: it does not pass through the SAM join, so the SAM/DST issue cannot reach it
 
     stats = TPV.validation_stats(dates, {dst_day}, derived, reference)
     assert stats["n_days"] == 9, stats
@@ -499,11 +499,11 @@ def case_the_two_real_dst_dates_are_null_in_meter_derived_only():
             f"{iso} must be null in meter_derived (DST grid/wall-clock "
             f"mismatch), got {r['meter_derived']!r}")
         assert r["pvoutput"] not in ("", None), (
-            f"{iso}: pvoutput is an independent instrument and must still "
-            "carry a real value")
+            f"{iso}: pvoutput is a reference series that does not pass "
+            "through the SAM join and must still carry a real value")
         assert r["enphase_meter"] not in ("", None), (
-            f"{iso}: enphase_meter is an independent instrument and must "
-            "still carry a real value")
+            f"{iso}: enphase_meter is a reference series that does not pass "
+            "through the SAM join and must still carry a real value")
     return "both real DST dates are null in meter_derived only; pvoutput/enphase_meter are populated"
 
 
@@ -610,7 +610,7 @@ def case_check_validation_fails_closed_on_bad_ratio():
 
 @case
 def case_check_validation_fails_closed_on_a_proportionally_scaled_series():
-    """Codex adversarial review, pass 2: correlation is scale-invariant, so
+    """Correlation is scale-invariant, so
     a series that is a CONSTANT multiple of the truth (60% of it, say) has
     near-perfect correlation with the reference it was scaled from and would
     have passed the OLD flat [0.5, 2.0] ratio band entirely. Both 0.60 and
@@ -637,7 +637,7 @@ def case_check_validation_fails_closed_on_a_proportionally_scaled_series():
 
 @case
 def case_check_validation_refuses_to_be_relaxed_by_a_corrupted_reference():
-    """Codex adversarial review pass 3, the exact scenario named: pvoutput
+    """The scenario: pvoutput
     accidentally scaled 2x upstream while enphase_meter and meter_derived
     stay correct. Without a FIXED, non-adaptive check on the references
     themselves, ref_ratio=2.0 would widen the adaptive band enough to admit

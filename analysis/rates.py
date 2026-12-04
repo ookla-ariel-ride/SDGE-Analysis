@@ -64,6 +64,10 @@ UDC = {"S": {"on": 0.30203, "off": 0.30203, "sop": 0.02606},
 CEA = {"S": {"on": 0.51684, "off": 0.15975, "sop": 0.04961},
        "W": {"on": 0.24430, "off": 0.15782, "sop": 0.05187}}
 NBC = 0.021; PCIA = 0.02828; BSC = 0.79343
+# The date these frozen rates took effect: the "effective 6/1/2026" provenance
+# line of this module's docstring, as a typed value. A script that needs the
+# vintage imports this; it never parses the docstring (`python -OO` strips it).
+RATES_EFFECTIVE_DATE = _dt.date(2026, 6, 1)
 SUMMER_MONTHS = {6, 7, 8, 9, 10}   # tariff season; import this, never re-list the months
 
 energy = lambda s, p: UDC[s][p] + CEA[s][p] + PCIA      # netted energy rate

@@ -17,6 +17,7 @@ import glob
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 
@@ -182,7 +183,7 @@ def case_spread_trend_is_still_not_determined_so_esc_stays_a_blended_scalar():
 
     # The docstring's own claim -- on-peak is resolved and positive,
     # super-off-peak is unresolved -- verified against the cells directly
-    # (Codex review, issue #87: "the test never verifies it").
+    # (issue #87).
     cells = _committed("tou_spread.json")["delivery_cell_escalation"]
 
     def _excludes_zero(ci):
@@ -191,8 +192,8 @@ def case_spread_trend_is_still_not_determined_so_esc_stays_a_blended_scalar():
     # The docstring quotes exact rates/CIs/r-squared/distinct-levels; pin
     # every one so a moderate (not just sign-flipping) drift in
     # tou_spread.json fails this case too, not just a wholesale reversal
-    # (Codex review, issue #87: "either pin the quoted values or remove
-    # exact figures from the prose").
+    # (issue #87: either pin the quoted values or remove
+    # exact figures from the prose).
     QUOTED = {
         "winter_on_peak": {"escalation_pct_yr": 11.37, "escalation_ci95_pct_yr": [7.75, 15.11], "r2": 0.973},
         "summer_on_peak": {"escalation_pct_yr": 6.27, "escalation_ci95_pct_yr": [1.77, 10.97]},
@@ -253,8 +254,20 @@ def case_production_spread_stats_from_committed_csv():
     assert 0.0 < stats["prod_sigma_used"] < 0.10, (
         f"production sigma {stats['prod_sigma_used']} outside a sane 0-10% band")
     assert stats["prod_sigma_used"] == abs(stats["annual_rel_diff"]), (
-        "prod_sigma_used must be the ANNUAL (systematic) relative gap, per "
-        "the documented rationale, not the larger daily std")
+        "prod_sigma_used must be the ANNUAL relative gap, per the documented "
+        "rationale, not the larger daily std")
+    # issue #321 finding 12: one annual difference between two series whose
+    # independence is not established is an ASSUMED sensitivity. The artifact
+    # must say so and must not call the two series independent sensors.
+    assert stats["prod_sigma_status"].startswith("assumed sensitivity"), stats
+    assert stats["source_independence"] == "not determined", stats
+    rationale = stats["prod_sigma_rationale"].lower()
+    assert "assumed" in rationale and "not determined" in rationale, rationale
+    assert "arithmetic check, not an independent sensor" in rationale, rationale
+    for claim in ("two independent", "meter-to-meter", "evidence of"):
+        assert claim not in rationale, (
+            f"prod_sigma_rationale asserts {claim!r}; the production study "
+            "does not establish it")
     return f"production spread stats from the real CSV: sigma={stats['prod_sigma_used']:.4f}"
 
 
@@ -362,6 +375,41 @@ def case_legacy_reproduction_matches_committed_deep_results_exactly():
     return ("legacy_reproduction(), fed the committed post_behavior.mid."
             "battery_marginal, reproduces every field of data/deep_results."
             "json's monte_carlo block exactly")
+
+
+@case
+def case_legacy_reproduction_npv_is_the_median_of_per_draw_net_value():
+    """issue #321 finding 9: legacy_reproduction()'s npv10_at_4pct_median is
+    the median of each draw's OWN ten-year net value, not median(discounted
+    saving) - median(price) -- the form it shared with deep_analyses.py, so
+    the exact-match case above agreed with a wrong figure for as long as both
+    carried it.
+
+    The expectation is rebuilt per draw from npv_of(), whose arithmetic
+    case_npv_of_matches_hand_computation pins by hand, over the same three
+    seeded arrays. 25 draws rather than 5,000: on a small sample the two
+    forms sit far apart, and the case asserts they DO differ here, so it
+    cannot pass on a sample where the distinction is invisible. The
+    statistic's own hand-calculated fixture is in test_deep_analyses.py
+    (the generator this function must reproduce)."""
+    base, seed, n = 2000.0, 7, 25
+    rng = np.random.default_rng(seed)
+    esc = rng.uniform(0.00, 0.10, n)
+    fade = rng.uniform(0.005, 0.025, n)
+    price = rng.uniform(12500, 17000, n)
+    net = np.array([up.npv_of(base, esc[i], fade[i], price[i], disc=0.04, horizon=10)
+                    for i in range(n)])
+    per_draw = round(float(np.median(net)))
+    retired = round(float(np.median(net + price) - np.median(price)))
+    assert abs(per_draw - retired) >= 50, (
+        f"fixture cannot tell the two forms apart ({per_draw} vs {retired})")
+    got = up.legacy_reproduction(base, seed=seed, N=n)["npv10_at_4pct_median"]
+    assert got == per_draw, (
+        f"legacy_reproduction() NPV {got} is not the median of per-draw net "
+        f"value {per_draw} (median saving minus median price is {retired})")
+    return (f"legacy_reproduction()'s NPV is the median of per-draw net value "
+            f"(${per_draw:,} on 25 seeded draws; median saving minus median "
+            f"price gives ${retired:,})")
 
 
 @case
@@ -532,7 +580,7 @@ def case_save1_of_piecewise_routing_is_correct_on_vectorized_mixed_sign_arrays()
 
 @case
 def case_save1_of_combines_loss_and_prod_noise_before_selecting_a_slope_side():
-    """Codex review, issue #89, pass 1: loss and prod_noise both perturb the
+    """Issue #89: loss and prod_noise both perturb the
     SAME physical quantity (true generation relative to nominal). A first
     draft applied them as two INDEPENDENT multiplicative factors, each
     separately selecting its own slope side by its own sign -- exact while
@@ -559,7 +607,7 @@ def case_save1_of_combines_loss_and_prod_noise_before_selecting_a_slope_side():
         slope = soil_slope_loss if combined_x >= 0 else soil_slope_surplus
         return base_marginal * (1 + slope * combined_x)
 
-    # A near-canceling pair (Codex's own constructed example, scaled to a
+    # A near-canceling pair (a constructed example, scaled to a
     # realistic magnitude): a soiling loss and an opposing production
     # surplus of comparable size should net close to the UNPERTURBED
     # marginal, not show the spurious ~0.5-0.7% deviation the old two-
@@ -622,7 +670,7 @@ def case_scale_production_reallocates_a_loss_against_export_before_import():
     """issue #60 AC2: a production LOSS must first eat into EXPORT, and
     only start increasing IMPORT once export hits zero -- not scale export
     proportionally while import stays frozen (the original bug), and NOT
-    decrease import under a loss either (Codex review, issue #60: an
+    decrease import under a loss either (issue #60: an
     earlier fix attempt let import shrink on a net-exporting overlap
     interval whenever export alone had margin to absorb the loss --
     physically backwards, since a production loss can only leave import
@@ -647,12 +695,12 @@ def case_scale_production_reallocates_a_loss_against_export_before_import():
 
 @case
 def case_scale_production_never_decreases_import_under_a_loss():
-    """issue #60, Codex review (final pass): a production LOSS must never
+    """issue #60: a production LOSS must never
     DECREASE import -- less production available can only require the
     same or MORE grid draw to meet a fixed load, never less. An earlier
     fix attempt (scaling a "simultaneous flow" component down with
     gen_scale) violated this on a net-EXPORTING interval with enough
-    export margin to fully absorb the loss: Codex's own concrete example
+    export margin to fully absorb the loss: a concrete example
     -- P=5, imp0=1, gen0=4, gen_scale=0.8 -- should reduce export from 4
     to 3 while leaving import at 1 exactly (the loss, 1 kWh, is smaller
     than gen0, 4 kWh, so it's fully absorbed by export alone); the earlier
@@ -667,7 +715,7 @@ def case_scale_production_never_decreases_import_under_a_loss():
         f"import must stay exactly at its baseline when export alone "
         f"absorbs the whole loss, got a delta of {import_delta[0]} "
         f"(new import would be {imp0[0] + import_delta[0]}, not {imp0[0]})")
-    return "scale_production never decreases import under a production loss, matching Codex's own worked example"
+    return "scale_production never decreases import under a production loss, matching the worked example"
 
 
 @case
@@ -698,6 +746,159 @@ def case_scale_production_reallocates_a_surplus_against_import_before_export():
         f"exactly 0 (delta=-imp_base) and the excess must spill into "
         f"export (got delta={delta_large[0]}, export={gen_large[0]})")
     return "scale_production reallocates a surplus against import first, spilling into export only once import is exhausted"
+
+
+@case
+def case_production_is_scaled_on_the_routed_channels_and_the_order_does_not_matter():
+    """Three hand-built intervals, each worked both ways on paper. "Routed
+    first" is what dispatch_calibration() does: route the shifted load
+    through the recorded export, then scale production on that pair. "Scaled
+    first" scales the recorded pair, then routes the shifted load through the
+    scaled export. Both leave the same import and export. The PAIRED reading
+    (shifted load as import beside the recorded export, then scaled) does not.
+
+    A, a loss at a destination. Recorded import 0.2, export 1.0; production
+    2.0; the shift adds 0.6; gen_scale 0.75, so 0.5 kWh of production is lost.
+      routed first: 0.6 met by export -> import 0.2, export 0.4; the loss
+                    takes the 0.4 and 0.1 spills -> import 0.3, export 0.0
+      scaled first: the loss takes 0.5 of the export -> import 0.2, export
+                    0.5; of the 0.6 added, 0.5 is met -> import 0.3, export 0.0
+      paired:       import 0.8, export 1.0; the loss takes 0.5 of the export
+                    -> import 0.8, export 0.5
+
+    B, a surplus at a destination. Recorded import 0.5, export 0.3;
+    production 2.0; the shift adds 1.0; gen_scale 1.25, a 0.5 kWh surplus.
+      routed first: 0.3 met by export -> import 1.2, export 0.0; the surplus
+                    takes 0.5 of the import -> import 0.7, export 0.0
+      scaled first: the surplus takes the 0.5 of import -> import 0.0,
+                    export 0.3; of the 1.0 added, 0.3 is met -> import 0.7,
+                    export 0.0
+      paired:       import 1.5, export 0.3; the surplus takes 0.5 of the
+                    import -> import 1.0, export 0.3
+
+    C, a surplus at a source. Recorded import 1.0, export 0.0; production
+    0.8; the shift removes 0.9; gen_scale 1.25, a 0.2 kWh surplus.
+      routed first: import 0.1, export 0.0; the surplus takes the 0.1 and
+                    0.1 spills -> import 0.0, export 0.1
+      scaled first: the surplus takes 0.2 of the import -> import 0.8,
+                    export 0.0; removing 0.9 of load takes the 0.8 and the
+                    last 0.1 becomes export -> import 0.0, export 0.1"""
+    def routed_then_scaled(imp0, exp0, load, P, gen_scale):
+        imp, exp, _met = br.physical_channels(np.array([imp0]), np.array([exp0]),
+                                              np.array([load]))
+        delta, new_exp = up.scale_production(np.array([P]), exp, gen_scale, imp_base=imp)
+        return float(max(imp[0] + delta[0], 0.0)), float(new_exp[0])
+
+    def paired_then_scaled(exp0, load, P, gen_scale):
+        delta, new_exp = up.scale_production(np.array([P]), np.array([exp0]), gen_scale,
+                                             imp_base=np.array([load]))
+        return float(max(load + delta[0], 0.0)), float(new_exp[0])
+
+    a = routed_then_scaled(0.2, 1.0, 0.8, 2.0, 0.75)
+    assert abs(a[0] - 0.3) < 1e-12 and abs(a[1] - 0.0) < 1e-12, a
+    a_paired = paired_then_scaled(1.0, 0.8, 2.0, 0.75)
+    assert abs(a_paired[0] - 0.8) < 1e-12 and abs(a_paired[1] - 0.5) < 1e-12, a_paired
+
+    b = routed_then_scaled(0.5, 0.3, 1.5, 2.0, 1.25)
+    assert abs(b[0] - 0.7) < 1e-12 and abs(b[1] - 0.0) < 1e-12, b
+    b_paired = paired_then_scaled(0.3, 1.5, 2.0, 1.25)
+    assert abs(b_paired[0] - 1.0) < 1e-12 and abs(b_paired[1] - 0.3) < 1e-12, b_paired
+
+    c = routed_then_scaled(1.0, 0.0, 0.1, 0.8, 1.25)
+    assert abs(c[0] - 0.0) < 1e-12 and abs(c[1] - 0.1) < 1e-12, c
+
+    # the interval net is the same on every reading; only the split differs
+    assert abs((a[0] - a[1]) - (a_paired[0] - a_paired[1])) < 1e-12
+    assert abs((b[0] - b[1]) - (b_paired[0] - b_paired[1])) < 1e-12
+    return ("scaling production after routing the shifted load gives import 0.3 / "
+            "export 0.0 for the loss and import 0.7 / export 0.0 for the surplus, "
+            "the same as scaling first; the paired reading gives 0.8 / 0.5 and "
+            "1.0 / 0.3")
+
+
+@case
+def case_dispatch_calibration_scales_and_dispatches_the_routed_pair():
+    """Every post-behavior run in dispatch_calibration() reads BOTH meter
+    channels after the free fix. Checked on the real archive by recording the
+    (import, export) pair each scale_production() call receives:
+      * a call on the recorded import carries the recorded export;
+      * a call on the post-fix import carries the post-fix export, which the
+        reference routes with its own arithmetic (added = max(load - import,
+        0); met = min(added, export));
+      * no call carries the shifted LOAD series, and none pairs the post-fix
+        import with the recorded export.
+    The post-behavior single-pass marginal must also equal the reference's
+    routed dispatch and differ from the paired one."""
+    _require_archive()
+    import battery_dispatch_policies as bp   # lazy: needs private/household.yaml
+
+    def _reference():
+        d = br.load()
+        imp0 = d.Consumption.values.astype(float)
+        gen0 = d.Generation.values.astype(float)
+        load, _moved, _scen = bp.free_fix_shift(d, imp0)
+        added = np.clip(load - imp0, 0.0, None)
+        met = np.minimum(added, gen0)
+        out = {"imp0": imp0, "gen0": gen0, "load": load,
+               "imp_r": load - met, "exp_r": gen0 - met, "met": float(met.sum())}
+        for name, (imp, exp) in (("routed", (out["imp_r"], out["exp_r"])),
+                                 ("paired", (load, gen0))):
+            i2, e2, _, _ = bp.run_batt(d, imp, exp, up.CAP_KWH, bp.PUBLISHED_POLICY,
+                                       charge_kw=bp.CHARGE_KW)
+            out[name] = float(bp.billed(d, imp, exp) - bp.billed(d, i2, e2))
+        return out
+
+    ref = _in_sandbox(_reference)
+    assert ref["met"] > 1.0, (
+        "no shifted load meets recorded export on this archive, so the routed "
+        "and paired readings are the same series", ref["met"])
+
+    calls = []
+    real_scale = up.scale_production
+
+    def spy(P, gen0, gen_scale, imp_base=None):
+        calls.append((np.array(gen0, dtype=float), gen_scale,
+                      None if imp_base is None else np.array(imp_base, dtype=float)))
+        return real_scale(P, gen0, gen_scale, imp_base=imp_base)
+
+    up.scale_production = spy
+    try:
+        calib = _in_sandbox(up.dispatch_calibration)
+    finally:
+        up.scale_production = real_scale
+
+    seen = {"recorded": 0, "routed": 0}
+    for gen, gen_scale, imp in calls:
+        if imp is None:
+            # the conservation check on the recorded year passes no import
+            assert np.array_equal(gen, ref["gen0"]), "an import-less call left the recorded export"
+            continue
+        assert not np.array_equal(imp, ref["load"]), (
+            "scale_production received the shifted load series as import", gen_scale)
+        if np.array_equal(imp, ref["imp0"]):
+            assert np.array_equal(gen, ref["gen0"]), gen_scale
+            seen["recorded"] += 1
+        else:
+            assert np.allclose(imp, ref["imp_r"], atol=1e-12), (
+                "scale_production received an import that is neither the "
+                "recorded one nor the routed post-fix one", gen_scale)
+            assert np.allclose(gen, ref["exp_r"], atol=1e-12), (
+                "the post-fix import was paired with an export that is not "
+                "the routed post-fix export", gen_scale)
+            assert not np.array_equal(gen, ref["gen0"]), gen_scale
+            seen["routed"] += 1
+    # nominal, two RTE points, a loss point and a surplus point on each side
+    assert seen == {"recorded": 5, "routed": 5}, seen
+    assert abs(calib["mid_nominal_single_pass"] - ref["routed"]) < 1e-6, (
+        calib["mid_nominal_single_pass"], ref["routed"], ref["paired"])
+    assert abs(ref["routed"] - ref["paired"]) > 1e-3, (
+        "the routed and paired marginals agree on this archive, so the "
+        "comparison above cannot tell them apart", ref["routed"], ref["paired"])
+    assert abs(calib["mid_nominal_single_pass"] - ref["paired"]) > 1e-3
+    return (f"{ref['met']:.1f} kWh of shifted charging meets recorded export; all 5 "
+            "post-behavior calibration runs scale and dispatch the routed pair, "
+            f"and the single-pass marginal (${calib['mid_nominal_single_pass']:.2f}) "
+            f"is the routed dispatch, not the paired one (${ref['paired']:.2f})")
 
 
 @case
@@ -799,7 +1000,7 @@ def case_load_sam_hourly_fails_closed_on_a_missing_file():
 # ---------------------------------------------------------------------------
 @case
 def case_reconstructed_production_matches_the_validated_meter_derived_total():
-    """issue #60, Codex adversarial review first pass: an earlier draft
+    """issue #60: an earlier draft
     assigned the SAM 8760 files' raw hourly value directly to P (gross
     production) -- but those files are whole-home GROSS-LOAD kWh (see
     _load_sam_hourly()'s own docstring, identical to threeway_production_
@@ -847,7 +1048,7 @@ def case_reconstructed_production_matches_the_validated_meter_derived_total():
 
 @case
 def case_reconstructed_load_is_nonnegative_across_the_real_measured_year():
-    """issue #60, Codex adversarial review second pass: a flat pv_hour/N
+    """issue #60: a flat pv_hour/N
     disaggregation (an earlier draft) produced a physically-impossible
     NEGATIVE implied household load (D < 0) on 407 of this household's
     real 35,040 measured intervals. The fixed allocation (each net-
@@ -877,7 +1078,7 @@ def case_reconstructed_load_is_nonnegative_across_the_real_measured_year():
 
 @case
 def case_dst_dates_are_excluded_from_the_sam_join_not_misaligned_against_it():
-    """issue #60, Codex adversarial review third pass: the SAM 8760 export
+    """issue #60: the SAM 8760 export
     is a FLAT 24-hours-a-day grid (never adjusted for DST -- this repo's
     own documented fact, service_headroom.py's "DST" section and
     threeway_production_validation.py's own dst_dates_in() exclusion),
@@ -937,8 +1138,8 @@ def case_dispatch_calibration_matches_committed_battery_dispatch_policies():
     # The tie-out against the committed artifact compares the SINGLE-PASS
     # recomputation (matching battery_dispatch_policies.py's own method
     # exactly), not the steady-state pre_nominal/mid_nominal used for
-    # calibration -- Codex review pass 1, finding 2 fixed the calibration to
-    # use a converged SOC boundary, which legitimately differs from the
+    # calibration -- the calibration
+    # uses a converged SOC boundary, which legitimately differs from the
     # committed artifact's single-pass figure by ~$1-2 (see dispatch_
     # calibration()'s _single_pass_marginal docstring).
     assert abs(calib["pre_nominal_single_pass"] - committed_pre) < 1.0, (
@@ -1071,11 +1272,20 @@ def case_dispatch_calibration_free_fix_follows_the_has_ev_flag():
             # so this reference does not simply follow whatever the generator
             # decides scenario c means; the assertion below pins the two
             # together.
-            imp_c, moved_c = br.shift_house(d, imp0, ev, 0.25,
-                                            sop_idx, sop_ts, float(np.max(imp0)))
-            i2, e2, _, _ = bp.run_batt(d, imp_c, gen0, up.CAP_KWH, bp.PUBLISHED_POLICY,
+            # The cap is on the interval's whole import, so the existing
+            # import is what the shift finds already counted against it.
+            load_c, moved_c = br.shift_house(d, imp0, ev, 0.25,
+                                             sop_idx, sop_ts, float(np.max(imp0)),
+                                             occupied=imp0)
+            # the two meter channels after the shift, written out here: load
+            # the shift adds to an interval is met by the export recorded
+            # there first
+            added_c = np.clip(load_c - imp0, 0.0, None)
+            met_c = np.minimum(added_c, gen0)
+            imp_c, exp_c = load_c - met_c, gen0 - met_c
+            i2, e2, _, _ = bp.run_batt(d, imp_c, exp_c, up.CAP_KWH, bp.PUBLISHED_POLICY,
                                        charge_kw=bp.CHARGE_KW)
-            return (float(bp.billed(d, imp_c, gen0) - bp.billed(d, i2, e2)),
+            return (float(bp.billed(d, imp_c, exp_c) - bp.billed(d, i2, e2)),
                     float(moved_c))
 
         ref_mid, ref_moved = _in_sandbox(_reference)
@@ -1229,7 +1439,7 @@ def case_soil_slope_two_sided_fix_is_disclosed_and_matches_the_live_check():
     result = _committed("uncertainty_results.json")
     calib = result["calibration"]
     note = calib["soil_slope_two_sided_fix"]
-    assert "issue #89" in note.lower(), note
+    assert "soil_slope_surplus" in note and "third dispatch rerun" in note.lower(), note
     fix = calib["production_reconstruction"]["surplus_slope_fix"]
     assert f"${fix['discrepancy_usd']:,.2f}" in note, (
         "the resolution note must cite the actual regenerated discrepancy "
@@ -1250,7 +1460,7 @@ def case_save1_of_exactly_reproduces_soil_calibration_points_at_c_endpoints():
     mid/pre BEFORE applying it to the already c-blended base_marginal, so
     at c=1 (pure mid) or c=0 (pure pre) it never exactly reproduced the
     real calibration point on that side -- a $3.53/0.16% gap at this
-    household's real soil-surplus point (Codex review, issue #89, pass 2).
+    household's real soil-surplus point (issue #89).
     Fixed by applying each side's OWN slope to that side's OWN nominal
     value first, then blending by c. soil_slope_loss/surplus are each fit
     from an EXACT 2-point line ({nominal, loss} or {surplus, nominal}), so
@@ -1383,16 +1593,17 @@ def case_mid_pre_slope_unaveraging_fix_is_disclosed_in_the_artifact():
                 f"remain (a separate least-squares-fit artifact, not this "
                 f"fix's target) -- an exact match here would be suspicious: "
                 f"{point}")
-    assert "issue #107" in fix["method"] or "107" in str(result["calibration"].get(
-        "soil_slope_two_sided_fix", "")), (
-        "the artifact must attribute this fix to issue #107 somewhere in "
-        "the calibration section")
+    method = fix["method"]
+    assert "c*(mid*factor_mid) + (1-c)*(pre*factor_pre)" in method, (
+        "the method note must state the own-side blend save1_of() applies")
+    assert "old_averaged_slope_prediction" in method and "averaged" in method, (
+        "the method note must say what the averaged-slope fields compare against")
     return "the mid/pre-averaging fix is disclosed in the artifact with a live, verified quantification on both sides"
 
 
 @case
 def case_rte_residual_direction_is_not_uniform_across_mid_and_pre_sides():
-    """Codex review, issue #107, pass 1: an earlier version of this fix's
+    """Issue #107: an earlier version of this fix's
     own documentation claimed the RTE residual "gets worse at RTE_LO,
     better at RTE_HI" -- checked and true ONLY on the mid side; the pre
     side is the OPPOSITE direction, and the docs stated this as if it were
@@ -1447,6 +1658,13 @@ def case_build_end_to_end_is_deterministic_and_self_consistent():
         f"artifact inputs {set(inputs)} != the seven AC1 inputs {expected_inputs}")
     for name, spec in inputs.items():
         assert spec.get("evidential_basis"), f"{name}: no evidential_basis recorded"
+    # issue #321 finding 12: the published input label, not just the helper
+    prod_basis = inputs["production_measurement_spread"]["evidential_basis"].lower()
+    assert prod_basis.startswith("assumed sensitivity"), prod_basis
+    assert "not determined" in prod_basis, prod_basis
+    assert "two independent" not in prod_basis and "empirical" not in prod_basis, prod_basis
+    recon = out1["calibration"]["production_reconstruction"]["method"].lower()
+    assert "arithmetic reconstruction, not an independently sensed" in recon, recon
     corr = out1["correlation_assumption"]
     assert "independ" in corr.lower() and "understate" in corr.lower(), (
         "correlation_assumption must state the independence assumption AND its bias direction")
@@ -1528,10 +1746,9 @@ def case_fresh_build_matches_the_committed_artifact_exactly():
 def case_dispatch_adherence_and_escalation_sidedness_are_documented_not_modeled():
     """Issue #59: both scope questions from #15's review resolve to 'no new
     distribution, documented reasoning instead' -- checked here so the
-    documentation can't silently vanish in a future edit. Codex adversarial
-    review, issue #59, second pass: an earlier version of this case called
-    _require_archive() before checking either note, so it SKIPPED (not ran)
-    in any real public checkout/CI and never actually verified the committed
+    documentation can't silently vanish in a future edit. Calling
+    _require_archive() before checking either note would make this case SKIP
+    (not run) in any real public checkout/CI and never verify the committed
     artifact. Reads data/uncertainty_results.json directly instead -- no
     archive needed, matching case_esc_hi_matches_committed_tou_spread_ladder_
     ceiling's own public-data pattern above -- so this genuinely runs in CI.
@@ -1542,16 +1759,14 @@ def case_dispatch_adherence_and_escalation_sidedness_are_documented_not_modeled(
     retracted per-cell-alone claim a first adversarial-review pass caught."""
     result = _committed("uncertainty_results.json")
     dispatch_note = result["dispatch_policy_adherence_note"]
-    assert "issue #59" in dispatch_note.lower()
     assert "not modeled" in dispatch_note.lower(), (
         "the dispatch-adherence note must say this is NOT modeled -- if a "
         "future edit actually implements a distribution, this note (and "
         "this assertion) need to be updated together, not silently")
     esc_note = result["escalation_two_sided_evidence_note"]
-    assert "issue #59" in esc_note.lower()
     assert "0% floor" in esc_note and "kept" in esc_note.lower(), (
         "the escalation note must state the 0% floor decision explicitly")
-    # Codex adversarial review, issue #59, first pass: an earlier draft
+    # Issue #59: an earlier draft
     # claimed per-TOU-cell absolute-level trends (on-peak rising) PROVED the
     # floor correct -- a category error, since `esc` scales the SPREAD-
     # driven saving uniformly, not any one period's own level, and the
@@ -1569,7 +1784,7 @@ def case_dispatch_adherence_and_escalation_sidedness_are_documented_not_modeled(
         f"not one this repo's evidence proves correct: {esc_note!r}")
     # The escalation input's own short evidential_basis must not contradict
     # the fuller note by implying the floor is proven/evidence-backed
-    # outright (Codex adversarial review, issue #59, second pass).
+    # outright (issue #59).
     esc_basis = result["inputs"]["escalation"]["evidential_basis"].lower()
     assert "inherited" in esc_basis and "unproven" in esc_basis, (
         "the escalation input's own evidential_basis must not contradict "
@@ -1583,9 +1798,90 @@ def case_dispatch_adherence_and_escalation_sidedness_are_documented_not_modeled(
     return "dispatch-adherence and escalation-sidedness are both documented as checked-and-not-modeled, per issue #59, verified from the public committed artifact"
 
 
+# Process narrative has no place in a published data artifact (CLAUDE.md
+# section 9): a string field states the current fact and its evidence, never
+# what an earlier version said, who reviewed it, or which issue changed it.
+# Each pattern is a narrative SHAPE; none matches a present-tense use this
+# artifact legitimately makes ("a fixed seed", "holds it fixed",
+# "legacy_reproduction()", "No numeric correction is applied", the field
+# names old_extrapolated_estimate / old_averaged_slope_prediction).
+_NARRATIVE_SHAPES = re.compile(
+    r"earlier (version|draft)|\bprevious(ly)?\b|\bold\b|\bretired\b|supersed"
+    r"|\bcorrected\b|(?-i:\bFIXED\b)|\b(this|the) fix\b|\bnow (also )?fixed\b"
+    r"|\breview\b|\bcodex\b|\bclaude\b|issue #|\bthis issue\b|issue's"
+    r"|no longer|was labeled|re-labeled|originally|\breplaces\b|\bused to\b"
+    r"|\bformerly\b|retract|\bcrude\b|\bwas wrong\b|wrongly",
+    re.IGNORECASE)
+
+
+def _string_leaves(obj, path=""):
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            yield from _string_leaves(value, f"{path}.{key}")
+    elif isinstance(obj, list):
+        for i, value in enumerate(obj):
+            yield from _string_leaves(value, f"{path}[{i}]")
+    elif isinstance(obj, str):
+        yield path, obj
+
+
+def _narrative_hits(obj):
+    return [(path, m.group(0), text[max(0, m.start() - 40):m.end() + 40])
+            for path, text in _string_leaves(obj)
+            for m in _NARRATIVE_SHAPES.finditer(text)]
+
+
+@case
+def case_artifact_strings_state_current_facts_without_process_narrative():
+    """Every string the generator publishes describes the model as it is.
+    Two layers: the committed artifact (public, no archive needed) and the
+    generator's own evidence strings for BOTH has_ev branches, so the branch
+    this household does not take cannot carry narrative unseen."""
+    hits = _narrative_hits(_committed("uncertainty_results.json"))
+    assert not hits, f"process narrative in data/uncertainty_results.json: {hits}"
+    hits = _narrative_hits(dict(up._SKEW_BASIS))
+    assert not hits, f"process narrative in _SKEW_BASIS: {hits}"
+    # The detector itself must fire on each shape it exists to catch, and stay
+    # silent on the present-tense uses the artifact makes.
+    for bad in ("Codex review pass 2", "an earlier version labeled this",
+                "issue #60: gross production", "the old approach undercounted",
+                "previously a stated limitation", "-- FIXED.", "Before this fix,",
+                "the retired one-sided approach", "RETRACTED", "is now ALSO fixed",
+                "the convention rte_slope used to follow", "no longer averaged"):
+        assert _NARRATIVE_SHAPES.search(bad), f"detector misses {bad!r}"
+    for fine in ("a fixed seed has none", "holds it fixed at the published policy",
+                 "legacy_reproduction() draws the SAME three inputs",
+                 "No numeric correction is applied",
+                 "old_extrapolated_estimate below is what a one-sided approach",
+                 "the old_averaged_slope_prediction fields"):
+        assert not _NARRATIVE_SHAPES.search(fine), f"detector flags {fine!r}"
+    return "no string in uncertainty_results.json or _SKEW_BASIS carries review, issue or earlier-version narrative"
+
+
+@case
+def case_install_cost_basis_does_not_claim_a_site_quote():
+    """The install-cost range is an assumed installed-price range. No installer
+    has priced this site: data/package_results.json records
+    site_constraints.connection_quote_present false. The basis string must say
+    assumed, must point at that field, and must not call the range quoted."""
+    basis = _committed("uncertainty_results.json")["inputs"]["install_cost"]["evidential_basis"]
+    package = _committed("package_results.json")
+    assert package["site_constraints"]["connection_quote_present"] is False, (
+        "a site quote now exists: re-derive the install-cost basis from it")
+    assert not re.search(r"\bquot(e|ed|es|ation)\b", basis, re.IGNORECASE), (
+        f"the install-cost basis claims a quote that does not exist: {basis!r}")
+    assert "assumed" in basis.lower(), basis
+    assert "connection_quote_present is false" in basis, basis
+    assert "research/battery-research-notes.md" in basis, basis
+    spec = _committed("uncertainty_results.json")["inputs"]["install_cost"]
+    assert (spec["low"], spec["high"]) == (12500.0, 17000.0), (
+        "the install-cost bounds moved; this case pins wording only", spec)
+    return "the install-cost basis is labeled assumed, cites connection_quote_present false, and claims no quote"
+
+
 @case
 def case_escalation_downside_sensitivity_is_labeled_not_a_probability_and_monotonic():
-    """Codex adversarial review, issue #59, third pass: documenting the 0%
+    """Issue #59: documenting the 0%
     floor as inherited/unproven while the Monte Carlo can never sample a
     negative escalation draw hides the downside's actual consequence from a
     reader. escalation_downside_sensitivity is a plain what-if grid, not a
@@ -1609,7 +1905,7 @@ def case_escalation_downside_sensitivity_is_labeled_not_a_probability_and_monoto
         "payback years must be monotonically WORSE (longer) as the grid "
         f"moves more negative -- got {paybacks} for pcts "
         f"{sorted(up.ESC_DOWNSIDE_GRID_PCT)}")
-    # This household's own real base case (Codex's concrete ask: show what
+    # This household's own real base case (show what
     # the downside actually costs, not just that one exists): at 0% this
     # must match warranty-repaying, and the grid must contain at least one
     # scenario that does NOT, or the grid is too narrow to show a real

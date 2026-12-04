@@ -496,7 +496,7 @@
    ]
   },
   "generation_escalation": {
-   "reason": "This study fits delivery rates from data/bill_tou_detail.csv. On CCA dates, that file's generation table is SDG&E's bundled comparison, off the actual CEA charge by -6.8% to +104.3% (issue #3). The provider changed on 2024-12-27; 638 of 854 corpus days (2024-05-25..2026-09-25) use that comparison. The project's separately extracted charged CCA rates are in data/cca_generation_rates.csv. This study does not use that series or fit a generation trend.",
+   "reason": "This study fits delivery rates from data/bill_tou_detail.csv. On CCA dates, that file's generation table is SDG&E's bundled comparison, off the actual CEA charge by -6.8% to +104.3%. The provider changed on 2024-12-27; 638 of 854 corpus days (2024-05-25..2026-09-25) use that comparison. The project's separately extracted charged CCA rates are in data/cca_generation_rates.csv. This study does not use that series or fit a generation trend.",
    "verdict": "not determined",
    "would_settle_it": [
     "Fit the separately extracted charged CCA rates in data/cca_generation_rates.csv, with date matching, separate treatment of the provider change, and an evidence-adequacy check. The presence of that series alone does not establish a trend.",

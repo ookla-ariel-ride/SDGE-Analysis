@@ -36,8 +36,8 @@ expansion) charges at 5 kW; a unit WITH UP TO 3 EXPANSION packs (>13.5 kWh
 -- any expansion at all re-rates the charge port) charges at 8 kW. An
 earlier version of this script applied the bare-unit 5 kW figure to EVERY
 energy-grid point, including 27 kWh (one expansion pack) and beyond,
-contradicting the very datasheet split these research notes record (Codex
-adversarial review caught this). The ENERGY sweep holds discharge power at
+contradicting the very datasheet split these research notes record.
+The ENERGY sweep holds discharge power at
 REF_POWER_KW (11.5 kW) at every capacity, so every point on it is genuinely
 this household's real Powerwall-3-family hardware, and now uses the correct
 charge cap PER POINT: 5 kW at and below the bare unit's 13.5 kWh, 8 kW
@@ -52,7 +52,7 @@ hypothetical 5 kW or 15 kW discharge unit has no cited charge rating of its
 own -- but that let charge power drift uncontrolled alongside the swept
 discharge dimension (from 5 kW at the reference to whatever the flanking
 discharge value was), a second variable moving alongside the one the sweep
-is named for and meant to isolate (Codex adversarial review, fourth pass).
+is named for and meant to isolate.
 This household's actual battery never changes its own capacity or charge
 circuitry in this sweep -- only the hypothetical discharge rating varies --
 so holding charge at the one real, known figure genuinely isolates
@@ -63,16 +63,19 @@ Both shipping configs' own capacity/power (13.5 kWh, 27 kWh, 11.5 kW) are added
 to the grids exactly, not interpolated, so they are genuinely ON the swept
 curve rather than approximated from neighboring points.
 
-Cost model: a linear fit ($ vs kWh) across ONLY the two real quoted configs that
+Cost model: a linear fit ($ vs kWh) across ONLY the two researched configs that
 share the energy sweep's own reference power (11.5 kW) — PW3 $14,500/13.5 kWh
 and PW3+Expansion $20,400/27 kWh, the same anchors already cited in the
-report's §6 table (CLAUDE.md §0: a real quote, not an invented rate). The
-report's other two quoted configs (IQ 5P $8,500/5 kWh at 3.8 kW, IQ 10C
+report's §6 table. These are RESEARCHED INSTALLED-PRICE ESTIMATES
+(research/battery-research-notes.md, "typical installed prices (2026, pre-quote
+estimates)": PW3 ~$13,000-16,500, Expansion ~$5,900), NOT quotes for this site;
+COST_BASIS below is what the artifact says about them. The
+report's other two researched configs (IQ 5P $8,500/5 kWh at 3.8 kW, IQ 10C
 $13,000/10 kWh at 7.1 kW) are deliberately EXCLUDED from this fit: their own kW
 differs from the energy sweep's 11.5 kW reference, so blending them in would
 price some of their own lower power capability into a per-kWh rate applied to
-a fixed-11.5kW sweep — confounding energy cost with power cost (Codex
-adversarial review, second pass). An earlier version of this script fit all
+a fixed-11.5kW sweep — confounding energy cost with power cost. An earlier version of
+this script fit all
 four configs together ($512.80/kWh blended), materially higher than the
 same-power pair's $437.04/kWh, because the smaller units' own lower power
 capability was silently priced into the per-kWh rate.
@@ -91,15 +94,14 @@ neighbors in each sweep, normalized to percent-change-in-save per percent-
 change-in-the-dimension. This is a genuinely local derivative property, immune
 to how far either grid happens to extend beyond that neighborhood. An earlier
 version compared raw top-to-bottom dollar spans across the two (differently
-sized, differently ranged) grids instead — Codex adversarial review, second
-pass: that comparison is not apples-to-apples and can flip under an arbitrary
+sized, differently ranged) grids instead:
+that comparison is not apples-to-apples and can flip under an arbitrary
 choice of grid endpoints, so it was replaced. A version after that used a
 plain secant between the reference's two neighbors, which is only centered AT
 the reference when the grid is symmetric around it — not true for either grid
-here — so it was replaced again with the proper unequal-spacing formula
-(Codex adversarial review, third pass).
+here — so it was replaced again with the proper unequal-spacing formula.
 
-Energy elasticity's own confound (Codex adversarial review, fourth pass): the
+Energy elasticity's own confound: the
 published energy elasticity's flanking point ABOVE the 13.5 kWh reference (15
 kWh) correctly uses the with-expansion charge rate (8 kW, real hardware at
 that capacity) while the reference point itself uses the bare-unit rate (5
@@ -124,7 +126,7 @@ import os
 import numpy as np
 
 import behavior_rebuild as br
-from battery_dispatch_policies import (billed, run_batt, free_fix_shift, CHARGE_KW,
+from battery_dispatch_policies import (billed, run_batt, free_fix_channels, CHARGE_KW,
                                        CHARGE_KW_WITH_EXPANSION, PUBLISHED_POLICY)
 
 ENERGY_GRID = sorted({5, 10, 13.5, 15, 20, 25, 27, 30, 35, 40})
@@ -133,8 +135,8 @@ REF_POWER_KW = 11.5    # both shipping Tesla configs run at this power
 REF_ENERGY_KWH = 13.5  # base Powerwall 3
 KNEE_PAYBACK_YEARS = 10  # PW3 warranty term already cited in index.html §6
 
-# Cost-fit anchors: ONLY the two real quoted configs at the energy sweep's own
-# reference power (11.5 kW) -- see docstring. The report's other two quoted
+# Cost-fit anchors: ONLY the two researched configs at the energy sweep's own
+# reference power (11.5 kW) -- see docstring. The report's other two researched
 # configs run at a different kW and are excluded from the fit for that reason,
 # kept here purely as documented context (never used in cost_usd()).
 COST_ANCHORS_KWH = np.array([13.5, 27.0])
@@ -149,6 +151,11 @@ EXCLUDED_COST_CONTEXT = [
     {"kwh": 10.0, "kw": 7.1, "cost_usd": 13000.0,
      "excluded_reason": "kW (7.1) differs from the energy sweep's 11.5 kW reference"},
 ]
+
+# What every cost in this artifact IS. No installer has quoted this site.
+COST_BASIS = ("researched installed-price estimate (research/battery-research-notes.md, "
+              "'typical installed prices (2026, pre-quote estimates)'); a single point "
+              "inside the researched range, not a quote for this site")
 
 SHIPPING_PRODUCTS = [
     {"name": "1x Tesla Powerwall 3", "kwh": 13.5, "kw": 11.5, "cost_usd": 14500},
@@ -209,8 +216,8 @@ def _steady_state_run(d, imp0, gen0, cap, power, policy=None, charge_kw=None):
     behavior, which ends the year near-empty) or un-recovered "stranded"
     ending charge (post-behavior, which can end the year over 90% full),
     contaminating the reported annual savings, marginals, and knee with an
-    arbitrary boundary effect that grows with capacity (Codex adversarial
-    review, third pass). Fixed here by iterating run_batt, feeding each pass's
+    arbitrary boundary effect that grows with capacity. Fixed here by iterating
+    run_batt, feeding each pass's
     ending SOC forward as the next pass's starting SOC, until they converge to
     within STEADY_STATE_TOL_KWH -- a steady annual charge/discharge cycle.
 
@@ -266,8 +273,8 @@ def _sweep(d, imp0, gen0, base_bill, grid, dim, charge_kw=None, charge_kw_with_e
     discharge unit has no cited charge rating of its own. That let charge
     power drift uncontrolled alongside the swept discharge dimension between
     the reference and its neighbors, confounding the power-elasticity
-    derivative specifically with a second moving variable (Codex adversarial
-    review, fourth pass). This household's battery never changes its own
+    derivative specifically with a second moving variable. This household's battery
+    never changes its own
     charge circuitry in this sweep -- only the hypothetical discharge rating
     varies -- so fixing charge at the one real, known figure isolates
     discharge power as the sole varying dimension; charge_kw_with_expansion
@@ -356,7 +363,8 @@ def _locate_products(energy_rows):
                 f"({prod['kwh']} kWh) is not an exact grid point")
         out.append({
             "name": prod["name"], "kwh": prod["kwh"], "kw": prod["kw"],
-            "quoted_cost_usd": prod["cost_usd"], "save_usd": r["save_usd"],
+            "estimated_installed_cost_usd": prod["cost_usd"],
+            "cost_basis": COST_BASIS, "save_usd": r["save_usd"],
             "kwh_served": r["kwh_served"],
             "payback_years": round(prod["cost_usd"] / r["save_usd"], 2) if r["save_usd"] > 0 else None,
         })
@@ -369,7 +377,7 @@ def _local_elasticity(rows, key, ref_value):
     reference's own row and its two immediate neighbors: (% change in save)
     / (% change in the dimension). A local derivative property -- unlike a
     raw top-to-bottom span, it does not depend on how far either grid extends
-    beyond that neighborhood (Codex adversarial review, second pass).
+    beyond that neighborhood.
 
     An earlier version used a plain secant between the two neighbors (hi.save
     - lo.save) / (hi.key - lo.key), which estimates the derivative at the
@@ -380,8 +388,7 @@ def _local_elasticity(rows, key, ref_value):
     (h0 = ref-lo, h1 = hi-ref) reduces to the ordinary centered difference
     when h0 == h1, and is EXACT (not merely a better approximation) for any
     quadratic through the three points -- verified directly in
-    analysis/test_battery_sizing_curve.py against a known f(x) = x^2 (Codex
-    adversarial review, third pass)."""
+    analysis/test_battery_sizing_curve.py against a known f(x) = x^2."""
     idx = next(i for i, r in enumerate(rows) if r[key] == ref_value)
     if idx == 0 or idx == len(rows) - 1:
         raise SystemExit(
@@ -408,7 +415,7 @@ def _lagrange_slope(h0, h1, f0, f1, f2):
 
 def _energy_elasticity_charge_held_fixed(d, imp0, gen0, base_bill, energy_rows):
     """Diagnostic-only counterfactual for the energy elasticity's own small
-    confound (Codex adversarial review, fourth pass): the published energy
+    confound: the published energy
     elasticity's flanking point ABOVE REF_ENERGY_KWH (15 kWh) correctly uses
     CHARGE_KW_WITH_EXPANSION (8 kW, real hardware at that capacity) while the
     reference point (13.5 kWh) uses CHARGE_KW (5 kW) -- a second variable
@@ -514,7 +521,7 @@ def _scenario(d, imp0, gen0, label):
                 "charge rate (8 kW) for that capacity, while the reference point "
                 "itself uses the bare-unit rate (5 kW) -- a small second variable "
                 "(charge rate) moving alongside the intended one (capacity) in "
-                "that one derivative (Codex adversarial review, fourth pass). "
+                "that one derivative. "
                 "energy_elasticity_charge_held_fixed_diagnostic re-derives the "
                 "SAME local elasticity a second way, with the 15 kWh flanking "
                 "point's charge rate counterfactually held at 5 kW instead of 8 "
@@ -552,9 +559,10 @@ def main():
                 for k, c in zip(COST_ANCHORS_KWH, COST_ANCHORS_USD)
             ],
             "excluded_from_fit": EXCLUDED_COST_CONTEXT,
-            "note": ("fit to ONLY the two real quoted configs at the energy sweep's "
+            "cost_basis": COST_BASIS,
+            "note": ("fit to ONLY the two researched configs at the energy sweep's "
                      "own 11.5 kW reference power (both already in index.html §6); the "
-                     "report's other two quoted configs (excluded_from_fit) run at a "
+                     "report's other two researched configs (excluded_from_fit) run at a "
                      "different kW and are excluded to avoid blending power cost into "
                      "a per-kWh rate applied to a fixed-power sweep — the power sweep's "
                      "own cost and payback are separately not determined, not guessed"),
@@ -568,8 +576,12 @@ def main():
     # published beside the figures, and the kWh figure is named for the fix
     # generically: on a household with no EV this is scenario c's house-load
     # shift, so an "ev_" prefix would be a false label on a real number.
-    imp_sh, moved, fix_scenario = free_fix_shift(d, imp0)
-    post = _scenario(d, imp_sh, gen0, "post_behavior")
+    # free_fix_channels() returns BOTH meter channels after the fix: load the
+    # fix adds to an interval is met by the export recorded there before it
+    # raises import, so the sweep never dispatches on shifted load as import
+    # beside the surplus that load consumes.
+    imp_sh, gen_sh, moved, fix_scenario, _met = free_fix_channels(d, imp0, gen0)
+    post = _scenario(d, imp_sh, gen_sh, "post_behavior")
     post["free_fix_kwh_moved"] = round(moved)
     post["free_fix_scenario"] = fix_scenario
     out["post_behavior"] = post

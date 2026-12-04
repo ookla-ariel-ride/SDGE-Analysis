@@ -258,7 +258,7 @@ def case_cooking_fuel_evidence_reads_only_the_public_appliance_fuels_field():
     'answered_but_not_interpreted' is a real third state, distinct from
     'not determined' AND from any claim of resolution, since appliance_
     fuels is unstructured free text this script deliberately does not
-    parse (Codex adversarial review, issue #20 -- presence alone used to
+    parse (issue #20 -- presence alone must not
     be conflated with a favorable resolution)."""
     real_path, real_cache = _hh.PATH, _hh._cache
     tmp_dir = tempfile.TemporaryDirectory()
@@ -287,7 +287,7 @@ def case_third_end_use_gap_bracket_arithmetic():
     assert gap["not_priced_here"] is True
     assert gap["possible_dryer_pct_of_floor_range"][0] < gap["possible_dryer_pct_of_floor_range"][1]
     assert "NOT DETERMINED" in gap["gap"]
-    # Finding 2 (Codex adversarial review, issue #20 round 2): the same
+    # Issue #20: the same
     # bracket arithmetic, now also sized for cooking -- consumed by
     # water_heater_share_sensitivity's own benchmark_incompatibility_check.
     lo_c, hi_c = A.COOKING_THERMS_YR_RANGE
@@ -307,7 +307,7 @@ def case_third_end_use_gap_defers_to_appliance_fuels_when_present():
 
 @case
 def case_third_end_use_gap_does_not_claim_resolved_from_mere_presence():
-    """Codex adversarial review, issue #20 (MEDIUM, all_electric_endgame.py):
+    """Issue #20 (all_electric_endgame.py):
     appliance_fuels is UNSTRUCTURED free text, not a fixed enum -- ANY
     non-null answer, even one that literally says 'cooking: gas', used to
     be reported as 'resolved by household.appliance_fuels's own recorded
@@ -343,7 +343,7 @@ def case_gas_end_use_enumeration_sums_to_the_metered_total():
 # ---------------------------------------------------------------------------
 # AC3/AC4 -- _priced_at_top_of_ladder / _floor_capped_days / floor_savings_by_period
 #
-# Codex adversarial review, issue #20 round 1, Finding 1: floor removal must
+# Issue #20: floor removal must
 # be priced at the TOP of the tier ladder (the marginal, most-expensive
 # rung), not the bottom -- a first version got this backwards. The case
 # below reproduces the reviewer's own hand-worked counterexample exactly:
@@ -356,8 +356,7 @@ def case_gas_end_use_enumeration_sums_to_the_metered_total():
 # ---------------------------------------------------------------------------
 @case
 def case_priced_at_top_of_ladder_matches_reviewers_hand_worked_example():
-    """The exact counterexample from Codex adversarial review, issue #20
-    round 1, Finding 1: proves floor removal is priced at the marginal
+    """A hand-worked counterexample (issue #20): proves floor removal is priced at the marginal
     (top) end of the ladder, matching a true whole-bill before/after delta,
     not the bottom end a first, buggy version used."""
     total, allowance, br, nbr, removed = 60.0, 20.0, 2.00, 2.38, 11.0
@@ -444,18 +443,15 @@ def case_priced_at_top_of_ladder_large_overflow_fails_closed():
 
 
 @case
-def case_floor_segment_total_therms_is_day_proportion():
-    """_floor_segment_total_therms always uses day-proportion (gas_daily=
-    None passed through to heat_pump_conversion._segment_real_or_proxy_
-    therms), never the real daily export -- see its own docstring for why
-    (the fail-closed path there would fire on the one trailing period whose
-    early days precede gas.csv's own coverage start, since the floor,
-    unlike heating, is never exactly zero on a real day)."""
-    t_s = A._floor_segment_total_therms(
-        dt.date(2025, 6, 1), dt.date(2025, 6, 15), period_therms=30.0,
-        period_days=30, floor_s=5.0, context="test")
-    assert abs(t_s - 15.0) < 1e-9, t_s  # 30 * 15/30 = 15, pure day-proportion
-    return "segment total therms is a pure day-proportion of the period's own real total"
+def case_floor_and_furnace_take_segment_totals_from_one_function():
+    """Both scripts price on heat_pump_conversion._segment_billed_therms():
+    30 therms over 30 days put 15 in a 15-day segment. Neither module keeps
+    a second way to total a segment (the daily-reading sum is gone)."""
+    assert abs(hpc._segment_billed_therms(15, 30.0, 30) - 15.0) < 1e-9
+    assert not hasattr(hpc, "_segment_real_or_proxy_therms")
+    assert not hasattr(A, "_floor_segment_total_therms")
+    assert A.FLOOR_ESTIMATION_TOLERANCE_THERMS == hpc.SEGMENT_ALLOCATION_TOLERANCE_THERMS == 0.5
+    return "one segment-total function serves the water heater, the furnace and the joint state"
 
 
 @case
@@ -575,7 +571,7 @@ def case_build_wh_load_series_conserves_energy_across_distributions():
 
 @case
 def case_build_wh_load_series_scenario_key_is_super_off_peak_not_midday():
-    """Finding 2 (Codex review pass, issue #20 round 3): this scenario
+    """Issue #20: this scenario
     concentrates load into rates.period()'s 'sop' intervals, which on this
     household's EV-TOU-5 tariff run 00:00-06:00 plus weekday 10:00-14:00 and
     weekend 00:00-14:00 -- mostly overnight/early-morning, not clock-time
@@ -731,8 +727,8 @@ def case_service_headroom_check_not_determined_with_enough_spaces_but_no_adjacen
     confidence: 'position map partial'), so the honest verdict is
     'not_determined', not 'pass' -- this test would catch a reimplementation
     that conflated 'enough spaces' with 'a confirmed fit'. ampacity_verdict
-    is ALSO 'not_determined' here, not 'pass' (Codex review, issue #20
-    round 5, Finding 1): plenty of spare amperage remains after the water
+    is ALSO 'not_determined' here, not 'pass' (issue #20): plenty of spare amperage
+    remains after the water
     heater's own fixed code load, but no specific furnace heat-pump model
     is ever selected in this issue's own analysis (heat_pump_conversion.py
     prices a COP bracket, not one nameplate MCA), so the heat pump's own
@@ -774,7 +770,7 @@ def case_service_headroom_check_ampacity_fails_when_code_load_exceeds_conservati
 
 @case
 def case_service_headroom_check_ampacity_never_passes_even_with_abundant_spare():
-    """Codex `review` pass, issue #20 round 5, Finding 1: the cumulative
+    """Issue #20: the cumulative
     service-headroom check never debited the furnace heat pump's OWN
     electrical demand -- it took heat_pump_only's remaining_headroom_a
     (itself a SOLVED-FOR 'largest MCA that fits with nothing else added'
@@ -856,16 +852,24 @@ _ZERO_INTERACTION = {"overstatement_usd": 0.0, "gas_service_independent_sum_usd"
 
 @case
 def case_sequencing_orders_by_shorter_payback_first():
+    """Water heater 4000 / 200 = 20.0 yr, furnace 14000 / 50 = 280.0 yr: the
+    water heater ranks first on standalone payback. The ranking is an annual
+    comparison. The installation order is not determined, and no key names a
+    recommended, chosen or last step."""
     result = A.sequencing_and_paybacks(
         fixed_charge_verdict_is_zero=True,
         wh_install_usd=4000, wh_annual_net_savings_usd=200, wh_payback_years=20.0,
         furnace_install_usd=14000, furnace_annual_net_savings_usd=50,
         furnace_payback_years=280.0, tier_interaction=_ZERO_INTERACTION,
         electric_interaction=_ZERO_ELECTRIC_INTERACTION)
-    assert result["order"] == ["water_heater", "furnace"], result["order"]
-    assert result["last_step"] == "furnace"
+    assert result["standalone_payback_ranking"] == ["water_heater", "furnace"], result
+    assert result["installation_order"] == "not_determined", result
+    assert result["installation_order_missing_inputs"] == A.ORDER_MISSING_INPUTS, result
+    assert "installation dates" in A.ORDER_MISSING_INPUTS[0]
+    for retired in ("order", "last_step", "recommended_order", "order_status", "order_basis"):
+        assert retired not in result, retired
     assert result["fixed_charge_release_usd"] == 0.0
-    return "the shorter-payback step (water heater) sorts first"
+    return "the shorter-payback step ranks first; the installation order stays not_determined"
 
 
 @case
@@ -876,13 +880,24 @@ def case_sequencing_reorders_when_furnace_pays_back_faster():
         furnace_install_usd=14000, furnace_annual_net_savings_usd=2000,
         furnace_payback_years=7.0, tier_interaction=_ZERO_INTERACTION,
         electric_interaction=_ZERO_ELECTRIC_INTERACTION)
-    assert result["order"] == ["furnace", "water_heater"], result["order"]
-    assert result["last_step"] == "water_heater"
-    return "sequencing genuinely reorders on the input economics, not hardcoded to one order"
+    assert result["standalone_payback_ranking"] == ["furnace", "water_heater"], result
+    assert result["installation_order"] == "not_determined", result
+    none = A.sequencing_and_paybacks(
+        fixed_charge_verdict_is_zero=True,
+        wh_install_usd=4000, wh_annual_net_savings_usd=-5, wh_payback_years=None,
+        furnace_install_usd=14000, furnace_annual_net_savings_usd=-1,
+        furnace_payback_years=None, tier_interaction=_ZERO_INTERACTION,
+        electric_interaction=_ZERO_ELECTRIC_INTERACTION)
+    assert none["standalone_payback_ranking"] == "no_finite_payback", none
+    return "the payback ranking follows the input economics; two steps with no payback are not ranked"
 
 
 @case
 def case_sequencing_final_step_identical_with_and_without_zero_credit():
+    """Each step's standalone payback as the final step is published for both
+    steps, since neither is established as the final one: 14000 / 50 = 280.0
+    yr and 4000 / 200 = 20.0 yr, each identical with and without the zero
+    fixed-charge credit."""
     result = A.sequencing_and_paybacks(
         fixed_charge_verdict_is_zero=True,
         wh_install_usd=4000, wh_annual_net_savings_usd=200, wh_payback_years=20.0,
@@ -890,9 +905,14 @@ def case_sequencing_final_step_identical_with_and_without_zero_credit():
         furnace_payback_years=280.0, tier_interaction=_ZERO_INTERACTION,
         electric_interaction=_ZERO_ELECTRIC_INTERACTION)
     fsa = result["final_step_alone_payback"]
-    assert fsa["with_fixed_charge_credit"] == fsa["without_fixed_charge_credit"], fsa
-    assert fsa["identical_because_credit_is_zero"] is True
-    return "final-step-alone payback is identical with/without the (zero) fixed-charge credit"
+    assert fsa["savings_basis"] == "standalone" and "step" not in fsa, fsa
+    assert set(fsa["by_final_step"]) == {"water_heater", "furnace"}, fsa
+    for name, years in (("furnace", 280.0), ("water_heater", 20.0)):
+        entry = fsa["by_final_step"][name]
+        assert entry["with_fixed_charge_credit"] == entry["without_fixed_charge_credit"], entry
+        assert entry["identical_because_credit_is_zero"] is True, entry
+        assert entry["without_fixed_charge_credit"]["payback_years"] == years, entry
+    return "each step's final-step-alone payback is identical with and without the (zero) fixed-charge credit"
 
 
 @case
@@ -912,11 +932,10 @@ def case_sequencing_combined_payback_sums_install_and_savings():
 
 @case
 def case_sequencing_applies_the_tier_interaction_correction():
-    """Codex adversarial review, issue #20 round 1 (a direct consequence of
-    the Finding-1 fix): complete_transition_payback's own combined savings
-    must be the naive sum MINUS the tier-interaction overstatement, not the
-    naive sum itself -- proves the correction is actually wired in, not
-    just computed and discarded."""
+    """complete_transition_payback's combined savings must be the naive sum
+    MINUS the tier-interaction overstatement, not the naive sum itself --
+    proves the correction is actually wired in, not just computed and
+    discarded."""
     interaction = {"overstatement_usd": 15.0, "gas_service_independent_sum_usd": 0.0,
                    "gas_service_joint_removal_usd": 0.0, "by_segment": [],
                    "note": "test fixture: $15 interaction"}
@@ -952,29 +971,139 @@ def case_sequencing_raises_if_fixed_charge_is_nonzero():
 
 
 # ---------------------------------------------------------------------------
-# Finding 2 (Codex `review` pass, issue #20 round 4): sequencing_share_
-# robustness / _crossover_water_heater_share -- fast, deterministic checks
-# of the bisection/order-detection logic itself, decoupled from real
-# archive data via monkeypatching _wh_net_savings_at_share() (and R.
-# bill_nem(), which sequencing_share_robustness() calls once up front for
-# base_bill regardless). Real-archive end-to-end coverage lives further
-# below (case_sequencing_share_robustness_wired_into_build_on_real_archive).
+# sequencing_share_robustness / _crossover_water_heater_share -- fast,
+# deterministic checks of the payback comparison itself, decoupled from real
+# archive data by replacing _wh_net_savings_at_share() (and R.bill_nem(),
+# which sequencing_share_robustness() calls once up front for base_bill).
+# Real-archive end-to-end coverage lives further below
+# (case_sequencing_share_robustness_wired_into_build_on_real_archive).
 # ---------------------------------------------------------------------------
+def _crossover_with_net(net_by_share, target_payback_years):
+    """_crossover_water_heater_share() with the water heater's net saving at
+    each share supplied by the test. The central install cost is 4200."""
+    real_net = A._wh_net_savings_at_share
+    real_bill_nem = A.R.bill_nem
+    real_load_series = A.build_wh_load_series
+    try:
+        A.R.bill_nem = lambda *a, **kw: 0.0
+        A.build_wh_load_series = lambda *a, **kw: ({"uniform": 0.0}, {})
+        A._wh_net_savings_at_share = (
+            lambda iso, d, share, headline_uef, base_bill=None, **kw: net_by_share(share))
+        return A._crossover_water_heater_share(
+            iso=None, d=None, headline_uef="central_3.88",
+            target_payback_years=target_payback_years)
+    finally:
+        A._wh_net_savings_at_share = real_net
+        A.R.bill_nem = real_bill_nem
+        A.build_wh_load_series = real_load_series
+
+
 @case
 def case_crossover_water_heater_share_finds_the_bisection_root():
-    """_crossover_water_heater_share() must converge to the algebraic root
-    of payback(share) == target_payback_years. Monkeypatches _wh_net_
-    savings_at_share() to a simple, controlled linear function of `share`
-    alone (net = 200 x share, so central-install payback = 4200/(200 x
-    share) years) so the true root is known exactly: target=30yr ->
-    share = 4200/(200x30) = 0.7. Tolerance is 0.005, not the bisection's
-    own 1e-4 share resolution: HPC.payback_and_npv() rounds payback_years
-    to 1 decimal place, and near share=0.7 the payback-vs-share slope is
-    steep enough (~43 years per unit share) that a 0.05-year rounding step
-    alone shifts the FOUND root by about 0.0012 in share -- a real,
-    understood artifact of reusing payback_and_npv()'s own rounding
-    unmodified (CLAUDE.md section 8: reuse, don't reimplement a
-    higher-precision parallel payback formula just for this search)."""
+    """Net = 200 x share, so the central-install payback is 4200 / (200 x
+    share) years and equals a 30-year target at share = 4200 / 6000 = 0.7.
+    Tolerance is 0.005, not the bisection's 1e-4: payback_and_npv() rounds
+    payback_years to one decimal, and near share 0.7 the payback-vs-share
+    slope (~43 years per unit share) turns a 0.05-year rounding step into
+    about 0.0012 of share."""
+    assert A.WH_INSTALL_COST_CENTRAL_USD == 4200
+    got = _crossover_with_net(lambda share: 200.0 * share, 30.0)
+    assert got["outcome"] == "crossing_at_share", got
+    assert abs(got["share"] - 0.7) < 0.005, got
+    assert got["searched_shares"] == [0.0001, 1.0], got
+    return "bisection finds the algebraic crossover share (0.7000) to within 0.005"
+
+
+@case
+def case_crossover_outcome_names_the_furnace_when_the_heater_never_beats_it():
+    """Net = 1.00 a year at every share: the water heater's payback is 4200
+    years at every share against the furnace's 30. There is no crossing, and
+    the outcome says which appliance is shorter. It is not a null that reads
+    as the water heater being shorter everywhere."""
+    got = _crossover_with_net(lambda share: 1.0, 30.0)
+    assert round(4200 / 1.0, 1) == 4200.0 and 4200.0 > 30.0
+    assert got == {"outcome": "no_crossing_furnace_shorter_at_every_share", "share": None,
+                   "searched_shares": [0.0001, 1.0]}, got
+    note = A._crossover_note(got, 30.0, "standalone")
+    assert "furnace's 30-year standalone simple payback is shorter than the water" in note, note
+    assert "water heater has the shorter" not in note, note
+    return "4,200 years against 30 at every share: no crossing, furnace shorter at every share"
+
+
+@case
+def case_crossover_outcome_names_the_heater_when_it_is_always_shorter():
+    """Net = 2,100 a year at every share: the water heater repays in 2.0
+    years at every share against the furnace's 30. No crossing, water heater
+    shorter at every share searched."""
+    got = _crossover_with_net(lambda share: 2100.0, 30.0)
+    assert round(4200 / 2100.0, 1) == 2.0
+    assert got["outcome"] == "no_crossing_water_heater_shorter_at_every_share", got
+    assert got["share"] is None, got
+    note = A._crossover_note(got, 30.0, "standalone")
+    assert "is shorter than the furnace's 30-year standalone simple payback at every" in note
+    return "2.0 years against 30 at every share: no crossing, water heater shorter at every share"
+
+
+@case
+def case_crossover_outcome_is_an_endpoint_tie_when_paybacks_meet_at_an_end():
+    """Net = 140 x share: at the 100% share the water heater repays in
+    4200 / 140 = 30.0 years, exactly the furnace's 30.0, and it is longer at
+    every lower share. The paybacks meet at the top end and do not cross
+    inside the interval. A constant net of 140 ties at both ends; the top end
+    is reported."""
+    assert round(4200 / 140.0, 1) == 30.0
+    got = _crossover_with_net(lambda share: 140.0 * share, 30.0)
+    assert got["outcome"] == "endpoint_tie" and got["share"] == 1.0, got
+    low = _crossover_with_net(lambda share: 140.0 if share < 0.5 else 2100.0, 30.0)
+    assert low["outcome"] == "endpoint_tie" and low["share"] == 0.0001, low
+    assert "equal" in A._crossover_note(got, 30.0, "standalone")
+    return "paybacks equal at 30.0 years at the 100% share: an endpoint tie, not a crossing and not a null"
+
+
+@case
+def case_crossover_outcome_is_no_finite_payback_and_does_not_raise():
+    """A payback that does not exist cannot be compared.
+      water heater net -5.00 at every share: no payback at the 100% share
+      furnace payback None, water heater 4200 / 200 = 21.0 yr: comparing a
+        finite payback with a missing one must not raise
+      both missing
+    Each returns no_finite_payback and names what is missing."""
+    heater = _crossover_with_net(lambda share: -5.0, 30.0)
+    assert heater == {"outcome": "no_finite_payback", "share": None,
+                      "searched_shares": [0.0001, 1.0],
+                      "no_finite_payback_for": ["water_heater_at_100pct_share"]}, heater
+    furnace = _crossover_with_net(lambda share: 200.0, None)
+    assert furnace["outcome"] == "no_finite_payback", furnace
+    assert furnace["no_finite_payback_for"] == ["furnace"], furnace
+    both = _crossover_with_net(lambda share: -5.0, None)
+    assert both["no_finite_payback_for"] == ["furnace", "water_heater_at_100pct_share"], both
+    note = A._crossover_note(furnace, None, "standalone")
+    assert "furnace has no positive annual saving" in note and "no crossover is defined" in note
+    assert set(A.CROSSOVER_OUTCOMES) == {
+        "crossing_at_share", "no_crossing_water_heater_shorter_at_every_share",
+        "no_crossing_furnace_shorter_at_every_share", "endpoint_tie", "no_finite_payback"}
+    return "a missing furnace or water-heater payback is its own outcome and raises nothing"
+
+
+@case
+def case_crossover_stops_when_payback_is_not_decreasing_in_share():
+    """Net 2,100 at low shares (2.0 yr) and 1.00 at high shares (4,200 yr)
+    against a 30-year furnace: the water heater is shorter at the low end and
+    longer at the high end, the reverse of what the bisection assumes. The
+    search stops instead of reporting a crossing it cannot locate."""
+    try:
+        _crossover_with_net(lambda share: 2100.0 if share < 0.5 else 1.0, 30.0)
+    except SystemExit as exc:
+        assert "not decreasing in the share" in str(exc), exc
+    else:
+        raise AssertionError("a non-monotone payback was bisected")
+    return "a payback that rises with the share stops the search"
+
+
+def _fake_share_robustness(net_by_share, **kwargs):
+    """sequencing_share_robustness() with the water heater's net saving at
+    each share supplied by the test, so the ranking and the annual comparison
+    are checked by hand without a rebill."""
     real_net = A._wh_net_savings_at_share
     real_bill_nem = A.R.bill_nem
     real_load_series = A.build_wh_load_series
@@ -982,179 +1111,223 @@ def case_crossover_water_heater_share_finds_the_bisection_root():
         A.R.bill_nem = lambda *a, **kw: 0.0
         A.build_wh_load_series = lambda *a, **kw: ({"uniform": 0.0}, {})
         A._wh_net_savings_at_share = (
-            lambda iso, d, share, headline_uef, base_bill=None, **kw: 200.0 * share)
-        target_years = 30.0
-        crossover = A._crossover_water_heater_share(
-            iso=None, d=None, headline_uef="central_3.88", target_payback_years=target_years)
-        expected_share = A.WH_INSTALL_COST_CENTRAL_USD / (200.0 * target_years)
-        assert crossover is not None
-        assert abs(crossover - expected_share) < 0.005, (crossover, expected_share)
-    finally:
-        A._wh_net_savings_at_share = real_net
-        A.R.bill_nem = real_bill_nem
-        A.build_wh_load_series = real_load_series
-    return f"bisection finds the algebraic crossover share ({expected_share:.4f}) to within 0.005"
-
-
-@case
-def case_crossover_water_heater_share_none_when_target_never_reached():
-    """If the water heater's own payback never reaches the target even at
-    a 100% share, there is no crossover in (0, 1] and the function must
-    say so (None), not return a bogus share."""
-    real_net = A._wh_net_savings_at_share
-    real_bill_nem = A.R.bill_nem
-    real_load_series = A.build_wh_load_series
-    try:
-        A.R.bill_nem = lambda *a, **kw: 0.0
-        A.build_wh_load_series = lambda *a, **kw: ({"uniform": 0.0}, {})
-        # net=1.0 at every share -> payback = 4200 years always, far worse
-        # than any real target.
-        A._wh_net_savings_at_share = (
-            lambda iso, d, share, headline_uef, base_bill=None, **kw: 1.0)
-        crossover = A._crossover_water_heater_share(
-            iso=None, d=None, headline_uef="central_3.88", target_payback_years=30.0)
-        assert crossover is None, crossover
-    finally:
-        A._wh_net_savings_at_share = real_net
-        A.R.bill_nem = real_bill_nem
-        A.build_wh_load_series = real_load_series
-    return "no crossover is reported when the target payback is never reached at any share"
-
-
-@case
-def case_crossover_water_heater_share_none_when_never_pays_back_at_all():
-    """Real bug (code-reviewer, issue #20 round 6): HPC.payback_and_npv()
-    returns payback_years=None (not a large finite number) whenever net
-    savings are <= 0 -- a genuinely DIFFERENT case from
-    case_crossover_water_heater_share_none_when_target_never_reached above
-    (net=1.0 there, a small but POSITIVE savings, giving a large but finite
-    payback). Forcing net <= 0 at every share (net=-5.0) means pb_hi is
-    None, not a finite number >= target -- the buggy guard
-    (`pb_hi is not None and pb_hi >= target`) evaluates False on a None
-    pb_hi via short-circuit, silently skips the "never beats target" return,
-    falls into the bisection with hi=1.0 permanently pinned at a
-    never-pays-back point, and drives toward `lo`, returning a bogus
-    near-zero crossover share as if the water heater "wins" there. The
-    correct behavior is the same as the always-positive-but-too-slow case:
-    no crossover in (0, 1], i.e. None."""
-    real_net = A._wh_net_savings_at_share
-    real_bill_nem = A.R.bill_nem
-    real_load_series = A.build_wh_load_series
-    try:
-        A.R.bill_nem = lambda *a, **kw: 0.0
-        A.build_wh_load_series = lambda *a, **kw: ({"uniform": 0.0}, {})
-        # net=-5.0 at every share -> payback_years is None at every trial
-        # (HPC.payback_and_npv()'s own annual_net_savings <= 0 branch).
-        A._wh_net_savings_at_share = (
-            lambda iso, d, share, headline_uef, base_bill=None, **kw: -5.0)
-        crossover = A._crossover_water_heater_share(
-            iso=None, d=None, headline_uef="central_3.88", target_payback_years=30.0)
-        assert crossover is None, crossover
-    finally:
-        A._wh_net_savings_at_share = real_net
-        A.R.bill_nem = real_bill_nem
-        A.build_wh_load_series = real_load_series
-    return "no crossover is reported when net savings are negative (no payback at all) at every share"
-
-
-@case
-def case_sequencing_share_robustness_detects_a_flip_at_a_named_scenario():
-    """Fast, deterministic check of sequencing_share_robustness()'s own
-    order-detection logic: monkeypatches _wh_net_savings_at_share() so ONE
-    named share yields a payback far longer than the furnace's own,
-    forcing a real order flip at that share -- proves
-    robust_across_named_scenarios correctly turns False and that
-    named_scenarios reports the FLIPPED order at that share, not silently
-    keeping the headline order everywhere."""
-    real_net = A._wh_net_savings_at_share
-    real_bill_nem = A.R.bill_nem
-    real_load_series = A.build_wh_load_series
-    try:
-        A.R.bill_nem = lambda *a, **kw: 0.0
-        A.build_wh_load_series = lambda *a, **kw: ({"uniform": 0.0}, {})
-
-        def fake_net(iso, d, share, headline_uef, base_bill=None, **kw):
-            return 1000.0 if share >= 0.5 else 0.01
-        A._wh_net_savings_at_share = fake_net
-
-        result = A.sequencing_share_robustness(
+            lambda iso, d, share, headline_uef, base_bill=None, **kw: net_by_share(share))
+        return A.sequencing_share_robustness(
             iso=None, d=None, headline_uef="central_3.88",
-            wh_share_scenarios={"hi": 1.0, "lo": 0.2},
-            furnace_install_usd=10000, furnace_annual_net_savings_usd=100,
-            furnace_payback_years=100.0,
-            tier_interaction=_ZERO_INTERACTION, electric_interaction=_ZERO_ELECTRIC_INTERACTION)
+            wh_share_scenarios={"hi": 1.0, "lo": 0.2}, **kwargs)
     finally:
         A._wh_net_savings_at_share = real_net
         A.R.bill_nem = real_bill_nem
         A.build_wh_load_series = real_load_series
 
-    assert result["named_scenarios"]["hi"]["order"] == ["water_heater", "furnace"], result
-    assert result["named_scenarios"]["lo"]["order"] == ["furnace", "water_heater"], result
-    assert result["robust_across_named_scenarios"] is False, result
+
+_RETIRED_ORDER_KEYS = ("order", "last_step", "order_status", "recommended_order",
+                       "dominance_test", "not_determined_missing_inputs")
+
+
+@case
+def case_share_robustness_separates_the_payback_ranking_from_the_order():
+    """Water heater costs 4200 (the module's central install). Furnace:
+    10000 for 100/yr, 100.0 yr.
+
+    hi share: water heater saves 1000/yr -> 4200/1000 = 4.2 yr, ranked first.
+      It costs less (4200 < 10000) and saves more per year (1000 > 100): it
+      dominates on the annual figures. The installation order is still not
+      determined: those are whole-year totals, not what each saves between
+      two installation dates.
+    lo share: water heater saves 0.01/yr -> 420000 yr, so the furnace ranks
+      first. The furnace saves more (100 > 0.01) but costs more (10000 >
+      4200): neither dominates."""
+    result = _fake_share_robustness(
+        lambda share: 1000.0 if share >= 0.5 else 0.01,
+        furnace_install_usd=10000, furnace_annual_net_savings_usd=100,
+        furnace_payback_years=100.0)
+    hi, lo = result["named_scenarios"]["hi"], result["named_scenarios"]["lo"]
+    assert hi["standalone_payback_ranking"] == ["water_heater", "furnace"], hi
+    assert hi["lower_install_cost_step"] == "water_heater", hi
+    assert hi["larger_annual_net_saving_step"] == "water_heater", hi
+    assert hi["annual_dominance"] == "holds", hi
+    assert hi["step_with_lower_cost_and_larger_annual_saving"] == "water_heater", hi
+    assert lo["standalone_payback_ranking"] == ["furnace", "water_heater"], lo
+    assert lo["lower_install_cost_step"] == "water_heater", lo
+    assert lo["larger_annual_net_saving_step"] == "furnace", lo
+    assert lo["annual_dominance"] == "does_not_hold", lo
+    assert lo["step_with_lower_cost_and_larger_annual_saving"] is None, lo
+    for entry in (hi, lo):
+        assert entry["installation_order"] == "not_determined", entry
+        assert entry["installation_order_missing_inputs"] == A.ORDER_MISSING_INPUTS, entry
+        for retired in _RETIRED_ORDER_KEYS:
+            assert retired not in entry, (retired, entry)
+    assert len(A.ORDER_MISSING_INPUTS) == 3
+    assert result["standalone_payback_ranking_same_across_named_scenarios"] is False, result
+    assert result["installation_order"] == "not_determined", result
+    for retired in ("robust_across_named_scenarios", "order_supported_across_named_scenarios"):
+        assert retired not in result, retired
+    assert result["crossover_outcome"] == "crossing_at_share", result
     assert result["crossover_water_heater_share"] is not None, result
-    return "sequencing_share_robustness correctly detects a real order flip at a low-savings named scenario"
+    assert result["crossover_kind"] == "standalone_payback_crossover", result
+    assert result["crossover_establishes_installation_order"] is False, result
+    assert "does not establish" in result["crossover_note"], result
+    return ("the payback ranking flips at the low share; the installation order is "
+            "not_determined at both shares, the dominated one included")
 
 
 @case
-def case_sequencing_share_robustness_marginal_basis_optional_and_can_diverge_from_standalone():
-    """Finding 4 (code-reviewer, issue #20 round 6): sequencing_and_
-    paybacks()'s own combined_install always uses the furnace's STANDALONE
-    install cost, so a bare 'robust across every illustrative share' claim
-    was previously verified on ONLY that basis, unqualified about which one.
-    `furnace_payback_years_marginal` is optional (omitted -> marginal_basis
-    is None, no new claim asserted, backward compatible with every existing
-    caller) and, when supplied, runs a genuinely SEPARATE check that can
-    diverge from the standalone one -- forced here by construction: the
-    standalone target (1000yr) is worse than both named shares' own
-    paybacks (4.2yr at share>=0.5, 420yr at share<0.5), so standalone stays
-    robust; the marginal target (200yr) sits BETWEEN those two, so the
-    marginal check flips at the low share while the standalone check does
-    not -- proving the two bases are independently computed, not one
-    silently aliased to the other."""
-    real_net = A._wh_net_savings_at_share
-    real_bill_nem = A.R.bill_nem
-    real_load_series = A.build_wh_load_series
-    try:
-        A.R.bill_nem = lambda *a, **kw: 0.0
-        A.build_wh_load_series = lambda *a, **kw: ({"uniform": 0.0}, {})
+def case_share_robustness_same_ranking_does_not_mean_a_supported_order():
+    """Furnace 10000 for 100/yr, 1000.0 yr standalone. Water heater 4200:
+    1000/yr at the hi share (4.2 yr), 10/yr at the lo share (420.0 yr). The
+    water heater ranks first at BOTH shares (420 < 1000). At the lo share it
+    saves less per year than the furnace (10 < 100), so it does not dominate.
 
-        def fake_net(iso, d, share, headline_uef, base_bill=None, **kw):
-            return 1000.0 if share >= 0.5 else 10.0
-        A._wh_net_savings_at_share = fake_net
+    Marginal basis: furnace 3000 for 100/yr, 200.0 yr stated. hi: the water
+    heater ranks first (4.2 < 200) but costs more (4200 > 3000): no
+    dominance. lo: the furnace ranks first (200 < 420), costs less and saves
+    more per year: it dominates on the annual figures, and the installation
+    order is still not determined."""
+    no_marginal = _fake_share_robustness(
+        lambda share: 1000.0 if share >= 0.5 else 10.0,
+        furnace_install_usd=10000, furnace_annual_net_savings_usd=100,
+        furnace_payback_years=1000.0)
+    assert no_marginal["marginal_basis"] is None, no_marginal
+    assert no_marginal["standalone_payback_ranking_same_across_named_scenarios"] is True
+    lo = no_marginal["named_scenarios"]["lo"]
+    assert lo["standalone_payback_ranking"] == ["water_heater", "furnace"], lo
+    assert (lo["lower_install_cost_step"], lo["larger_annual_net_saving_step"]) == (
+        "water_heater", "furnace"), lo
+    assert lo["annual_dominance"] == "does_not_hold", lo
+    assert lo["installation_order"] == "not_determined", lo
+    assert no_marginal["named_scenarios"]["hi"]["installation_order"] == "not_determined"
 
-        no_marginal = A.sequencing_share_robustness(
-            iso=None, d=None, headline_uef="central_3.88",
-            wh_share_scenarios={"hi": 1.0, "lo": 0.2},
-            furnace_install_usd=10000, furnace_annual_net_savings_usd=100,
-            furnace_payback_years=1000.0,
-            tier_interaction=_ZERO_INTERACTION, electric_interaction=_ZERO_ELECTRIC_INTERACTION)
-        assert no_marginal["marginal_basis"] is None, no_marginal
-        assert no_marginal["robust_across_named_scenarios"] is True, no_marginal
-
-        with_marginal = A.sequencing_share_robustness(
-            iso=None, d=None, headline_uef="central_3.88",
-            wh_share_scenarios={"hi": 1.0, "lo": 0.2},
-            furnace_install_usd=10000, furnace_annual_net_savings_usd=100,
-            furnace_payback_years=1000.0,
-            tier_interaction=_ZERO_INTERACTION, electric_interaction=_ZERO_ELECTRIC_INTERACTION,
-            furnace_payback_years_marginal=200.0)
-    finally:
-        A._wh_net_savings_at_share = real_net
-        A.R.bill_nem = real_bill_nem
-        A.build_wh_load_series = real_load_series
-
-    assert with_marginal["robust_across_named_scenarios"] is True, with_marginal
+    with_marginal = _fake_share_robustness(
+        lambda share: 1000.0 if share >= 0.5 else 10.0,
+        furnace_install_usd=10000, furnace_annual_net_savings_usd=100,
+        furnace_payback_years=1000.0,
+        furnace_payback_years_marginal=200.0, furnace_install_usd_marginal=3000)
     mb = with_marginal["marginal_basis"]
-    assert mb is not None
     assert mb["furnace_payback_years_basis"] == "marginal_over_ac_replacement"
-    assert mb["furnace_payback_years"] == 200.0
-    assert mb["named_scenarios"]["hi"]["order"] == ["water_heater", "furnace"], mb
-    assert mb["named_scenarios"]["lo"]["order"] == ["furnace", "water_heater"], mb
-    assert mb["robust_across_named_scenarios"] is False, mb
-    assert with_marginal["robust_across_named_scenarios"] != mb["robust_across_named_scenarios"], (
-        "standalone and marginal bases must be able to genuinely diverge -- the whole point of Fix 4")
-    return ("sequencing_share_robustness's own marginal-install-cost-basis check is optional "
-           "and can genuinely diverge from the standalone-basis check")
+    assert mb["furnace_payback_years"] == 200.0 and mb["furnace_install_usd"] == 3000, mb
+    hi_m, lo_m = mb["named_scenarios"]["hi"], mb["named_scenarios"]["lo"]
+    assert hi_m["standalone_payback_ranking"] == ["water_heater", "furnace"], hi_m
+    assert hi_m["lower_install_cost_step"] == "furnace", hi_m
+    assert hi_m["annual_dominance"] == "does_not_hold", hi_m
+    assert lo_m["standalone_payback_ranking"] == ["furnace", "water_heater"], lo_m
+    assert lo_m["annual_dominance"] == "holds", lo_m
+    assert lo_m["step_with_lower_cost_and_larger_annual_saving"] == "furnace", lo_m
+    assert lo_m["installation_order"] == "not_determined", lo_m
+    assert hi_m["installation_order"] == "not_determined", hi_m
+    assert mb["installation_order"] == "not_determined", mb
+    assert mb["standalone_payback_ranking_same_across_named_scenarios"] is False, mb
+    try:
+        _fake_share_robustness(
+            lambda share: 10.0, furnace_install_usd=10000,
+            furnace_annual_net_savings_usd=100, furnace_payback_years=1000.0,
+            furnace_payback_years_marginal=200.0)
+    except SystemExit as exc:
+        assert "marginal-over-AC install cost" in str(exc), exc
+    else:
+        raise AssertionError("a marginal payback was tested without its install cost")
+    return ("an unchanged payback ranking, a dominated step and an undominated one all "
+            "leave the installation order not_determined")
+
+
+@case
+def case_share_robustness_compares_a_finite_payback_with_a_missing_one():
+    """A furnace with no positive saving has no payback (None). The water
+    heater saves 200/yr: 4200 / 200 = 21.0 yr. The comparison must not raise:
+    the water heater ranks first, the crossover outcome is no_finite_payback,
+    and the note says so."""
+    result = _fake_share_robustness(
+        lambda share: 200.0, furnace_install_usd=10000,
+        furnace_annual_net_savings_usd=-3.0, furnace_payback_years=None,
+        furnace_install_usd_marginal=3000)
+    hi = result["named_scenarios"]["hi"]
+    assert hi["water_heater_payback_years"] == 21.0, hi
+    assert hi["standalone_payback_ranking"] == ["water_heater", "furnace"], hi
+    assert result["crossover_outcome"] == "no_finite_payback", result
+    assert result["crossover_water_heater_share"] is None, result
+    assert result["crossover_no_finite_payback_for"] == ["furnace"], result
+    assert "no crossover is defined" in result["crossover_note"], result
+    assert result["marginal_basis"]["crossover_outcome"] == "no_finite_payback"
+    neither = _fake_share_robustness(
+        lambda share: -1.0, furnace_install_usd=10000,
+        furnace_annual_net_savings_usd=-3.0, furnace_payback_years=None)
+    assert neither["named_scenarios"]["hi"]["standalone_payback_ranking"] == "no_finite_payback"
+    return "a 21.0-year water heater beside a furnace with no payback ranks first and raises nothing"
+
+
+@case
+def case_annual_comparison_on_the_21pct_example():
+    """At the 21.2% share on the furnace's STANDALONE cost the water heater
+    saves $32.25/yr for $4,200 (130.2 yr) and the furnace $86.66/yr for
+    $14,529 (167.7 yr). The water heater has the shorter payback and costs
+    less, but saves $54.41 a year less: neither dominates.
+
+    On the furnace's MARGINAL cost ($4,098) the furnace costs less AND saves
+    more per year: it dominates on the annual figures. That is still not an
+    installation order. Take two installations a summer month apart: the
+    furnace saves nothing in a month with no heating, and the water heater
+    saves a month of gas, so water heater first is ahead over that interval
+    whatever the annual totals say."""
+    wh = {"install_usd": 4200, "annual_net_savings_usd": 32.25}
+    furnace = {"install_usd": 14529, "annual_net_savings_usd": 86.66}
+    assert round(4200 / 32.25, 1) == 130.2 and round(14529 / 86.66, 1) == 167.7
+    assert round(86.66 - 32.25, 2) == 54.41
+    got = A.annual_comparison({"water_heater": wh, "furnace": furnace})
+    assert got["lower_install_cost_step"] == "water_heater", got
+    assert got["larger_annual_net_saving_step"] == "furnace", got
+    assert got["annual_dominance"] == "does_not_hold", got
+    assert got["step_with_lower_cost_and_larger_annual_saving"] is None, got
+    assert got["installation_order"] == "not_determined", got
+    marginal = A.annual_comparison(
+        {"water_heater": wh, "furnace": {"install_usd": 4098, "annual_net_savings_usd": 86.66}})
+    assert marginal["annual_dominance"] == "holds", marginal
+    assert marginal["step_with_lower_cost_and_larger_annual_saving"] == "furnace", marginal
+    assert marginal["installation_order"] == "not_determined", marginal
+    assert marginal["installation_order_missing_inputs"] == A.ORDER_MISSING_INPUTS, marginal
+    level = A.annual_comparison({"a": {"install_usd": 100, "annual_net_savings_usd": 5.0},
+                                 "b": {"install_usd": 100, "annual_net_savings_usd": 5.0}})
+    assert (level["lower_install_cost_step"], level["larger_annual_net_saving_step"]) == (
+        "tie", "tie"), level
+    assert level["annual_dominance"] == "does_not_hold", level
+    assert "order_status" not in got and "dominance_test" not in got
+    return "annual dominance is reported as an annual fact; the installation order is not_determined with or without it"
+
+
+@case
+def case_summer_interval_reverses_an_annually_dominant_step():
+    """Why an annual comparison is not a dated order, by hand on one
+    statement. A 29-day summer statement bills 13 therms against a 10-therm
+    allowance at 2.00 / 2.40 with a 0.40 energy charge and 0.10 of fees. No
+    heating day (HDD 0): the furnace removes 0 therms and saves $0.00. The
+    water heater at a 21.2% share of a 0.376-therm/day floor removes
+    0.212 x 0.376 x 29 = 2.3116 therms, all above the allowance (13 - 10 = 3
+    nonbaseline therms): 2.3116 x (2.40 + 0.40 + 0.10) = $6.70.
+
+    Over an interval that is this statement, water heater first avoids $6.70
+    of gas and furnace first avoids none, although on annual figures the
+    furnace can cost less and save more. The annual comparison cannot see
+    that, so it must not name an order."""
+    statement_date, period = "2025-08-28", "Jul 29, 2025 - Aug 26, 2025"
+    periods_df = _make_periods_df([(statement_date, period, 13.0, 34.0, 10.0)])
+    detail = _single_segment_detail(
+        statement_date, period, period_days=29, therms=13.0,
+        baseline_rate=2.0, nonbaseline_rate=2.4, energy_rate=0.4, other_fees_rate=0.1)
+    days = [dt.date(2025, 7, 29) + dt.timedelta(days=i) for i in range(29)]
+    iso = {"hdd_by_day": pd.Series({d: 0.0 for d in days}), "total_hdd": 1000.0,
+           "annual_heating_therms": 141.0, "floor_therms_per_day": 0.376}
+    with _GasDetailFixture(periods_df, detail):
+        states = A.gas_removal_states(iso, n_trailing=1, water_heater_share=0.212)
+    assert states["gas_savings_usd"]["furnace_alone"] == 0.0, states
+    assert abs(0.212 * 0.376 * 29 - 2.3116) < 1e-4
+    assert states["appliance_therms"]["water_heater"] == 2.31, states
+    assert states["gas_savings_usd"]["water_heater_alone"] == 6.7, states
+    annual = A.annual_comparison(
+        {"water_heater": {"install_usd": 4200, "annual_net_savings_usd": 31.68},
+         "furnace": {"install_usd": 4098, "annual_net_savings_usd": 87.02}})
+    assert annual["step_with_lower_cost_and_larger_annual_saving"] == "furnace", annual
+    assert annual["installation_order"] == "not_determined", annual
+    return ("in a summer statement the annually dominated water heater avoids $6.70 of gas and "
+            "the furnace $0.00; the annual comparison names no order")
 
 
 # ---------------------------------------------------------------------------
@@ -1248,34 +1421,38 @@ def case_tier_interaction_overstatement_zero_when_period_stays_in_baseline():
 
 @case
 def case_tier_interaction_overstatement_segment_level_diverges_from_period_level_hand_calc():
-    """Finding 3 (Codex `review` pass, issue #20 round 4): a hand-worked,
-    TWO-segment period (a real shape this household's own corpus has --
-    e.g. 2025-01-29's real bill splits 5 days at one Gas Service rate, 27
-    at another, bill_gas_detail.csv) where the segment-level answer and a
-    period-blended-rate answer genuinely DIFFER, proving the granularity
-    choice is not cosmetic.
+    """A TWO-segment period (a shape this household's corpus has: the
+    2025-01-29 statement splits 5 days at one Gas Service rate and 27 at
+    another), priced by hand state by state on the prorated read.
 
-    Segment 0 (5 days, cheap rate $1.00/$1.20): F=7.5, H=0 -- no
-    interaction possible (H=0). Segment 1 (25 days, expensive rate
-    $2.50/$3.00, allowance 40.0, own total 75.0): F=37.5 alone drops the
-    remaining total (37.5) BELOW the allowance (interaction-triggering);
-    H=20.0 alone leaves it (55.0) ABOVE the allowance; jointly (17.5) also
-    below -- the same interaction SHAPE as the classic hand example above,
-    reproduced here entirely within one segment. Total period: F=45.0,
-    H=20.0, T=90.0, allowance=48.0 (matching the segment totals exactly by
-    day-proportion). A NAIVE period-BLENDED computation (a single rate
-    averaged across the two segments, the retired approach) computes a
-    DIFFERENT overstatement on the SAME F/H/T/allowance -- checked below,
-    not assumed."""
+    30 days, 90 therms billed, 48-therm allowance; Gas Service 1.00 / 1.20
+    for 5 days then 2.50 / 3.00 for 25. Floor F = 1.5 x 30 = 45, heating
+    H = 20 (burned in the last 25 days only, which does not matter to the
+    price). Each state's read prorates 5/30 and 25/30; the allowance shares
+    are 8 and 40.
+
+      state        read   seg 0 therms / charge       seg 1 therms / charge
+      as billed     90    15      8 + 7 x 1.2 = 16.40  75      100 + 35 x 3 = 205.00
+      F removed     45     7.5                  7.50   37.5    37.5 x 2.5   =  93.75
+      H removed     70    11.667  8 + 3.667x1.2=12.40  58.333  100 + 18.333x3=155.00
+      both removed  25     4.167                4.1667 20.833  20.833 x 2.5 =  52.0833
+
+    F alone saves 221.40 - 101.25 = 120.15; H alone 221.40 - 167.40 = 54.00;
+    both 221.40 - 56.25 = 165.15. Overstatement 120.15 + 54.00 - 165.15 = 9.00.
+
+    A second route to the same number: because every segment holds the same
+    share of the read and of the allowance, all segments cross the allowance
+    at the same read, so the period can be priced once at the day-weighted
+    rates (2.25 / 2.70). bill(90) = 48 x 2.25 + 42 x 2.70 = 221.40,
+    bill(45) = 101.25, bill(70) = 108 + 22 x 2.70 = 167.40, bill(25) = 56.25:
+    the same four state charges."""
     statement_date, period = "2025-06-30", "Jun 1, 2025 - Jun 30, 2025"
     therms, allowance = 90.0, 48.0
-    periods_df = _make_periods_df([(statement_date, period, therms, 999.0, allowance)])
+    periods_df = _make_periods_df([(statement_date, period, therms, 221.4, allowance)])
     detail = _gas_detail_rows(
         statement_date, period,
-        gas_service=[(5, 1.0, 1.2), (25, 2.5, 3.0)], gas_energy=[], other_fees=[])
-    # floor_per_day=1.5 x 30 = F=45.0 total (F_seg0=7.5, F_seg1=37.5).
-    # Heating placed ONLY in segment 1's own 25 days (hdd=0 on segment 0's
-    # own days) -- ann_heat=20 spread uniformly over those 25 days.
+        gas_service=[(5, 1.0, 1.2), (25, 2.5, 3.0)], gas_energy=[(30, 0.0)],
+        other_fees=[(therms, 0.0)])
     dates = [dt.date(2025, 6, 1) + dt.timedelta(days=i) for i in range(30)]
     hdd_by_day = pd.Series({d: (0.0 if i < 5 else 1.0) for i, d in enumerate(dates)})
     iso = _flat_hdd_iso(floor_per_day=1.5, ann_heat=20.0, start=dt.date(2025, 6, 1),
@@ -1283,105 +1460,103 @@ def case_tier_interaction_overstatement_segment_level_diverges_from_period_level
 
     with _GasDetailFixture(periods_df, detail):
         result = A.tier_interaction_overstatement(iso, n_trailing=1)
+    states = result["states"]
+    assert states["gas_charges_usd"] == {"as_billed": 221.4, "water_heater_removed": 101.25,
+                                         "furnace_removed": 167.4, "both_removed": 56.25}, states
+    assert states["gas_savings_usd"] == {"water_heater_alone": 120.15, "furnace_alone": 54.0,
+                                         "both": 165.15}, states
+    assert result["overstatement_usd"] == 9.0, result["overstatement_usd"]
+    assert states["state_therms"] == {"as_billed": 90.0, "water_heater_removed": 45.0,
+                                      "furnace_removed": 70.0, "both_removed": 25.0}, states
 
-    # Segment-level hand calc (day-proportional t_s/a_s, matching the
-    # production code's own _segment_real_or_proxy_therms/day-proportion
-    # convention with no real gas_daily supplied).
-    def bill(t, a, br, nbr):
-        return min(t, a) * br + max(0.0, t - a) * nbr
-
-    t_s0, a_s0, F_s0, H_s0 = 15.0, 8.0, 7.5, 0.0
-    t_s1, a_s1, F_s1, H_s1 = 75.0, 40.0, 37.5, 20.0
-    seg0_gap = ((bill(t_s0, a_s0, 1.0, 1.2) - bill(t_s0 - F_s0, a_s0, 1.0, 1.2))
-               + (bill(t_s0, a_s0, 1.0, 1.2) - bill(t_s0 - H_s0, a_s0, 1.0, 1.2))
-               - (bill(t_s0, a_s0, 1.0, 1.2) - bill(t_s0 - F_s0 - H_s0, a_s0, 1.0, 1.2)))
-    seg1_gap = ((bill(t_s1, a_s1, 2.5, 3.0) - bill(t_s1 - F_s1, a_s1, 2.5, 3.0))
-               + (bill(t_s1, a_s1, 2.5, 3.0) - bill(t_s1 - H_s1, a_s1, 2.5, 3.0))
-               - (bill(t_s1, a_s1, 2.5, 3.0) - bill(t_s1 - F_s1 - H_s1, a_s1, 2.5, 3.0)))
-    expected_segment_level = round(seg0_gap + seg1_gap, 2)
-    assert abs(result["overstatement_usd"] - expected_segment_level) < 0.01, (
-        result["overstatement_usd"], expected_segment_level)
-
-    # The RETIRED period-blended computation: a single (day-weighted
-    # average) rate for the whole period, applied to the SAME period
-    # totals (F=45.0, H=20.0, T=90.0, allowance=48.0).
+    # the day-weighted route, written out
     br_blend = (5 * 1.0 + 25 * 2.5) / 30
     nbr_blend = (5 * 1.2 + 25 * 3.0) / 30
-    F, H, T = 45.0, 20.0, 90.0
-    naive_gap = ((bill(T, allowance, br_blend, nbr_blend) - bill(T - F, allowance, br_blend, nbr_blend))
-                + (bill(T, allowance, br_blend, nbr_blend) - bill(T - H, allowance, br_blend, nbr_blend))
-                - (bill(T, allowance, br_blend, nbr_blend) - bill(T - F - H, allowance, br_blend, nbr_blend)))
-    naive_period_level = round(naive_gap, 2)
+    assert abs(br_blend - 2.25) < 1e-12 and abs(nbr_blend - 2.70) < 1e-12
 
-    assert abs(expected_segment_level - naive_period_level) > 0.5, (
-        "the fixture must make segment-level and period-blended bases "
-        "genuinely diverge, not agree by coincidence",
-        expected_segment_level, naive_period_level)
-    assert abs(result["overstatement_usd"] - naive_period_level) > 0.5, (
-        result["overstatement_usd"], naive_period_level)
-    return (f"segment-level overstatement (${expected_segment_level}) genuinely diverges "
-           f"from the retired period-blended basis (${naive_period_level}) on a real "
-           "mid-cycle-rate-change period shape")
+    def bill(t):
+        return min(t, allowance) * br_blend + max(0.0, t - allowance) * nbr_blend
+
+    blended = [round(bill(t), 2) for t in (90.0, 45.0, 70.0, 25.0)]
+    assert blended == [221.4, 101.25, 167.4, 56.25], blended
+    # Placing all 20 heating therms on the 25-day segment they were burned in
+    # would price H alone at 20 x 3.00 = 60.00, not 54.00.
+    assert states["gas_savings_usd"]["furnace_alone"] != 60.0
+    return ("a two-segment period prices its four states at 221.40 / 101.25 / 167.40 / 56.25 "
+            "by hand, segment by segment and at the day-weighted rates alike; overstatement $9.00")
 
 
 @case
-def case_tier_interaction_overstatement_segment_level_diverges_from_period_level_on_real_archive():
-    """The same divergence check as above, but end to end on this
-    household's OWN real gas corpus rather than a synthetic fixture:
-    bill_gas_detail.csv records a genuine mid-cycle Gas Service rate
-    change on 9 of this household's 25 real periods (e.g. 2025-01-29: 5
-    days at $1.56901/$1.87417, 27 days at $1.61980/$1.91783 -- two
-    different REAL billed rates inside one statement), several of which
-    fall inside the trailing-12 window this script's headline figures use.
-    Reconstructs the RETIRED period-level formula inline from the SAME
-    per-period F/H figures (floor_savings_by_period()'s own rows,
-    heat_pump_conversion.gas_savings_by_period()'s own rows) and confirms
-    the two bases give genuinely different totals on the real archive --
-    this was a live bug on this household's own data, not a hypothetical
-    one."""
+def case_real_archive_state_charges_match_the_day_weighted_route():
+    """The four published state charges of every statement in the fixed
+    annual window, recomputed here by a route that never splits a read into
+    segments: each statement's rates are day-weighted from
+    data/bill_gas_detail.csv first, then applied once to the state's whole
+    read (the published billed therms less the published appliance therms).
+    For the two flat charges that is read x blended rate. For Gas Service it
+    is the two-tier bill at the blended rates, valid because every segment
+    holds the same share of read and allowance; statements with a segment
+    that prints no nonbaseline rate are compared on the flat charges plus a
+    baseline-only Gas Service when the read stays within the allowance, and
+    otherwise skipped and counted."""
     _require_archive()
     iso = hpc.isolate_heating_therms()
-    result = A.tier_interaction_overstatement(iso)
-
-    floor_rows, _, _ = A.floor_savings_by_period(iso)
-    hpc_rows, _, _, _ = hpc.gas_savings_by_period(iso)
-    heat_by_date = {r["statement_date"]: r["heating_therms_attributed"] for r in hpc_rows}
-    periods = pd.read_csv(hpc.GAS_PERIODS_CSV)
-    by_date = periods.set_index(periods["statement_date"].astype(str))
-
-    def bill(t, allowance, br, nbr):
-        base = min(t, allowance)
-        nb = max(0.0, t - allowance)
-        nbr = br if (nbr is None or pd.isna(nbr)) else nbr
-        return base * br + nb * nbr
-
-    naive_independent_sum, naive_joint = 0.0, 0.0
-    for r in floor_rows:
-        dstr = r["statement_date"]
-        if dstr not in by_date.index or dstr not in heat_by_date:
+    states = A.gas_removal_states(iso)
+    detail = pd.read_csv(hpc.GAS_DETAIL_CSV)
+    periods = pd.read_csv(hpc.GAS_PERIODS_CSV).set_index("statement_date")
+    checked = skipped = 0
+    for row in states["by_statement"]:
+        stmt = row["statement_date"]
+        seg = detail[detail.statement_date == stmt]
+        gs = seg[seg.charge_type == "gas_service"]
+        ge = seg[seg.charge_type == "gas_energy"]
+        of = seg[seg.charge_type == "other_fees"]
+        days = float(gs.segment_days.sum())
+        assert days == float(ge.segment_days.sum()), stmt
+        base = float((gs.baseline_rate * gs.segment_days).sum()) / days
+        energy = float((ge.energy_rate * ge.segment_days).sum()) / days
+        billed = float(periods.loc[stmt, "therms"])
+        if len(of) == 1:
+            fees = float(of.other_fees_rate.iloc[0])
+        else:   # the fee line prints therm counts; they are the day-count proration
+            fees = float((of.other_fees_rate * of.segment_therms).sum()) / float(of.segment_therms.sum())
+        allowance = float(periods.loc[stmt, "baseline_allowance_therms"])
+        has_nonbaseline = bool(gs.nonbaseline_rate.notna().all())
+        nonbase = (float((gs.nonbaseline_rate * gs.segment_days).sum()) / days
+                   if has_nonbaseline else None)
+        assert row["billed_therms"] == billed, row
+        reads = {
+            "as_billed_usd": billed,
+            "water_heater_alone_saving_usd": billed - row["water_heater_therms"],
+            "furnace_alone_saving_usd": billed - row["furnace_therms"],
+            "both_saving_usd": billed - row["water_heater_therms"] - row["furnace_therms"],
+        }
+        if not has_nonbaseline and max(reads.values()) > allowance:
+            skipped += 1
             continue
-        prow = by_date.loc[dstr]
-        T = float(prow["therms"])
-        allowance = float(prow["baseline_allowance_therms"])
-        br, nbr = float(prow["baseline_rate"]), prow["nonbaseline_rate"]
-        F, H = r["floor_therms_attributed"], heat_by_date[dstr]
-        b_T = bill(T, allowance, br, nbr)
-        savings_f = b_T - bill(max(0.0, T - F), allowance, br, nbr)
-        savings_h = b_T - bill(max(0.0, T - H), allowance, br, nbr)
-        savings_joint = b_T - bill(max(0.0, T - F - H), allowance, br, nbr)
-        naive_independent_sum += savings_f + savings_h
-        naive_joint += savings_joint
-    naive_period_level_overstatement = round(naive_independent_sum - naive_joint, 2)
 
-    assert abs(result["overstatement_usd"] - naive_period_level_overstatement) > 0.01, (
-        "segment-level and period-level bases must genuinely diverge on "
-        "this household's real archive (it has real mid-cycle Gas Service "
-        f"rate changes), not agree by coincidence: segment-level "
-        f"${result['overstatement_usd']}, period-level "
-        f"${naive_period_level_overstatement}")
-    return (f"segment-level tier_interaction_overstatement (${result['overstatement_usd']}) "
-           f"genuinely diverges from the retired period-blended basis "
-           f"(${naive_period_level_overstatement}) on this household's own real archive")
+        def bill(t):
+            over = max(0.0, t - allowance)
+            return (min(t, allowance) * base + (over * nonbase if over else 0.0)
+                    + t * (energy + fees))
+
+        as_billed = bill(billed)
+        # appliance therms are published to 0.01; allow their rounding at the
+        # top rate (about three dollars a therm), plus a cent
+        slack = 0.011 + 0.01 * 3.2
+        fee_slack = 0.0 if len(of) == 1 else 0.5 * 0.05   # whole-therm fee split
+        assert abs(row["as_billed_usd"] - as_billed) < 0.011 + fee_slack, (stmt, row, as_billed)
+        for key, read in reads.items():
+            if key == "as_billed_usd":
+                continue
+            assert abs(row[key] - (as_billed - bill(read))) < slack + fee_slack, (
+                stmt, key, row[key], as_billed - bill(read))
+        checked += 1
+    assert checked >= 6, (checked, skipped)
+    assert abs(sum(r["billed_therms"] for r in states["by_statement"])
+               - states["appliance_therms"]["billed"]) < 1e-9
+    return (f"{checked} statements' four state charges match the day-weighted route; "
+            f"{skipped} with an unrated nonbaseline segment above the allowance not compared")
 
 
 @case
@@ -1406,7 +1581,8 @@ def case_tier_interaction_overstatement_fails_closed_on_missing_nonbaseline_rate
     therms, allowance = 60.0, 5.0
     periods_df = _make_periods_df([(statement_date, period, therms, 999.0, allowance)])
     detail = _gas_detail_rows(
-        statement_date, period, gas_service=[(30, 2.0, None)], gas_energy=[], other_fees=[])
+        statement_date, period, gas_service=[(30, 2.0, None)], gas_energy=[(30, 0.0)],
+        other_fees=[(therms, 0.0)])
     # floor_per_day=1.0 x 30 = F=30.0; ann_heat=20 uniform over 30 days = H=20.0.
     iso = _flat_hdd_iso(floor_per_day=1.0, ann_heat=20.0, start=dt.date(2025, 6, 1), days=30)
     with _GasDetailFixture(periods_df, detail):
@@ -1423,11 +1599,10 @@ def case_tier_interaction_overstatement_fails_closed_on_missing_nonbaseline_rate
 
 
 # ---------------------------------------------------------------------------
-# Finding 1 (round 2): joint_electric_cost_scenario / electric_interaction_
+# joint_electric_cost_scenario / electric_interaction_
 # overstatement -- the ELECTRIC-side counterpart to tier_interaction_
-# overstatement above. A first version of the Finding-1 fix (issue #20
-# round 1) corrected only the GAS side; Codex adversarial review round 2
-# found the electric side was still summing two independently-rebilled
+# overstatement above (issue #20). Correcting only the GAS side leaves the
+# electric side summing two independently-rebilled
 # scenarios, letting both conversions claim the same exported solar kWh.
 # ---------------------------------------------------------------------------
 def _rebill_with_added_series(d, series):
@@ -1581,7 +1756,7 @@ def case_build_threads_the_capped_daily_shape_into_the_joint_furnace_rebill():
     would raise SystemExit on if the two artifacts were regenerated from
     different private data (see the two negative-test cases immediately
     below, which prove each of build()'s own two guards actually fires --
-    Codex `review`, issue #127 round 2: neither guard had a test proving it
+    Issue #127: neither guard had a test proving it
     could ever trip)."""
     _require_archive()
     out = A.build()
@@ -1622,10 +1797,13 @@ def case_build_threads_the_capped_daily_shape_into_the_joint_furnace_rebill():
     _, _, floor_therms_annual = A.floor_savings_by_period(iso)
     ann_wh_kwh_headline = (floor_therms_annual * hpc.KWH_PER_THERM * A.GAS_WH_UEF
                            / A.HPWH_UEF_SCENARIOS["central_3.88"])
+    # ... and the SAME statement schedule for the water heater's load.
+    wh_day_therms = A.water_heater_electric_schedule(
+        d, A.water_heater_statement_days(iso))["therms_by_electric_day"]
     capped_joint = A.joint_electric_cost_scenario(
-        d, furnace_iso_capped, furnace_cop, ann_wh_kwh_headline)
+        d, furnace_iso_capped, furnace_cop, ann_wh_kwh_headline, wh_day_therms)
     uncapped_joint = A.joint_electric_cost_scenario(
-        d, furnace_iso_uncapped, furnace_cop, ann_wh_kwh_headline)
+        d, furnace_iso_uncapped, furnace_cop, ann_wh_kwh_headline, wh_day_therms)
     assert round(joint["electric_cost_increase_usd"], 2) == round(capped_joint["electric_cost_increase_usd"], 2), (
         joint, capped_joint)
     assert capped_joint["electric_cost_increase_usd"] != uncapped_joint["electric_cost_increase_usd"], (
@@ -1654,7 +1832,7 @@ def _staged_hpc_json(td, mutate):
 
 @case
 def case_build_fails_closed_on_a_stale_reconciled_heating_therms():
-    """Issue #127, Codex `review` round 2: the therms-total guard must
+    """Issue #127: the therms-total guard must
     actually fire on a real drift, not merely agree with itself on
     unmodified data (a tautology that proves nothing). Corrupts ONLY
     reconciled_heating_therms_yr in a staged copy of the real artifact by
@@ -1682,7 +1860,7 @@ def case_build_fails_closed_on_a_stale_reconciled_heating_therms():
 
 @case
 def case_build_fails_closed_on_a_stale_furnace_electric_cost_with_matching_therms_total():
-    """Issue #127, Codex `review` round 2 (the harder case): a stale
+    """Issue #127 (the harder case): a stale
     artifact whose reconciled_heating_therms_yr still happens to agree
     (redistributed across different days, same annual total) must still be
     caught -- this is exactly the gap the therms-only guard above cannot
@@ -1929,8 +2107,9 @@ def case_water_heater_share_sensitivity_synthetic_never_reports_a_fourth_scenari
     benchmark_incompatibility_check fix) would leave CI green. This builds a
     small synthetic 12-period gas fixture (no household archive needed) and
     a synthetic electric frame (_synthetic_frame), with dryer/cooking
-    benchmark ranges deliberately set so their own high ends (70% + 50% =
-    120%) exceed 100% of the floor -- the SAME implausible-combination shape
+    benchmark ranges deliberately set so their own high ends (102.2 + 73 =
+    175.2 therms/yr) exceed the 146-therm floor (0.4 therms/day x 365 days,
+    none of it capped by a 20-therm statement) -- the SAME implausible-combination shape
     the real archive happens to exhibit, reproduced here archive-
     independently so this regression is caught even when the private
     archive is absent."""
@@ -1939,11 +2118,12 @@ def case_water_heater_share_sensitivity_synthetic_never_reports_a_fourth_scenari
         d = _synthetic_frame(n_days=10)
         iso = {"floor_therms_per_day": 0.4}
         result = A.water_heater_share_sensitivity(
-            iso, d, dryer_pct_of_floor_range=[50.0, 70.0],
-            cooking_pct_of_floor_range=[40.0, 50.0], headline_uef="central_3.88")
+            iso, d, dryer_therms_yr_range=[73.0, 102.2],
+            cooking_therms_yr_range=[58.4, 73.0], headline_uef="central_3.88",
+            regression_floor_therms_yr=146.0)
     assert set(result["scenarios"]) == {
-        "100pct_full_floor", "72pct_if_dryer_present_at_benchmark_low",
-        "21pct_if_dryer_present_at_benchmark_high"}, result["scenarios"]
+        "100pct_full_floor", "if_dryer_present_at_benchmark_low",
+        "if_dryer_present_at_benchmark_high"}, result["scenarios"]
     for key in result["scenarios"]:
         assert "residual" not in key, (
             "no impossible 0%-share/residual entry may appear among scenarios", key)
@@ -1964,8 +2144,10 @@ def case_water_heater_share_sensitivity_synthetic_never_reports_a_fourth_scenari
 
 @case
 def case_water_heater_share_sensitivity_reports_three_scenarios():
-    """Finding 1 (Codex `review` pass, issue #20 round 4): exactly THREE
-    live scenarios are reported -- 100%/72.3%/21.2% -- never a fourth
+    """Issue #20: exactly THREE
+    live scenarios are reported -- the whole 134.20-therm allocated floor,
+    and that floor less a 38-therm and a 108-therm dryer (96.20 and 26.20
+    therms: 71.68% and 19.52% of it) -- never a fourth
     "0%-share" scenario with its own $0.00/yr payback row. A prior version
     published such a scenario (the dryer's and cooking's own high-end
     benchmarks combined) as though a zero water-heater share were a live
@@ -1976,21 +2158,26 @@ def case_water_heater_share_sensitivity_reports_three_scenarios():
     d = br.load()
     iso = hpc.isolate_heating_therms()
     result = A.water_heater_share_sensitivity(
-        iso, d, dryer_pct_of_floor_range=[27.7, 78.8],
-        cooking_pct_of_floor_range=[29.2, 43.8], headline_uef="central_3.88")
+        iso, d, dryer_therms_yr_range=[38, 108],
+        cooking_therms_yr_range=[40, 60], headline_uef="central_3.88",
+        regression_floor_therms_yr=137)
     scenarios = result["scenarios"]
     assert set(scenarios) == {
-        "100pct_full_floor", "72pct_if_dryer_present_at_benchmark_low",
-        "21pct_if_dryer_present_at_benchmark_high"}, scenarios
+        "100pct_full_floor", "if_dryer_present_at_benchmark_low",
+        "if_dryer_present_at_benchmark_high"}, scenarios
     shares = {k: v["water_heater_share"] for k, v in scenarios.items()}
     assert shares["100pct_full_floor"] == 1.0
-    assert abs(shares["72pct_if_dryer_present_at_benchmark_low"] - 0.723) < 0.001
-    assert abs(shares["21pct_if_dryer_present_at_benchmark_high"] - 0.212) < 0.001
+    assert shares["if_dryer_present_at_benchmark_low"] == 0.7168, shares    # 96.20 / 134.20
+    assert shares["if_dryer_present_at_benchmark_high"] == 0.1952, shares   # 26.20 / 134.20
+    therms = {k: (v["dryer_therms_yr"], v["floor_therms_annual"]) for k, v in scenarios.items()}
+    assert therms == {"100pct_full_floor": (0.0, 134.2),
+                      "if_dryer_present_at_benchmark_low": (38.0, 96.2),
+                      "if_dryer_present_at_benchmark_high": (108.0, 26.2)}, therms
     assert "bound" not in result["basis"].lower() or "not a proven" in result["basis"].lower(), (
         "the basis text must not claim these scenarios are a proven bound")
     # a smaller share must give strictly smaller savings and a longer payback
     full = scenarios["100pct_full_floor"]
-    low = scenarios["21pct_if_dryer_present_at_benchmark_high"]
+    low = scenarios["if_dryer_present_at_benchmark_high"]
     assert low["floor_savings_annual_usd"] < full["floor_savings_annual_usd"]
     assert low["annual_net_savings_usd"] < full["annual_net_savings_usd"]
     assert (low["payback"]["central_install"]["payback_years"]
@@ -2002,10 +2189,11 @@ def case_water_heater_share_sensitivity_reports_three_scenarios():
 
 @case
 def case_benchmark_incompatibility_check_flags_implausible_on_real_archive():
-    """On this household's real 137-therm/yr floor, the dryer benchmark's
-    own high end (78.8% of the floor) plus the cooking benchmark's own high
-    end (43.8%, A.COOKING_THERMS_YR_RANGE = 40-60 therms/yr) together
-    exceed 100% of the floor (122.6%) -- benchmark_incompatibility_check
+    """The dryer benchmark's own high end (108 therms/yr) plus the cooking
+    benchmark's own high end (60, A.COOKING_THERMS_YR_RANGE = 40-60
+    therms/yr) total 168 therms/yr: more than the 134.20 floor therms the
+    statements hold and more than the regression's 137-therm floor (78.8% +
+    43.8% = 122.6% of it) -- benchmark_incompatibility_check
     must flag this as implausible for THIS (known-gas-water-heater)
     household, report the mechanical residual share (0.0) for
     transparency, and must NOT appear among `scenarios` or carry any
@@ -2014,13 +2202,19 @@ def case_benchmark_incompatibility_check_flags_implausible_on_real_archive():
     d = br.load()
     iso = hpc.isolate_heating_therms()
     result = A.water_heater_share_sensitivity(
-        iso, d, dryer_pct_of_floor_range=[27.7, 78.8],
-        cooking_pct_of_floor_range=[29.2, 43.8], headline_uef="central_3.88")
+        iso, d, dryer_therms_yr_range=[38, 108],
+        cooking_therms_yr_range=[40, 60], headline_uef="central_3.88",
+        regression_floor_therms_yr=137)
     check = result["benchmark_incompatibility_check"]
     assert check["verdict"] == "implausible_for_this_household", check
     assert check["mechanical_residual_water_heater_share"] == 0.0, check
     assert check["not_a_scenario"] is True
     assert "water heater" in check["note"].lower() and "known" in check["note"].lower()
+    assert (check["combined_therms_yr"], check["allocated_floor_therms_yr"],
+            check["regression_floor_therms_yr"]) == (168.0, 134.2, 137), check
+    assert (check["dryer_benchmark_high_pct_of_floor"], check["cooking_benchmark_high_pct_of_floor"],
+            check["combined_pct_of_floor"]) == (78.8, 43.8, 122.6), check
+    assert check["pct_of_floor_denominator"] == "regression_floor_therms_yr", check
     priced_fields = {"floor_savings_annual_usd", "electric_cost_increase_usd",
                      "annual_net_savings_usd", "payback", "water_heater_share"}
     assert not (priced_fields & set(check)), (
@@ -2044,8 +2238,9 @@ def case_benchmark_incompatibility_check_not_triggered_when_benchmarks_fit():
     d = br.load()
     iso = hpc.isolate_heating_therms()
     result = A.water_heater_share_sensitivity(
-        iso, d, dryer_pct_of_floor_range=[10.0, 20.0],
-        cooking_pct_of_floor_range=[5.0, 15.0], headline_uef="central_3.88")
+        iso, d, dryer_therms_yr_range=[13.7, 27.4],
+        cooking_therms_yr_range=[6.85, 20.55], headline_uef="central_3.88",
+        regression_floor_therms_yr=137)
     check = result["benchmark_incompatibility_check"]
     assert check["verdict"] == "not_triggered", check
     assert check["mechanical_residual_water_heater_share"] > 0.0, check
@@ -2054,8 +2249,823 @@ def case_benchmark_incompatibility_check_not_triggered_when_benchmarks_fit():
 
 
 # ---------------------------------------------------------------------------
-# Archive-dependent: build() end to end, byte-identical regeneration.
+# Issue #321 finding 10 -- both fuels on one June 2026 vintage
 # ---------------------------------------------------------------------------
+_MATCHED_RATES = {"baseline_rate": 2.1, "nonbaseline_rate": 2.6,
+                  "energy_rate": 0.3, "other_fees_rate": 0.2}
+
+
+def _matched_basis_fixture():
+    """_annual_window_fixture()'s twelve 20-therm months (printed 2.00 / 2.40 /
+    0.50 / 0.12) plus detail rows for the 2026-06-30 reference statement,
+    whose Gas Energy Charge splits 3 days at 0.90 then 26 days at 0.30 -- so
+    the matched rates are 2.10 / 2.60 / 0.30 / 0.20."""
+    old, detail, _, _, dates, iso = _annual_window_fixture()
+    detail = detail + _gas_detail_rows(
+        "2026-06-30", "May 29, 2026 - Jun 26, 2026",
+        gas_service=[(29, 2.1, 2.6)], gas_energy=[(3, 0.9), (26, 0.3)],
+        other_fees=[(12, 0.2)])
+    return old, detail, dates, iso
+
+
+_MATCHED_SELECTION = {
+    "rule": hpc.MATCHED_STATEMENT_RULE,
+    "electricity_rate_effective_date": "2026-06-01",
+    "electricity_rate_date_source": hpc.ELECTRICITY_RATE_DATE_SOURCE,
+    "statement_date": "2026-06-30",
+    "matched_by": "service_period_contains_rate_date",
+    "service_period_start": "2026-05-29",
+    "service_period_end": "2026-06-26",
+}
+
+
+def _matched_hpc_data(rates=None, selection=None, furnace_gas=None):
+    name = hpc.MATCHED_BASIS_NAME
+    return {
+        "price_basis": {name: {
+            "status": "available",
+            "gas_statement_selection": dict(selection or _MATCHED_SELECTION),
+            "gas_rates_usd_per_therm": dict(rates or _MATCHED_RATES),
+            "gas": "one set of rates, applied to the same heating therms",
+            "limitation": "not a forecast"}},
+        # Furnace gas saving at the matched rates, by hand: 73 heating therms a
+        # year, 6.08 a month, all inside each month's 9 nonbaseline therms:
+        # 73 x (2.60 + 0.30 + 0.20) = 226.30.
+        f"payback_{name}": {"central_3.5": {
+            "annual_gas_savings_usd": 226.3 if furnace_gas is None else furnace_gas,
+            "annual_net_savings_usd": 50.0,
+            "standalone": {"payback_years": 290.6}}},
+    }
+
+
+_PUBLISHED_SEQUENCING = {
+    "standalone_payback_ranking": ["water_heater", "furnace"],
+    "complete_transition_payback": {"combined_annual_net_savings_usd": 200.0,
+                                    "payback_years": 93.6}}
+
+
+@case
+def case_floor_and_tier_interaction_reprice_at_the_matched_rates_by_hand():
+    """Floor = 0.4 x 365 = 146 therms. Each month the top 9 therms (20 billed
+    - 11 allowance) are nonbaseline, so 108 nonbaseline and 38 baseline.
+        printed:  108 x 2.40 + 38 x 2.00 + 146 x 0.62 = 425.72
+        matched:  108 x 2.60 + 38 x 2.10 + 146 x 0.50
+                  = 280.80 + 79.80 + 73.00 = 433.60
+    Tier interaction: both removals claim the tier premium on the 73 heating
+    therms: printed 73 x 0.40 = 29.20, matched 73 x 0.50 = 36.50."""
+    old, detail, dates, iso = _matched_basis_fixture()
+    with _GasDetailFixture(old, detail, statement_dates=dates):
+        published = A.floor_savings_by_period(iso)
+        matched = A.floor_savings_by_period(iso, rate_override=_MATCHED_RATES)
+        tier_published = A.tier_interaction_overstatement(iso)
+        tier_matched = A.tier_interaction_overstatement(iso, rate_override=_MATCHED_RATES)
+    assert published[1:] == (425.72, 146.0), published[1:]
+    assert matched[1:] == (433.6, 146.0), matched[1:]
+    assert tier_published["overstatement_usd"] == 29.2, tier_published
+    assert tier_matched["overstatement_usd"] == 36.5, tier_matched
+    return "floor $433.60 and tier interaction $36.50 at the matched rates; therms unchanged"
+
+
+@case
+def case_matched_june2026_basis_combines_both_steps_by_hand():
+    """Water heater: 433.60 gas - 300.00 electric = 133.60 net;
+    4200 / 133.60 = 31.4 yr. Furnace net 50.00 (cited). Combined:
+    133.60 + 50.00 - 36.50 tier - 1.00 electric = 146.10;
+    (4200 + 14529) / 146.10 = 128.2 yr. Published combined 200.00, so the
+    change is -53.90 and the sign holds."""
+    old, detail, dates, iso = _matched_basis_fixture()
+    with _GasDetailFixture(old, detail, statement_dates=dates):
+        got = A.matched_june2026_basis(
+            iso, _matched_hpc_data(),
+            {"annual_electric_cost_increase_usd": 300.0, "annual_net_savings_usd": 125.72},
+            14529, {"overstatement_usd": 1.0}, 146.0, _PUBLISHED_SEQUENCING)
+    r = got["result"]
+    assert r["water_heater"]["annual_gas_savings_usd"] == 433.6, r["water_heater"]
+    assert r["water_heater"]["annual_net_savings_usd"] == 133.6, r["water_heater"]
+    assert r["water_heater"]["central_install"]["payback_years"] == 31.4, r["water_heater"]
+    assert r["water_heater"]["net_savings_change_vs_published_basis_usd"] == 7.88
+    assert r["tier_interaction_overstatement_usd"] == 36.5, r
+    c = r["complete_transition_payback"]
+    assert c["combined_install_usd"] == 18729, c
+    assert c["naive_summed_annual_net_savings_usd"] == 183.6, c
+    assert c["combined_annual_net_savings_usd"] == 146.1, c
+    assert c["payback_years"] == 128.2, c
+    assert c["net_savings_change_vs_published_basis_usd"] == -53.9, c
+    assert c["net_savings_sign_changes_vs_published_basis"] is False, c
+    assert r["standalone_payback_ranking"] == ["water_heater", "furnace"], r
+    assert r["standalone_payback_ranking_changes_vs_published_basis"] is False, r
+    assert r["installation_order"] == "not_determined", r
+    for retired in ("order", "last_step", "recommended_order", "order_status"):
+        assert retired not in r, retired
+    basis = got["price_basis"]
+    assert basis["gas_rates_usd_per_therm"] == _MATCHED_RATES, basis
+    assert basis["single_rate_vintage"] is True and basis["electricity"], basis
+    assert basis["status"] == "available" and r["status"] == "available", (basis, r)
+    assert basis["gas_statement_selection"] == _MATCHED_SELECTION, basis
+    assert basis["quantity_basis"] == ("The matched case freezes prices and retains "
+                                       "historical quantities and tier positions."), basis
+    # Sequenced, water heater first: the furnace adds 146.10 - 133.60 = 12.50
+    # (its standalone 50.00 less 36.50 tier and 1.00 electric interaction);
+    # 14529 / 12.50 = 1162.3 yr, against 14529 / 50 = 290.6 yr standalone.
+    q = r["sequenced_step_paybacks"]
+    final = q["by_order"]["water_heater_then_furnace"]["final_step"]
+    assert "chosen_order" not in q and q["sequence_kind"] == "illustrative", q
+    assert final["annual_incremental_net_savings_usd"] == 12.5, final
+    assert final["payback_years"] == 1162.3 and final["savings_basis"] == "incremental", final
+    assert r["furnace_central_cop_3_5"]["savings_basis"] == "standalone"
+    assert r["furnace_central_cop_3_5"]["standalone"]["payback_years"] == 290.6
+    return ("matched combined saving $146.10/yr and 128.2 yr payback match the hand "
+            "calculation; the furnace as final step adds $12.50/yr (1162.3 yr)")
+
+
+@case
+def case_matched_june2026_basis_reports_a_sign_change_and_a_reorder():
+    """Electric 500.00 turns the water heater negative: 433.60 - 500.00 =
+    -66.40. Combined -66.40 + 50.00 - 36.50 - 1.00 = -53.90: no payback, the
+    sign differs from the published +200.00, and the furnace now ranks first on
+    standalone payback (the water heater has none)."""
+    old, detail, dates, iso = _matched_basis_fixture()
+    with _GasDetailFixture(old, detail, statement_dates=dates):
+        got = A.matched_june2026_basis(
+            iso, _matched_hpc_data(),
+            {"annual_electric_cost_increase_usd": 500.0, "annual_net_savings_usd": -74.28},
+            14529, {"overstatement_usd": 1.0}, 146.0, _PUBLISHED_SEQUENCING)["result"]
+    assert got["water_heater"]["annual_net_savings_usd"] == -66.4, got["water_heater"]
+    assert got["water_heater"]["central_install"]["payback_years"] is None
+    assert got["water_heater"]["net_savings_sign_changes_vs_published_basis"] is False
+    c = got["complete_transition_payback"]
+    assert c["combined_annual_net_savings_usd"] == -53.9, c
+    assert c["payback_years"] is None and "note" in c and "npv" not in c, c
+    assert c["net_savings_sign_changes_vs_published_basis"] is True, c
+    assert got["standalone_payback_ranking"] == ["furnace", "water_heater"], got
+    assert got["standalone_payback_ranking_changes_vs_published_basis"] is True
+    assert got["installation_order"] == "not_determined", got
+    # Furnace first earns its standalone 50.00. The water heater then adds
+    # -53.90 - 50.00 = -103.90 (its standalone -66.40 less 37.50 interaction):
+    # no payback. 50.00 + (-103.90) = -53.90, the joint result.
+    q = got["sequenced_step_paybacks"]
+    chosen = q["by_order"]["furnace_then_water_heater"]
+    assert set(q["by_order"]) == {"furnace_then_water_heater", "water_heater_then_furnace"}, q
+    assert chosen["final_step"]["annual_incremental_net_savings_usd"] == -103.9, chosen
+    assert chosen["final_step"]["payback_years"] is None, chosen
+    assert chosen["final_step"]["status"] == "no_payback", chosen
+    assert chosen["step_savings_sum_usd"] == -53.9, chosen
+    return "a negative matched result reports no payback, a sign change and the new payback ranking"
+
+
+@case
+def case_matched_june2026_basis_fails_closed_on_a_stale_furnace_artifact():
+    """heat_pump_conversion.json priced at other gas rates than the CSV gives
+    now must not be combined with a freshly priced water heater."""
+    old, detail, dates, iso = _matched_basis_fixture()
+    stale = _matched_hpc_data({**_MATCHED_RATES, "energy_rate": 0.9})
+    other_statement = _matched_hpc_data(
+        selection={**_MATCHED_SELECTION, "statement_date": "2026-06-12"})
+    unavailable = {"price_basis": {hpc.MATCHED_BASIS_NAME: {
+        "status": "unavailable", "reason": "x", "keys": []}}}
+    for hpc_data in (stale, other_statement, unavailable, {}):
+        with _GasDetailFixture(old, detail, statement_dates=dates):
+            try:
+                A.matched_june2026_basis(
+                    iso, hpc_data,
+                    {"annual_electric_cost_increase_usd": 300.0, "annual_net_savings_usd": 125.72},
+                    14529, {"overstatement_usd": 1.0}, 146.0, _PUBLISHED_SEQUENCING)
+            except SystemExit as exc:
+                assert "stale" in str(exc), exc
+            else:
+                raise AssertionError("a stale or unlabelled furnace artifact was combined")
+    # Same rates and statement, but a furnace gas saving priced on another
+    # series of segment totals (230.00 against the 226.30 the states give).
+    with _GasDetailFixture(old, detail, statement_dates=dates):
+        try:
+            A.matched_june2026_basis(
+                iso, _matched_hpc_data(furnace_gas=230.0),
+                {"annual_electric_cost_increase_usd": 300.0, "annual_net_savings_usd": 125.72},
+                14529, {"overstatement_usd": 1.0}, 146.0, _PUBLISHED_SEQUENCING)
+        except SystemExit as exc:
+            assert "not on one segment-total series" in str(exc), exc
+            assert "226.3" in str(exc) and "230.0" in str(exc), exc
+        else:
+            raise AssertionError("a furnace saving on another series was combined")
+    return ("a furnace artifact at different gas rates, without the label, or priced on "
+            "another segment-total series aborts")
+
+
+@case
+def case_matched_june2026_basis_mirrors_an_unavailable_furnace_basis():
+    """No statement near June 2026: the twelve fixture months alone. Both the
+    CSV and the furnace artifact say unavailable, so the endgame block carries
+    that status and reason and no figure. A furnace artifact still saying
+    available against that CSV is stale and aborts."""
+    old, detail, _, _, dates, iso = _annual_window_fixture()
+    args = ({"annual_electric_cost_increase_usd": 300.0, "annual_net_savings_usd": 125.72},
+            14529, {"overstatement_usd": 1.0}, 146.0, _PUBLISHED_SEQUENCING)
+    with _GasDetailFixture(old, detail, statement_dates=dates):
+        now = hpc.matched_gas_rate_basis()
+        assert now["status"] == "unavailable", now
+        hpc_data = {"price_basis": {hpc.MATCHED_BASIS_NAME: {
+            "status": "unavailable", "reason": now["reason"], "keys": []}}}
+        got = A.matched_june2026_basis(iso, hpc_data, *args)
+        try:
+            A.matched_june2026_basis(iso, _matched_hpc_data(), *args)
+        except SystemExit as exc:
+            assert "stale" in str(exc), exc
+        else:
+            raise AssertionError("an available furnace artifact was accepted against an "
+                                 "unavailable CSV")
+    assert got["result"] == {"status": "unavailable", "reason": now["reason"]}, got["result"]
+    basis = got["price_basis"]
+    assert basis["status"] == "unavailable" and basis["keys"] == [], basis
+    assert "single_rate_vintage" not in basis and "gas_rates_usd_per_therm" not in basis, basis
+    return "an unavailable matched gas basis is mirrored with its reason and no figure"
+
+
+@case
+def case_not_applicable_matched_block_when_has_gas_is_false():
+    real = A.HAS_GAS
+    A.HAS_GAS = False
+    try:
+        out = A.build()
+    finally:
+        A.HAS_GAS = real
+    na = {"status": "not_applicable", "reason": "household.has_gas is false"}
+    assert out == {"applicable": False, "reason": "household.has_gas is false",
+                   "price_basis": {"matched_june2026_basis": {**na, "keys": []}},
+                   "matched_june2026_basis": na}, out
+    return "a no-gas household gets a not_applicable matched block, not a missing key"
+
+
+# ---------------------------------------------------------------------------
+# Issue #321 round 2 -- each step priced in sequence
+# ---------------------------------------------------------------------------
+_SEQ_STEPS = {"water_heater": {"install_usd": 4000, "annual_net_savings_usd": 200.0},
+              "furnace": {"install_usd": 14000, "annual_net_savings_usd": 50.0}}
+
+
+@case
+def case_sequenced_final_step_uses_incremental_not_standalone_saving():
+    """Water heater 200.00 standalone at 4000; furnace 50.00 standalone at
+    14000; interaction 15.00 + 5.00 = 20.00, so the joint saving is 230.00.
+
+    Water heater first: 4000 / 200 = 20.0 yr. The furnace then adds
+    230 - 200 = 30.00, not its standalone 50.00: 14000 / 30 = 466.7 yr
+    (standalone 14000 / 50 = 280.0 yr). 200 + 30 = 230.
+    Furnace first: 14000 / 50 = 280.0 yr. The water heater then adds
+    230 - 50 = 180.00: 4000 / 180 = 22.2 yr. 50 + 180 = 230."""
+    result = A.sequencing_and_paybacks(
+        fixed_charge_verdict_is_zero=True,
+        wh_install_usd=4000, wh_annual_net_savings_usd=200.0, wh_payback_years=20.0,
+        furnace_install_usd=14000, furnace_annual_net_savings_usd=50.0,
+        furnace_payback_years=280.0,
+        tier_interaction={"overstatement_usd": 15.0},
+        electric_interaction={"overstatement_usd": 5.0})
+    assert result["complete_transition_payback"]["combined_annual_net_savings_usd"] == 230.0
+    q = result["sequenced_step_paybacks"]
+    assert "chosen_order" not in q and "order_comparison" not in q, q
+    assert q["installation_order"] == "not_determined", q
+    assert q["sequence_kind"] == "illustrative", q
+    assert set(q["by_order"]) == {"water_heater_then_furnace", "furnace_then_water_heater"}
+    wf = q["by_order"]["water_heater_then_furnace"]
+    assert wf["sequence"] == ["water_heater", "furnace"] and "order" not in wf, wf
+    assert wf["sequence_kind"] == "illustrative", wf
+    assert wf["first_step"]["step"] == "water_heater", wf
+    assert wf["first_step"]["savings_basis"] == "standalone", wf
+    assert wf["first_step"]["annual_net_savings_usd"] == 200.0, wf
+    assert wf["first_step"]["payback_years"] == 20.0, wf
+    assert wf["final_step"]["step"] == "furnace", wf
+    assert wf["final_step"]["savings_basis"] == "incremental", wf
+    assert wf["final_step"]["annual_incremental_net_savings_usd"] == 30.0, wf
+    assert wf["final_step"]["standalone_annual_net_savings_usd"] == 50.0, wf
+    assert wf["final_step"]["standalone_minus_incremental_usd"] == 20.0, wf
+    assert wf["final_step"]["install_usd"] == 14000, wf
+    assert wf["final_step"]["payback_years"] == 466.7, wf
+    assert wf["final_step"]["status"] == "payback", wf
+    assert wf["step_savings_sum_usd"] == 230.0 == wf["joint_annual_net_savings_usd"], wf
+    fw = q["by_order"]["furnace_then_water_heater"]
+    assert fw["first_step"]["payback_years"] == 280.0, fw
+    assert fw["final_step"]["annual_incremental_net_savings_usd"] == 180.0, fw
+    assert fw["final_step"]["payback_years"] == 22.2, fw
+    assert fw["step_savings_sum_usd"] == 230.0, fw
+    # The existing figure stays the standalone one and says so.
+    alone = result["final_step_alone_payback"]
+    assert alone["savings_basis"] == "standalone", alone
+    assert alone["by_final_step"]["furnace"]["without_fixed_charge_credit"][
+        "payback_years"] == 280.0, alone
+    assert alone["by_final_step"]["water_heater"]["without_fixed_charge_credit"][
+        "payback_years"] == 20.0, alone
+    return ("the furnace as final step repays in 466.7 yr on its $30 incremental saving, "
+            "not the 280.0 yr of its $50 standalone saving; both orders add back to $230")
+
+
+@case
+def case_sequenced_order_comparison_supports_the_cheaper_higher_saving_first_step():
+    """Same fixture. The water heater costs 4000 against 14000 and saves 200
+    a year against 50: on the annual figures it costs less and saves more.
+    That is published as an annual comparison. Both sequences are published
+    with the same keys and neither is marked as chosen; the installation
+    order is not determined."""
+    q = A.sequenced_step_paybacks(_SEQ_STEPS, 230.0, 20.0, 0.0)
+    c = q["annual_comparison"]
+    assert c["steps"] == {
+        "water_heater": {"install_usd": 4000, "standalone_annual_net_savings_usd": 200.0,
+                         "standalone_payback_years": 20.0},
+        "furnace": {"install_usd": 14000, "standalone_annual_net_savings_usd": 50.0,
+                    "standalone_payback_years": 280.0}}, c
+    assert c["lower_install_cost_step"] == "water_heater", c
+    assert c["larger_annual_net_saving_step"] == "water_heater", c
+    assert c["annual_dominance"] == "holds", c
+    assert c["step_with_lower_cost_and_larger_annual_saving"] == "water_heater", c
+    assert c["installation_order"] == "not_determined", c
+    assert q["installation_order"] == "not_determined", q
+    assert q["installation_order_missing_inputs"] == A.ORDER_MISSING_INPUTS, q
+    assert "not determined" in q["installation_order_note"], q
+    wf, fw = q["by_order"]["water_heater_then_furnace"], q["by_order"]["furnace_then_water_heater"]
+    assert set(wf) == set(fw), (set(wf) ^ set(fw))
+    assert set(wf["first_step"]) == set(fw["first_step"])
+    assert set(wf["final_step"]) == set(fw["final_step"])
+    assert (wf["first_step"]["payback_years"], fw["first_step"]["payback_years"]) == (20.0, 280.0)
+    assert (wf["final_step"]["payback_years"], fw["final_step"]["payback_years"]) == (466.7, 22.2)
+    assert q["same_joint_saving_and_combined_install_in_both_sequences"] is True
+    for retired in ("chosen_order", "chosen_order_basis", "chosen_order_final_step",
+                    "order_comparison"):
+        assert retired not in q, retired
+    return "an annually dominant water heater is an annual fact; both sequences are published alike and no order is named"
+
+
+@case
+def case_sequenced_order_comparison_is_not_determined_without_dominance():
+    """Step a: 1000 for 100/yr (10.0 yr). Step b: 3000 for 240/yr (12.5 yr).
+    No interaction, joint 340. a costs less, b saves more per year: neither
+    dominates. Final steps: b adds 340 - 100 = 240 (3000 / 240 = 12.5 yr); a
+    adds 340 - 240 = 100 (1000 / 100 = 10.0 yr)."""
+    steps = {"a": {"install_usd": 1000, "annual_net_savings_usd": 100.0},
+             "b": {"install_usd": 3000, "annual_net_savings_usd": 240.0}}
+    q = A.sequenced_step_paybacks(steps, 340.0, 0.0, 0.0)
+    c = q["annual_comparison"]
+    assert (c["lower_install_cost_step"], c["larger_annual_net_saving_step"]) == ("a", "b"), c
+    assert c["annual_dominance"] == "does_not_hold", c
+    assert c["step_with_lower_cost_and_larger_annual_saving"] is None, c
+    assert q["installation_order"] == "not_determined", q
+    assert q["by_order"]["a_then_b"]["final_step"]["payback_years"] == 12.5
+    assert q["by_order"]["b_then_a"]["final_step"]["payback_years"] == 10.0
+    return "a cheaper step and a higher-saving step: no annual dominance, and no installation order"
+
+
+@case
+def case_sequenced_final_step_with_no_positive_incremental_saving_has_no_payback():
+    """Water heater 200.00, furnace 15.00 standalone, interaction 20.00:
+    joint 195.00. The furnace as final step adds 195 - 200 = -5.00: no
+    payback. With interaction exactly 15.00 the joint is 200.00 and the
+    furnace adds 0.00: also no payback. Both still add back to the joint."""
+    steps = {"water_heater": {"install_usd": 4000, "annual_net_savings_usd": 200.0},
+             "furnace": {"install_usd": 14000, "annual_net_savings_usd": 15.0}}
+    for interaction, joint, incremental in ((20.0, 195.0, -5.0), (15.0, 200.0, 0.0)):
+        q = A.sequenced_step_paybacks(steps, joint, interaction, 0.0)
+        final = q["by_order"]["water_heater_then_furnace"]["final_step"]
+        assert final["annual_incremental_net_savings_usd"] == incremental, final
+        assert final["payback_years"] is None and final["status"] == "no_payback", final
+        assert "npv" not in final and "no payback" in final["note"], final
+        assert q["by_order"]["water_heater_then_furnace"]["step_savings_sum_usd"] == joint
+        assert q["by_order"]["furnace_then_water_heater"]["final_step"]["payback_years"] is not None
+    return "a final step adding -$5.00 or $0.00 a year reports payback null, status no_payback"
+
+
+@case
+def case_sequenced_steps_fail_closed_when_they_do_not_add_back_to_the_joint():
+    """Standalone 200 + 50 with a stated 20.00 interaction is 230.00. A joint
+    saving of 225.00 cannot be reconciled with that interaction: the furnace
+    increment would be 25.00 from the joint but 30.00 from the corrections.
+    The joint saving is priced directly while the standalone savings and the
+    two corrections are each rounded to cents, so a difference of one or two
+    cents (229.99, 229.98) is rounding and is accepted; three cents (229.97)
+    is not."""
+    for joint in (225.0, 229.97, 230.03):
+        try:
+            A.sequenced_step_paybacks(_SEQ_STEPS, joint, 20.0, 0.0)
+        except SystemExit as exc:
+            assert "disagree by more than rounding" in str(exc), exc
+        else:
+            raise AssertionError(f"a joint saving of {joint} against 230.00 was published")
+    assert A.sequenced_step_paybacks(
+        _SEQ_STEPS, 229.98, 20.0, 0.0)[
+            "by_order"]["water_heater_then_furnace"]["final_step"][
+                "annual_incremental_net_savings_usd"] == 29.98
+    q = A.sequenced_step_paybacks(_SEQ_STEPS, 229.99, 20.0, 0.0)
+    wf = q["by_order"]["water_heater_then_furnace"]
+    assert wf["final_step"]["annual_incremental_net_savings_usd"] == 29.99, wf
+    assert wf["step_savings_sum_usd"] == 229.99, wf
+    try:
+        A.sequenced_step_paybacks(
+            {**_SEQ_STEPS, "dryer": {"install_usd": 900, "annual_net_savings_usd": 9.0}},
+            230.0, 20.0, 0.0)
+    except SystemExit as exc:
+        assert "exactly two steps" in str(exc), exc
+    else:
+        raise AssertionError("three steps were sequenced as two")
+    return "a $5 or 3-cent gap between the joint saving and its corrections aborts; 1 or 2 cents pass"
+
+
+@case
+def case_real_archive_sequenced_final_step_on_both_price_bases():
+    """Independent check from the artifact's own published figures: on each
+    basis the furnace's final-step saving is the joint saving minus the water
+    heater's, and its payback is the furnace install cost over that."""
+    _require_archive()
+    out = A.build()
+    furnace_cost = out["furnace_conversion"]["install_cost_standalone_usd"]
+    pub = out["sequencing_and_paybacks"]
+    m = out["matched_june2026_basis"]
+    cases = (
+        (pub, out["water_heater_conversion"]["payback"]["central_3.88"]["annual_net_savings_usd"],
+         out["furnace_conversion"]["payback_central_cop_3_5"]),
+        (m, m["water_heater"]["annual_net_savings_usd"], m["furnace_central_cop_3_5"]),
+    )
+    seen = []
+    for block, wh_net, furnace in cases:
+        joint = block["complete_transition_payback"]["combined_annual_net_savings_usd"]
+        q = block["sequenced_step_paybacks"]
+        assert "chosen_order" not in q and q["installation_order"] == "not_determined", q
+        final = q["by_order"]["water_heater_then_furnace"]["final_step"]
+        want = round(joint - wh_net, 2)
+        assert final["annual_incremental_net_savings_usd"] == want, (final, want)
+        assert final["payback_years"] == round(furnace_cost / want, 1), final
+        assert final["payback_years"] > furnace["standalone"]["payback_years"], final
+        assert final["standalone_annual_net_savings_usd"] == furnace["annual_net_savings_usd"]
+        other = q["by_order"]["furnace_then_water_heater"]["final_step"]
+        assert other["annual_incremental_net_savings_usd"] == round(
+            joint - furnace["annual_net_savings_usd"], 2), (other, joint)
+        seen.append(f"${want}/yr -> {final['payback_years']} yr")
+    assert pub["final_step_alone_payback"]["savings_basis"] == "standalone"
+    assert set(pub["final_step_alone_payback"]["by_final_step"]) == {"water_heater", "furnace"}
+    return "furnace as final step: published " + seen[0] + "; matched " + seen[1]
+
+
+@case
+def case_real_archive_matched_basis_is_added_beside_the_published_keys():
+    _require_archive()
+    out = A.build()
+    m = out["matched_june2026_basis"]
+    c = m["complete_transition_payback"]
+    pub = out["sequencing_and_paybacks"]["complete_transition_payback"]
+    assert c["published_basis_combined_annual_net_savings_usd"] == pub["combined_annual_net_savings_usd"]
+    assert c["published_basis_payback_years"] == pub["payback_years"]
+    expected = round(m["water_heater"]["annual_net_savings_usd"]
+                     + m["furnace_central_cop_3_5"]["annual_net_savings_usd"]
+                     - m["tier_interaction_overstatement_usd"]
+                     - m["electric_interaction_overstatement_usd"], 2)
+    # the joint saving is priced directly; the standalone savings and the two
+    # corrections are each rounded to cents, so the routes may differ by the
+    # two cents sequenced_step_paybacks() allows and no more
+    assert abs(c["combined_annual_net_savings_usd"] - expected) < 0.021, (c, expected)
+    assert c["standalone_sum_less_corrections_usd"] == expected, (c, expected)
+    assert out["price_basis"]["published_result"]["single_rate_vintage"] is False
+    assert out["price_basis"]["matched_june2026_basis"]["single_rate_vintage"] is True
+    assert out["price_basis"]["matched_june2026_basis"]["status"] == "available"
+    assert m["status"] == "available"
+    return (f"matched combined ${c['combined_annual_net_savings_usd']}/yr beside "
+            f"published ${pub['combined_annual_net_savings_usd']}/yr")
+
+
+# ---------------------------------------------------------------------------
+# Issue #321 round 3 -- one segment-total series, directly priced states
+# ---------------------------------------------------------------------------
+def _ladder_fixture(heating_therms, energy_rate=0.0, billed_usd=12.0):
+    """The reviewer's ladder as one 10-day statement: 11 therms billed, a
+    10-therm allowance, Gas Service $1 baseline / $2 nonbaseline. The daily
+    meter readings are 1.6 therms a day, 16 in all: a measured total five
+    therms further up the ladder than the billed one. The water heater's
+    floor is 0.3 a day (3 therms); heating is spread evenly."""
+    statement_date, period = "2026-01-12", "Jan 1, 2026 - Jan 10, 2026"
+    periods_df = pd.DataFrame([{
+        "statement_date": statement_date, "period": period, "period_end_month": "x",
+        "therms": 11.0, "total_gas_service": billed_usd, "billed_amount": billed_usd,
+        "baseline_rate": 1.0, "nonbaseline_rate": 2.0, "baseline_allowance_therms": 10.0,
+        "gas_energy_charge_rate": energy_rate, "other_fees_rate": 0.0}])
+    detail = _single_segment_detail(statement_date, period, 10, 11.0, 1.0, 2.0, energy_rate, 0.0)
+    days = [dt.date(2026, 1, d) for d in range(1, 11)]
+    iso = {"hdd_by_day": pd.Series({d: 1.0 for d in days}), "total_hdd": 10.0,
+           "annual_heating_therms": heating_therms, "floor_therms_per_day": 0.3,
+           "gas_daily": pd.Series({d: 1.6 for d in days})}
+    return periods_df, detail, iso
+
+
+@case
+def case_reviewers_ladder_joint_saving_is_priced_on_one_series():
+    """Issue #321 round 3, finding 2, by hand. 11 therms billed against a
+    10-therm allowance at $1 / $2; the meter read 16. Remove 3 (water heater)
+    and 4 (furnace).
+
+    All four states on the BILLED total:
+        as billed          10 x 1 + 1 x 2 = 12
+        water heater gone   8 x 1         =  8   -> saves 4
+        furnace gone        7 x 1         =  7   -> saves 5
+        both gone           4 x 1         =  4   -> saves 8
+    interaction 4 + 5 - 8 = 1. Furnace as final step 8 - 4 = 4; water heater
+    as final step 7 - 4 = 3.
+
+    The defect priced the furnace alone on the measured 16 therms (4 x 2 = 8)
+    and everything else on 11, giving 4 + 8 - 1 = 11: neither the 8 of the
+    billed series nor the 13 of the measured one (top 7 of 16 = 6 x 2 + 1)."""
+    periods_df, detail, iso = _ladder_fixture(heating_therms=4.0)
+    with _GasDetailFixture(periods_df, detail):
+        states = A.gas_removal_states(iso, n_trailing=1)
+        floor = A.floor_savings_by_period(iso, n_trailing=1)
+        furnace_rows, furnace_total, _, _ = hpc.gas_savings_by_period(iso)
+        tier = A.tier_interaction_overstatement(iso, n_trailing=1)
+    assert states["gas_charges_usd"] == {"as_billed": 12.0, "water_heater_removed": 8.0,
+                                         "furnace_removed": 7.0, "both_removed": 4.0}, states
+    assert states["gas_savings_usd"] == {"water_heater_alone": 4.0, "furnace_alone": 5.0,
+                                         "both": 8.0}, states
+    assert states["gas_savings_usd"]["both"] not in (11.0, 13.0)
+    assert states["final_step_gas_savings_usd"] == {
+        "furnace_after_water_heater": 4.0, "water_heater_after_furnace": 3.0}, states
+    assert states["interaction_usd"] == 1.0 == tier["overstatement_usd"], states
+    assert states["interaction_by_charge_type_usd"] == {
+        "gas_service": 1.0, "gas_energy": 0.0, "other_fees": 0.0}, states
+    # the two standalone figures published elsewhere are the same states
+    assert floor[1] == 4.0 and furnace_total == 5.0, (floor, furnace_total)
+    A.check_states_match_standalone_figures(states, floor[1], furnace_total, "fixture")
+    assert states["marginal_slice_check"]["both_removed_saving_usd"] == {
+        "water_heater_first": 8.0, "furnace_first": 8.0}, states
+    assert states["as_billed_vs_printed_usd"]["difference_usd"] == 0.0, states
+    assert states["therms_removed_beyond_billed"] == 0.0, states
+    assert states["appliance_therms"] == {
+        "billed": 11.0, "water_heater": 3.0, "other_floor_uses": 0.0, "furnace": 4.0,
+        "rest": 4.0, "furnace_clipped_to_billed": 0.0}, states
+    assert states["state_therms"] == {"as_billed": 11.0, "water_heater_removed": 8.0,
+                                      "furnace_removed": 7.0, "both_removed": 4.0}, states
+    return ("11 billed / 16 measured therms: both removals save $8.00 on the billed series "
+            "(4 + 5 - 1), not the mixed $11.00 or the measured $13.00")
+
+
+@case
+def case_states_on_two_series_cannot_be_combined():
+    """The same ladder. A furnace figure priced on the measured 16 therms is
+    $8.00; the states give $5.00. Combining them is the defect, and the check
+    refuses it by name."""
+    periods_df, detail, iso = _ladder_fixture(heating_therms=4.0)
+    with _GasDetailFixture(periods_df, detail):
+        states = A.gas_removal_states(iso, n_trailing=1)
+    try:
+        A.check_states_match_standalone_figures(states, 4.0, 8.0, "fixture")
+    except SystemExit as exc:
+        assert "furnace" in str(exc) and "not on one segment-total series" in str(exc), exc
+        assert "5.0" in str(exc) and "8.0" in str(exc), exc
+    else:
+        raise AssertionError("a furnace saving on the measured series was accepted")
+    try:
+        A.check_states_match_standalone_figures(states, 4.01, 5.0, "fixture")
+    except SystemExit as exc:
+        assert "water heater" in str(exc), exc
+    else:
+        raise AssertionError("a one-cent water-heater difference was accepted")
+    return "a standalone figure that differs from its priced state by a cent or more stops the build"
+
+
+@case
+def case_joint_removal_beyond_the_billed_therms_earns_nothing():
+    """The ladder with 9 heating therms and a $0.50 Gas Energy Charge. The
+    floor takes 3 of the 11 billed therms, so heating can take at most 8: one
+    of the 9 heating therms is clipped and never removed from any state.
+        as billed       12.00 service + 11 x 0.5 = 5.50              -> 17.50
+        water heater    read 8: 8 x 1 = 8.00; 8 x 0.5 = 4.00           -> 12.00
+        furnace         read 3: 3 x 1 = 3.00; 3 x 0.5 = 1.50           ->  4.50
+        both            read 0                                        ->  0.00
+    Savings 5.50, 13.00 and 17.50. Interaction 5.50 + 13.00 - 17.50 = 1.00,
+    all on the tier ladder (4 + 9 - 12); the flat energy charge adds nothing
+    (1.50 + 4.00 - 5.50 = 0). No state removes more than the 11 therms
+    billed, and the replacement electricity is sized on the same 8 therms."""
+    periods_df, detail, iso = _ladder_fixture(heating_therms=9.0, energy_rate=0.5,
+                                              billed_usd=17.5)
+    with _GasDetailFixture(periods_df, detail):
+        states = A.gas_removal_states(iso, n_trailing=1)
+        _, furnace_total, _, day_heat = hpc.gas_savings_by_period(iso)
+    assert states["gas_charges_usd"] == {"as_billed": 17.5, "water_heater_removed": 12.0,
+                                         "furnace_removed": 4.5, "both_removed": 0.0}, states
+    assert states["gas_savings_usd"] == {"water_heater_alone": 5.5, "furnace_alone": 13.0,
+                                         "both": 17.5}, states
+    assert states["interaction_usd"] == 1.0, states
+    assert states["interaction_by_charge_type_usd"] == {
+        "gas_service": 1.0, "gas_energy": 0.0, "other_fees": 0.0}, states
+    assert states["final_step_gas_savings_usd"] == {
+        "furnace_after_water_heater": 12.0, "water_heater_after_furnace": 4.5}, states
+    assert states["appliance_therms"] == {
+        "billed": 11.0, "water_heater": 3.0, "other_floor_uses": 0.0, "furnace": 8.0,
+        "rest": 0.0, "furnace_clipped_to_billed": 1.0}, states
+    assert states["state_therms"] == {"as_billed": 11.0, "water_heater_removed": 8.0,
+                                      "furnace_removed": 3.0, "both_removed": 0.0}, states
+    assert states["therms_removed_beyond_billed"] == 0.0, states
+    assert states["therm_conservation_check"]["agrees"] is True
+    # three dollars a therm at one dollar per charge: 33, 24, 9, 0
+    assert states["flat_rate_check"]["state_charges_usd"] == {
+        "as_billed": 33.0, "water_heater_removed": 24.0, "furnace_removed": 9.0,
+        "both_removed": 0.0}, states
+    assert states["flat_rate_check"]["state_therms_times_rate_usd"] == states[
+        "flat_rate_check"]["state_charges_usd"]
+    # the standalone furnace figure and the electric load use the same 8 therms
+    assert furnace_total == 13.0, furnace_total
+    assert abs(sum(day_heat.values()) - 8.0) < 1e-9, sum(day_heat.values())
+    return "9 heating therms beside a 3-therm floor on an 11-therm bill: 8 are placed, 1 is clipped, and both fuels use the 8"
+
+
+@case
+def case_water_heater_share_applies_to_the_floor_a_statement_can_hold():
+    """A 30-day statement bills 9 therms; the floor asks for 0.4 x 30 = 12.
+    The statement can hold 9 of floor. A water heater that is half the floor
+    takes half of what was placed: 4.5 therms, and the floor's other uses the
+    other 4.5. Half of the 12 asked for would be 6, leaving the other uses
+    only 3 of a 9-therm floor."""
+    start, end = dt.date(2025, 6, 1), dt.date(2025, 6, 30)
+    full = A._floor_capped_days(start, end, 0.4, 9.0)
+    half = A._floor_capped_days(start, end, 0.4, 9.0, 0.5)
+    assert abs(sum(t for _, t in full) - 9.0) < 1e-9, sum(t for _, t in full)
+    assert abs(sum(t for _, t in half) - 4.5) < 1e-9, sum(t for _, t in half)
+    roomy = A._floor_capped_days(start, end, 0.4, 20.0, 0.5)
+    assert abs(sum(t for _, t in roomy) - 6.0) < 1e-9, sum(t for _, t in roomy)
+    statement_date, period = "2025-06-30", "Jun 1, 2025 - Jun 30, 2025"
+    periods_df = _make_periods_df([(statement_date, period, 9.0, 23.58, 20.0)])
+    detail = _single_segment_detail(
+        statement_date, period, period_days=30, therms=9.0,
+        baseline_rate=2.0, nonbaseline_rate=2.4, energy_rate=0.5, other_fees_rate=0.12)
+    iso = _flat_hdd_iso(floor_per_day=0.4, ann_heat=5.0, start=start, days=30)
+    with _GasDetailFixture(periods_df, detail):
+        states = A.gas_removal_states(iso, n_trailing=1, water_heater_share=0.5)
+    # heating has no capacity on any day (9/30 a day is below the 0.4 floor): 0 placed
+    assert states["appliance_therms"] == {
+        "billed": 9.0, "water_heater": 4.5, "other_floor_uses": 4.5, "furnace": 0.0,
+        "rest": 0.0, "furnace_clipped_to_billed": 0.0}, states
+    # 4.5 therms at 2.00 + 0.50 + 0.12 = 2.62 -> 11.79
+    assert states["gas_savings_usd"]["water_heater_alone"] == 11.79, states
+    assert states["gas_savings_usd"]["furnace_alone"] == 0.0, states
+    return "half of a 9-therm placed floor is 4.5 therms for the water heater and 4.5 for the floor's other uses"
+
+
+@case
+def case_direct_joint_saving_is_the_combined_figure_and_is_cross_checked():
+    """Water heater 200.00 and furnace 50.00 standalone, corrections 15.00 +
+    5.00: the standalone sum less corrections is 230.00. A directly priced
+    joint of 229.99 is the combined figure (one cent of rounding); the
+    furnace then adds 229.99 - 200.00 = 29.99, and 14000 / 29.99 = 466.8 yr.
+    A direct joint of 228.00 disagrees with the corrections by $2 and stops."""
+    kwargs = dict(
+        fixed_charge_verdict_is_zero=True,
+        wh_install_usd=4000, wh_annual_net_savings_usd=200.0, wh_payback_years=20.0,
+        furnace_install_usd=14000, furnace_annual_net_savings_usd=50.0,
+        furnace_payback_years=280.0,
+        tier_interaction={"overstatement_usd": 15.0},
+        electric_interaction={"overstatement_usd": 5.0})
+    got = A.sequencing_and_paybacks(joint_annual_net_savings_usd=229.99, **kwargs)
+    c = got["complete_transition_payback"]
+    assert c["combined_annual_net_savings_usd"] == 229.99, c
+    assert c["standalone_sum_less_corrections_usd"] == 230.0, c
+    assert c["combined_savings_basis"].startswith("directly priced"), c
+    final = got["sequenced_step_paybacks"]["by_order"]["water_heater_then_furnace"]["final_step"]
+    assert final["annual_incremental_net_savings_usd"] == 29.99, final
+    assert final["payback_years"] == 466.8, final
+    legacy = A.sequencing_and_paybacks(**kwargs)["complete_transition_payback"]
+    assert legacy["combined_annual_net_savings_usd"] == 230.0, legacy
+    try:
+        A.sequencing_and_paybacks(joint_annual_net_savings_usd=228.0, **kwargs)
+    except SystemExit as exc:
+        assert "disagree by more than rounding" in str(exc), exc
+    else:
+        raise AssertionError("a direct joint $2 away from the corrections was published")
+    return "the directly priced joint ($229.99) is the combined saving; a $2 disagreement stops the build"
+
+
+@case
+def case_each_price_basis_carries_its_own_final_step_device_and_figures():
+    """Two price bases over the same two appliances, where repricing reverses
+    the payback ranking.
+
+    Basis 1: water heater 200/yr for 4000 (20.0 yr), furnace 50/yr for 14000
+      (280.0 yr), joint 230.
+        water heater then furnace: furnace adds 230 - 200 = 30 -> 466.7 yr
+        furnace then water heater: water heater adds 230 - 50 = 180 -> 22.2 yr
+    Basis 2: water heater 10/yr (400.0 yr), furnace 50/yr (280.0 yr), joint 55.
+        water heater then furnace: furnace adds 55 - 10 = 45 -> 311.1 yr
+        furnace then water heater: water heater adds 55 - 50 = 5 -> 800.0 yr
+
+    Each basis publishes BOTH sequences under the same keys, each final step
+    beside its own device and figures. Neither basis marks a sequence as
+    chosen, so a renderer cannot take one basis's device with another's
+    figure, or present either sequence as the order."""
+    one = A.sequenced_step_paybacks(_SEQ_STEPS, 230.0, 20.0, 0.0)
+    two = A.sequenced_step_paybacks(
+        {"water_heater": {"install_usd": 4000, "annual_net_savings_usd": 10.0},
+         "furnace": {"install_usd": 14000, "annual_net_savings_usd": 50.0}},
+        55.0, 5.0, 0.0)
+
+    def finals(q):
+        return {key: (o["final_step"]["step"], o["final_step"]["standalone_payback_years"],
+                      o["final_step"]["annual_incremental_net_savings_usd"],
+                      o["final_step"]["payback_years"]) for key, o in q["by_order"].items()}
+
+    assert finals(one) == {
+        "water_heater_then_furnace": ("furnace", 280.0, 30.0, 466.7),
+        "furnace_then_water_heater": ("water_heater", 20.0, 180.0, 22.2)}, finals(one)
+    assert finals(two) == {
+        "water_heater_then_furnace": ("furnace", 280.0, 45.0, 311.1),
+        "furnace_then_water_heater": ("water_heater", 400.0, 5.0, 800.0)}, finals(two)
+    for q in (one, two):
+        assert q["sequence_kind"] == "illustrative", q
+        assert "neither is a chosen or preferred sequence" in q["sequence_note"], q
+        assert q["installation_order"] == "not_determined", q
+        assert "chosen_order_final_step" not in q and "chosen_order" not in q, q
+    assert one["annual_comparison"]["step_with_lower_cost_and_larger_annual_saving"] == "water_heater"
+    assert two["annual_comparison"]["step_with_lower_cost_and_larger_annual_saving"] is None
+    return ("both sequences on both bases: the furnace as final step adds $30 (466.7 yr) or $45 "
+            "(311.1 yr), the water heater $180 (22.2 yr) or $5 (800.0 yr); none is a chosen order")
+
+
+@case
+def case_fixed_charge_evidence_ranks_come_from_the_bill_csv():
+    """Issue #321 round 3, finding 11. The committed corpus's highest-usage
+    statement has 97 therms (2025-01-29), so the 61-therm 2025-12-30
+    statement is not the corpus maximum. Its rank is counted here straight
+    from data/bill_periods_gas.csv: one more than the number of statements
+    with more therms. A typed fact that disagrees with the CSV stops the
+    build."""
+    periods = pd.read_csv(ROOT / "data" / "bill_periods_gas.csv")
+    assert float(periods["therms"].max()) == 97.0
+    assert periods.loc[periods["therms"].idxmax(), "statement_date"] == "2025-01-29"
+    evidence = {e["statement_date"]: e for e in A.fixed_charge_evidence()}
+    winter = evidence["2025-12-30"]
+    rank = int((periods["therms"] > 61.0).sum()) + 1
+    assert rank > 1, rank
+    assert winter["usage_rank_in_corpus"] == rank, winter
+    assert winter["corpus_statements"] == len(periods), winter
+    assert f"usage rank {rank} of {len(periods)} parsed statements" in winter["note"], winter
+    assert "to 97 therms" in winter["note"], winter
+    for entry in evidence.values():
+        assert "highest-usage statement in the corpus" not in entry["note"], entry
+        assert "finding" not in entry, entry
+    real = A.FIXED_CHARGE_EVIDENCE
+    A.FIXED_CHARGE_EVIDENCE = [{**real[1], "therms": 62.0}]
+    try:
+        try:
+            A.fixed_charge_evidence()
+        except SystemExit as exc:
+            assert "2025-12-30" in str(exc) and "62.0" in str(exc), exc
+        else:
+            raise AssertionError("typed therms that disagree with the bill CSV were published")
+    finally:
+        A.FIXED_CHARGE_EVIDENCE = real
+    return (f"the 61-therm statement is rank {rank} of {len(periods)}, below the 97-therm "
+            "maximum; a typed therm count that disagrees with the CSV aborts")
+
+
+@case
+def case_real_archive_final_step_is_the_difference_of_two_priced_states():
+    """End to end. On each price basis, for BOTH sequences, the final step's
+    NET saving equals its final-step GAS saving from the two priced states
+    (first appliance removed, both removed) less the electricity the joint
+    rebill adds beyond the first appliance's own: no standalone figure and no
+    overlap enters. The standalone figures beside it are the same states, to
+    the cent."""
+    _require_archive()
+    out = A.build()
+    joint_electric = out["joint_electric_cost_scenario"]["electric_cost_increase_usd"]
+    wh = out["water_heater_conversion"]["payback"]["central_3.88"]
+    furnace_electric = out["furnace_conversion"]["payback_central_cop_3_5"][
+        "annual_electric_cost_increase_usd"]
+    blocks = (
+        ("published", out["sequencing_and_paybacks"], wh["annual_gas_savings_usd"],
+         out["furnace_conversion"]["gas_savings_annual_usd"]),
+        ("matched", out["matched_june2026_basis"],
+         out["matched_june2026_basis"]["water_heater"]["annual_gas_savings_usd"],
+         out["matched_june2026_basis"]["furnace_central_cop_3_5"]["annual_gas_savings_usd"]),
+    )
+    seen = []
+    for label, block, wh_gas, furnace_gas in blocks:
+        states = block["gas_states"]
+        assert states["segment_total_series"] == hpc.SEGMENT_TOTAL_SERIES, states
+        assert states["gas_savings_usd"]["water_heater_alone"] == wh_gas, (label, states)
+        assert states["gas_savings_usd"]["furnace_alone"] == furnace_gas, (label, states)
+        charges = states["gas_charges_usd"]
+        q = block["sequenced_step_paybacks"]
+        assert q["sequence_kind"] == "illustrative" and "chosen_order" not in q, (label, q)
+        for sequence, first_removed, first_electric, final_step in (
+                ("water_heater_then_furnace", "water_heater_removed",
+                 wh["annual_electric_cost_increase_usd"], "furnace"),
+                ("furnace_then_water_heater", "furnace_removed", furnace_electric,
+                 "water_heater")):
+            final_gas = round(charges[first_removed] - charges["both_removed"], 2)
+            final_net = round(final_gas - (joint_electric - first_electric), 2)
+            block_final = q["by_order"][sequence]["final_step"]
+            assert block_final["step"] == final_step, (label, sequence, block_final)
+            assert abs(block_final["annual_incremental_net_savings_usd"] - final_net) < 0.021, (
+                label, sequence, block_final, final_net)
+            seen.append(f"{label} {final_step} ${block_final['annual_incremental_net_savings_usd']}/yr "
+                        f"({block_final['payback_years']} yr)")
+        assert states["marginal_slice_check"]["agrees_with_state_difference"] is True
+        assert states["flat_rate_check"]["agrees"] is True
+        assert states["therms_removed_beyond_billed"] == 0.0, (label, states)
+    printed = out["sequencing_and_paybacks"]["gas_states"]["as_billed_vs_printed_usd"]
+    assert abs(printed["difference_usd"]) < 1.0, printed
+    return "each final step from two priced states: " + "; ".join(seen)
+
+
 @case
 def case_build_end_to_end_on_the_real_archive():
     _require_archive()
@@ -2071,8 +3081,8 @@ def case_build_end_to_end_on_the_real_archive():
     seq = out["sequencing_and_paybacks"]
     assert seq["fixed_charge_release_usd"] == 0.0
     hr = out["service_headroom_check"]
-    # ampacity_verdict can never be 'pass' (Codex review, issue #20 round
-    # 5, Finding 1) -- no specific furnace heat-pump model is selected
+    # ampacity_verdict can never be 'pass' (issue #20) -- no specific furnace heat-pump
+    # model is selected
     # anywhere in this issue's own analysis, so a real fit is never
     # knowable from this artifact, only 'fail' or 'not_determined'.
     assert hr["ampacity_verdict"] in ("fail", "not_determined"), hr
@@ -2081,128 +3091,603 @@ def case_build_end_to_end_on_the_real_archive():
 
 @case
 def case_sequencing_share_robustness_wired_into_build_on_real_archive():
-    """Finding 2 (Codex `review` pass, issue #20 round 4), end to end:
-    sequencing_and_paybacks()'s own share_robustness field must be present
-    in build()'s real output, agree with the headline order at every named
-    scenario on this household's real data (none of the three illustrative
-    shares actually flips it), and report a numeric crossover share that
-    sits BELOW the lowest illustrative scenario shown (21.2%) -- since that
-    scenario's own order does not flip, the true reversal threshold must be
-    lower still."""
+    """End to end on the furnace's standalone cost. The water heater has the
+    shorter standalone payback at all three named shares. At the lowest it
+    saves less per year than the furnace, so it does not dominate. The
+    installation order is not_determined at EVERY share, the 100% share
+    included, and the crossover sits below the lowest named share. Each
+    scenario's annual comparison is recomputed here from its own two savings
+    and two costs."""
     _require_archive()
     out = A.build()
     seq = out["sequencing_and_paybacks"]
     sr = seq["share_robustness"]
     assert set(sr["named_scenarios"]) == {
-        "100pct_full_floor", "72pct_if_dryer_present_at_benchmark_low",
-        "21pct_if_dryer_present_at_benchmark_high"}, sr
-    assert sr["robust_across_named_scenarios"] is True, sr
+        "100pct_full_floor", "if_dryer_present_at_benchmark_low",
+        "if_dryer_present_at_benchmark_high"}, sr
+    assert sr["standalone_payback_ranking_same_across_named_scenarios"] is True, sr
+    assert seq["standalone_payback_ranking"] == ["water_heater", "furnace"], seq
+    assert seq["installation_order"] == "not_determined", seq
+    assert sr["installation_order"] == "not_determined", sr
+    furnace_net = out["furnace_conversion"]["payback_central_cop_3_5"]["annual_net_savings_usd"]
     for key, entry in sr["named_scenarios"].items():
-        assert entry["order"] == seq["order"], (key, entry, seq["order"])
+        assert entry["standalone_payback_ranking"] == ["water_heater", "furnace"], (key, entry)
+        assert entry["installation_order"] == "not_determined", (key, entry)
+        assert entry["installation_order_missing_inputs"] == A.ORDER_MISSING_INPUTS, (key, entry)
+        wh_dominates = (entry["water_heater_install_usd"] < entry["furnace_install_usd"]
+                        and entry["water_heater_annual_net_savings_usd"] >= furnace_net)
+        assert entry["step_with_lower_cost_and_larger_annual_saving"] == (
+            "water_heater" if wh_dominates else None), (key, entry)
+        for retired in ("order", "last_step", "order_status"):
+            assert retired not in entry, (key, retired)
+    low = sr["named_scenarios"]["if_dryer_present_at_benchmark_high"]
+    assert low["water_heater_annual_net_savings_usd"] < furnace_net, low
+    assert low["annual_dominance"] == "does_not_hold", low
+    assert sr["named_scenarios"]["100pct_full_floor"]["annual_dominance"] == "holds"
+    for retired in ("order", "last_step", "order_status", "recommended_order"):
+        assert retired not in seq, retired
+    assert sr["crossover_kind"] == "standalone_payback_crossover", sr
+    assert sr["crossover_establishes_installation_order"] is False, sr
+    assert sr["crossover_outcome"] == "crossing_at_share", sr
     cross = sr["crossover_water_heater_share"]
-    assert cross is not None, sr
-    lowest_named_share = sr["named_scenarios"][
-        "21pct_if_dryer_present_at_benchmark_high"]["water_heater_share"]
-    assert cross < lowest_named_share, (
-        "the crossover share must sit BELOW the lowest illustrative "
-        "scenario shown, since that scenario's own order does not flip", sr)
-    return (f"share_robustness is wired into build(): robust across all three named "
-           f"scenarios, numeric crossover at {cross:.4f} water-heater share, below the "
-           f"lowest illustrative scenario ({lowest_named_share})")
+    lowest_named_share = low["water_heater_share"]
+    assert cross < lowest_named_share, sr
+    return (f"the same payback ranking at all three named shares, the installation order "
+            f"not_determined at each, and a standalone payback crossover at {cross:.4f} "
+            f"water-heater share, below the lowest illustrative scenario ({lowest_named_share})")
 
 
 @case
 def case_sequencing_share_robustness_marginal_basis_wired_into_build_on_real_archive():
-    """Finding 4 (code-reviewer, issue #20 round 6), end to end: on this
-    household's real data, the published sequencing order is robust on the
-    furnace's own STANDALONE install-cost basis (the prior test above) but
-    genuinely does NOT survive on the furnace's own marginal-over-AC-
-    replacement basis -- the 21.2%-share water-heater scenario's own 130.0
-    year payback loses to a 48.6-year marginal-basis furnace, reversing the
-    order at a scenario this report explicitly illustrates. This is the
-    real, checked-in-this-round finding Fix 4 exists to surface rather than
-    leave silently unqualified."""
+    """End to end on the furnace's marginal-over-AC-replacement cost. At the
+    high-dryer share the furnace has the shorter payback, costs less ($4,098
+    against $4,200) and saves more per year: it dominates on the annual
+    figures. The installation order there is still not_determined, as at the
+    two higher shares, where the water heater has the shorter payback but
+    costs more."""
     _require_archive()
     out = A.build()
     sr = out["sequencing_and_paybacks"]["share_robustness"]
     mb = sr["marginal_basis"]
     assert mb is not None, sr
     assert mb["furnace_payback_years_basis"] == "marginal_over_ac_replacement", mb
-    assert mb["robust_across_named_scenarios"] is False, (
-        "the marginal-basis order must genuinely diverge from the standalone-basis "
-        "order on this household's real data -- if this now passes as True, either "
-        "the underlying figures changed or the marginal-basis check regressed", mb)
-    lo = mb["named_scenarios"]["21pct_if_dryer_present_at_benchmark_high"]
-    assert lo["order"] == ["furnace", "water_heater"], (
-        "the lowest illustrative share must flip order on the marginal basis", lo)
-    assert mb["crossover_water_heater_share"] is not None, mb
+    assert mb["standalone_payback_ranking_same_across_named_scenarios"] is False, mb
+    lo = mb["named_scenarios"]["if_dryer_present_at_benchmark_high"]
+    assert lo["standalone_payback_ranking"] == ["furnace", "water_heater"], lo
+    assert lo["furnace_install_usd"] == out["furnace_conversion"]["install_cost_marginal_over_ac_usd"]
+    assert lo["furnace_install_usd"] == 4098 and lo["water_heater_install_usd"] == 4200, lo
+    assert lo["furnace_annual_net_savings_usd"] > lo["water_heater_annual_net_savings_usd"], lo
+    assert lo["step_with_lower_cost_and_larger_annual_saving"] == "furnace", lo
+    assert lo["installation_order"] == "not_determined", lo
+    for key in ("100pct_full_floor", "if_dryer_present_at_benchmark_low"):
+        entry = mb["named_scenarios"][key]
+        assert entry["standalone_payback_ranking"] == ["water_heater", "furnace"], entry
+        assert entry["water_heater_install_usd"] > entry["furnace_install_usd"], entry
+        assert entry["annual_dominance"] == "does_not_hold", entry
+        assert entry["installation_order"] == "not_determined", entry
+    assert mb["crossover_outcome"] == "crossing_at_share", mb
     assert mb["crossover_water_heater_share"] > sr["crossover_water_heater_share"], (
-        "the marginal-basis crossover share (a weaker furnace target) must sit "
-        "ABOVE the standalone-basis crossover share (a stronger furnace target)", sr, mb)
-    return (f"marginal-basis share_robustness correctly reports a real order reversal "
-           f"on this household's data (crossover at {mb['crossover_water_heater_share']:.4f} "
-           f"share, vs {sr['crossover_water_heater_share']:.4f} on the standalone basis)")
+        "the marginal-basis crossover share (a shorter furnace payback) must sit "
+        "ABOVE the standalone-basis crossover share", sr, mb)
+    return (f"marginal basis: the furnace dominates annually at the high-dryer share and the order "
+            f"is still not_determined (crossover at {mb['crossover_water_heater_share']:.4f} "
+            f"share, vs {sr['crossover_water_heater_share']:.4f} on the standalone basis)")
 
 
 @case
-def case_reconcile_unattributed_usd_hand_calc():
-    """Direct, non-archive-gated unit test for reconcile_unattributed_usd()
-    (test-analyzer finding, issue #20 round 6): a trivial hand calc,
-    900 - 300 - 400 + 25 == 225, run directly against the extracted pure
-    function rather than only through build() end to end (whose only prior
-    guard, case_reconciliation_unattributed_usd_corrects_for_tier_
-    interaction below, calls _require_archive() and silently skips in CI).
-    Also proves the tier-overstatement correction is genuinely ADDED, not
-    subtracted -- a sign-flip regression (billed - floor - heating -
-    tier_overstatement) would give 875, not 225, and is checked for
-    explicitly below so that specific regression shape is caught."""
-    result = A.reconcile_unattributed_usd(
-        trailing12_billed_usd=900.0, floor_savings_usd=300.0,
-        heating_savings_usd=400.0, tier_overstatement_usd=25.0)
-    assert abs(result - 225.0) < 1e-9, result
-    # Raising tier_overstatement_usd from 0 to 25 while holding every other
-    # input fixed must RAISE the result by exactly 25 -- proves the
-    # correction is genuinely ADDED, not subtracted or ignored. A
-    # sign-flip regression (billed - floor - heating - tier_overstatement)
-    # would instead LOWER the result from 200 to 175 here, which the
-    # exact-match assertion below would catch.
-    zero_correction = A.reconcile_unattributed_usd(
-        trailing12_billed_usd=900.0, floor_savings_usd=300.0,
-        heating_savings_usd=400.0, tier_overstatement_usd=0.0)
-    assert abs(zero_correction - 200.0) < 1e-9, zero_correction
-    assert abs(result - zero_correction - 25.0) < 1e-9, (
-        "the tier-overstatement correction must be ADDED to the naive residual, "
-        "not subtracted -- a sign-flip regression would fail this", result, zero_correction)
-    return f"reconcile_unattributed_usd(900, 300, 400, 25) = ${result}, matching the hand calc exactly"
+def case_printed_less_modeled_residual_hand_calc():
+    """Printed charges 900.00. The modeled as-billed state is 899.50 and the
+    both-removed state 199.50, so the modeled joint gas saving is 700.00.
+        residual = 900.00 - 700.00 = 200.00
+                 = 199.50 still billed + (900.00 - 899.50) printed vs modeled
+    A joint saving that is not the difference of those two states (650.00)
+    stops the build."""
+    got = A.printed_less_modeled_residual(900.0, 700.0, 899.5, 199.5)
+    assert got["residual_usd"] == 200.0, got
+    assert got["components_usd"] == {
+        "gas_still_billed_in_the_both_removed_state": 199.5,
+        "printed_charges_less_modeled_as_billed_state": 0.5}, got
+    assert got["label"] == ("residual between the statements' printed charges and the "
+                            "modeled joint gas saving"), got
+    assert "not the value of the regression's heating therms" in got["note"], got
+    try:
+        A.printed_less_modeled_residual(900.0, 650.0, 899.5, 199.5)
+    except SystemExit as exc:
+        assert "components sum to" in str(exc), exc
+    else:
+        raise AssertionError("a residual that does not match its components was published")
+    return "900.00 printed less a 700.00 joint saving leaves 200.00: 199.50 still billed plus 0.50 printed-vs-modeled"
 
 
 @case
-def case_reconciliation_unattributed_usd_corrects_for_tier_interaction():
-    """Finding 1 (Codex review pass, issue #20 round 3): unattributed_usd
-    naively subtracted floor_savings_annual_usd and heating_savings_usd
-    (each an INDEPENDENTLY-computed marginal gas saving) from the trailing-
-    12 billed total, double-subtracting the tier_interaction_overstatement_
-    usd dollars both independent savings figures claim credit for in the
-    same nonbaseline tier -- the same overstatement complete_transition_
-    payback already corrects for (sequencing_and_paybacks). This checks the
-    corrected formula end to end against the real archive: unattributed_usd
-    must equal billed - floor - heating + tier_interaction_overstatement_
-    usd, not the naive billed - floor - heating."""
+def case_real_archive_residual_allocation_and_period_kinds():
+    """End to end, each figure recomputed here from other published figures
+    or from the public CSVs.
+      residual: printed charges (sum of the twelve statements' billed_amount
+        in data/bill_periods_gas.csv) less the joint gas saving; it is not
+        labeled as the value of unplaced heating therms.
+      allocation: per statement, water heater + other floor uses + furnace +
+        rest = billed therms, and no statement removes more than it billed.
+      period kinds: statement therms from data/gas_bill_summary.csv, calendar
+        month therms from data/gas_monthly_therms.csv, kept apart."""
     _require_archive()
     out = A.build()
-    signal = out["reconciliation"]["unattributed_heating_signal"]
-    naive = round(signal["trailing_12_billed_total_usd"] - signal["floor_savings_usd"]
-                 - signal["heating_savings_usd"], 2)
-    overstatement = signal["tier_interaction_overstatement_usd"]
-    assert overstatement > 0.01, "the fixture must exercise a real, positive tier interaction"
-    expected = round(naive + overstatement, 2)
-    assert abs(signal["unattributed_usd"] - expected) < 0.01, (
-        signal["unattributed_usd"], expected, naive, overstatement)
-    assert abs(signal["unattributed_usd"] - naive) > 0.01, (
-        "the correction must actually change the naive figure on real data")
-    return (f"unattributed_usd (${signal['unattributed_usd']}) is the naive residual "
-           f"(${naive}) plus the ${overstatement} tier-interaction correction, not the "
-           "naive figure alone")
+    rec = out["reconciliation"]
+    assert "unattributed_heating_signal" not in rec, sorted(rec)
+    residual = rec["printed_charges_less_modeled_joint_saving"]
+    states = out["sequencing_and_paybacks"]["gas_states"]
+    summary = pd.read_csv(ROOT / "data" / "gas_bill_summary.csv")
+    printed = round(float(summary["total_gas_service"].sum()), 2)
+    assert residual["printed_charges_usd"] == printed, (residual, printed)
+    assert residual["residual_usd"] == round(printed - states["gas_savings_usd"]["both"], 2)
+    assert residual["label"].startswith("residual between"), residual
+    not_placed = rec["regression_heating_therms_not_allocated"]
+    assert not_placed["usd"] == "not_determined", not_placed
+    assert not_placed["not_allocated_therms_yr"] == round(
+        not_placed["regression_heating_therms_yr"] - not_placed["allocated_heating_therms_yr"], 2)
+    for row in states["by_statement"]:
+        placed = (row["water_heater_therms"] + row["other_floor_uses_therms"]
+                  + row["furnace_therms"] + row["rest_therms"])
+        assert abs(placed - row["billed_therms"]) < 0.021, row
+        assert row["water_heater_therms"] + row["furnace_therms"] <= row["billed_therms"] + 0.011, row
+    june = next(r for r in states["by_statement"] if r["statement_date"] == "2026-06-01")
+    assert (june["billed_therms"], june["water_heater_therms"], june["furnace_therms"]) == (
+        15.0, 11.28, 3.72), june
+    assert june["furnace_therms_clipped_to_billed"] == 2.12 and june["rest_therms"] == 0.0, june
+    alloc = out["therm_allocation"]
+    assert alloc["gas_and_electricity_use_the_same_therms"] is True, alloc
+    furnace = alloc["by_appliance"]["furnace"]
+    assert abs(furnace["gas_state_therms_removed"] - furnace["electric_load_therms"]) < 0.011
+    assert abs(furnace["electric_load_therms"] * 29.3 * 0.78 / 3.5
+               - out["joint_electric_cost_scenario"]["furnace_added_kwh"]) < 0.6, furnace
+    kinds = out["gas_usage_by_period_kind"]
+    stmts = kinds["statement_period_therms"]
+    assert sorted(s["therms"] for s in stmts["statements"]) == sorted(
+        float(t) for t in summary["therms"]), stmts
+    assert stmts["annual_therms"] == float(summary["therms"].sum()), stmts
+    months = pd.read_csv(ROOT / "data" / "gas_monthly_therms.csv", dtype={"month": str})
+    cal = kinds["calendar_month_meter_therms"]
+    assert [(m["month"], m["therms"]) for m in cal["months"]] == [
+        (r["month"], float(r["therms"])) for _, r in months.iterrows()], cal
+    by_month = {m["month"]: m for m in cal["months"]}
+    assert (by_month["2025-12"]["therms"], by_month["2026-01"]["therms"]) == (67.0, 65.9), by_month
+    by_stmt = {s["statement_date"]: s["therms"] for s in stmts["statements"]}
+    assert (by_stmt["2025-12-30"], by_stmt["2026-01-29"]) == (61.0, 72.0), by_stmt
+    assert stmts["highest"]["therms"] == 72.0 and cal["highest_complete_month"]["therms"] == 67.0
+    assert cal["partial_months"] == ["2025-07", "2026-07"], cal
+    return (f"residual ${residual['residual_usd']} = printed less the joint saving; every statement's "
+            "therms add back; December and January are 67.0 and 65.9 meter therms but 61 and 72 "
+            "statement therms, under separate keys")
+
+
+def _two_statement_floor_fixture():
+    """Two 30-day statements, one flat price per therm (the 100-therm
+    allowance is never reached): April bills 20 therms, June bills 9.
+    At a 0.5-therm/day floor the regression wants 15 therms in each (30 a
+    year); April holds 15 and June only the 9 it billed, so the ALLOCATED
+    floor is 24 therms."""
+    rows, detail = [], []
+    for statement_date, period, therms in (
+            ("2025-05-02", "Apr 01, 2025 - Apr 30, 2025", 20.0),
+            ("2025-07-02", "Jun 01, 2025 - Jun 30, 2025", 9.0)):
+        rows.append((statement_date, period, therms, 50.0, 100.0))
+        detail += _single_segment_detail(
+            statement_date, period, period_days=30, therms=therms,
+            baseline_rate=2.0, nonbaseline_rate=2.4, energy_rate=0.5, other_fees_rate=0.12)
+    return _make_periods_df(rows), detail
+
+
+@case
+def case_named_dryer_therms_leave_the_allocated_floor_less_that_quantity():
+    """Hand calculation on _two_statement_floor_fixture(): the regression
+    floor is 30 therms, the allocated floor 24 (April 15 + June 9).
+      a 6-therm dryer leaves 24 - 6 = 18 therms: share 18/24 = 0.75,
+        April 15 x 0.75 = 11.25 and June 9 x 0.75 = 6.75
+      a 12-therm dryer leaves 24 - 12 = 12 therms: share 0.5
+    Every therm costs 2.00 + 0.50 + 0.12 = 2.62, so the three scenarios avoid
+    24 x 2.62 = 62.88, 18 x 2.62 = 47.16 and 12 x 2.62 = 31.44.
+    A percentage taken from the 30-therm regression floor (6/30 = 20%) and
+    applied to the 24 allocated therms would leave 19.2 and price a 4.8-therm
+    dryer. A dryer that takes the whole allocated floor stops the build."""
+    periods_df, detail = _two_statement_floor_fixture()
+    iso = {"floor_therms_per_day": 0.5}
+    with _GasDetailFixture(periods_df, detail):
+        assert abs(A.allocated_floor_therms(iso) - 24.0) < 1e-9
+        shares = A.water_heater_share_scenarios(iso, [6.0, 12.0])
+        assert shares == {
+            "100pct_full_floor": {"water_heater_share": 1.0, "dryer_therms_yr": 0.0},
+            "if_dryer_present_at_benchmark_low": {"water_heater_share": 0.75, "dryer_therms_yr": 6.0},
+            "if_dryer_present_at_benchmark_high": {"water_heater_share": 0.5, "dryer_therms_yr": 12.0},
+        }, shares
+        rows, usd, therms = A.floor_savings_by_period(iso, water_heater_share=0.75)
+        assert [r["floor_therms_attributed"] for r in rows] == [11.25, 6.75], rows
+        assert (therms, usd) == (18.0, 47.16), (therms, usd)
+        result = A.water_heater_share_sensitivity(
+            iso, _synthetic_frame(n_days=10), dryer_therms_yr_range=[6.0, 12.0],
+            cooking_therms_yr_range=[3.0, 5.0], headline_uef="central_3.88",
+            regression_floor_therms_yr=30.0)
+        for bad in (24.0, 25.0):
+            try:
+                A.water_heater_share_scenarios(iso, [6.0, bad])
+            except SystemExit as exc:
+                assert "zero-or-negative" in str(exc), exc
+            else:
+                raise AssertionError(f"a {bad}-therm dryer on a 24-therm floor was priced")
+    got = {k: (v["dryer_therms_yr"], v["allocated_floor_therms_yr"], v["floor_therms_annual"],
+               v["water_heater_share"], v["floor_savings_annual_usd"])
+           for k, v in result["scenarios"].items()}
+    assert got == {
+        "100pct_full_floor": (0.0, 24.0, 24.0, 1.0, 62.88),
+        "if_dryer_present_at_benchmark_low": (6.0, 24.0, 18.0, 0.75, 47.16),
+        "if_dryer_present_at_benchmark_high": (12.0, 24.0, 12.0, 0.5, 31.44),
+    }, got
+    check = result["benchmark_incompatibility_check"]
+    # 12 + 5 = 17 therms fit in the 24 allocated: residual share 1 - 17/24 = 0.292
+    assert (check["verdict"], check["mechanical_residual_water_heater_share"],
+            check["combined_therms_yr"]) == ("not_triggered", 0.292, 17.0), check
+    # the percentages are of the 30-therm regression floor, and are labeled so
+    assert (check["dryer_benchmark_high_pct_of_floor"], check["cooking_benchmark_high_pct_of_floor"],
+            check["pct_of_floor_denominator"]) == (40.0, 16.7, "regression_floor_therms_yr"), check
+    return ("a 6-therm dryer leaves 18 of 24 allocated floor therms ($47.16) and a 12-therm "
+            "dryer 12 ($31.44); the 30-therm regression floor sets no priced quantity")
+
+
+def _two_statement_schedule():
+    """Electric window 2026-01-05 to 2026-01-14 (_synthetic_frame). Statement
+    S1 holds 3 therms on each of 2025-01-05 and 2025-01-06, a year before the
+    window; S2 holds 1 therm on each of 2026-01-07 to 2026-01-10."""
+    s1 = [(dt.date(2025, 1, 5), 3.0), (dt.date(2025, 1, 6), 3.0)]
+    s2 = [(dt.date(2026, 1, 7) + dt.timedelta(days=i), 1.0) for i in range(4)]
+    return [("S1", s1), ("S2", s2)]
+
+
+@case
+def case_statement_therms_are_carried_into_the_electric_schedule():
+    """Hand calculation on _two_statement_schedule(), 10 therms in all,
+    converted at 10 kWh a therm (100 kWh):
+      S1's 6 therms land on 2026-01-05 and 2026-01-06, the window's days with
+        the same calendar date: 30 kWh each, 60 kWh for the statement
+      S2's 4 therms stay on their own dates: 10 kWh a day, 40 kWh
+      2026-01-11 to 2026-01-14 hold no statement day and get nothing
+    Read back from the series, S1 converts 60 / 10 = 6 therms and S2 4.
+    A load spread evenly over the ten days instead puts 10 kWh on every day:
+    S1's two days would convert 2 therms against the 6 its gas state removes,
+    and the per-statement check stops the build. A statement day with no
+    matching calendar date in the window stops it too."""
+    d = _synthetic_frame(n_days=10)
+    schedule = A.water_heater_electric_schedule(d, _two_statement_schedule())
+    by_day = schedule["therms_by_electric_day"]
+    assert {str(k): v for k, v in by_day.items() if v} == {
+        "2026-01-05": 3.0, "2026-01-06": 3.0, "2026-01-07": 1.0, "2026-01-08": 1.0,
+        "2026-01-09": 1.0, "2026-01-10": 1.0}, by_day
+    counts = [(s["statement_date"], s["therms"], s["days_on_the_same_date"],
+               s["days_on_the_same_calendar_date_of_the_electric_window"])
+              for s in schedule["by_statement"]]
+    assert counts == [("S1", 6.0, 0, 2), ("S2", 4.0, 4, 0)], counts
+
+    added, _ = A.build_wh_load_series(d, 100.0, by_day)
+    dates = d["dt"].dt.date
+    for key, series in added.items():
+        day_kwh = series.groupby(dates).sum()
+        got = [round(float(day_kwh[dt.date(2026, 1, 5) + dt.timedelta(days=i)]), 9) for i in range(10)]
+        assert got == [30.0, 30.0, 10.0, 10.0, 10.0, 10.0, 0.0, 0.0, 0.0, 0.0], (key, got)
+    jan5 = added["uniform"][dates == dt.date(2026, 1, 5)]
+    assert len(jan5) == 96 and abs(float(jan5.max()) - 30.0 / 96) < 1e-12 \
+        and abs(float(jan5.min()) - 30.0 / 96) < 1e-12, jan5.describe()
+
+    gas = [("S1", 6.0), ("S2", 4.0)]
+    state_rows = [{"statement_date": "S1", "water_heater_therms": 6.0},
+                  {"statement_date": "S2", "water_heater_therms": 4.0}]
+    electric = A.statement_electric_therms(d, added["uniform"], schedule, 10.0)
+    rows = A.statement_therms_comparison("water heater", gas, electric, 10.0, 10.0,
+                                         state_rows, "water_heater_therms")
+    assert [(r["gas_state_therms_removed"], r["electric_load_therms"], r["electric_load_kwh"],
+             r["difference_therms"]) for r in rows] == [(6.0, 6.0, 60.0, 0.0), (4.0, 4.0, 40.0, 0.0)], rows
+
+    even, _ = A.build_wh_load_series(d, 100.0)
+    spread = A.statement_electric_therms(d, even["uniform"], schedule, 10.0)
+    assert [round(e["electric_load_therms"], 9) for e in spread] == [2.0, 4.0], spread
+    try:
+        A.statement_therms_comparison("water heater", gas, spread, 10.0, 10.0,
+                                      state_rows, "water_heater_therms")
+    except SystemExit as exc:
+        assert "S1" in str(exc) and "not on one statement allocation" in str(exc), exc
+    else:
+        raise AssertionError("an evenly spread load passed the per-statement therm check")
+    # a gas state row that disagrees with the allocation stops the build as well
+    try:
+        A.statement_therms_comparison(
+            "water heater", gas, electric, 10.0, 10.0,
+            [{"statement_date": "S1", "water_heater_therms": 5.75}, state_rows[1]],
+            "water_heater_therms")
+    except SystemExit as exc:
+        assert "S1" in str(exc), exc
+    else:
+        raise AssertionError("a gas state row unlike the allocation passed the check")
+    try:
+        A.water_heater_electric_schedule(d, [("S3", [(dt.date(2025, 3, 1), 1.0)])])
+    except SystemExit as exc:
+        assert "no day with the same calendar date" in str(exc), exc
+    else:
+        raise AssertionError("a statement day with no destination in the electric window was placed")
+    try:
+        A.build_wh_load_series(d, 100.0, {dt.date(2025, 1, 5): 1.0})
+    except SystemExit as exc:
+        assert "days of the" in str(exc) and "electric window only" in str(exc), exc
+    else:
+        raise AssertionError("a schedule day outside the electric window was accepted")
+    return ("S1's 6 therms convert as 60 kWh on the two window days with its calendar dates and "
+            "S2's 4 as 40 kWh on its own; an even spread converts 2 therms for S1 and is refused")
+
+
+def _june_statement_schedule():
+    """Electric window 2026-01-05 to 2026-01-14 (_synthetic_frame). Two
+    statements carry the labels of real ones; their days sit inside the
+    synthetic window. "2026-06-01" holds 1.5 therms on each of the first four
+    days (6 therms); "2026-06-30" holds 4 therms over the last six days."""
+    start = dt.date(2026, 1, 5)
+    june_1 = [(start + dt.timedelta(days=i), 1.5) for i in range(4)]
+    june_30 = [(start + dt.timedelta(days=4 + i), 4.0 / 6) for i in range(6)]
+    return [("2026-06-01", june_1), ("2026-06-30", june_30)]
+
+
+@case
+def case_statement_check_reads_the_series_the_billing_calls_priced():
+    """The per-statement check must fail when a billing call prices the flat
+    schedule, so it has to read the billed series, not one built again.
+
+    _june_statement_schedule(): 10 therms on ten days. The dated schedule
+    puts 6 therms on the 2026-06-01 statement's four days; a flat schedule
+    puts 1 therm on every day, 4 on those four days. Each billing call hands
+    back the series it priced (billed_series). Read back per statement:
+      dated schedule at the billing call -> 6 therms against 6: passes
+      flat schedule at the billing call  -> 4 therms against 6: the check
+        stops on the 2026-06-01 comparison
+    for the standalone re-bill (every UEF and schedule case) and for the
+    joint re-bill. The joint figure is reproduced by re-billing the sum of
+    the two series handed back, so they are the series that were priced."""
+    d = _synthetic_frame(n_days=10)
+    schedule = A.water_heater_electric_schedule(d, _june_statement_schedule())
+    by_day = schedule["therms_by_electric_day"]
+    gas = [(st["statement_date"], st["therms"]) for st in schedule["by_statement"]]
+    assert [(s, round(t, 9)) for s, t in gas] == [("2026-06-01", 6.0), ("2026-06-30", 4.0)], gas
+    state_rows = [{"statement_date": "2026-06-01", "water_heater_therms": 6.0},
+                  {"statement_date": "2026-06-30", "water_heater_therms": 4.0}]
+
+    def check(series, kwh_per_therm):
+        electric = A.statement_electric_therms(d, series, schedule, kwh_per_therm)
+        return electric, A.statement_therms_comparison(
+            "water heater", gas, electric, 10.0, 10.0, state_rows, "water_heater_therms")
+
+    def refused_on_june_1(series, kwh_per_therm, label):
+        electric = A.statement_electric_therms(d, series, schedule, kwh_per_therm)
+        assert round(electric[0]["electric_load_therms"], 9) == 4.0, (label, electric)
+        try:
+            A.statement_therms_comparison(
+                "water heater", gas, electric, 10.0, 10.0, state_rows, "water_heater_therms")
+        except SystemExit as exc:
+            assert "on the 2026-06-01 statement" in str(exc) and "removes 6.0 therms" in str(exc) \
+                and "converts 4.0000" in str(exc), (label, exc)
+        else:
+            raise AssertionError(f"{label}: a flat schedule at the billing call passed the check")
+
+    def kwh_per_therm_of(uef_key):
+        return hpc.KWH_PER_THERM * A.GAS_WH_UEF / A.HPWH_UEF_SCENARIOS[uef_key]
+
+    dated, flat = {}, {}
+    A.wh_electric_cost_scenarios(d, 10.0, by_day, billed_series=dated)
+    A.wh_electric_cost_scenarios(d, 10.0, None, billed_series=flat)
+    assert set(dated) == set(flat) == {(u, k) for u in A.HPWH_UEF_SCENARIOS
+                                       for k in ("uniform", "super_off_peak", "on_peak")}
+    for (uef_key, dist_key), series in dated.items():
+        _, rows = check(series, kwh_per_therm_of(uef_key))
+        assert [r["electric_load_therms"] for r in rows] == [6.0, 4.0], (uef_key, dist_key, rows)
+    for (uef_key, dist_key), series in flat.items():
+        refused_on_june_1(series, kwh_per_therm_of(uef_key), f"standalone {uef_key}/{dist_key}")
+
+    _, furnace_iso, cop, _, _, _ = _joint_interaction_inputs(0.05)
+    kwh_per_therm = kwh_per_therm_of("central_3.88")
+    wh_kwh = 10.0 * kwh_per_therm
+    joint_dated, joint_flat = {}, {}
+    priced = A.joint_electric_cost_scenario(d, furnace_iso, cop, wh_kwh, by_day,
+                                            billed_series=joint_dated)
+    A.joint_electric_cost_scenario(d, furnace_iso, cop, wh_kwh, None, billed_series=joint_flat)
+    assert set(joint_dated) == set(joint_flat) == {"furnace", "water_heater"}
+    increase, _ = _rebill_with_added_series(d, joint_dated["furnace"] + joint_dated["water_heater"])
+    assert round(increase, 2) == priced["electric_cost_increase_usd"], (increase, priced)
+    _, rows = check(joint_dated["water_heater"], kwh_per_therm)
+    assert [r["electric_load_therms"] for r in rows] == [6.0, 4.0], rows
+    refused_on_june_1(joint_flat["water_heater"], kwh_per_therm, "joint")
+    return ("billed on the dated schedule, the 2026-06-01 statement reads back 6 therms and passes; "
+            "billed flat it reads back 4 and the check stops, standalone and joint")
+
+
+@case
+def case_real_archive_flat_schedule_at_the_joint_billing_call_stops_the_build():
+    """build() with the joint billing call given no dated schedule (an
+    in-memory substitution) must stop at the per-statement check. The series
+    that call priced reads back 30 x 134.20 / 365 = 11.03 therms on the
+    2026-06-01 statement, against the 11.28 its gas state removes."""
+    _require_archive()
+    real = A.joint_electric_cost_scenario
+    captured = {}
+
+    def flat_joint(d, furnace_iso, furnace_cop, ann_wh_kwh, wh_day_therms=None, billed_series=None):
+        out = real(d, furnace_iso, furnace_cop, ann_wh_kwh, None, billed_series=billed_series)
+        captured.update(billed_series or {})
+        return out
+
+    A.joint_electric_cost_scenario = flat_joint
+    try:
+        try:
+            A.build()
+        except SystemExit as exc:
+            message = str(exc)
+        else:
+            raise AssertionError("build() accepted a flat schedule at the joint billing call")
+    finally:
+        A.joint_electric_cost_scenario = real
+    assert "water heater" in message and "not on one statement allocation" in message, message
+    d = br.load()
+    schedule = A.water_heater_electric_schedule(
+        d, A.water_heater_statement_days(hpc.isolate_heating_therms()))
+    read_back = {e["statement_date"]: e["electric_load_therms"] for e in A.statement_electric_therms(
+        d, captured["water_heater"], schedule, 29.3 * 0.60 / 3.88)}
+    assert round(read_back["2026-06-01"], 2) == 11.03 == round(30 * 134.20 / 365, 2), read_back
+    return ("a flat schedule at the joint billing call stops the build; that series reads back "
+            "11.03 therms on the 2026-06-01 statement against 11.28 removed")
+
+
+@case
+def case_flat_and_interval_estimates_are_described_as_different_conversions():
+    """The flat estimate's published kWh must be what its description says:
+    0.376 therms/day x 365 = 137.24 therms; x 0.8 = 109.792; x 29.3 kWh/therm
+    = 3,216.9; / COP 3.5 = 919.1 kWh, against 919 published. A 0.60 gas
+    efficiency would give 551 kWh and a whole floor 1,149: either stops the
+    build, as does a decomposition without the two inputs."""
+    A.check_flat_estimate_assumptions({"floor_therms_day": 0.376, "hpwh_kwh": 919})
+    for bad in ({"floor_therms_day": 0.376, "hpwh_kwh": 551},
+                {"floor_therms_day": 0.376, "hpwh_kwh": 1149},
+                {"hpwh_saving_yr": 205}):
+        try:
+            A.check_flat_estimate_assumptions(bad)
+        except SystemExit as exc:
+            assert "flat estimate" in str(exc), exc
+        else:
+            raise AssertionError(f"a flat estimate unlike its description passed: {bad}")
+    note = A.flat_vs_interval_gap_note(134.2, "central_3.88", -69.03)
+    for needed in ("price different conversions", "80% of the regression's non-heating floor",
+                   "efficiency 1)", "whole floor the statements hold (134.20 therms)",
+                   "efficiency of 0.6", "UEF of 3.88", "the $69.03 difference is not decomposed",
+                   "electric_cost_by_scenario.central_3.88 is the schedule-only comparison",
+                   "share one UEF (3.88)", "other UEF keys change the efficiency as well"):
+        assert needed in note, (needed, note)
+    assert "electric_cost_by_scenario changes only the schedule" not in note, note
+    assert "SAME conversion" not in note and "same conversion" not in note, note
+    return "the gap note states each estimate's floor share and efficiency and that $69.03 is not decomposed"
+
+
+@case
+def case_real_archive_dryer_rows_statement_electricity_and_rounding_labels():
+    """End to end, against figures worked outside the generator.
+      dryer rows: the statements hold 134.20 floor therms, so a 38-therm
+        dryer leaves 96.20 and a 108-therm dryer 26.20, on the sensitivity
+        and the share robustness alike (both cost bases).
+      statement electricity: the 2026-06-01 statement's gas state removes
+        11.28 water-heater therms. Its 30 days, 2026-04-29 to 2026-05-28,
+        are re-read here from a freshly built uniform series: the kWh on
+        those days / (29.3 x 0.60 / 3.88 kWh per therm) must be 11.28, where
+        an even spread of 134.20 therms over 365 days gives 30 x 134.20 / 365
+        = 11.03. The 2025-07-30 statement's 32 days start 27 days before the
+        electric window; those 27 are placed on the window's same calendar
+        dates, and 365 - 27 = 338 statement days keep their date.
+      rounding: heating therms are quoted on the heat_pump_conversion.json
+        basis (141.05 allocated, 4.15 clipped on four statements, 205 -
+        141.05 - 4.15 = 59.80 on no statement)."""
+    _require_archive()
+    out = A.build()
+    wh = out["water_heater_conversion"]
+    scenarios = wh["water_heater_share_sensitivity"]["scenarios"]
+    assert wh["floor_therms_annual"] == 134.2, wh["floor_therms_annual"]
+    expected = {"100pct_full_floor": (0.0, 134.2, 1.0),
+                "if_dryer_present_at_benchmark_low": (38.0, 96.2, 0.7168),
+                "if_dryer_present_at_benchmark_high": (108.0, 26.2, 0.1952)}
+    for key, (dryer, left, share) in expected.items():
+        s = scenarios[key]
+        assert (s["dryer_therms_yr"], s["floor_therms_annual"], s["water_heater_share"],
+                s["allocated_floor_therms_yr"]) == (dryer, left, share, 134.2), (key, s)
+        assert round(s["allocated_floor_therms_yr"] - s["dryer_therms_yr"], 2) == s["floor_therms_annual"]
+        sr = out["sequencing_and_paybacks"]["share_robustness"]
+        for basis in (sr, sr["marginal_basis"]):
+            named = basis["named_scenarios"][key]
+            assert named["water_heater_share"] == share, (key, named)
+            assert named["water_heater_annual_net_savings_usd"] == s["annual_net_savings_usd"], (key, named, s)
+            assert named["water_heater_payback_years"] == s["payback"]["central_install"]["payback_years"]
+
+    alloc = out["therm_allocation"]
+    assert alloc["gas_and_electricity_use_the_same_therms_on_every_statement"] is True, alloc
+    wh_rows = alloc["by_appliance"]["water_heater"]["by_statement"]
+    state_rows = out["sequencing_and_paybacks"]["gas_states"]["by_statement"]
+    assert len(wh_rows) == len(state_rows) == 12
+    for row, state in zip(wh_rows, state_rows):
+        assert row["statement_date"] == state["statement_date"], (row, state)
+        assert row["gas_state_therms_removed"] == state["water_heater_therms"], (row, state)
+        assert abs(row["electric_load_therms"] - state["water_heater_therms"]) <= 0.01, (row, state)
+    for row, state in zip(alloc["by_appliance"]["furnace"]["by_statement"], state_rows):
+        assert row["gas_state_therms_removed"] == state["furnace_therms"], (row, state)
+        assert abs(row["electric_load_therms"] - state["furnace_therms"]) <= 0.01, (row, state)
+    june = next(r for r in wh_rows if r["statement_date"] == "2026-06-01")
+    assert (june["gas_state_therms_removed"], june["electric_load_therms"]) == (11.28, 11.28), june
+    assert round(30 * 134.20 / 365, 2) == 11.03
+    first = next(r for r in wh_rows if r["statement_date"] == "2025-07-30")
+    assert (first["statement_days"], first["days_on_the_same_date"],
+            first["days_on_the_same_calendar_date_of_the_electric_window"]) == (32, 5, 27), first
+    sched = alloc["water_heater_electric_schedule"]
+    assert (sched["statement_days"], sched["days_on_the_same_date"],
+            sched["days_on_the_same_calendar_date_of_the_electric_window"],
+            sched["electric_days_with_no_water_heater_load"]) == (365, 338, 27, 0), sched
+    # 27 of the first statement's 32 days at 9 therms / 32 days = 7.59375
+    assert sched["therms_on_the_same_calendar_date_of_the_electric_window"] == 7.59375 == 27 * 9 / 32, sched
+    assert abs(sched["therms_on_the_same_date"] + 7.59375
+               - A.allocated_floor_therms(hpc.isolate_heating_therms())) < 1e-4, sched
+    assert (sched["statement_days_outside_the_electric_window"], sched["placed_on_electric_days"],
+            sched["placement_is_modeled"]) == (["2025-06-27", "2025-07-23"],
+                                               ["2026-06-27", "2026-07-23"], True), sched
+    first_sentence = sched["rule"].split(". ")[0]
+    assert "except a statement day outside the electric window" in first_sentence \
+        and "modeled placement" in first_sentence, first_sentence
+    # rounded statement rows against the annual figures: 134.18 - 134.20, 141.05 - 141.04
+    for states in (out["sequencing_and_paybacks"]["gas_states"],
+                   out["matched_june2026_basis"]["gas_states"]):
+        columns = {"billed": "billed_therms", "water_heater": "water_heater_therms",
+                   "other_floor_uses": "other_floor_uses_therms", "furnace": "furnace_therms",
+                   "rest": "rest_therms",
+                   "furnace_clipped_to_billed": "furnace_therms_clipped_to_billed"}
+        differences = states["by_statement_sum_less_annual_therms"]
+        assert set(differences) == set(columns), differences
+        for key, column in columns.items():
+            assert differences[key] == round(
+                sum(r[column] for r in states["by_statement"]) - states["appliance_therms"][key], 2), key
+        assert (differences["water_heater"], differences["furnace"]) == (-0.02, 0.01), differences
+        assert "accumulates" in states["appliance_therms_rounding"] \
+            and "can sum to a hundredth more or less" not in states["appliance_therms_rounding"], states
+
+    d = br.load()
+    iso = hpc.isolate_heating_therms()
+    schedule = A.water_heater_electric_schedule(d, A.water_heater_statement_days(iso))
+    kwh_per_therm = 29.3 * 0.60 / 3.88
+    series, _ = A.build_wh_load_series(d, 134.20 * kwh_per_therm, schedule["therms_by_electric_day"])
+    dates = d["dt"].dt.date
+    for key, one in series.items():
+        in_june_statement = (dates >= dt.date(2026, 4, 29)) & (dates <= dt.date(2026, 5, 28))
+        assert round(float(one[in_june_statement].sum()) / kwh_per_therm, 2) == 11.28, key
+        assert abs(float(one.sum()) / kwh_per_therm - 134.20) < 1e-6, key
+    moved = (dates >= dt.date(2026, 6, 27)) & (dates <= dt.date(2026, 7, 23))
+    # 27 of the first statement's 32 days at 9 therms / 32 days
+    assert abs(float(series["uniform"][moved].sum()) / kwh_per_therm - 27 * 9.0 / 32) < 1e-3
+
+    rec = out["reconciliation"]
+    not_placed = rec["regression_heating_therms_not_allocated"]
+    assert (not_placed["allocated_heating_therms_yr"], not_placed["of_which_clipped_to_billed_therms_yr"],
+            not_placed["of_which_placed_on_no_statement_therms_yr"],
+            not_placed["not_allocated_therms_yr"]) == (141.05, 4.15, 59.8, 63.95), not_placed
+    assert not_placed["clipped_statements"] == [
+        "2025-10-29", "2026-04-30", "2026-06-01", "2026-06-30"], not_placed
+    assert "no statement and no rate" not in json.dumps(out), "clipped therms sit on dated statements"
+    assert "heat_pump_conversion.json" in not_placed["rounding"], not_placed
+    for states in (out["sequencing_and_paybacks"]["gas_states"],
+                   out["matched_june2026_basis"]["gas_states"]):
+        assert "rounded to a hundredth" in states["appliance_therms_rounding"], states
+    gap = rec["water_heater_vs_extended_results_gas_decomposition"]
+    assert gap["difference_decomposed"] is False and "different conversions" in gap["gap_note"], gap
+    assert (gap["old_estimate_assumptions"]["floor_share_converted"],
+            gap["old_estimate_assumptions"]["gas_water_heater_efficiency"],
+            gap["new_estimate_assumptions"]["floor_share_converted"],
+            gap["new_estimate_assumptions"]["gas_water_heater_efficiency"]) == (0.8, 1.0, 1.0, 0.6), gap
+    high = scenarios["if_dryer_present_at_benchmark_high"]
+    return (f"a 108-therm dryer leaves 26.20 therms (${high['floor_savings_annual_usd']} gas, "
+            f"{high['payback']['central_install']['payback_years']} yr); the 2026-06-01 statement "
+            "converts the 11.28 therms its gas state removes; heating therms quote one rounding basis")
 
 
 @case
@@ -2215,6 +3700,46 @@ def case_byte_identical_regeneration():
     s2 = json.dumps(out2, indent=1, sort_keys=True)
     assert s1 == s2, "build() is not deterministic across two runs"
     return "build() produces byte-identical output across two runs on the real archive"
+
+
+@case
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/all_electric_endgame.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "all_electric_endgame.json" for p in (here, *here.parents)
+                 if (p / "data" / "all_electric_endgame.json").exists()), None)
+    assert path is not None, "data/all_electric_endgame.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
 
 
 def main():

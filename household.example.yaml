@@ -275,20 +275,34 @@ misc:
   miles_per_year: 12000              # odometer-derived annualized driven miles, all EVs
   supercharge_kwh_yr: 500            # DC fast-charging kWh/yr (vehicle app charge stats)
 
-provenance:                          # HOW THIS REPORT WAS PRODUCED. These three names are
-                                     # published verbatim in the report's methodology
-                                     # section, so they are a claim about your own process,
-                                     # not about this repo's. State what YOU actually ran.
-                                     # privacy: public-ok (tool names, no personal data).
+provenance:                          # HOW THIS REPORT WAS PRODUCED. Four true-or-false
+                                     # answers about what happened. The report's
+                                     # methodology note is built from them and names no
+                                     # tool, vendor or model. State what happened for
+                                     # YOUR report, not this repo's.
+                                     # privacy: public-ok (no personal data).
                                      #
-                                     # If you generate with analysis/generate_report.py you
-                                     # can leave the two review fields null: that script
-                                     # never emits review-claim text, and writes an explicit
-                                     # "no independent or adversarial review of this specific
-                                     # run has been performed" instead. Fill them in only
-                                     # once BOTH reviews AND the re-work incorporating
-                                     # their findings have genuinely happened -- the
-                                     # published sentence asserts all three.
-  generation_tool: "REPLACE ME"      # what produced the analysis, e.g. "Claude Code (Opus 5)"
-  review_tool_independent: null      # who independently reviewed it, or null if nobody did
-  review_tool_adversarial: null      # who adversarially reviewed it, or null if nobody did
+                                     # Each must be the YAML boolean true or false. The
+                                     # placeholder below stops the render, so an unedited
+                                     # copy cannot publish a claim. A review clause is
+                                     # published only when its answer is true; with both
+                                     # review answers false the note says that no
+                                     # independent or adversarial review was performed.
+                                     # reworked_after_review may be true only when at
+                                     # least one review answer is true.
+                                     #
+                                     # Answer true only when the WHOLE scope is true:
+                                     # all three outputs AI-assisted, all of data,
+                                     # methods and conclusions reviewed. For a narrower
+                                     # truth use the two part-scope answers, and the note
+                                     # says "parts of" or "part of".
+                                     #
+                                     # analysis/generate_report.py does not read these:
+                                     # it writes its own note, which says that no review
+                                     # of that run has been performed.
+  ai_assisted: "REPLACE ME"                    # true only if the analysis, the report AND the documents were all AI-assisted
+  ai_assisted_in_part: "REPLACE ME"            # optional: true if only some of the three were (then ai_assisted is false)
+  independent_review_performed: "REPLACE ME"   # true only if an independent review of data, methods AND conclusions happened
+  adversarial_review_performed: "REPLACE ME"   # true only if an adversarial review of data, methods AND conclusions happened
+  review_covered_part_only: "REPLACE ME"       # optional: true if a review covered only some of data, methods and conclusions
+  reworked_after_review: "REPLACE ME"          # true only if the analysis was re-worked to incorporate review findings

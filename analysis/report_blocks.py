@@ -256,7 +256,7 @@ CLASSIFICATION = {
 
     # --- s5 Usage profile ---------------------------------------------
     "s5#1": "prose", "s5#2": "prose", "s5#3": "prose", "s5#4": "prose",
-    "s5#5": "prose", "s5#6": "prose",
+    "s5#5": "prose",
 
     # --- s6 Battery hardware -------------------------------------------
     "s6#2": "human",   # framing incl. current incentive status -- INCENTIVE_STATUS is a KNOWN_GAP
@@ -300,7 +300,10 @@ CLASSIFICATION = {
     # --- s7 The decision: three packages ---------------------------------
     "s7#1": "prose", "s7#2": "prose", "s7#3": "prose", "s7#4": "prose",
     "s7#5": "prose", "s7#6": "prose", "s7#7": "prose", "s7#8": "prose",
-    "s7#9": "prose", "s7#10": "prose", "s7#11": "prose",
+    "s7#9": "prose", "s7#10": "prose",
+    "s7#11": "data",   # tariff-structure stress rows and settlement diagnostic --
+                        # tou_structure_stress.json
+    "s7#12": "prose",  # the recommendation
 
     "s6#1": "data",  # common-assumption decision comparison
 
@@ -331,7 +334,7 @@ CLASSIFICATION = {
     "s9#5": "prose",   # EV report card -- EV_SESSION_COUNT/ANNUAL_KWH/AVG_SESSION_KWH/
                         # WINDOW_DECOMPOSITION/SOP_COMPLIANCE_PCT, behavior_rebuild.json
     "s9#6": "prose",   # wildcard plan -- WILDCARD_PLAN + BEST_PLAN tokens, qualitative verdict
-    "s5#8": "prose",   # phantom honesty note, qualitative
+    "s5#7": "prose",   # phantom honesty note, qualitative
 
     # --- s10 Bills, gas & electrification ----------------------------
     "s10#1": "prose",  # bill facts -- narrative rows, not a uniform artifact loop
@@ -371,7 +374,7 @@ CLASSIFICATION = {
     "s13#9": "prose",  # battery on the measured spread -- BATTERY_ON_MEASURED_SPREAD /
                         # SPREAD_BATTERY_SEED_SAVING, tou_spread.json:battery
     "s13#10": "prose", # scope caveat, qualitative
-    "s5#7": "prose", # night floor -- the seven NIGHT_FLOOR_* tokens, quiet_night_floor.json
+    "s5#6": "prose", # night floor -- the seven NIGHT_FLOOR_* tokens, quiet_night_floor.json
     "s13#11": "data",  # one <tr> per season x TOU-period -- analysis/rates.py
     "s13#12": "prose", # rate-table provenance, qualitative
 
@@ -661,17 +664,52 @@ def _s6_endurance_rows():
 
 
 def _s11_year_rows():
+    """One <tr> per year after the first. A year in which the cumulative value
+    crosses a cost target says so in its Cumulative cell. A target crossed in
+    the year the data ends in also states the cumulative value to the nearest
+    dollar (the precision the artifact stores, per its `rounding` label) and
+    its margin when the data ends, because the row's cumulative value is
+    rounded to $100 and cannot show a smaller margin. The table is the
+    configured case: where the artifact's gross_recovery does not establish a
+    recovery date, the gross note says so, because other stored cases give
+    other margins. A target the table never reaches is stated on the last row
+    with its shortfall."""
     lp_data = rt._json("lifetime_payback.json")
     years = lp_data["years"][1:]           # index 0 is already shown in the template
-    crossover_years = {lp_data["crossover"]["gross"]["year"],
-                       lp_data["crossover"]["net_itc"]["year"]}
+    names = (("net_itc", "ITC-net"), ("gross", "gross"))
+    states = {name: rt._crossover_state(name) for name, _ in names}
+    through = rt._as_date(lp_data["data_through"])
+    if "nearest dollar" not in str(lp_data.get("rounding")):
+        raise SystemExit("report_blocks: data/lifetime_payback.json no longer labels its "
+                         "dollar figures as rounded to the nearest dollar, which the "
+                         "lifetime table states")
+    one_case = not rt._gross_recovery()["recovery_date_established"]
     out = []
     for y in years:
-        cls = ' class="win"' if y["year"] in crossover_years else ""
+        partial = y["year"] == through.year and (through.month, through.day) != (12, 31)
+        year_label = (f"{y['year']} (thru {rt._long_date(through).split(',')[0]})"
+                      if partial else str(y["year"]))
+        notes = []
+        for name, label in names:
+            c = states[name]
+            if c["reached"] and c["year"] == y["year"]:
+                note = f"crosses the {label} {_usd0(c['target_usd'])}"
+                if y is years[-1] and partial:
+                    cumulative, margin, _through = rt._crossover_margin(name)
+                    note += (f"; {_usd0(cumulative)} to the nearest dollar, "
+                             f"{_usd0(margin)} above it")
+                    if name == "gross" and one_case:
+                        note += " in the configured case"
+                notes.append(note)
+            elif not c["reached"] and y is years[-1]:
+                notes.append(f"{_usd0(c['shortfall_usd'])} below the {label} "
+                             f"{_usd0(c['target_usd'])}")
+        cls = ' class="win"' if any(n.startswith("crosses") for n in notes) else ""
         val_rounded = round(y["value_usd"] / 100) * 100
         cum_rounded = round(y["cumulative_usd"] / 100) * 100
-        out.append(f"<tr{cls}><td>{y['year']}</td><td>{y['production_kwh']:,}</td>"
-                   f"<td>~{_usd0(val_rounded)}</td><td>{_usd0(cum_rounded)}</td></tr>")
+        note = f" — <b>{'; '.join(notes)}</b>" if notes else ""
+        out.append(f"<tr{cls}><td>{year_label}</td><td>{y['production_kwh']:,}</td>"
+                   f"<td>~{_usd0(val_rounded)}</td><td>{_usd0(cum_rounded)}{note}</td></tr>")
     return "\n".join(out)
 
 
@@ -1350,6 +1388,176 @@ def _equipment_section():
         sensitivity_table, prices_close))
 
 
+# ---------------------------------------------------------------------------
+# The tariff-structure stress table (section 7), with its settlement
+# diagnostic. Every figure comes from data/tou_structure_stress.json.
+#
+# The labels below are this module's own wording for the artifact's scenario
+# keys and precedent classes, like _DISPATCH_POLICY_LABELS. A scenario or a
+# precedent class the maps do not know renders the artifact's own text,
+# escaped, so a new scenario still gets a row.
+# ---------------------------------------------------------------------------
+_STRESS_ROW_LABELS = {
+    "onpeak_widened": "On-peak widened (5h→7h)",
+    "onpeak_shifted_later": "On-peak shifted 1h later",
+    "midday_sop_narrowed": "Midday super-off-peak narrowed",
+    "summer_extended": "Summer extended one month",
+}
+_STRESS_CASE_NAMES = {
+    "onpeak_widened": "widened",
+    "onpeak_shifted_later": "later",
+    "midday_sop_narrowed": "narrowed-midday",
+    "summer_extended": "summer-extension",
+}
+_STRESS_PRECEDENT_LABELS = {
+    "measured, in-corpus": "earlier schedule observed in bills",
+}
+_STRESS_COLUMNS = ("baseline_delta_usd", "behavior_save_delta_usd",
+                   "battery_marginal_delta_usd", "total_package_impact_usd")
+_STRESS_HEADINGS = ("Scenario", "Precedent", "Baseline Δ", "Behavior-save Δ",
+                    "Battery-marginal Δ",
+                    "Change in signed annual credit balance before settlement "
+                    "(negative = lower)")
+
+
+def _stress_number(value, what):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value \
+            or value in (float("inf"), float("-inf")):
+        raise SystemExit(f"report_blocks: the tariff stress table needs a finite {what}, and "
+                         f"data/tou_structure_stress.json records {value!r}")
+    return value
+
+
+def _stress_delta(value, what):
+    """A signed change in cents, as a table cell: "+$21.84", "&minus;$500.48"."""
+    value = _stress_number(value, what)
+    if round(value, 2) == 0:
+        return "$0.00"
+    return f"{'+' if value > 0 else '&minus;'}${abs(value):,.2f}"
+
+
+def _stress_balance(value, what):
+    """A signed balance in running prose: "$777.83", "−$97.01"."""
+    value = _stress_number(value, what)
+    return f"{'−' if round(value, 2) < 0 else ''}${abs(value):,.2f}"
+
+
+def _stress_join(items):
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _stress_case_name(key, scenario):
+    return _STRESS_CASE_NAMES.get(key) or _esc(scenario.get("label", key))
+
+
+def _s7_tariff_stress():
+    """The stress table and the settlement diagnostic under it.
+
+    The figures are changes in a signed balance before settlement, and the
+    table says so only while the artifact records settlement_modeled false. A
+    post-package balance below the annual fixed charge is not a payable bill;
+    each such scenario gets its own sentence, whether there are none, one or
+    several.
+
+    THE PRODUCER'S FLAG DECIDES WHICH SIDE A BALANCE IS ON (issue #321, review
+    3 finding 13). tou_structure_stress.py compares the balance with the fixed
+    charge at full precision and then stores both rounded to cents. A balance
+    a tenth of a cent below the charge is stored equal to it with the flag
+    true, and this renderer cannot repeat the comparison from two-decimal
+    figures. So it reads the flag, and checks only what the stored cents can
+    show: a flagged balance may not be stored ABOVE the charge, and an
+    unflagged one may not be stored BELOW it. At equal cents both flags are
+    valid records, and each gets a sentence that is true for it: "less than
+    one cent below", or "equal to that charge to the cent"."""
+    doc = rt._json("tou_structure_stress.json")
+    scenarios = doc.get("scenarios")
+    if doc.get("settlement_modeled") is not False or not isinstance(scenarios, dict) \
+            or not scenarios:
+        raise SystemExit(
+            "report_blocks: the tariff stress table labels every figure a signed balance "
+            "before settlement. data/tou_structure_stress.json records settlement_modeled "
+            f"{doc.get('settlement_modeled')!r} and "
+            f"{len(scenarios) if isinstance(scenarios, dict) else 0} scenarios, which that "
+            "label does not describe")
+    fixed = _stress_number(doc.get("annual_fixed_charge_usd"), "annual fixed charge")
+    largest = (doc.get("worst_scenario") or {}).get("key")
+    rows, below, above = [], [], []
+    for key, sc in scenarios.items():
+        label = _STRESS_ROW_LABELS.get(key) or _esc(sc.get("label", key))
+        precedent = sc.get("precedent", "")
+        precedent = _STRESS_PRECEDENT_LABELS.get(precedent) or _esc(precedent)
+        cells = [_stress_delta(sc.get(col), f"{key}.{col}") for col in _STRESS_COLUMNS]
+        balance = _stress_number(sc.get("post_package_signed_balance_usd"),
+                                 f"{key}.post_package_signed_balance_usd")
+        flagged = sc.get("post_package_balance_below_fixed_charge")
+        cents, fixed_cents = round(balance * 100), round(fixed * 100)
+        # One derived from the other, at the precision the artifact stores.
+        if not isinstance(flagged, bool) or (cents > fixed_cents if flagged
+                                             else cents < fixed_cents):
+            raise SystemExit(
+                f"report_blocks: data/tou_structure_stress.json:scenarios.{key} records a "
+                f"post-package balance of {balance!r} against a fixed charge of {fixed!r} "
+                f"and post_package_balance_below_fixed_charge {flagged!r}, which contradict "
+                "each other")
+        (below if flagged else above).append((key, sc, balance))
+        if key == largest:
+            rows.append(f'<tr class="win"><td><b>{label}</b></td><td>{precedent}</td>'
+                        + "".join(f"<td>{c}</td>" for c in cells[:-1])
+                        + f"<td><b>{cells[-1]}</b></td></tr>")
+        else:
+            rows.append(f"<tr><td>{label}</td><td>{precedent}</td>"
+                        + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
+    if sorted(k for k, _sc, _b in below) != sorted(
+            doc.get("scenarios_with_balance_below_fixed_charge") or []):
+        raise SystemExit(
+            "report_blocks: data/tou_structure_stress.json lists "
+            f"{doc.get('scenarios_with_balance_below_fixed_charge')!r} as below the fixed "
+            f"charge, and its scenario flags give {[k for k, _sc, _b in below]}")
+    fixed_text = f"${fixed:,.2f}"
+    parts = ["Each figure is a change in the signed annual credit balance before settlement. "
+             "None is a payable bill or a payable-bill reduction."]
+    for key, sc, balance in below:
+        # The artifact's own difference, taken from unrounded inputs; the two
+        # displayed figures can differ from it by a cent.
+        gap = -_stress_number(sc.get("post_package_balance_minus_fixed_charge_usd"),
+                              f"{key}.post_package_balance_minus_fixed_charge_usd")
+        if gap < 0 or abs(gap - (fixed - balance)) > 0.011:
+            raise SystemExit(
+                f"report_blocks: data/tou_structure_stress.json:scenarios.{key} records a "
+                f"balance {balance!r}, a fixed charge {fixed!r} and a difference of "
+                f"{-gap!r}, which do not agree")
+        shortfall = (f"That is ${gap:,.2f} below" if round(gap * 100) > 0
+                     else "That is less than one cent below")
+        parts.append(
+            f"In the {_stress_case_name(key, sc)} case, the implied post-package balance is "
+            f"{_stress_balance(balance, 'balance')}. {shortfall} "
+            f"the {fixed_text} annual fixed charge, so it is not a payable bill; the settled "
+            "amount is not determined.")
+    if not below:
+        parts.append(f"No tested case leaves a post-package balance below the {fixed_text} "
+                     "annual fixed charge.")
+    parts.append("The model applies no annual true-up, credit forfeiture or minimum charge.")
+    # An unflagged balance stored at the same cents as the charge is not
+    # "above" it: the stored figures show equality and nothing more.
+    level = [row for row in above if round(row[2] * 100) == round(fixed * 100)]
+    higher = [row for row in above if row not in level]
+    for group, where in ((higher, "above that charge"),
+                         (level, "equal to that charge to the cent")):
+        if not group or not (below or level):
+            continue
+        names = _stress_join([_stress_case_name(k, sc) for k, sc, _b in group])
+        amounts = _stress_join([_stress_balance(b, "balance") for _k, _sc, b in group])
+        noun, verb, what = (("case", "leaves", "a balance") if len(group) == 1
+                            else ("cases", "leave", "balances"))
+        parts.append(f"The {names} {noun} {verb} {what} of {amounts}, {where}.")
+    head = "".join(f"<th>{h}</th>" for h in _STRESS_HEADINGS)
+    return "\n".join((
+        '<table class="evidence">',
+        f"<thead><tr>{head}</tr></thead>",
+        "<tbody>", *rows, "</tbody>", "</table>",
+        f'<p>{" ".join(parts)}</p>'))
+
+
 DATA_BUILDERS = {
     "balcony-solar#3": _balcony_chart_tables,
 
@@ -1390,6 +1598,7 @@ DATA_BUILDERS = {
     "s13#1": _empty,
     "s14#15": _empty,
     "s3#2": _s3_plan_rows,
+    "s7#11": _s7_tariff_stress,
     "s4#2": _s4_battery_plan_rows,
     "s6#3": _s6_arbitrage_rows,
     "s6#6": _s6_dispatch_rows,

@@ -8,8 +8,11 @@ production -- was "computed in-script and summarized in the report," which
 is exactly the CLAUDE.md section 9 gate ("every committed artifact
 regenerable by its committed script") this file was failing. This script is
 that generator: it reproduces the two reference series from their own
-committed daily records and independently DERIVES the third from raw meter
-data, so the whole file is regenerable end to end.
+committed daily records and DERIVES the third by arithmetic from the saved
+SAM load export and the utility interval data, so the whole file is
+regenerable end to end. The third series is an ARITHMETIC CHECK, not an
+independent sensor (see `meter_derived` below and WHAT THIS DOES NOT
+VALIDATE).
 
 THE THREE COLUMNS, exactly:
   * `pvoutput`       -- PVOutput.org's own daily production total
@@ -26,6 +29,11 @@ THE THREE COLUMNS, exactly:
         Utility Consumption/Generation rows are summed to each hour.
         Clipping negative reconstructed production to zero is a model convention.
         Agreement checks arithmetic consistency; acquisition independence remains unresolved.
+        In particular: if the SAM load export was itself built as production
+        plus utility net import, this subtraction returns that production by
+        identity, and agreement with `enphase_meter` then carries no
+        independent information. Whether it was built that way is NOT
+        DETERMINED from the files this script reads.
 
 DST DAYS -- HANDLED EXPLICITLY, NOT SILENTLY:
   The Enphase SAM 8760 export is a flat 24-hours-a-day grid indexed from
@@ -427,8 +435,9 @@ def validation_stats(dates, dst_days, derived, reference):
 # The floor comes from evidence, not a guess (CLAUDE.md section 0): pvoutput
 # and enphase_meter are two reference series with unresolved source dependence, and
 # their OWN mutual correlation on this exact window is the natural benchmark
-# for "two honest measurements of the same daily production." meter_derived
-# is a third derived series of the same quantity, so its
+# for "two series of the same daily production." meter_derived
+# is a third, arithmetically derived series of the same quantity (a
+# consistency check, not an independent sensor), so its
 # correlation with either reference should land in the same neighborhood,
 # not measurably worse. Measured at the time this gate was written: the two
 # references agree at r=0.99989 on this household's data; meter_derived
@@ -440,7 +449,7 @@ def validation_stats(dates, dst_days, derived, reference):
 # enough that a wrong-year SAM match or a broken hour alignment (which would
 # scramble the day-to-day SHAPE of production, not just its level) does.
 CORRELATION_FLOOR_BELOW_REF = 0.01
-# Correlation is scale-invariant (issue #37 review, Codex pass 2): a
+# Correlation is scale-invariant (issue #37): a
 # derived series that is a CONSTANT multiple of the truth -- 60% of it, or
 # 190% of it, a units mixup or a doubled/halved sum -- still tracks the
 # reference's day-to-day SHAPE perfectly and would sail through the
@@ -449,13 +458,13 @@ CORRELATION_FLOOR_BELOW_REF = 0.01
 # principle as the correlation floor: the two reference series'
 # own ratio (pvoutput/enphase_meter, measured 1.0205 on this household's
 # data, i.e. a 0.0205 deviation from perfect agreement) is the natural
-# "how far can two honest measurements of the same thing drift" benchmark.
+# "how far can two series of the same thing drift" benchmark.
 # RATIO_DEVIATION_MARGIN_MULTIPLE gives 10x that measured deviation as
 # headroom (0.205 on this data), capped by RATIO_DEVIATION_ABSOLUTE_CEILING
 # below at 0.10 -- so the actual band on today's data is [0.90, 1.10], not
 # the uncapped 0.205 the multiplier alone would give. Generous enough for
 # ordinary instrument disagreement, tight enough that a 60% or 190% scale
-# error (Codex's own example) is nowhere close, and bounded regardless of
+# error is nowhere close, and bounded regardless of
 # how far a reference that clears check_reference_sanity() might still
 # legitimately drift. RATIO_DEVIATION_FLOOR is a minimum band width so this
 # never gets pathologically tight if the two references happen to agree
@@ -463,7 +472,7 @@ CORRELATION_FLOOR_BELOW_REF = 0.01
 RATIO_DEVIATION_MARGIN_MULTIPLE = 10
 RATIO_DEVIATION_FLOOR = 0.05
 # An ADAPTIVE threshold derived from the references is only sound if the
-# references themselves are trustworthy (Codex pass 3, issue #37 review): if
+# references themselves are trustworthy (issue #37): if
 # pvoutput were accidentally scaled 2x upstream while enphase_meter and
 # meter_derived stayed correct, ref_ratio becomes ~2.0 and the multiplier
 # above would widen the derived-series band to admit almost anything --
@@ -492,7 +501,7 @@ def check_reference_sanity(ref_correlation, ref_ratio):
             f"the two reference series' own correlation, "
             f"{ref_correlation:.5f}, is below the fixed sanity floor "
             f"{REF_CORRELATION_SANITY_MIN} -- pvoutput and enphase_meter no "
-            "longer look like two honest measurements of the same "
+            "longer look like two series of the same "
             "production, so nothing derived from their agreement can be "
             "trusted as a validation threshold")
     lo, hi = REF_RATIO_SANITY_BOUNDS
@@ -535,8 +544,8 @@ def check_validation(stats_en, stats_pv, ref_correlation, ref_ratio):
                 f"the {floor:.5f} floor (the two reference series' own "
                 f"mutual correlation, {ref_correlation:.5f}, minus "
                 f"{CORRELATION_FLOOR_BELOW_REF}) -- the derived series no "
-                "longer tracks day-to-day production the way an honest "
-                "third measurement should")
+                "longer tracks day-to-day production the way a consistent "
+                "derived series should")
         ratio = stats["ratio_derived_over_reference"]
         if not (ratio_lo <= ratio <= ratio_hi):
             problems.append(

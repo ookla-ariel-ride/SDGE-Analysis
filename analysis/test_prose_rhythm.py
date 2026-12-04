@@ -753,7 +753,7 @@ def case_bare_prose_in_a_semantic_container_is_measured():
 
 @case
 def case_a_nested_block_separates_its_parents_text_fragments():
-    """Codex review, PR #262: text either side of a nested block joined into one
+    """PR #262: text either side of a nested block joined into one
     token, so <section>NEVER<aside>..</aside>AGAIN</section> measured as
     NEVERAGAIN and neither shout was seen."""
     html = ("<section>NEVER<aside>clean child words here now</aside>AGAIN</section>\n"
@@ -765,7 +765,7 @@ def case_a_nested_block_separates_its_parents_text_fragments():
 
 @case
 def case_prose_in_any_standard_block_container_is_measured():
-    """Codex review, PR #262: an unlisted container hid its own direct prose
+    """PR #262: an unlisted container hid its own direct prose
     from every metric, so a valid HTML refactor could switch the gate off."""
     for tag in ("figure", "address", "hgroup", "fieldset", "form", "dl", "ol", "ul", "body"):
         html = f"<{tag}>NEVER honest, and this, not that</{tag}>\n" + _filler(1000)
@@ -777,7 +777,7 @@ def case_prose_in_any_standard_block_container_is_measured():
 
 @case
 def case_hyphenated_shouting_counts_as_one_word():
-    """Codex review, PR #262: every capital run in THIS-WORD-IS-SHOUTED touches a
+    """PR #262: every capital run in THIS-WORD-IS-SHOUTED touches a
     hyphen, so the single-run pattern rejected all of them and the caps gate
     passed. A chain is one word now, and the page's real hyphenated tokens
     (TOU-DR-P, EV-TOU-5) are named in ACRONYMS rather than pattern-exempted."""
@@ -792,7 +792,7 @@ def case_hyphenated_shouting_counts_as_one_word():
 
 @case
 def case_a_rate_just_over_its_limit_says_so():
-    """Codex review, PR #262: one decimal place printed `3.0 (limit 3.0)` for a
+    """PR #262: one decimal place printed `3.0 (limit 3.0)` for a
     rate of 3.0211, so the failure contradicted itself."""
     html = "".join("<p>" + ("w " * 99) + ("— " if i < 3 else "") + "</p>" for i in range(10))
     (violation,) = prose_rhythm.check(html, "all")
@@ -802,7 +802,7 @@ def case_a_rate_just_over_its_limit_says_so():
 
 @case
 def case_a_parents_fragments_are_finalized_at_each_nested_block():
-    """Codex review, PR #262, pass 3: separating the parent's fragments with a
+    """PR #262: separating the parent's fragments with a
     space still kept them in ONE block, so two 500-character fragments around a
     nested block were one over-limit block nothing reported, and text after
     <details id="advanced"> inherited the parent's pre-boundary position and
@@ -826,7 +826,7 @@ def case_a_parents_fragments_are_finalized_at_each_nested_block():
 
 @case
 def case_a_hyphenated_shout_with_a_short_first_segment_counts():
-    """Codex review, PR #262, pass 3: requiring the FIRST segment to be three
+    """PR #262: requiring the FIRST segment to be three
     capitals missed DO-NOT-SHOUT, whose chain starts with two."""
     html = "<p>DO-NOT-SHOUT in running prose here now</p>\n" + _filler(1000)
     assert prose_rhythm.measure(html)["caps"] == ["DO-NOT-SHOUT"], prose_rhythm.measure(html)["caps"]
@@ -835,7 +835,7 @@ def case_a_hyphenated_shout_with_a_short_first_segment_counts():
 
 @case
 def case_only_a_real_price_card_earns_the_package_exemption():
-    """Codex review, PR #262, pass 3: any text after the dash minted a package
+    """PR #262: any text after the dash minted a package
     card, so an unrelated <h3>HIGH — risk</h3> exempted every later HIGH."""
     fake = "<h3>HIGH — risk</h3><p>choose the HIGH path here now</p>\n" + _filler(1000)
     assert prose_rhythm.measure(fake)["caps"] == ["HIGH", "HIGH"], prose_rhythm.measure(fake)["caps"]

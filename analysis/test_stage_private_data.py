@@ -155,7 +155,7 @@ OPTIONAL_NOT_STAGED = {
 
 _Q = '["\']'   # Python allows either quote style; the codebase happens to use
               # only double quotes today, but the whole point of this scanner
-              # is not to assume that stays true (Codex review, issue #33).
+              # is not to assume that stays true (issue #33).
 
 _ROOT_VAR = re.compile(
     r'^(\w+)\s*=\s*ROOT\s*/\s*' + _Q + r'private' + _Q + r'\s*/\s*' + _Q + r'1-raw-data' + _Q + r'\s*$', re.M)
@@ -273,7 +273,7 @@ def _is_staged(name, script_text):
     glob-copying enphase_sam8760_*.csv back to two hardcoded year-specific
     cp lines would still (wrongly) look "covered" under a looser check,
     silently reintroducing the class of bug issue #33 was opened to close
-    (Codex review, issue #33, pass 2)."""
+    (issue #33)."""
     import fnmatch
     staged = _staged_basenames(script_text)
     subtrees = {m.group(1) for m in re.finditer(
@@ -321,7 +321,7 @@ def case_is_staged_rejects_an_unrelated_pattern_sharing_a_prefix():
 
 @case
 def case_is_staged_does_not_certify_a_glob_covered_by_one_concrete_file():
-    """Codex review, issue #33, pass 2: a referenced GLOB pattern is an
+    """Issue #33: a referenced GLOB pattern is an
     open-ended claim ("every file this generator's own glob would ever
     match"), which a single enumerated concrete file can never prove --
     only an identically-globbing staged copy can. Simulates the exact
@@ -358,7 +358,7 @@ def case_the_scanner_catches_a_planted_missing_input():
 
 @case
 def case_the_scanner_catches_single_quoted_references_too():
-    """Codex review, issue #33, pass 1: Python allows either
+    """Issue #33: Python allows either
     quote style, and an earlier version of the scanner only recognized
     double-quoted literals -- a future generator written with single quotes
     (ROOT / 'private' / '1-raw-data' / 'new.csv') would have gone completely
@@ -2206,7 +2206,7 @@ def _throwaway_worktree(td, wt_name, name="odd-path-repo"):
 
 @case
 def case_accepts_a_registered_worktree_whose_path_the_line_parser_cannot_read():
-    """Codex review, issue #184: the register parse was line-based, so a
+    """Issue #184: the register parse was line-based, so a
     registered worktree whose path the porcelain listing cannot express on one
     line would be WRONGLY REFUSED -- a guard failing on correct input, which is
     the failure mode that gets guards disabled rather than fixed.
@@ -2793,7 +2793,7 @@ def case_refuses_a_hard_linked_output_file_the_copies_would_write_through():
 
 
 # --------------------------------------------------------------------------
-# issue #184, Codex review: a SPECIAL FILE at an output path defeats BOTH guards
+# Issue #184: a SPECIAL FILE at an output path defeats BOTH guards
 # above at once. It is not a symbolic link, so `[ -L ]` says no; it is not a
 # regular file, so `find -type f -links +1` never looks at it. `cp` then opens
 # it -- and on a FIFO that open blocks until some process reads, so the run
@@ -4107,7 +4107,7 @@ def case_a_refusal_after_creating_a_managed_directory_removes_and_names_it():
 
 @case
 def case_has_gas_is_read_with_real_yaml_semantics_not_text_scanning():
-    """Codex review, issue #33, pass 3: an earlier version grepped the
+    """Issue #33: an earlier version grepped the
     household.yaml text for the first line containing "has_gas:" and
     string-compared it to the literal "true" -- which an unrelated EARLIER
     comment mentioning "has_gas:" would have matched instead of the real
@@ -4576,7 +4576,7 @@ def case_real_archive_stage_script_produces_every_required_path():
             # household (parse_bills.py's own invariant); the script's own
             # conditional mirrors that, so this check must too, or it would
             # falsely fail on a genuinely supported has_gas:false checkout
-            # (Codex review, issue #33, pass 1).
+            # (issue #33).
             source_has_gas_bills = (src / "private" / "1-raw-data" / "gas-bills").is_dir()
             missing = []
             for name in referenced:

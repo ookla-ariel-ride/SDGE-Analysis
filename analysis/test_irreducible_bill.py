@@ -529,7 +529,7 @@ def case_package_floor_fractions_are_consistent():
     assert len(strict) == 1, \
         f"strictly_irreducible_usd differs across packages {strict} -- a per-day " \
         "fixed charge must not depend on usage"
-    # On this real corpus HIGH has the smallest projected bill of the three,
+    # On this real corpus HIGH has the smallest modeled balance of the three,
     # and its combined_usd is close to LOW/MID's, so it comes out with the
     # largest fraction -- observed on this data, not guaranteed by
     # construction now that the numerators differ too.
@@ -541,7 +541,7 @@ def case_package_floor_fractions_are_consistent():
            f"{pf['LOW']['non_bypassable_fraction_of_projected_bill']*100:.1f}% / MID "
            f"{pf['MID']['non_bypassable_fraction_of_projected_bill']*100:.1f}% / HIGH "
            f"{pf['HIGH']['non_bypassable_fraction_of_projected_bill']*100:.1f}% "
-           "of each package's projected bill -- non-bypassable varies by package, "
+           "of each package's modeled balance before settlement -- non-bypassable varies by package, "
            "the strict floor does not")
 
 
@@ -688,18 +688,45 @@ def case_strictly_irreducible_usd_is_identical_across_packages_on_real_data():
 
 
 @case
-def case_low_package_gross_imports_equal_baseline_exactly():
+def case_low_package_load_total_equals_baseline_exactly():
     """Finding 1's directional proof #1: the EV-shift-only package (LOW) can
-    only move WHEN energy is drawn, never the annual total -- gross imports
-    must come back EXACTLY equal to the baseline (not merely close), since
-    behavior_rebuild's own _conserve() guard already refuses a shift that
-    drops or invents energy."""
+    only move WHEN energy is drawn, never the annual total. The shifted load
+    series must sum EXACTLY to the baseline (behavior_rebuild's own
+    _conserve() guard already refuses a shift that drops or invents energy).
+    LOW's gross IMPORT is that total minus the shifted kWh met by the export
+    recorded in the destination interval, which the reference below works out
+    with its own arithmetic from the load series."""
     _require_corpus()
+    import numpy as np                        # lazy: only this case needs it
+    import behavior_rebuild as br             # lazy, per the module note above
+    import battery_dispatch_policies as bdp   # lazy, same reason
     gross = irr.compute_package_gross_imports()
-    assert gross["LOW"]["gross_kwh"] == gross["baseline_gross_kwh"], gross
-    return (f"LOW gross imports ({gross['LOW']['gross_kwh']} kWh) exactly equal "
-           f"the baseline ({gross['baseline_gross_kwh']} kWh) -- the EV shift "
-           "moves timing only")
+    real_csv = br.CSV
+    br.CSV = str(irr._raw_interval_csv())
+    try:
+        d = br.load()
+    finally:
+        br.CSV = real_csv
+    imp0 = d.Consumption.values.astype(float)
+    gen0 = d.Generation.values.astype(float)
+    load, _moved, _scen = bdp.free_fix_shift(d, imp0)
+    assert abs(float(load.sum()) - float(imp0.sum())) < 1e-6, (load.sum(), imp0.sum())
+    added = np.clip(load - imp0, 0.0, None)
+    met = np.minimum(added, gen0)
+    assert float(met.sum()) > 1.0, (
+        "no shifted load meets recorded export on this archive", float(met.sum()))
+    assert gross["LOW"]["kwh_met_by_export"] == round(float(met.sum()), 1), (
+        gross["LOW"], float(met.sum()))
+    assert gross["LOW"]["gross_kwh"] == round(float((load - met).sum()), 1), (
+        gross["LOW"], float((load - met).sum()))
+    assert gross["LOW"]["gross_kwh"] < gross["baseline_gross_kwh"], gross["LOW"]
+    assert gross["baseline_gross_kwh"] == round(float(load.sum()), 1), gross
+    # the positive interval net is the same on the routed and the paired reading
+    assert gross["LOW"]["nbc_kwh"] == round(float(irr.R.nbc_kwh(load, gen0).sum()), 6), (
+        gross["LOW"], float(irr.R.nbc_kwh(load, gen0).sum()))
+    return (f"the shifted load sums to the baseline ({gross['baseline_gross_kwh']} kWh); "
+            f"{gross['LOW']['kwh_met_by_export']} kWh of it meets recorded export, so "
+            f"LOW gross imports are {gross['LOW']['gross_kwh']} kWh")
 
 
 @case
@@ -853,6 +880,7 @@ def case_low_conservation_guard_fires_on_a_poisoned_shift():
     missing 100 kWh and prove the guard fires rather than silently
     publishing a wrong LOW figure."""
     _require_corpus()
+    import numpy as np             # lazy: only this case needs it
     import behavior_rebuild as br  # lazy: only safe once the corpus guard above has passed
 
     real_shift_ev = br.shift_ev
@@ -860,7 +888,12 @@ def case_low_conservation_guard_fires_on_a_poisoned_shift():
     def poisoned(d, ev, sessions, mask, sop_idx, sop_ts):
         imp, moved = real_shift_ev(d, ev, sessions, mask, sop_idx, sop_ts)
         imp = imp.copy()
-        imp[0] -= 100.0  # silently drop 100 kWh -- must be caught
+        # silently drop 100 kWh -- must be caught. 1 kWh comes out of each of
+        # the 100 largest intervals, so no interval goes negative and the only
+        # guard left to fire is the annual-total one under test.
+        top = np.argsort(imp)[-100:]
+        assert imp[top].min() > 1.0, imp[top].min()
+        imp[top] -= 1.0
         return imp, moved
 
     # Patch the shared behavior_rebuild module object directly (not via an
@@ -873,7 +906,7 @@ def case_low_conservation_guard_fires_on_a_poisoned_shift():
         try:
             irr.compute_package_gross_imports()
         except SystemExit as e:
-            assert "shift_ev" in str(e) or "differ from the baseline" in str(e)
+            assert "differ from the baseline" in str(e), str(e)
         else:
             raise AssertionError("expected SystemExit on a broken LOW conservation")
     finally:
@@ -937,12 +970,20 @@ def case_low_package_free_fix_follows_the_has_ev_flag():
         # fraction is a literal here so the reference does not simply follow
         # whatever the generator decides scenario c means; the assertion below
         # pins the two together.
-        imp_c, moved_c = br.shift_house(d, imp0, ev, 0.25,
-                                        sop_idx, sop_ts, float(np.max(imp0)))
+        # The cap is on the interval's whole import, so the existing import
+        # is what the shift finds already counted against it.
+        load_c, moved_c = br.shift_house(d, imp0, ev, 0.25,
+                                         sop_idx, sop_ts, float(np.max(imp0)),
+                                         occupied=imp0)
+        # the two meter channels after the shift, written out here: load the
+        # shift adds to an interval is met by the export recorded there first
+        added_c = np.clip(load_c - imp0, 0.0, None)
+        met_c = np.minimum(added_c, gen0)
+        imp_c, exp_c = load_c - met_c, gen0 - met_c
         ref_mid_imp, _, ref_mid_served, _ = bdp.run_batt(
-            d, imp_c, gen0, 13.5, bdp.PUBLISHED_POLICY, charge_kw=bdp.CHARGE_KW)
+            d, imp_c, exp_c, 13.5, bdp.PUBLISHED_POLICY, charge_kw=bdp.CHARGE_KW)
         ref_high_imp, _, ref_high_served, _ = bdp.run_batt(
-            d, imp_c, gen0, 27.0, bdp.PUBLISHED_POLICY,
+            d, imp_c, exp_c, 27.0, bdp.PUBLISHED_POLICY,
             charge_kw=bdp.CHARGE_KW_WITH_EXPANSION)
         # what MID would have been with NO free fix at all -- the figure the
         # unconditional-shift_ev defect actually produced here
@@ -964,8 +1005,15 @@ def case_low_package_free_fix_follows_the_has_ev_flag():
     assert gross["kwh_moved_free_fix"] > 0, (
         "the no-EV free fix moved nothing, so this case could not tell a "
         "working shift from the unconditional-shift_ev defect", gross)
-    # LOW still conserves energy exactly -- true of scenario c as well
-    assert gross["LOW"]["gross_kwh"] == gross["baseline_gross_kwh"], gross
+    # LOW still conserves energy exactly -- true of scenario c as well: its
+    # gross import is the baseline's minus the shifted kWh met by export
+    assert gross["LOW"]["kwh_met_by_export"] == round(float(met_c.sum()), 1), (
+        gross["LOW"], float(met_c.sum()))
+    assert gross["LOW"]["gross_kwh"] == round(float(imp_c.sum()), 1), (
+        gross["LOW"], float(imp_c.sum()))
+    assert abs(float(imp_c.sum()) + float(met_c.sum())
+               - gross["baseline_gross_kwh"]) < 0.05, (
+        float(imp_c.sum()), float(met_c.sum()), gross["baseline_gross_kwh"])
     # the arithmetic: MID and HIGH dispatched the SHIFTED year
     assert gross["MID"]["gross_kwh"] == round(float(ref_mid_imp.sum()), 1), (
         gross["MID"], round(float(ref_mid_imp.sum()), 1))
@@ -984,10 +1032,146 @@ def case_low_package_free_fix_follows_the_has_ev_flag():
             f"household (flag true) runs behavior scenario a "
             f"({gross_ev['kwh_moved_free_fix']} kWh); with the flag forced "
             f"false it runs behavior scenario c ({gross['kwh_moved_free_fix']} "
-            f"kWh), LOW still equals the baseline exactly, and MID/HIGH match "
+            f"kWh), LOW plus the kWh met by export still equals the baseline, "
+            f"and MID/HIGH match "
             f"an independent scenario-c transcription ({gross['MID']['kwh_served']} "
             f"/ {gross['HIGH']['kwh_served']} kWh served) rather than the "
             f"unshifted dispatch ({round(unshifted_served, 1)} kWh)")
+
+
+def _hand_built_meter(n_days):
+    """n_days of January weekdays from Mon 2026-01-05 with the columns
+    behavior_rebuild.load() returns, no load and no export anywhere."""
+    import pandas as pd                       # lazy: only these cases need it
+    d = pd.DataFrame({"dt": pd.date_range("2026-01-05", periods=96 * n_days,
+                                          freq="15min")})
+    d["hour"] = d.dt.dt.hour + d.dt.dt.minute / 60
+    d["wkend"] = d.dt.dt.date.map(irr.R.off_peak_day)
+    d["p"] = [irr.R.period_at(ts) for ts in d.dt]
+    d["seas"] = "W"
+    d["ym"] = d.dt.dt.to_period("M")
+    d["Consumption"] = 0.0
+    d["Generation"] = 0.0
+    return d
+
+
+def _gross_imports_on(d):
+    """compute_package_gross_imports() on a hand-built meter frame, for a
+    household with no EV (the house shift needs no charger signature)."""
+    import behavior_rebuild as br             # lazy, per the module note above
+    real = (br.load, irr._raw_interval_csv)
+    br.load = lambda: d.copy()
+    irr._raw_interval_csv = lambda: "not read: br.load is replaced"
+    try:
+        return _with_ev_flag(False, irr.compute_package_gross_imports)
+    finally:
+        br.load, irr._raw_interval_csv = real
+
+
+@case
+def case_low_gross_import_is_the_baseline_minus_the_shifted_load_met_by_export():
+    """Three January weekdays, no charger. The cap is the largest 15-minute
+    import, 3.0 kWh.
+      Mon 18:00..18:45 (72..75): 3.0 kWh of import each. Tue 00:00 (96):
+      1.0 kWh of recorded export, no import.
+    25% of 4 x 3.0 = 3.0 kWh moves, all of it to Tue 00:00. 1.0 kWh of it is
+    met by the recorded export; 2.0 kWh is import.
+      baseline gross import 12.0; positive interval net 12.0
+      LOW gross import 4 x 2.25 + 2.0 = 11.0 = 12.0 - 1.0 met by export
+      LOW positive interval net 4 x 2.25 + 2.0 = 11.0
+    The paired reading (3.0 kWh of import at Tue 00:00 beside 1.0 kWh of
+    export) has gross import 12.0 and the same positive interval net,
+    4 x 2.25 + (3.0 - 1.0) = 11.0: the net does not depend on the routing,
+    the gross import does."""
+    _require_corpus()
+    d = _hand_built_meter(3)
+    for i in (72, 73, 74, 75):
+        d.loc[i, "Consumption"] = 3.0
+    d.loc[96, "Generation"] = 1.0
+    assert d.p.values[72] == "on" and d.p.values[96] == "sop"
+    gross = _gross_imports_on(d)
+    assert gross["free_fix_scenario"] == "c", gross["free_fix_scenario"]
+    assert gross["kwh_moved_free_fix"] == 3.0, gross["kwh_moved_free_fix"]
+    assert gross["baseline_gross_kwh"] == 12.0, gross["baseline_gross_kwh"]
+    assert gross["baseline_nbc_kwh"] == 12.0, gross["baseline_nbc_kwh"]
+    assert gross["LOW"] == {"gross_kwh": 11.0, "nbc_kwh": 11.0,
+                            "kwh_met_by_export": 1.0}, gross["LOW"]
+    # the paired reading's positive interval net, by hand: 4 x 2.25 + (3.0 - 1.0)
+    assert 4 * 2.25 + (3.0 - 1.0) == gross["LOW"]["nbc_kwh"]
+    return ("3.0 kWh of shifted load lands on 1.0 kWh of recorded export: LOW "
+            "gross import is 11.0 kWh against a 12.0 kWh baseline, and the "
+            "positive interval net is 11.0 kWh on the routed and the paired reading")
+
+
+@case
+def case_mid_and_high_dispatch_on_the_routed_channels():
+    """Fourteen January weekdays, no charger: 0.5 kWh of import per interval,
+    0.75 kWh on-peak, and 0.05 kWh of recorded export in every interval from
+    00:00 to 05:45. The house shift places its load from midnight, on that
+    export. MID and HIGH must equal the published dispatch on the routed
+    channels (the reference routes them with its own arithmetic) and must
+    differ from the dispatch on the paired reading, where the 0.05 kWh still
+    shows as export beside the shifted load."""
+    _require_corpus()
+    import numpy as np                        # lazy: only this case needs it
+    import behavior_rebuild as br             # lazy, per the module note above
+    import battery_dispatch_policies as bdp   # lazy, same reason
+
+    d = _hand_built_meter(14)
+    d["Consumption"] = 0.5
+    d.loc[d.p.values == "on", "Consumption"] = 0.75
+    night = (d.p.values == "sop") & (d.hour.values < 6)
+    assert int(night.sum()) == 14 * 24, int(night.sum())
+    d.loc[night, "Generation"] = 0.05
+    # 14 days x (96 x 0.5 + 20 on-peak intervals x 0.25 more) = 742.0 kWh
+    assert abs(float(d.Consumption.sum()) - 742.0) < 1e-9
+
+    gross = _gross_imports_on(d)
+
+    def _reference():
+        imp0 = d.Consumption.values.astype(float)
+        exp0 = d.Generation.values.astype(float)
+        sop_idx, sop_ts = br.build_sop_index(d)
+        load, moved = br.shift_house(d, imp0, np.zeros(len(d)), 0.25, sop_idx,
+                                     sop_ts, float(imp0.max()), occupied=imp0)
+        added = np.clip(load - imp0, 0.0, None)
+        met = np.minimum(added, exp0)
+        out = {"moved": float(moved), "met": float(met.sum())}
+        for name, (imp, exp) in (("routed", (load - met, exp0 - met)),
+                                 ("paired", (load, exp0))):
+            mid = bdp.run_batt(d, imp, exp, 13.5, bdp.PUBLISHED_POLICY,
+                               charge_kw=bdp.CHARGE_KW)
+            high = bdp.run_batt(d, imp, exp, 27.0, bdp.PUBLISHED_POLICY,
+                                charge_kw=bdp.CHARGE_KW_WITH_EXPANSION)
+            out[name] = {"mid_gross": float(mid[0].sum()), "mid_served": float(mid[2]),
+                         "high_gross": float(high[0].sum()), "high_served": float(high[2]),
+                         "low_nbc": float(irr.R.nbc_kwh(imp, exp).sum())}
+        return out
+
+    ref = _with_ev_flag(False, _reference)
+    routed, paired = ref["routed"], ref["paired"]
+    # 14 days x 20 on-peak intervals x 0.75 kWh x 25% = 52.5 kWh moved
+    assert abs(ref["moved"] - 52.5) < 1e-9, ref["moved"]
+    assert gross["kwh_moved_free_fix"] == 52.5, gross["kwh_moved_free_fix"]
+    assert ref["met"] > 1.0, ref["met"]
+    assert gross["baseline_gross_kwh"] == 742.0, gross["baseline_gross_kwh"]
+    assert gross["LOW"]["gross_kwh"] == round(742.0 - ref["met"], 1), (gross["LOW"], ref)
+    for key in ("mid_gross", "mid_served", "high_gross", "high_served"):
+        assert abs(routed[key] - paired[key]) > 1.0, (
+            "the routed and paired readings agree on this figure, so the case "
+            "cannot tell them apart", key, routed[key], paired[key])
+    for name, pre in (("MID", "mid"), ("HIGH", "high")):
+        assert gross[name]["gross_kwh"] == round(routed[pre + "_gross"], 1), (
+            name, gross[name], routed)
+        assert gross[name]["kwh_served"] == round(routed[pre + "_served"], 1), (
+            name, gross[name], routed)
+    # the positive interval net after the fix is the same on both readings
+    assert abs(routed["low_nbc"] - paired["low_nbc"]) < 1e-9, (routed, paired)
+    assert gross["LOW"]["nbc_kwh"] == round(routed["low_nbc"], 6), (gross["LOW"], routed)
+    return (f"{ref['met']:.2f} kWh of shifted load meets recorded export; MID and "
+            f"HIGH equal the routed dispatch ({gross['MID']['gross_kwh']} / "
+            f"{gross['HIGH']['gross_kwh']} kWh gross import) and not the paired "
+            f"reading ({paired['mid_gross']:.1f} / {paired['high_gross']:.1f} kWh)")
 
 
 @case
@@ -1042,8 +1226,8 @@ def case_minimum_bill_provision_never_triggered_in_this_data():
         "expected every period in the window to show a positive (net-import) net_kwh"
     assert mb["any_period_net_generator_in_window"] is False
     # Finding 2 (fourth adversarial review): the annual trigger is now
-    # evaluated per true-up year, not per SUMMARY_STATEMENTS_ELEC's rolling
-    # billing window -- these assertions are on the true-up-year figure.
+    # evaluated per true-up year, not per SUMMARY_STATEMENTS_ELEC's fixed
+    # bill audit -- these assertions are on the true-up-year figure.
     assert mb["annual_trigger_basis"] == "complete_true_up_cycle", mb["annual_trigger_basis"]
     assert mb["annual_trigger_limitation"] is None
     assert mb["annual_trigger_true_up_date"] == "2025-12-26"
@@ -1064,7 +1248,7 @@ def case_minimum_bill_provision_never_triggered_in_this_data():
     assert mb["most_recent_true_up_year"] == mb["annual_trigger_years"][0]
     assert mb["most_recent_true_up_year"]["annual_net_kwh_sum"] == mb["annual_net_kwh_sum"]
     assert mb["most_recent_true_up_year"]["annual_net_generator"] == mb["annual_net_generator"]
-    return (f"{len(window_periods)} rolling-window periods checked, all net_kwh > 0; "
+    return (f"{len(window_periods)} fixed-audit periods checked, all net_kwh > 0; "
            f"the complete true-up year (2025-12-26) sums to "
            f"{mb['annual_net_kwh_sum']} kWh > 0 -- the provision's own annual "
            "trigger condition never held in this data")
@@ -1076,7 +1260,7 @@ def case_minimum_bill_annual_trigger_is_the_sum_not_any_single_month():
     year -- one net-negative period, several larger net-positive periods,
     annual sum still positive -- must report annual_net_generator False even
     though a month-level any() check would say True for that one period. This
-    is exactly the scenario Codex identified as silently mishandled by the
+    is exactly the scenario silently mishandled by the
     retired ever_net_generator_in_window == any(...) logic.
 
     Uses group_periods_by_true_up_year() directly with a synthetic
@@ -1136,7 +1320,7 @@ def case_true_up_years_group_by_printed_true_up_date():
     assert tuy["2025-12-26"]["coverage_end"] == "2025-12-26"
     assert tuy["2026-12-28"]["complete_true_up_cycle"] is False, \
         "2026-12-28 has not been reached yet in this corpus -- still accruing"
-    # The rolling SUMMARY_STATEMENTS_ELEC window straddles the two most
+    # The fixed SUMMARY_STATEMENTS_ELEC audit straddles the two most
     # recent groups -- neither is wholly inside it nor wholly outside it.
     window = set(irr.SUMMARY_STATEMENTS_ELEC)
     straddled = [tud for tud, g in tuy.items()
@@ -1148,15 +1332,15 @@ def case_true_up_years_group_by_printed_true_up_date():
     return (f"true-up years found: {sorted(tuy)}; 2025-12-26 is the one COMPLETE "
            f"cycle ({tuy['2025-12-26']['total_days']} days, "
            f"{tuy['2025-12-26']['period_count']} periods), straddled (not "
-           "contained) by the SUMMARY_STATEMENTS_ELEC rolling window")
+           "contained) by the SUMMARY_STATEMENTS_ELEC fixed bill audit")
 
 
 @case
 def case_true_up_year_annual_sum_differs_from_naive_window_sum():
     """Finding 2's actual consequence, on the real corpus: the per-true-up-
     year annual sum (12124 kWh, the complete 2025-12-26 cycle) must differ
-    from the naive sum over parse_bills.SUMMARY_STATEMENTS_ELEC's rolling
-    window (13102 kWh, mixing 6 periods of true-up year 2025-12-26 with 6
+    from the naive sum over parse_bills.SUMMARY_STATEMENTS_ELEC's fixed
+    audit (13102 kWh, mixing 6 periods of true-up year 2025-12-26 with 6
     of the still-accruing 2026-12-28) -- proving the fix is not a no-op
     that happens to reproduce the old (wrong) window-based figure."""
     _require_corpus()
@@ -1580,7 +1764,7 @@ def case_build_stops_on_a_cca_period_with_a_generation_credit_mismatch():
 
 @case
 def case_build_stops_on_an_unconfirmed_nbc_gross_check():
-    """Finding 2's second half (Codex's addition): if build_nbc_gross_check()
+    """If build_nbc_gross_check()
     ever comes back NOT CONFIRMED, build()/main() must refuse rather than
     publish an artifact whose NBC-on-gross proof did not check out."""
     _require_corpus()
@@ -1804,6 +1988,251 @@ def case_package_nbc_uses_separate_positive_interval_quantity():
     assert out['HIGH']['non_bypassable_usd'] == 336.
     assert all(row['gross_import_kwh'] == 20000. for row in out.values())
     return 'NBC changes independently of conserved gross-import totals'
+
+
+@case
+def case_package_denominator_is_labeled_a_balance_before_settlement():
+    """The package totals and the baseline total that the fractions divide by
+    are modeled signed annual balances before settlement. No string may call
+    one a projected, modeled, annual or monthly bill, and the actual billed
+    total stays labeled actual. The label must agree with the label that
+    data/package_results.json carries for the same quantity."""
+    import re as _re
+    texts = {"QUANTITY_LABEL": irr.QUANTITY_LABEL, "CAVEAT": irr.CAVEAT_TEMPLATE}
+    if irr.OUT.exists():
+        doc = json.loads(irr.OUT.read_text())
+        assert doc["quantity_label"] == irr.QUANTITY_LABEL, (
+            "committed quantity_label differs from the generator's")
+        texts["artifact caveat"] = doc["caveat"]
+        texts["artifact baseline method"] = doc["baseline_floor"]["method"]
+        for name, row in doc["package_floor_fractions"].items():
+            for key, value in row.items():
+                if isinstance(value, str):
+                    texts[f"artifact {name}.{key}"] = value
+    label = " ".join(irr.QUANTITY_LABEL.split())
+    for phrase in ("modeled signed annual balance before settlement",
+                   "not a payable bill",
+                   "settled amount is not determined",
+                   "total_current_charges_usd is ACTUAL"):
+        assert phrase in label, f"quantity_label: missing {phrase!r}"
+    pkg = json.loads(irr.PACKAGE_JSON.read_text())
+    assert "modeled signed annual balance before settlement" in pkg["quantity_label"], (
+        "data/package_results.json no longer labels the quantity this way")
+    # A bill label on the modeled quantity. Key names that readers depend on
+    # (projected_bill_current_rates_yr, *_fraction_of_projected_bill) are
+    # identifiers, so the pattern matches words, not identifiers.
+    bill_label = _re.compile(
+        r"(?<![\w_])(?:projected|modeled|monthly)\s+(?:annual\s+)?bills?(?![\w_])",
+        _re.I)
+    for where, text in texts.items():
+        flat = " ".join(text.split())
+        flat = flat.replace("not a payable bill, a projected bill or a monthly bill", "")
+        hit = bill_label.search(flat)
+        assert not hit, f"{where}: {hit.group(0)!r} labels a modeled balance as a bill"
+    for bad in ("a fully CURRENT-rate projected bill", "the modeled bill",
+                "a projected annual bill", "its monthly bill"):
+        assert bill_label.search(bad), f"guard misses {bad!r}"
+    assert not bill_label.search("projected_bill_current_rates_yr")
+    return f"{len(texts)} strings label the denominator as a balance before settlement"
+
+
+@case
+def case_caveat_names_the_fixed_audits_own_service_dates():
+    """The caveat describes twelve_month_floor's window by the service dates of
+    the periods that the floor sums, and never as the latest statements.
+
+    Expected dates are derived here, separately from the generator: the first
+    start and last end among the printed period labels on the
+    SUMMARY_STATEMENTS_ELEC statements in data/bill_periods_electric.csv. The
+    committed caveat must carry exactly those, and they must equal the audit
+    window that data/reprice_by_vintage.json and data/behavior_rebuild.json
+    record for the same 13 periods. A synthetic audit with other dates must
+    produce those dates, and an audit whose periods leave a gap must stop."""
+    window = set(irr.SUMMARY_STATEMENTS_ELEC)
+    with irr.PERIODS_CSV.open(newline="") as fh:
+        labels = [r["period"] for r in csv.DictReader(fh)
+                  if r["statement_date"] in window]
+    bounds = [tuple(dt.datetime.strptime(x.strip(), "%m/%d/%y").date()
+                    for x in label.split(" - ")) for label in labels]
+    start, end = min(a for a, _ in bounds), max(b for _, b in bounds)
+    assert sum((b - a).days + 1 for a, b in bounds) == (end - start).days + 1, (
+        "the audit's periods do not tile its first-to-last date range")
+    assert irr.audit_service_window(irr.load_periods()) == (start, end)
+    needle = (f"the fixed bill audit's 12 months of statements, service "
+              f"{start.isoformat()} through {end.isoformat()}:")
+    doc = json.loads(irr.OUT.read_text())
+    generated = irr.caveat_text(start, end, doc["twelve_month_floor"])
+    assert needle in generated, generated
+    assert "{" not in generated and "}" not in generated, "unfilled placeholder"
+    stale = re.compile(r"most recent|latest|last 12|past year", re.I)
+    assert not stale.search(generated), stale.search(generated).group(0)
+    assert doc["caveat"] == generated, "committed caveat differs from the generator's"
+    floor = doc["twelve_month_floor"]
+    assert floor["window_period_count"] == len(bounds), floor["window_period_count"]
+    assert floor["window_statements"] == sorted(window)
+    # the same audit, as two other artifacts record it
+    reprice = json.loads((ROOT / "data" / "reprice_by_vintage.json").read_text())
+    assert reprice["meta"]["bill_window"] == [start.isoformat(), end.isoformat()], (
+        reprice["meta"]["bill_window"])
+    assert round(reprice["actual_total_sum"], 2) == floor["total_current_charges_usd"]
+    billed = json.loads((ROOT / "data" / "behavior_rebuild.json").read_text())[
+        "baseline"]["actual_billed_window"]
+    assert (billed["start"], billed["end"]) == (start.isoformat(), end.isoformat()), billed
+
+    # synthetic audits: invented statements and dates
+    real_window = irr.SUMMARY_STATEMENTS_ELEC
+    rows = [{"statement_date": "2099-01-31", "period": "12/30/98 - 1/28/99"},
+            {"statement_date": "2099-02-28", "period": "1/29/99 - 2/26/99"},
+            {"statement_date": "2099-03-31", "period": "2/27/99 - 3/29/99"}]
+    try:
+        irr.SUMMARY_STATEMENTS_ELEC = ["2099-01-31", "2099-02-28"]
+        got = irr.audit_service_window(rows)
+        assert got == (dt.date(2098, 12, 30), dt.date(2099, 2, 26)), got
+        text = irr.caveat_text(*got, {
+            "strictly_irreducible_monthly_service_fee_usd": 1234.5,
+            "periods_on_monthly_service_fee": ["a"],
+            "strictly_irreducible_base_services_charge_usd": 67.89,
+            "periods_on_base_services_charge": ["b", "c"]})
+        assert ("$1,234.50 of the flat Monthly Service Fee in 1 periods plus $67.89 "
+                "of the per-day Base Services Charge") in text, text
+        assert "service 2098-12-30 through 2099-02-26:" in text, text
+        assert start.isoformat() not in text and end.isoformat() not in text
+        irr.SUMMARY_STATEMENTS_ELEC = ["2099-01-31", "2099-03-31"]
+        try:
+            irr.audit_service_window(rows)
+        except SystemExit as exc:
+            assert "not contiguous" in str(exc), exc
+        else:
+            raise AssertionError("an audit with a 29-day gap was given a date range")
+        irr.SUMMARY_STATEMENTS_ELEC = ["2098-06-30"]
+        try:
+            irr.audit_service_window(rows)
+        except SystemExit as exc:
+            assert "window is empty" in str(exc), exc
+        else:
+            raise AssertionError("an audit with no periods was given a date range")
+    finally:
+        irr.SUMMARY_STATEMENTS_ELEC = real_window
+    return (f"caveat carries the audit's own service dates, {start} through {end} "
+            f"({len(bounds)} periods), and never calls the audit the latest statements")
+
+
+@case
+def case_audit_floor_names_both_fixed_charges_and_is_never_called_rolling():
+    """The audit floor is the fixed charges actually billed: the flat Monthly
+    Service Fee on some periods and the per-day Base Services Charge on the
+    rest. The artifact publishes each component and the caveat states both.
+
+    Expected amounts are derived here from data/bill_periods_electric.csv's
+    monthly_service_fee and base_services_charge columns, which the generator's
+    floor does not read (it sums fixed_charge_usd by fixed_charge_kind). The
+    audit is a pinned statement list, so no string in the artifact may call it
+    rolling, and the caveat must not give the per-day charge alone as the
+    audit floor."""
+    window = set(irr.SUMMARY_STATEMENTS_ELEC)
+    with irr.PERIODS_CSV.open(newline="") as fh:
+        rows = [r for r in csv.DictReader(fh) if r["statement_date"] in window]
+    fee_rows = [r for r in rows if r["monthly_service_fee"].strip()]
+    bsc_rows = [r for r in rows if r["base_services_charge"].strip()]
+    assert fee_rows and bsc_rows, "this audit no longer holds both fixed charges"
+    assert len(fee_rows) + len(bsc_rows) == len(rows) and not any(
+        r["monthly_service_fee"].strip() and r["base_services_charge"].strip()
+        for r in rows), "a period carries both fixed charges or neither"
+    fee = round(sum(float(r["monthly_service_fee"]) for r in fee_rows), 2)
+    bsc = round(sum(float(r["base_services_charge"]) for r in bsc_rows), 2)
+    total = round(sum(float(r["fixed_charge_total"]) for r in rows), 2)
+    assert round(fee + bsc, 2) == total, (fee, bsc, total)
+    # every Monthly Service Fee period ends before every Base Services period
+    ends = lambda rs: [dt.datetime.strptime(r["period"].split(" - ")[1].strip(),
+                                            "%m/%d/%y").date() for r in rs]
+    assert max(ends(fee_rows)) < min(ends(bsc_rows))
+
+    doc = json.loads(irr.OUT.read_text())
+    floor = doc["twelve_month_floor"]
+    assert floor["strictly_irreducible_monthly_service_fee_usd"] == fee, (
+        floor["strictly_irreducible_monthly_service_fee_usd"], fee)
+    assert floor["strictly_irreducible_base_services_charge_usd"] == bsc, (
+        floor["strictly_irreducible_base_services_charge_usd"], bsc)
+    assert floor["strictly_irreducible_usd"] == total, (floor["strictly_irreducible_usd"], total)
+    assert len(floor["periods_on_monthly_service_fee"]) == len(fee_rows)
+    assert len(floor["periods_on_base_services_charge"]) == len(bsc_rows)
+    sentence = (f"In twelve_month_floor it is the fixed charges actually billed over the "
+                f"fixed bill audit: ${fee:,.2f} of the flat Monthly Service Fee in "
+                f"{len(fee_rows)} periods plus ${bsc:,.2f} of the per-day Base Services "
+                f"Charge, which replaced that fee, in {len(bsc_rows)} periods.")
+    assert sentence in doc["caveat"], doc["caveat"][:900]
+    assert "the per-day fixed charge, billed no matter" not in doc["caveat"]
+
+    def leaves(node, path=""):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                assert "rolling" not in key.lower(), f"{path}/{key}"
+                yield from leaves(value, f"{path}/{key}")
+        elif isinstance(node, list):
+            for i, value in enumerate(node):
+                yield from leaves(value, f"{path}/{i}")
+        elif isinstance(node, str):
+            yield path, node
+    strings = list(leaves(doc))
+    for path, text in strings + [("CAVEAT_TEMPLATE", irr.CAVEAT_TEMPLATE)]:
+        assert "rolling" not in text.lower(), f"{path} calls a window rolling"
+    assert doc["caveat"].count("fixed bill audit") >= 4, doc["caveat"].count("fixed bill audit")
+
+    # a floor whose components do not add up to its total stops the run
+    synthetic = [dict(r) for r in doc["periods"] if r["statement_date"] in window]
+    rebuilt = irr.build_floor(synthetic)
+    assert (rebuilt["strictly_irreducible_monthly_service_fee_usd"],
+            rebuilt["strictly_irreducible_base_services_charge_usd"]) == (fee, bsc), rebuilt
+    synthetic[0]["fixed_charge_kind"] = "another_charge"
+    try:
+        irr.build_floor(synthetic)
+    except SystemExit as exc:
+        assert "does not split into" in str(exc), exc
+    else:
+        raise AssertionError("a fixed charge of a third kind was summed into the floor")
+    return (f"audit floor ${total:,.2f} = ${fee:,.2f} Monthly Service Fee ({len(fee_rows)} "
+            f"periods) + ${bsc:,.2f} Base Services Charge ({len(bsc_rows)} periods), "
+            f"derived from the bill CSV; {len(strings)} artifact strings, none says rolling")
+
+
+@case
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/irreducible_bill.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "irreducible_bill.json" for p in (here, *here.parents)
+                 if (p / "data" / "irreducible_bill.json").exists()), None)
+    assert path is not None, "data/irreducible_bill.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
 
 
 def main():

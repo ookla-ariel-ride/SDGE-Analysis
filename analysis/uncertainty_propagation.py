@@ -11,8 +11,9 @@ but it is not the uncertainty this project has actually measured: issue #4's
 tou_spread.py found the escalation TREND itself "not determined" (a structural
 break, not a trend — see data/tou_spread.json's per_period verdicts), the
 three-way production validation (data/threeway_production_validation.csv)
-shows two independent monitoring sources disagreeing on the same physical
-production by several percent, the soiling analysis (data/soiling_results.json)
+shows two production series (PVOutput and the Enphase record) whose annual
+totals differ by about 2% -- whether those two series are independently
+sensed is NOT DETERMINED (issue #321 finding 12) -- the soiling analysis (data/soiling_results.json)
 has two genuinely different rate estimates depending on which evidence window
 you trust, round-trip efficiency is a nameplate spec never independently
 measured here, and the battery-marginal base case itself is conditional on an
@@ -46,8 +47,13 @@ INPUT DISTRIBUTIONS AND THEIR EVIDENTIAL BASIS
    fade, not solar panel degradation (~0.5-1.0%/yr, a separate, already
    published figure — index.html §9 — that answers a different question and
    is deliberately NOT one of the seven inputs here).
-3. install cost         Uniform(12500, 17000) — carried forward UNCHANGED.
-   Evidential basis: quoted installer cost bound; no better evidence exists.
+3. install cost         Uniform(12500, 17000) — the same bounds as
+   deep_analyses.py's Monte Carlo. Evidential basis: an ASSUMED installed-price
+   range, not a quote for this site (no site quote exists: data/
+   package_results.json site_constraints.connection_quote_present is false).
+   It brackets the pre-quote Powerwall 3 installed-price estimate in
+   research/battery-research-notes.md (~$13,000-16,500); no committed source
+   derives the two bounds themselves.
 4. EV behavior persistence   Beta(2, 1) compliance fraction c in [0, 1],
    blending the battery_dispatch_policies.json PRE-behavior marginal saving
    (the published pw3 policy's save, the battery serving the UNSHIFTED load,
@@ -67,8 +73,8 @@ INPUT DISTRIBUTIONS AND THEIR EVIDENTIAL BASIS
    action ("do it this week"), not something this household has actually
    sustained -- an earlier draft of this docstring wrongly called it "already
    an OBSERVED, completed behavior" to justify a more confident Beta(4,1)
-   prior (mean 0.8), which overstated what evidence actually supports (Codex
-   review pass 3 finding). What IS real, if indirect, evidence: this
+   prior (mean 0.8), which overstated what evidence actually supports. What IS real, if
+   indirect, evidence: this
    household's OWN baseline (unshifted) Green Button record already shows
    most EV charging lands in favorable windows without any intervention --
    only 2,618 of ~13,100 kWh/yr of EV charging is currently mis-timed
@@ -88,8 +94,8 @@ INPUT DISTRIBUTIONS AND THEIR EVIDENTIAL BASIS
    actual, already-soiled measured production; scenario A IS "this year's
    evidence", so gen0 already reflects roughly scenario A's own loss. An
    earlier draft scaled gen0 by scenario A's or B's RAW loss fraction, which
-   subtracted scenario A's already-embedded loss a second time (Codex review
-   pass 2 finding). The distribution's low/mode of 0 represents "soiling
+   subtracted scenario A's already-embedded loss a second time. The distribution's
+   low/mode of 0 represents "soiling
    holds at roughly its current (scenario A) rate" (the observed baseline
    itself); its upper tail represents "soiling worsens further, to scenario
    B's dirtier rate" -- the report's own "split evidence" characterization,
@@ -106,8 +112,8 @@ INPUT DISTRIBUTIONS AND THEIR EVIDENTIAL BASIS
    explicitly not measured from this household's data, converted into a
    saving derate via `rte_factor()` (see CALIBRATION below).
 7. production measurement spread   Normal(mean=1.0, sd=PROD_SIGMA), a factor
-   on TRUE generation (uncertainty about which of the two meters is closer to
-   the real output). Routed through the SAME calibrated soiling slopes as
+   on TRUE generation. This is an ASSUMED SENSITIVITY, not a measured error
+   distribution (see the PROD_SIGMA paragraph below). Routed through the SAME calibrated soiling slopes as
    soiling itself -- soil_slope_loss for a measured-generation shortfall,
    soil_slope_surplus for a measured-generation surplus (issue #89; see
    CALIBRATION below and save1_of()'s own docstring) -- not applied as a
@@ -119,14 +125,24 @@ INPUT DISTRIBUTIONS AND THEIR EVIDENTIAL BASIS
    pass 2, finding 2 — an earlier draft assumed a full 1:1 response,
    overstating this lever's impact by roughly 1/soil_slope).
    PROD_SIGMA is computed AT RUNTIME from
-   data/threeway_production_validation.csv (365 days, two independent
-   monitoring sources for the same array — PVOutput and the Enphase meter):
-   the ANNUAL relative difference between the two full-year totals, not the
-   larger day-to-day relative difference, because the annual gap tracks the
-   MEAN daily gap rather than shrinking by 1/sqrt(365) — evidence the two
-   meters disagree SYSTEMATICALLY (a persistent calibration/loss-accounting
-   gap) rather than each day being an independent noisy draw that would
-   average out. Both statistics are recorded in the output for inspection.
+   data/threeway_production_validation.csv (365 days, two production series
+   for the same array — PVOutput and the Enphase record): the absolute
+   ANNUAL relative difference between the two full-year totals. Both that
+   figure and the larger day-to-day relative difference are recorded in the
+   output for inspection.
+   WHAT THAT NUMBER IS AND IS NOT (issue #321 finding 12). It is ONE observed
+   difference between two annual totals, used as the ASSUMED standard
+   deviation of a Normal factor. It is not an estimated standard deviation:
+   one difference cannot estimate one, and it bounds the true production
+   error only if the two series are independently sensed. That independence
+   is NOT DETERMINED -- nothing in this repository establishes how the
+   PVOutput series is acquired relative to the Enphase record, so the two
+   can share an instrument and a shared error would not show in their
+   difference. The third column of that CSV (`meter_derived`) settles
+   nothing here either: it is SAM load minus utility net import, an
+   arithmetic check whose own independence from the Enphase production
+   feed is also not determined (threeway_production_validation.py's module
+   docstring). This script does not read that column.
 
 ISSUE #59: TWO SCOPE QUESTIONS FROM #15'S REVIEW, RESOLVED
 -----------------------------------------------------------------------------
@@ -184,8 +200,8 @@ tool for exactly that question. Its verdict: "not determined" in BOTH
 seasons (battery.per_period.summer/winter). That is a genuine "unknown, not
 zero, not positive" finding for the spread itself, not evidence for either
 a positive OR a zero-floored distribution.
-  AN EARLIER DRAFT OF THIS SECTION GOT THIS WRONG (Codex adversarial
-  review, issue #59, first pass) — it argued per-TOU-cell ABSOLUTE-level
+  AN EARLIER DRAFT OF THIS SECTION GOT THIS WRONG (issue #59) — it argued per-TOU-cell
+  ABSOLUTE-level
   trends (on-peak delivery rates rising, individually, with CIs excluding
   zero) as evidence that keeping the 0% floor was itself evidence-backed.
   That conflates "the price level households pay in each period has risen"
@@ -334,7 +350,12 @@ REPRODUCTION OF THE LEGACY 3-INPUT MONTE CARLO AS A VERIFIED SPECIAL CASE
 `legacy_reproduction()` is a byte-for-byte reimplementation of
 deep_analyses.py's monte_carlo block: same three draws in the same order from
 a `numpy.random.default_rng(42)` instance (esc, then fade, then price), same
-per-draw year-by-year payback/NPV loop, same rounding. It takes NO other
+per-draw year-by-year payback/NPV loop, same rounding. Like that block
+(deep_analyses.py's _monte_carlo_stats), every statistic is a statistic of a
+per-draw quantity: npv10_at_4pct_median is the median of each draw's own
+ten-year net value, the same definition as npv_of() below (issue #321
+finding 9 retired the median(saving) - median(price) form in both places).
+It takes NO other
 input — the other four levers are not drawn at all (not merely fixed; the RNG
 stream is not touched by them), so the (esc, fade, price) arrays are bit-
 identical to deep_analyses.py's, and the resulting summary statistics
@@ -410,15 +431,12 @@ EV_PERSIST_A, EV_PERSIST_B = 2.0, 1.0     # Beta(2,1) shape params
 # house-load shift (scenario c) when it is false. The evidence sentence has to
 # name the fix that actually applies -- a household with no EV has no EV
 # charging that could "already land in favorable windows". Keyed by the scenario
-# key free_fix_shift() itself returns, never by a locally re-derived flag. The
-# scenario-"a" text is verbatim what this artifact already published, so this
-# household's uncertainty_results.json is unchanged.
+# key free_fix_shift() itself returns, never by a locally re-derived flag.
 _SKEW_BASIS = {
     "a": ("the mild skew toward c=1 reflects only the indirect evidence that "
           "~80% of this household's EV charging already lands in favorable "
-          "windows unshifted (Codex review pass 3 finding: an earlier draft "
-          "wrongly called this an already-observed, completed behavior to "
-          "justify a more confident prior)"),
+          "windows unshifted; the shift itself is not an observed, completed "
+          "behavior"),
     "c": ("household.has_ev is false, so the c=1 endpoint is behavior scenario "
           "c -- moving a quarter of each day's flexible on-peak house load "
           "into super-off-peak hours, not rescheduling EV charging. No "
@@ -524,12 +542,19 @@ def reconstruct_gross_production(d, imp0, gen0):
     treated export as if it WERE gross production and could never spill
     into import at all.
 
-    WHAT THE SAM 8760 FILES ACTUALLY ARE (Codex adversarial review, issue
-    #60, first pass -- an earlier draft of this function got this wrong):
+    WHAT THE SAM 8760 FILES ACTUALLY ARE (issue #60):
     _load_sam_hourly()'s own docstring says "whole-home GROSS-LOAD kWh",
     identical to threeway_production_validation.py's load_sam_hourly() --
-    this is Enphase's CT-metered whole-home CONSUMPTION series, NOT PV
-    production. The earlier draft assigned SAM's raw hourly value directly
+    the saved export is used as an hourly whole-home LOAD series, NOT PV
+    production. Its physical sensing point, its quantity definition and its
+    independence from the Enphase production feed are NOT DETERMINED: the
+    files carry one kWh column and 8,760 rows and nothing else (issue #321
+    finding 12; threeway_production_validation.py's module docstring). If
+    the export was itself built from Enphase production plus net grid flow,
+    the identity below returns that production by construction. P is
+    therefore an ARITHMETIC RECONSTRUCTION, not an independently sensed
+    production series, and its agreement with the Enphase record is an
+    arithmetic consistency check. The earlier draft assigned SAM's raw hourly value directly
     to P (production), which would have claimed ~29,866 kWh/yr of PV
     production against this repo's own validated meter_derived total of
     16,459.2 kWh/yr (TECHNICAL.md section on threeway_production_
@@ -561,9 +586,8 @@ def reconstruct_gross_production(d, imp0, gen0):
     hardcoded 4, so DST days need no special-casing or exclusion, unlike
     threeway_production_validation.py's own stricter validation use of this
     same SAM data, which excludes DST days entirely for a different,
-    higher-precision purpose). NOT a flat pv_hour/N split (Codex
-    adversarial review, issue #60, second pass -- an earlier draft's flat
-    split ignored real intra-hour shape and produced physically-impossible
+    higher-precision purpose). NOT a flat pv_hour/N split (issue #60 -- a flat
+    split ignores real intra-hour shape and produces physically-impossible
     negative loads on 407 intervals): each net-EXPORTING interval within
     the hour gets its own net export as a floor first, and only the
     remaining production is spread evenly across the hour's intervals --
@@ -574,7 +598,7 @@ def reconstruct_gross_production(d, imp0, gen0):
     D (household load) is returned for DIAGNOSTIC purposes ONLY -- a sanity
     check that P is physically plausible (D = P[i] - (gen0[i] - imp0[i])
     must never be negative; see the nonnegative-load test) -- it is NOT an
-    input to scale_production() below (Codex review, issue #60: an earlier
+    input to scale_production() below (issue #60: an earlier
     draft routed the reallocation through D and a frozen or gen_scale-
     scaled "overlap" component derived from it, which handled a
     simultaneous-import-and-export interval -- 2206 of 35040 in this
@@ -583,7 +607,7 @@ def reconstruct_gross_production(d, imp0, gen0):
     scale_production()'s own docstring for the simpler, correct model that
     replaced it).
     """
-    # Issue #60 (Codex adversarial review, third pass): the SAM 8760 export
+    # Issue #60: the SAM 8760 export
     # is a FLAT 24-hours-a-day grid indexed from Jan 1, never adjusted for
     # DST -- this repo's own established, documented fact (service_
     # headroom.py's "DST" section, threeway_production_validation.py's own
@@ -639,7 +663,7 @@ def reconstruct_gross_production(d, imp0, gen0):
             "fully cover the measured window; stage a SAM export for the "
             "missing year(s).")
 
-    # Issue #60 (Codex adversarial review, second pass): a FLAT hour_total/4
+    # Issue #60: a FLAT hour_total/4
     # split (an earlier draft of this function) does not track real
     # intra-hour production shape, and produced 407 intervals (out of
     # 35,040) with a physically-impossible NEGATIVE implied household load
@@ -688,7 +712,7 @@ def reconstruct_gross_production(d, imp0, gen0):
     # D is a DIAGNOSTIC quantity only (the household load P implies, used to
     # verify P itself is physically plausible -- see the nonnegative-load
     # test) -- scale_production() below no longer computes anything from it
-    # (Codex review, issue #60: see scale_production()'s own docstring for
+    # (issue #60: see scale_production()'s own docstring for
     # why D/overlap turned out to be the wrong abstraction for the actual
     # reallocation math).
     D = P - net
@@ -698,7 +722,7 @@ def reconstruct_gross_production(d, imp0, gen0):
 def scale_production(P, gen0, gen_scale, imp_base=None):
     """(import_delta, new_export) at a scaled gross production P*gen_scale.
 
-    THE MODEL (Codex review, issue #60 -- this replaced a D/overlap-based
+    THE MODEL (issue #60 -- this replaced a D/overlap-based
     formula that handled a simultaneous-import-and-export interval (2,206
     of 35,040 in this household's real data) inconsistently: an earlier
     version scaled the "overlap" component down WITH gen_scale, which
@@ -719,25 +743,39 @@ def scale_production(P, gen0, gen_scale, imp_base=None):
     (never negative for a loss, gen_scale <= 1) -- the property the
     D/overlap formula's overlap-scaling violated.
 
-    gen0 -- the REAL measured export -- is used directly rather than a
-    scenario-specific reconstruction: gen0 is already treated as
-    independent of which imp_base scenario (real vs. EV-shifted) is under
-    test everywhere else in this module (the SAME gen0 feeds both
-    marginal(imp0) and marginal(imp_sh) calls), so import_delta -- built
-    only from P and gen0, never from imp_base -- is consistent with that
-    existing convention by construction, not a new assumption: EV-shifting
-    moves WHEN import happens, not the household's solar export, so a
-    production-driven adjustment has no reason to depend on it either.
+    `gen0` is the export channel of the scenario under test, and
+    `imp_base` its import channel: the meter's recorded pair for the
+    unshifted year, or the pair battery_dispatch_policies.
+    free_fix_channels() returns for the year after the free behavior fix.
+    That function routes load the fix adds to an interval through the
+    export recorded there before it raises import, so the post-fix export
+    is lower than the recorded one wherever shifted load meets surplus.
+
+    ORDER OF THE TWO ADJUSTMENTS. The caller routes the shifted load
+    first and scales production second. The other order (scale the
+    recorded pair, then route the shifted load through the scaled export)
+    gives the same two channels, because both steps apply one rule inside
+    an interval: surplus meets load before either crosses the meter. For a
+    loss, both orders leave export = max(recorded export - loss - added
+    load, 0) and the interval net fixes import. For a surplus, both leave
+    import = max(recorded import + added load - min(added load, recorded
+    export) - surplus, 0) at a destination interval, and the interval net
+    fixes export. At a source interval a surplus can exceed the import
+    left after the load is removed: routing first hands that remainder to
+    export, and scaling first reaches the same pair only when the removal
+    is allowed to raise export. test_uncertainty_propagation.py holds a
+    hand-built interval for each side that computes the scale-first order
+    by hand. Routing first is used because the routed pair has one source
+    (free_fix_channels) shared with every other consumer, and because the
+    shift itself is detected on the recorded import.
 
     import_delta is NOT a full import series -- it is the CHANGE a
-    production scenario causes, meant to be ADDED onto whichever imp_base
-    a caller is testing (imp0 or imp_sh) and clipped at 0.
+    production scenario causes, meant to be ADDED onto the same scenario's
+    import channel and clipped at 0.
 
     At gen_scale=1.0, loss=0, so new_export=gen0 and import_delta=0
-    exactly -- reproduces the ORIGINAL (imp0, gen0) exactly for any
-    imp_base, which is what keeps the nominal case, and therefore every
-    existing committed calibration figure, byte-identical to before this
-    fix (verified in test_uncertainty_propagation.py, not just assumed).
+    exactly -- reproduces the scenario's own (imp_base, gen0) pair exactly
+    (verified in test_uncertainty_propagation.py, not just assumed).
 
     Energy conservation holds per-interval, not just in aggregate:
     (gen0 - new_export) + import_delta == loss always (a lost kWh is
@@ -751,9 +789,9 @@ def scale_production(P, gen0, gen_scale, imp_base=None):
     negative (`np.minimum(imp_base, surplus)` -- an interval can never give
     back more import than it actually has), and only once import is fully
     exhausted does the remaining ("residual") surplus spill into MORE
-    export. This is why `imp_base` -- deliberately NOT an input to the
-    loss-side branch above (see the gen0-independent-of-imp_base reasoning
-    there) -- IS required here: a surplus's self-consumption offset is
+    export. This is why `imp_base` -- not read by the loss-side branch
+    above, whose import change depends only on the loss and the export
+    channel -- IS required here: a surplus's self-consumption offset is
     bounded by each interval's own actual import, which the loss-side
     branch never needs to know. A caller requesting gen_scale > 1.0 without
     supplying imp_base fails closed rather than silently mishandling it.
@@ -823,8 +861,14 @@ def dispatch_calibration():
     # so mid_nominal collapsed onto pre_nominal, behavior_save was 0, and every
     # uncertainty band published here described a "post-behavior" world that
     # household never enters.
-    imp_sh, moved, free_fix_scenario = bp.free_fix_shift(d, imp0)
-    b_sh = bp.billed(d, imp_sh, gen0)
+    #
+    # Both post-fix meter channels come from free_fix_channels(): load the
+    # fix adds to an interval reduces the export recorded there before it
+    # raises import. Every post-behavior run below reads this pair, never
+    # the shifted import beside the recorded export.
+    imp_sh, gen_sh, moved, free_fix_scenario, _met = bp.free_fix_channels(
+        d, imp0, gen0)
+    b_sh = bp.billed(d, imp_sh, gen_sh)
 
     # issue #60: gross production (P), reconstructed once from the real
     # measured year -- held fixed and reused for every gen_scale scenario
@@ -839,8 +883,8 @@ def dispatch_calibration():
     def _steady_state_run(imp_base, gen, eta):
         """run_batt always starts at soc0=cap/2 and runs the year once -- a
         one-time year-1 boundary condition, not a steady annual cycle, whose
-        drift can differ across calibration points (Codex review pass 1,
-        finding 2 -- the identical class of boundary-condition issue
+        drift can differ across calibration points (the identical class of
+        boundary-condition issue
         tou_structure_stress.py's own `_steady_state_battery` fixed for issue
         #14, reimplemented locally here rather than importing that module's
         internal helper across a script boundary, matching this repo's own
@@ -861,8 +905,14 @@ def dispatch_calibration():
             f"steady annual cycle within {STEADY_STATE_MAX_ITERS} iterations "
             f"-- last diff {soc_final - soc0:.4f} kWh")
 
-    def marginal(imp_base, rte=RTE_NOM, gen_scale=1.0):
+    def marginal(imp_base, gen_base, rte=RTE_NOM, gen_scale=1.0):
         """Battery-alone marginal saving at a given RTE and generation scale.
+        (imp_base, gen_base) is one scenario's pair of meter channels: the
+        recorded pair (imp0, gen0), or the post-fix pair (imp_sh, gen_sh)
+        from free_fix_channels(). Production is scaled on that pair, after
+        the shifted load is routed; scale_production()'s docstring states
+        why the other order gives the same channels.
+
         The no-battery baseline is recomputed AT THE SAME gen_scale (adversarial
         review pass 1, finding 1): billing a scaled-generation battery run
         against an unscaled-generation baseline silently folded the direct
@@ -875,13 +925,10 @@ def dispatch_calibration():
         exhausted (scale_production()), instead of scaling the Green Button
         Generation/export column directly (which could never spill into
         import at all, understating a production loss's true cost). The
-        resulting import_delta is added onto imp_base and clipped at 0, so
-        it composes with whichever scenario (real imp0 or EV-shifted
-        imp_sh) is under test, matching the existing gen-independent-of-
-        imp_base convention. At gen_scale=1.0 import_delta is exactly zero
-        and gen equals gen0 exactly (see scale_production()'s own
-        docstring), so this is a no-op at nominal -- the byte-identity
-        every existing committed figure depends on.
+        resulting import_delta is added onto imp_base and clipped at 0.
+        At gen_scale=1.0 import_delta is exactly zero and gen equals
+        gen_base exactly (see scale_production()'s own docstring), so
+        this is a no-op at nominal.
 
         Issue #89: gen_scale > 1.0 (a production SURPLUS) is now real too,
         mirrored against this same scenario's own imp_base (passed through
@@ -889,7 +936,7 @@ def dispatch_calibration():
         import before spilling into more export -- imp_base is only ever
         read here for that surplus branch; gen_scale <= 1.0 ignores it
         exactly as before."""
-        import_delta, gen = scale_production(P, gen0, gen_scale, imp_base=imp_base)
+        import_delta, gen = scale_production(P, gen_base, gen_scale, imp_base=imp_base)
         imp_base = np.maximum(imp_base + import_delta, 0.0)
         bill_base = bp.billed(d, imp_base, gen)
         eta = np.sqrt(rte)
@@ -902,7 +949,7 @@ def dispatch_calibration():
             bp.ETA = orig_eta
         return float(bill_base - b2)
 
-    def _single_pass_marginal(imp_base):
+    def _single_pass_marginal(imp_base, gen_base):
         """The EXACT method battery_dispatch_policies.py's own top-level driver
         uses for the committed published pw3 save/post_behavior.mid.battery_
         marginal figures (run_batt called with no soc0 -- a single pass from
@@ -914,16 +961,15 @@ def dispatch_calibration():
         is out of this issue's scope to change, so the committed figures stay
         single-pass; this script's OWN calibration (pre_nominal/mid_nominal
         below) uses the steady-state method throughout for internal
-        consistency across every calibration point, matching Codex review
-        pass 1 finding 2's fix."""
-        i2, e2, _, _ = bp.run_batt(d, imp_base, gen0, CAP_KWH, bp.PUBLISHED_POLICY,
+        consistency across every calibration point."""
+        i2, e2, _, _ = bp.run_batt(d, imp_base, gen_base, CAP_KWH, bp.PUBLISHED_POLICY,
                                    charge_kw=bp.CHARGE_KW)
-        return float(bp.billed(d, imp_base, gen0) - bp.billed(d, i2, e2))
+        return float(bp.billed(d, imp_base, gen_base) - bp.billed(d, i2, e2))
 
-    pre_nominal_single_pass = _single_pass_marginal(imp0)
-    mid_nominal_single_pass = _single_pass_marginal(imp_sh)
-    pre_nominal = marginal(imp0)
-    mid_nominal = marginal(imp_sh)
+    pre_nominal_single_pass = _single_pass_marginal(imp0, gen0)
+    mid_nominal_single_pass = _single_pass_marginal(imp_sh, gen_sh)
+    pre_nominal = marginal(imp0, gen0)
+    mid_nominal = marginal(imp_sh, gen_sh)
 
     soiling = _committed("soiling_results.json")["annual_economics"]
     gen_kwh = soiling["annual_generation_kwh"]
@@ -934,7 +980,7 @@ def dispatch_calibration():
     # gen0 already reflects roughly scenario A's own loss, not a hypothetical
     # clean baseline. Scaling gen0 by (1 - lost_A/gen_kwh) as an earlier draft
     # did would subtract scenario A's loss a SECOND time on top of production
-    # that already embeds it (Codex review pass 2 finding). lossA is therefore
+    # that already embeds it. lossA is therefore
     # 0 by construction (the observed baseline already IS the scenario-A
     # state); lossB is the INCREMENTAL further loss to reach scenario B's
     # worse, dirtier state RELATIVE TO that same observed baseline, not
@@ -942,12 +988,12 @@ def dispatch_calibration():
     lossA = 0.0
     lossB = (lost_B - lost_A) / gen_kwh
 
-    rte_points_mid = {RTE_LO: marginal(imp_sh, rte=RTE_LO),
+    rte_points_mid = {RTE_LO: marginal(imp_sh, gen_sh, rte=RTE_LO),
                       RTE_NOM: mid_nominal,
-                      RTE_HI: marginal(imp_sh, rte=RTE_HI)}
-    rte_points_pre = {RTE_LO: marginal(imp0, rte=RTE_LO),
+                      RTE_HI: marginal(imp_sh, gen_sh, rte=RTE_HI)}
+    rte_points_pre = {RTE_LO: marginal(imp0, gen0, rte=RTE_LO),
                       RTE_NOM: pre_nominal,
-                      RTE_HI: marginal(imp0, rte=RTE_HI)}
+                      RTE_HI: marginal(imp0, gen0, rte=RTE_HI)}
     # lossA == 0.0 is the same state as the nominal (0.0) point by
     # construction above, so including it a second time would be a
     # duplicate dict key, not a third calibration point. Issue #89 adds the
@@ -956,10 +1002,10 @@ def dispatch_calibration():
     # convention for a surplus-like input) -- a genuine third real dispatch
     # rerun, not an extrapolation, giving three points per side (surplus,
     # nominal, loss) instead of two.
-    loss_point_mid = marginal(imp_sh, gen_scale=1 - lossB)
-    surplus_point_mid = marginal(imp_sh, gen_scale=1 + lossB)
-    loss_point_pre = marginal(imp0, gen_scale=1 - lossB)
-    surplus_point_pre = marginal(imp0, gen_scale=1 + lossB)
+    loss_point_mid = marginal(imp_sh, gen_sh, gen_scale=1 - lossB)
+    surplus_point_mid = marginal(imp_sh, gen_sh, gen_scale=1 + lossB)
+    loss_point_pre = marginal(imp0, gen0, gen_scale=1 - lossB)
+    surplus_point_pre = marginal(imp0, gen0, gen_scale=1 + lossB)
     soil_points_mid = {-lossB: surplus_point_mid,
                        0.0: mid_nominal,
                        lossB: loss_point_mid}
@@ -1018,12 +1064,15 @@ def dispatch_calibration():
 
     production_reconstruction = {
         "method": (
-            "issue #60: gross production (P) reconstructed per hour from "
+            "gross production (P) reconstructed per hour from "
             "the SAM 8760 hourly series via P_hour = max(sam_load_hour - "
             "import_hour + export_hour, 0), the same identity threeway_"
             "production_validation.py's own derive_daily() uses (SAM's own "
-            "hourly files are whole-home GROSS LOAD, not production "
-            "directly) -- allocated within each hour so every net-"
+            "hourly files are used as whole-home GROSS LOAD, not production "
+            "directly; their sensing point and their independence from the "
+            "Enphase production feed are not determined, so P is an "
+            "arithmetic reconstruction, not an independently sensed "
+            "series) -- allocated within each hour so every net-"
             "exporting interval gets at least its own net export (keeping "
             "the diagnostic implied-household-load figure non-negative "
             "everywhere, not a flat per-quarter split); the two DST "
@@ -1055,10 +1104,10 @@ def dispatch_calibration():
             "old_export_only_scaling": {
                 "soil_slope_mid": OLD_SOIL_SLOPE_MID_EXPORT_ONLY,
                 "soil_slope_pre": OLD_SOIL_SLOPE_PRE_EXPORT_ONLY,
-                "as_of": ("frozen historical constant: this repo's committed "
-                          "data/uncertainty_results.json value immediately "
-                          "before issue #60's fix, NOT re-derived at "
-                          "runtime -- see this field's own docstring note"),
+                "as_of": ("hardcoded constant in uncertainty_propagation.py, NOT "
+                          "re-derived at runtime: the loss-side slope that "
+                          "results when the Green Button Generation (net "
+                          "export) column alone is scaled by gen_scale"),
             },
             "new_gross_production_reallocation": {
                 # issue #89: this comparison is against the LOSS-side slope
@@ -1070,22 +1119,22 @@ def dispatch_calibration():
                 "soil_slope_pre": soil_slope_loss_pre,
             },
             "note": (
-                "Confirms the issue's own 'likely understates' hypothesis, "
-                "with a quantified mechanism: at this household's lossB "
+                "Quantified mechanism for the gap between the two scalings: "
+                "at this household's lossB "
                 f"({lossB:.4f}), {import_increase_kwh:.0f} of "
                 f"{production_lost_kwh:.0f} lost kWh/yr (~"
-                f"{100*import_increase_kwh/production_lost_kwh:.0f}%) was "
-                "being SELF-CONSUMED (invisible to the old export-only "
-                "scaling), not exported -- losing it mostly increases "
+                f"{100*import_increase_kwh/production_lost_kwh:.0f}%) is "
+                "SELF-CONSUMED, not exported, so export-only scaling cannot "
+                "see it -- losing it mostly increases "
                 "IMPORT, billed near the full retail rate, not just export, "
-                "billed at the lower NEM credit rate. The old approach both "
-                "undercounted the lost energy's magnitude (it only ever "
-                "saw the smaller export column) AND mispriced what it did "
+                "billed at the lower NEM credit rate. Export-only scaling "
+                "both undercounts the lost energy's magnitude (it sees only "
+                "the smaller export column) AND misprices what it does "
                 "count (attributing it all to the export-credit rate). "
                 "soil_slope_mid/pre here are the LOSS-side slope "
-                "specifically -- the analogous quantity to the old, single "
-                "loss-fit figure -- not the surplus-side slope issue #89 "
-                "adds (see surplus_slope_fix below)."),
+                "specifically -- the quantity directly comparable to the "
+                "single export-only loss fit -- not the surplus-side slope "
+                "(see surplus_slope_fix below)."),
         },
         # issue #89 AC3: what the OLD one-sided approach (extrapolating the
         # loss-fit slope to the surplus side) would have predicted at the
@@ -1095,18 +1144,16 @@ def dispatch_calibration():
         # asserting it shrinks.
         "surplus_slope_fix": {
             "method": (
-                "Before this fix, save1_of() applied ONE slope (fit only "
-                "from a loss-side dispatch rerun) linearly to both "
-                "directions, extrapolating it to the surplus side rather "
-                "than measuring the surplus side directly. This fix adds a "
-                "real third dispatch rerun at the mirrored surplus "
-                "scenario (gen_scale=1+lossB) and fits a genuinely separate "
-                "soil_slope_surplus from it. old_extrapolated_estimate "
-                "below is what the retired one-sided approach would have "
-                "predicted at that same surplus point -- "
+                "save1_of() uses a separate soiling/production slope on "
+                "each side. A real third dispatch rerun at the mirrored "
+                "surplus scenario (gen_scale=1+lossB) fits "
+                "soil_slope_surplus separately from the loss-side slope. "
+                "old_extrapolated_estimate below is what a one-sided "
+                "approach -- the loss-side slope extrapolated linearly to "
+                "that same surplus point, "
                 "mid_nominal * (1 + soil_slope_loss_mid * (-lossB)) -- "
-                "compared against real_surplus_marginal, the REAL measured "
-                "value now used directly instead."),
+                "predicts, compared against real_surplus_marginal, the "
+                "value the surplus dispatch rerun returns."),
             "soil_slope_loss_mid": soil_slope_loss_mid,
             "soil_slope_surplus_mid": soil_slope_surplus_mid,
             "old_extrapolated_estimate": round(
@@ -1118,18 +1165,17 @@ def dispatch_calibration():
                 100 * (mid_nominal * (1 + soil_slope_loss_mid * (-lossB)) - surplus_point_mid)
                 / mid_nominal, 4),
             "resolution": (
-                "The ONE-SIDED EXTRAPOLATION discrepancy quantified above is "
-                "eliminated by construction: save1_of() now uses "
+                "save1_of() does not carry the ONE-SIDED EXTRAPOLATION "
+                "discrepancy quantified above: it uses "
                 "soil_slope_surplus, fit directly from this real surplus "
                 "dispatch rerun, for every surplus-like draw (prod_noise > "
                 "1, i.e. (1 - prod_noise) < 0) instead of linearly "
                 "extrapolating the loss-side slope, for any draw magnitude "
-                "-- not just at this particular lossB point. A SEPARATE, "
-                "smaller residual from averaging soil_slope_loss/surplus "
+                "-- not just at this particular lossB point. The SEPARATE, "
+                "smaller gap that averaging soil_slope_loss/surplus "
                 "across mid/pre before applying them to the c-blended "
-                "base_marginal (the same convention rte_slope used to "
-                "follow) is now ALSO fixed -- see mid_pre_slope_"
-                "unaveraging_fix below (issue #107)."),
+                "base_marginal produces is quantified in mid_pre_slope_"
+                "unaveraging_fix below."),
         },
     }
 
@@ -1143,17 +1189,18 @@ def dispatch_calibration():
     # it, since this covers RTE too, not just soiling/production.
     mid_pre_slope_unaveraging_fix = {
         "method": (
-            "Before this fix, save1_of() computed ONE slope per lever "
-            "(rte_slope, soil_slope_loss, soil_slope_surplus), each "
-            "averaged across the mid- and pre-behavior calibration "
-            "runs, and applied it to the ALREADY c-blended "
+            "save1_of() applies each side's OWN slope (rte_slope, "
+            "soil_slope_loss, soil_slope_surplus; the mid- and pre-"
+            "behavior calibration runs kept separate) to that side's OWN "
+            "nominal value FIRST, then blends the two resulting dollar "
+            "figures by c: c*(mid*factor_mid) + (1-c)*(pre*factor_pre). "
+            "The old_averaged_slope_prediction fields below quantify the "
+            "alternative: ONE slope per lever, averaged across the mid "
+            "and pre runs, applied to the ALREADY c-blended "
             "base_marginal = c*mid + (1-c)*pre. At c=1 (pure post-"
-            "behavior) this used a slope that was HALF pre-behavior; "
-            "the real mid-only calibration point was never exactly "
-            "reproduced. Fixed by applying each side's OWN slope to "
-            "that side's OWN nominal value FIRST, then blending the "
-            "two resulting dollar figures by c: c*(mid*factor_mid) + "
-            "(1-c)*(pre*factor_pre)."),
+            "behavior) that alternative uses a slope that is HALF "
+            "pre-behavior and does not reproduce the mid-only "
+            "calibration point exactly."),
         "soil_surplus_point_mid": {
             "real": round(surplus_point_mid, 2),
             "old_averaged_slope_prediction": round(
@@ -1161,11 +1208,11 @@ def dispatch_calibration():
                                * (-lossB)), 2),
             "new_own_side_slope_prediction": round(
                 mid_nominal * (1 + soil_slope_surplus_mid * (-lossB)), 2),
-            "note": ("the new prediction matches 'real' exactly (both "
+            "note": ("the own-side prediction matches 'real' exactly (both "
                      "sides of a 2-point fit, {nominal, surplus}, pass "
-                     "through both points by construction) -- the old "
-                     "averaged-slope prediction does not, since it used "
-                     "a slope that was half pre-behavior at a pure-mid "
+                     "through both points by construction) -- the "
+                     "averaged-slope prediction does not, since it uses "
+                     "a slope that is half pre-behavior at a pure-mid "
                      "(c=1) scenario."),
         },
         # issue #107 review, round 2: the pre-side (c=0) exactness claim
@@ -1182,7 +1229,7 @@ def dispatch_calibration():
             "new_own_side_slope_prediction": round(
                 pre_nominal * (1 + soil_slope_surplus_pre * (-lossB)), 2),
             "note": ("the pre-side mirror of soil_surplus_point_mid above, "
-                     "at c=0 (pure pre-behavior) instead of c=1: the new "
+                     "at c=0 (pure pre-behavior) instead of c=1: the own-side "
                      "prediction matches 'real' exactly for the identical "
                      "exact-2-point-fit reason."),
         },
@@ -1209,33 +1256,29 @@ def dispatch_calibration():
         "rte_residual_note": (
             "Unlike the soil slopes, RTE_LO/RTE_NOM/RTE_HI are fit "
             "together by LEAST SQUARES across all THREE points (not two "
-            "separate 2-point fits), so even the new own-side slope "
+            "separate 2-point fits), so the own-side slope "
             "does not exactly reproduce RTE_LO/RTE_HI -- a real "
             "dispatch relationship is not perfectly linear across all "
             "three RTE draws, and a single best-fit line cannot pass "
-            "through three non-collinear points exactly. This fix "
-            "removes the mid/pre-AVERAGING contribution to that gap "
-            "(what issue #107 targets) but does not and cannot remove "
-            "the separate least-squares-fit residual itself. That "
+            "through three non-collinear points exactly. Keeping the mid "
+            "and pre slopes separate removes the mid/pre-AVERAGING "
+            "contribution to that gap but does not and cannot remove "
+            "the separate least-squares-fit residual itself. Relative to "
+            "the averaged-slope alternative, that "
             "residual does NOT shrink uniformly, and the direction is NOT "
-            "even consistent between the mid and pre sides (Codex review, "
-            "issue #107, pass 1 -- round 1's own claim was checked only "
-            "on the mid side and was WRONG for pre, the exact class of "
-            "error this project's own review process exists to catch): at "
-            "this household's real calibration, the mid side gets WORSE "
+            "consistent between the mid and pre sides: at "
+            "this household's real calibration, the mid side is WORSE "
             "at RTE_LO and BETTER at RTE_HI, while the pre side is the "
-            "OPPOSITE -- BETTER at RTE_LO and WORSE at RTE_HI (the old "
-            "averaged-slope error happens to partially cancel the "
+            "OPPOSITE -- BETTER at RTE_LO and WORSE at RTE_HI (the "
+            "averaged-slope error partially cancels the "
             "independent 3-point-fit residual on whichever side/point it "
             "coincidentally lines up with, with no consistent pattern "
             "across sides). Both sides remain well under 0.2% either way "
             "regardless of direction -- see rte_points_mid/rte_points_pre "
-            "above for the exact old/new numbers, live, not summarized as "
-            "uniformly anything. The symmetric soil_surplus_point_pre/"
-            "rte_points_pre blocks (issue #107 review, round 2) confirm "
-            "the c=0 side is exact for soil_slope_surplus the same way "
-            "c=1 is, not just asserted in prose without a matching "
-            "quantification."),
+            "above for the exact numbers. The symmetric "
+            "soil_surplus_point_pre/rte_points_pre blocks quantify the "
+            "c=0 side: it is exact for soil_slope_surplus the same way "
+            "c=1 is."),
     }
 
     return {
@@ -1272,9 +1315,15 @@ def dispatch_calibration():
 
 
 def production_spread_stats(csv_path=None):
-    """Empirical production-measurement spread from the committed three-way
-    validation CSV — no private data required, and no change to that file
-    (issue #37's job, not this one's)."""
+    """Production-series spread from the committed three-way validation CSV
+    — no private data required, and no change to that file (issue #37's
+    job, not this one's).
+
+    prod_sigma_used is an ASSUMED sensitivity (issue #321 finding 12): the
+    absolute difference between two annual totals, used as a standard
+    deviation. It is one observation, not an estimated standard deviation,
+    and whether the two series are independently sensed is not determined
+    (see INPUT DISTRIBUTIONS item 7 in the module docstring)."""
     import pandas as pd
     path = csv_path or (DATA / "threeway_production_validation.csv")
     df = pd.read_csv(path)
@@ -1286,12 +1335,21 @@ def production_spread_stats(csv_path=None):
         "daily_rel_diff_std": float(rel_daily.std()),
         "annual_rel_diff": float(ann_rel),
         "prod_sigma_used": float(abs(ann_rel)),
+        "prod_sigma_status": "assumed sensitivity; not a measured error distribution",
+        "source_independence": "not determined",
         "prod_sigma_rationale": (
-            "annual (systematic) relative gap between the two full-year "
-            "totals, not the larger daily std, because the annual gap "
-            "tracks the mean daily gap rather than shrinking by "
-            "1/sqrt(n) -- evidence of a persistent meter-to-meter "
-            "disagreement rather than independent daily noise"),
+            "ASSUMED standard deviation: the absolute relative difference "
+            "between the two full-year totals (pvoutput, enphase_meter), "
+            "chosen over the larger daily std. It is one observed "
+            "difference, not an estimated standard deviation. It bounds "
+            "the true production error only if the two series are "
+            "independently sensed, and that is not determined: nothing "
+            "here establishes how the PVOutput series is acquired "
+            "relative to the Enphase record, and a shared instrument "
+            "would hide a shared error. The CSV's third column "
+            "(meter_derived = SAM load minus utility net import) is an "
+            "arithmetic check, not an independent sensor, and is not "
+            "used here"),
     }
 
 
@@ -1313,10 +1371,9 @@ def payback_of(save1, esc, fade, price, horizon=HORIZON_YR):
 
 def npv_of(save1, esc, fade, price, disc, horizon):
     """Standard NPV: -price + PV of the savings stream over `horizon` years.
-    (This is the ordinary per-draw definition; the legacy artifact's own
-    npv10_at_4pct_median uses a different, non-standard median(npv)-
-    median(price) convention, reproduced separately and only inside
-    legacy_reproduction() for exact-match purposes.)"""
+    (This is the ordinary per-draw definition. deep_analyses.py's
+    npv10_at_4pct_median and legacy_reproduction() below use the same one:
+    the median of this per-draw quantity.)"""
     pv = 0.0
     for yr in range(1, horizon + 1):
         s_yr = save1 * ((1 + esc) ** (yr - 1)) * ((1 - fade) ** (yr - 1))
@@ -1344,12 +1401,16 @@ def legacy_reproduction(base_save, seed=42, N=5000):
                 payback[i] = yr - 1 + (price[i] - (cum - s_yr)) / s_yr
             if yr <= 10:
                 npv10[i] += s_yr / (1.04 ** yr)
+        npv10[i] -= price[i]    # per-draw NET value: this draw's own price
     return {
         "payback_median": round(float(np.nanmedian(payback)), 1),
         "payback_p10": round(float(np.nanpercentile(payback, 10)), 1),
         "payback_p90": round(float(np.nanpercentile(payback, 90)), 1),
         "prob_payback_within_warranty10yr": round(float(np.mean(payback <= 10)), 3),
-        "npv10_at_4pct_median": round(float(np.median(npv10) - np.median(price))),
+        # median of the per-draw net value -- NOT median(saving) -
+        # median(price), which is the net value of no draw (issue #321
+        # finding 9; same statistic as deep_analyses.py's _monte_carlo_stats)
+        "npv10_at_4pct_median": round(float(np.median(npv10))),
     }
 
 
@@ -1410,7 +1471,7 @@ def save1_of(c, rte, loss, prod_noise, pre, mid,
     zero, by construction, since the real surplus point is now used
     directly rather than extrapolated).
 
-    COMBINED BEFORE SELECTING A SIDE (Codex review, issue #89, pass 1):
+    COMBINED BEFORE SELECTING A SIDE (issue #89):
     `loss` and `prod_noise` both perturb the SAME physical quantity (true
     generation relative to nominal) -- a first draft of this piecewise
     design applied them as two INDEPENDENT multiplicative factors, each
@@ -1465,7 +1526,7 @@ def save1_of(c, rte, loss, prod_noise, pre, mid,
     before/after at both RTE and soil calibration points."""
     rte_factor_mid = 1 + rte_slope_mid * (rte - RTE_NOM)
     rte_factor_pre = 1 + rte_slope_pre * (rte - RTE_NOM)
-    # Codex review, issue #89, pass 1: loss and prod_noise both perturb the
+    # Issue #89: loss and prod_noise both perturb the
     # SAME physical quantity (true generation relative to nominal), so they
     # must be combined into ONE shortfall variable before a slope side is
     # selected, not applied as two independent multiplicative factors each
@@ -1583,8 +1644,7 @@ def full_monte_carlo(pre, mid, rte_slope_mid, rte_slope_pre,
             "within this exact model -- it is conditional on the seven input "
             "distributions (and their independence assumption) being correct, "
             "several of which are themselves labeled 'estimated' rather than "
-            "'measured' in the inputs section above (adversarial review pass "
-            "2, finding 1). It is not an unconditional real-world probability "
+            "'measured' in the inputs section above. It is not an unconditional real-world probability "
             "of repayment: it does not cover uncertainty in the model's own "
             "form or input ranges. Report this as a conditional, model-"
             "relative statement, never as a bare real-world guarantee."),
@@ -1648,7 +1708,7 @@ def tornado(pre, mid, rte_slope_mid, rte_slope_pre,
         tor[name] = {"payback_range_yr": [round(rng_lo, 1), round(rng_hi, 1)],
                      "swing_yr": round(rng_hi - rng_lo, 1),
                      # issue #89: the two-sided soil-slope fix (plus the
-                     # Codex-review combined-shortfall correction, pass 1)
+                     # combined-shortfall correction)
                      # moves this lever's swing at full precision
                      # (production_measurement_spread: 0.0680 -> 0.0761 yr)
                      # but not at the published 1dp rounding above -- exposed
@@ -1668,7 +1728,7 @@ def escalation_downside_sensitivity(pre, mid, rte_slope_mid, rte_slope_pre,
                                      soil_slope_loss_mid, soil_slope_loss_pre,
                                      soil_slope_surplus_mid, soil_slope_surplus_pre,
                                      lossA, lossB):
-    """Issue #59 (Codex adversarial review, third pass): documenting the 0%
+    """Issue #59: documenting the 0%
     floor as an unproven, inherited assumption while the Monte Carlo can
     still never SAMPLE a negative escalation draw leaves a reader unable to
     see what a real downside would cost -- labeling the limitation is not
@@ -1734,40 +1794,40 @@ def reconcile_tornado(new_tornado, old_tornado_battery):
     notes = []
     for k in common:
         notes.append(
-            f"{k}: old swing {old_levers[k]['swing_yr']} yr "
-            f"(range {old_levers[k]['payback_range_yr']}) vs new swing "
+            f"{k}: extended_results.json tornado_battery swing "
+            f"{old_levers[k]['swing_yr']} yr "
+            f"(range {old_levers[k]['payback_range_yr']}) vs this model's swing "
             f"{new_tornado['levers'][k]['swing_yr']} yr "
             f"(range {new_tornado['levers'][k]['payback_range_yr']}) -- "
             "same lever (install price), same band, so a close match is "
             "expected; both models read savings from the same "
             "post_behavior.mid.battery_marginal-rooted base case.")
     notes.append(
-        "escalation: old model's 'escalation_5yr_avg' swept 0-8% with an "
+        "escalation: extended_results.json's 'escalation_5yr_avg' lever sweeps 0-8% with an "
         f"average-uplift approximation (swing {old_levers.get('escalation_5yr_avg', {}).get('swing_yr')} yr); "
         f"this model sweeps the full 0-12% ladder-bound range directly "
         f"(swing {new_tornado['levers']['escalation']['swing_yr']} yr) -- a "
         "wider band on the same lever, so a larger swing here is an "
-        "expected reordering, not a disagreement.")
+        "expected difference in rank, not a disagreement.")
     notes.append(
-        "ev_persistence generalizes the old model's 2-point 'post_behavior' "
+        "ev_persistence generalizes extended_results.json's 2-point 'post_behavior' "
         f"lever (swing {old_levers.get('post_behavior', {}).get('swing_yr')} yr, "
         "G vs G_POST) into a continuous Beta(2,1) blend across the SAME two "
         f"endpoints; this model's swing ({new_tornado['levers']['ev_persistence']['swing_yr']} yr) "
         "should be of the same order since it is rooted in the identical "
         "pair of measured marginals.")
     notes.append(
-        "dispatch_policy (old model's largest lever, "
+        "dispatch_policy (the largest lever in extended_results.json's tornado, "
         f"swing {old_levers.get('dispatch_policy', {}).get('swing_yr')} yr) has no "
         "counterpart here: it is a discrete DESIGN CHOICE the household "
         "makes (one of the four dispatch policies), not an uncertain physical "
         "input to propagate, so this Monte Carlo holds it fixed at the "
-        "published policy (the recommended one) throughout, matching the old model's own "
+        "published policy (the recommended one) throughout, matching that tornado's own "
         "base case.")
     notes.append(
         "soiling, round_trip_efficiency and production_measurement_spread "
-        "have no counterpart in the old tornado at all -- they are new "
-        "levers this issue adds, not previously quantified anywhere in the "
-        "repo.")
+        "have no counterpart in extended_results.json's tornado at all -- "
+        "they are levers of this model only.")
     return {
         "old_ranked_by_swing": old_ranked,
         "new_ranked_by_swing": new_tornado["ranked_by_swing"],
@@ -1793,8 +1853,8 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
     # against a REGENERABLE committed artifact, not an invented value). Uses
     # the SINGLE-PASS recomputation, matching battery_dispatch_policies.py's
     # own (out-of-scope-to-change) method exactly -- comparing the STEADY-
-    # STATE pre/mid (used everywhere else in this module, Codex review pass 1
-    # finding 2) against a single-pass committed figure would show a
+    # STATE pre/mid (used everywhere else in this module) against a single-pass
+    # committed figure would show a
     # spurious ~$1 gap that is really just the two methods' known SOC-
     # boundary difference, not a stale artifact.
     committed_dispatch = _committed("battery_dispatch_policies.json")
@@ -1877,22 +1937,27 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
                           "battery.uniform_ladder bounding range (3/5/8/12%); the "
                           "underlying escalation TREND is itself 'not determined' "
                           "per that artifact's per_period.summer/winter verdicts. "
-                          "issue #59: the 0% floor was CHECKED against a two-sided "
-                          "alternative (see this module's own docstring, section "
-                          "'ISSUE #59', part (b), and escalation_two_sided_"
-                          "evidence_note below), but that check did NOT find "
-                          "evidence PROVING the floor correct -- it remains an "
+                          "The 0% floor is CHECKED against a two-sided "
+                          "alternative (see escalation_two_sided_"
+                          "evidence_note below), and that check finds no "
+                          "evidence PROVING the floor correct -- it is an "
                           "INHERITED, unproven modeling assumption from "
-                          "deep_analyses.py's original design, not an evidence-"
-                          "backed one; a real, stated limitation, not resolved "
-                          "by this issue"},
+                          "deep_analyses.py's Monte Carlo design, not an "
+                          "evidence-backed one; a real, stated limitation"},
             "degradation_fade": {"dist": "Uniform", "low": FADE_LO, "high": FADE_HI,
                                  "evidential_basis": "manufacturer (Powerwall 3) "
-                                 "warranty degradation curve; unchanged from "
-                                 "deep_analyses.py's existing Monte Carlo"},
+                                 "warranty degradation curve; the same range as "
+                                 "deep_analyses.py's Monte Carlo"},
             "install_cost": {"dist": "Uniform", "low": PRICE_LO, "high": PRICE_HI,
-                             "evidential_basis": "quoted installer cost bound; "
-                             "unchanged from deep_analyses.py's existing Monte Carlo"},
+                             "evidential_basis": "ASSUMED installed-price range, not "
+                             "a price offered for this site: no site-specific installer "
+                             "price exists (data/package_results.json "
+                             "site_constraints.connection_quote_present is false). "
+                             "The range brackets the pre-site-visit Powerwall 3 "
+                             "installed-price estimate in research/battery-"
+                             "research-notes.md (~$13,000-16,500); no committed "
+                             "source derives the two bounds themselves. Same "
+                             "bounds as deep_analyses.py's Monte Carlo"},
             "ev_behavior_persistence": {"dist": "Beta", "a": EV_PERSIST_A,
                                         "b": EV_PERSIST_B, "mean": EV_PERSIST_A / (EV_PERSIST_A + EV_PERSIST_B),
                                         "evidential_basis": "estimated blend between "
@@ -1905,9 +1970,8 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
                                         + _SKEW_BASIS[calib["free_fix_scenario"]]},
             "soiling_loss_fraction": {"dist": "Triangular", "low": lossA, "mode": lossA,
                                       "high": lossB, "evidential_basis":
-                                      "data/soiling_results.json's split evidence, reframed "
-                                      "relative to the observed baseline (Codex review pass "
-                                      "2): 0 = holds at scenario_A_this_years_evidence's rate "
+                                      "data/soiling_results.json's split evidence, expressed "
+                                      "relative to the observed baseline: 0 = holds at scenario_A_this_years_evidence's rate "
                                       "(already embedded in the measured Generation column), "
                                       "lossB = the INCREMENTAL loss to reach scenario_B_2024_"
                                       "cleaning_evidence's worse rate"},
@@ -1918,9 +1982,13 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
                                       "not independently measured from this household's data"},
             "production_measurement_spread": {"dist": "Normal", "mean": 1.0,
                                               "sd": prod_sigma, "evidential_basis":
-                                              "empirical -- data/threeway_production_"
-                                              "validation.csv's annual relative gap "
-                                              "between two independent monitoring sources",
+                                              "ASSUMED sensitivity -- sd set to data/"
+                                              "threeway_production_validation.csv's one "
+                                              "annual relative difference between the "
+                                              "PVOutput and Enphase production totals; "
+                                              "not an estimated standard deviation, and "
+                                              "the independence of the two series is not "
+                                              "determined",
                                               "stats": prod_stats},
         },
         "correlation_assumption": (
@@ -1940,7 +2008,7 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
             "applied; no data in this repo quantifies either correlation."
         ),
         "dispatch_policy_adherence_note": (
-            "Issue #59: whether the Powerwall's own automation reliably "
+            "Whether the Powerwall's own automation reliably "
             "EXECUTES the chosen dispatch policy (distinct from WHICH "
             "policy to choose, already addressed above) is NOT modeled here. "
             "Checked for a citable adherence/no-show rate from Tesla, an "
@@ -1949,12 +2017,12 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
             "found (a warranty-claims hardware failure rate, not a software/"
             "automation adherence rate) answers a different question, and "
             "CPUC ELRP load-impact evaluations aggregate across technologies "
-            "without isolating residential battery storage. CLAUDE.md's "
-            "no-guessing rule means this is left 'not determined' rather "
+            "without isolating residential battery storage. This project's "
+            "evidence-only rule means this is left 'not determined' rather "
             "than modeled from an invented number -- see this module's own "
-            "docstring, section 'ISSUE #59', part (a) for the full check."),
+            "docstring for the full check."),
         "escalation_two_sided_evidence_note": (
-            "Issue #59: the 0% floor on the escalation input above was "
+            "The 0% floor on the escalation input above is "
             "checked against a two-sided alternative, not assumed. `esc` "
             "scales the battery's SAVING (proportional to the TOU SPREAD it "
             "arbitrages) uniformly, so the decision-relevant question is the "
@@ -1962,15 +2030,14 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
             "data/tou_spread.json's dedicated, structural-break-tested "
             "spread analysis reports that as 'not determined' in BOTH "
             "seasons, genuinely unknown rather than evidence for a positive "
-            "or a zero-floored range. An earlier draft of this note wrongly "
-            "cited per-TOU-cell absolute-level trends (on-peak rates rising) "
-            "as evidence the floor was itself proven correct -- RETRACTED "
-            "(Codex adversarial review, issue #59, first pass): winter "
+            "or a zero-floored range. Per-TOU-cell absolute-level trends "
+            "(on-peak rates rising) are not evidence that the floor is "
+            "correct: winter "
             "on-peak and winter off-peak moved on nearly identical "
             "trajectories over the same window, which is exactly a case "
             "where both periods rising together leaves the spread roughly "
-            "flat, not evidence it widened. What remains true, stated "
-            "honestly: no cell or spread-level figure in this repo, at any "
+            "flat, not evidence it widened. What the evidence does show: "
+            "no cell or spread-level figure in this repo, at any "
             "rigor, shows a statistically significant NEGATIVE trend for "
             "this household's own tariff (super-off-peak's negative point "
             "estimate has a 95% CI crossing zero). Externally, a real CA "
@@ -1980,27 +2047,25 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
             "specifically -- SDG&E's own electric delivery rate rose over a "
             "comparable window in the same research -- so PG&E's number "
             "isn't validly transferable into an SDG&E-specific negative "
-            "bound without fabricating one. DECISION: the 0% floor is kept, "
-            "but re-labeled honestly as an INHERITED assumption from "
-            "deep_analyses.py's original design, not one this repo's "
+            "bound without fabricating one. DECISION: the 0% floor is kept "
+            "and labeled as an INHERITED assumption from "
+            "deep_analyses.py's Monte Carlo design, not one this repo's "
             "evidence proves correct -- a real, stated LIMITATION of this "
             "model, not a resolved question. Replacing it with a different "
             "unevidenced negative number (self-invented or borrowed from "
             "PG&E) would trade one unproven assumption for another. See "
-            "this module's own docstring, section 'ISSUE #59', part (b) "
-            "for the full check, and section 'ISSUE #87 RESOLUTION' for why "
-            "a real per-TOU-period dispatch-rerun escalation model was "
-            "investigated and deferred (not built): on-peak resolves to a "
+            "this module's own docstring for the full check, and for why "
+            "a real per-TOU-period dispatch-rerun escalation model is not "
+            "built: on-peak resolves to a "
             "confident positive trend but super-off-peak's own trend is "
             "unresolved (a large negative point estimate, wide-crossing-"
             "zero CI), so a per-period model would inherit at least as "
-            "much uncertainty as the direct spread test already found "
-            "inadequate, not less; guarded by "
+            "much uncertainty as the direct spread test carries, "
+            "not less; guarded by "
             "test_uncertainty_propagation.py's case_spread_trend_is_still_"
             "not_determined_so_esc_stays_a_blended_scalar, which fails once "
-            "that changes. Because documenting this limitation is "
-            "not the same as showing its consequence (Codex adversarial "
-            "review, issue #59, third pass), see escalation_downside_"
+            "that changes. Documenting this limitation is "
+            "not the same as showing its consequence: see escalation_downside_"
             "sensitivity below for what a range of negative escalation "
             "rates would actually cost, as a labeled what-if, not a "
             "probability-weighted claim."),
@@ -2012,37 +2077,37 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
             "mid_nominal_single_pass": round(mid_sp, 2),
             "steady_state_vs_single_pass_note": (
                 "pre_nominal/mid_nominal use a steady-state-converged SOC "
-                "boundary (Codex review pass 1, finding 2); pre_nominal_"
+                "boundary; pre_nominal_"
                 "single_pass/mid_nominal_single_pass use the same single-pass "
-                "method as the committed battery_dispatch_policies.json (which "
-                "this issue does not modify) and are what the $1 tie-out below "
+                "method as the committed battery_dispatch_policies.json "
+                "and are what the $1 tie-out below "
                 "checks against -- the ~$1-2 gap between the two conventions "
-                "is the known, expected size of this SOC-boundary effect, not "
+                "is the expected size of this SOC-boundary effect, not "
                 "a discrepancy to resolve further."),
             "committed_pre": committed_pre,
             "committed_mid": committed_mid,
             "generation_proxy_limitation_resolved": (
-                "Issue #60 (previously a stated limitation here, filed from "
-                "Codex review pass 1 finding 1 on issue #15): the soiling "
-                "and production-measurement-spread calibrations previously "
-                "scaled the Green Button 'Generation' column (net grid "
-                "EXPORT, not gross PV production) directly, understating "
-                "the true impact -- FIXED. See production_reconstruction "
-                "below for the resolved method, an energy-conservation "
-                "check, and the old-vs-new comparison confirming the "
-                "'likely understates' hypothesis with a quantified "
-                "mechanism (soil_slope_mid [loss-side] rose from "
+                "The soiling and production-measurement-spread calibrations "
+                "scale reconstructed GROSS production, not the Green "
+                "Button 'Generation' column (net grid "
+                "EXPORT, not gross PV production); scaling the export "
+                "column directly understates "
+                "the impact. See production_reconstruction "
+                "below for the method, an energy-conservation "
+                "check, and the comparison of the two scalings with a "
+                "quantified "
+                "mechanism (loss-side soil_slope_mid is "
                 f"{calib['production_reconstruction']['old_vs_new_soil_slope']['old_export_only_scaling']['soil_slope_mid']} "
-                f"to {calib['soil_slope_loss_mid']:.4f})."),
+                "under export-only scaling and "
+                f"{calib['soil_slope_loss_mid']:.4f} under gross-production "
+                "reallocation)."),
             "production_reconstruction": calib["production_reconstruction"],
             "soil_slope_two_sided_fix": (
-                "Issue #89 (previously a stated limitation here, filed from "
-                "Codex review pass 2 on issue #60): soil_slope_mid/pre used "
-                "to be fit from a real dispatch rerun at ONE production LOSS "
-                "point and applied linearly to both losses and surpluses "
-                "(roughly half of production_measurement_spread's own Monte "
-                "Carlo draws, prod_noise>1) -- FIXED. dispatch_calibration() "
-                "now runs a real THIRD dispatch rerun at the mirrored "
+                "dispatch_calibration() fits the soiling/production slope "
+                "separately on each side of nominal. Roughly half of "
+                "production_measurement_spread's own Monte "
+                "Carlo draws are surpluses (prod_noise>1), so it "
+                "runs a real THIRD dispatch rerun at the mirrored "
                 "surplus scenario (gen_scale=1+lossB) every time it "
                 "regenerates, and fits soil_slope_surplus_mid/pre from it "
                 "directly instead of extrapolating the loss-side slope: "
@@ -2051,26 +2116,24 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
                 "(the surplus-side slope is genuinely steeper in magnitude, "
                 "not a rounding artifact of the same underlying number). "
                 "See production_reconstruction.surplus_slope_fix for the "
-                "quantified before/after: extrapolating the old loss-side "
-                "slope to the real surplus point would have predicted "
+                "quantified comparison: extrapolating the loss-side "
+                "slope to the real surplus point predicts "
                 f"${calib['production_reconstruction']['surplus_slope_fix']['old_extrapolated_estimate']:,.2f} "
-                "against the real measured "
+                "against the "
                 f"${calib['production_reconstruction']['surplus_slope_fix']['real_surplus_marginal']:,.2f} "
-                "-- a "
+                "the surplus rerun returns -- a "
                 f"${calib['production_reconstruction']['surplus_slope_fix']['discrepancy_usd']:,.2f} "
                 "("
                 f"{calib['production_reconstruction']['surplus_slope_fix']['discrepancy_pct_of_mid_nominal']:.2f}%) "
-                "gap that save1_of()'s new piecewise soil_slope_loss/"
-                "soil_slope_surplus routing eliminates by construction, for "
+                "gap that save1_of()'s piecewise soil_slope_loss/"
+                "soil_slope_surplus routing does not carry, for "
                 "every surplus-like draw at any magnitude, not just at this "
-                "particular lossB point -- specifically the ONE-SIDED "
-                "EXTRAPOLATION gap, not every discrepancy save1_of() has: a "
-                "separate, smaller residual (Codex review, issue #89, pass "
-                "2-3: ~$3.5, ~0.16%) that USED TO remain from averaging "
+                "particular lossB point. That is the ONE-SIDED "
+                "EXTRAPOLATION gap specifically. The separate, smaller gap "
+                "from averaging "
                 "soil_slope_loss/surplus across mid/pre before applying "
-                "them to the c-blended base_marginal (the same convention "
-                "rte_slope used to follow) is now RESOLVED -- see "
-                "mid_pre_slope_unaveraging_fix below (issue #107)."),
+                "them to the c-blended base_marginal is quantified in "
+                "mid_pre_slope_unaveraging_fix below."),
             "mid_pre_slope_unaveraging_fix": calib["mid_pre_slope_unaveraging_fix"],
             "rte_slope_mid": calib["rte_slope_mid"],
             "rte_slope_pre": calib["rte_slope_pre"],
@@ -2089,20 +2152,20 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
                       "behavior state (battery_dispatch_policies.run_batt/"
                       ".billed, ETA temporarily overridden for RTE draws, "
                       "generation scaled for soiling/production draws). "
-                      "Issue #107: each side's (mid/pre) own slope is kept "
+                      "Each side's (mid/pre) own slope is kept "
                       "separate and applied to that side's own nominal "
                       "value, then the two resulting dollar figures are "
-                      "blended by c -- no longer averaged into one slope "
-                      "before being applied to an already c-blended "
+                      "blended by c -- the slopes are not averaged into one "
+                      "slope applied to an already c-blended "
                       "base_marginal (see save1_of()'s own docstring and "
                       "mid_pre_slope_unaveraging_fix above). RTE's 3 points "
                       "(RTE_LO/RTE_NOM/RTE_HI) fit ONE slope across the "
                       "full range per side (RTE's response is expected to "
                       "be one continuous relationship) -- this fit is not "
                       "exact through all 3 points (see mid_pre_slope_"
-                      "unaveraging_fix.rte_residual_note), unrelated to the "
-                      "mid/pre-averaging issue #107 fixes. Issue #89: "
-                      "soiling/production's 3 points (surplus at -lossB, "
+                      "unaveraging_fix.rte_residual_note), independent of "
+                      "the mid/pre averaging. "
+                      "Soiling/production's 3 points (surplus at -lossB, "
                       "nominal at 0, loss at +lossB) fit TWO separate "
                       "2-point slopes per side instead -- soil_slope_loss "
                       "from {nominal, loss} and soil_slope_surplus from "

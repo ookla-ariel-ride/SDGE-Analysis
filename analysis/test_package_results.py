@@ -80,9 +80,23 @@ class SkipCase(Exception):
     pass
 
 
+FIXTURE_ACTUAL = {"actual_billed": 2750,
+                  "actual_billed_window": {"start": "2023-01-05",
+                                           "end": "2024-01-03", "days": 364}}
+"""The audited actual package_results.py quotes in `basis`. INVENTED for the
+fixture ($2,750 over 364 days, 2023-01-05 through 2024-01-03) and deliberately
+not the committed artifact's, so a case that finds these in `basis` cannot be
+reading a typed literal."""
+
+FIXTURE_WINDOW = {"start": "2023-02-01 00:00:00", "end": "2024-01-31 23:45:00"}
+"""The modeled interval window, in behavior_rebuild.json's own timestamp form.
+INVENTED, and deliberately a different window from FIXTURE_ACTUAL's."""
+
+
 def _behavior_json(model_bill, a, b, c, d):
     return json.dumps({
-        "baseline": {"model_bill": model_bill},
+        "window": dict(FIXTURE_WINDOW),
+        "baseline": dict(FIXTURE_ACTUAL, model_bill=model_bill),
         "scenarios": {
             "a": {"saved": a}, "b": {"saved": b},
             "c": {"saved": c}, "d": {"saved": d}},
@@ -136,7 +150,8 @@ def _behavior_json_no_ev(model_bill, c, d):
     shifts, which exist for every household) hold real savings."""
     stub = {"not_applicable": True, "reason": NA_REASON}
     return json.dumps({
-        "baseline": {"model_bill": model_bill},
+        "window": dict(FIXTURE_WINDOW),
+        "baseline": dict(FIXTURE_ACTUAL, model_bill=model_bill),
         "scenarios": {"a": dict(stub), "b": dict(stub),
                       "c": {"saved": c}, "d": {"saved": d}},
     })
@@ -147,7 +162,8 @@ def _behavior_json_scenario_a(model_bill, a_node, b, c, d):
     case can hand the script a malformed a (not a stub) and check that it still
     fails loudly."""
     return json.dumps({
-        "baseline": {"model_bill": model_bill},
+        "window": dict(FIXTURE_WINDOW),
+        "baseline": dict(FIXTURE_ACTUAL, model_bill=model_bill),
         "scenarios": {"a": a_node, "b": {"saved": b},
                       "c": {"saved": c}, "d": {"saved": d}},
     })
@@ -160,6 +176,33 @@ BASE_BEHAVIOR = dict(model_bill=4904, a=1221, b=1009, c=1700, d=2179)
 BASE_DISPATCH = dict(published_save=2328, evening_save=1720, mid_marginal=2238,
                      mid_combined=3459, mid_bill=1445, high_combined=3675,
                      high_bill=1229)
+
+
+_HEADROOM_OMIT = object()
+
+
+def _headroom_json(ampacity_leg="fail", position_leg="not_determined",
+                   sum_rule="fail", shortfall_a=30.0, drop=_HEADROOM_OMIT):
+    """data/service_headroom.json as package_results.py reads it: only the
+    battery_inverter fields. The values are INVENTED for the fixture (a 30 A
+    shortfall, two alternatives) and deliberately differ from the committed
+    artifact's, so a case that passes cannot be reading the real file. `drop`
+    names one battery_inverter key to leave out."""
+    bi = {
+        "unit": "Fixture Battery",
+        "backfeed_breaker_a": 50.0,
+        "verdict": "FIXTURE VERDICT",
+        "ampacity_leg": ampacity_leg,
+        "position_leg": position_leg,
+        "shortfall_a": shortfall_a,
+        "sum_rule": {"verdict": sum_rule},
+        "alternatives_not_evaluated_here": ["fixture route one",
+                                            "fixture route two"],
+        "alternatives_note": "fixture note: none priced",
+    }
+    if drop is not _HEADROOM_OMIT:
+        del bi[drop]
+    return json.dumps({"battery_inverter": bi})
 
 
 def _household_yaml(has_ev):
@@ -199,6 +242,10 @@ def _build_root(tmp, has_ev=True):
     (tmp / "data").mkdir()
     (tmp / "private").mkdir()
     (tmp / "private" / "household.yaml").write_text(_household_yaml(has_ev))
+    # package_results.py reads the battery's interconnection verdict from the
+    # committed data/service_headroom.json and fails closed without it (issue
+    # #321 finding 1), so every root carries one.
+    (tmp / "data" / "service_headroom.json").write_text(_headroom_json())
     return tmp
 
 
@@ -848,11 +895,335 @@ def case_ev_mid_package_still_includes_the_scenario_a_free_fix():
             "household, and post_behavior still names scenario a")
 
 
+def _ev_root(td, headroom_text=None):
+    tmp = _committed_only_root(td, _behavior_json(**BASE_BEHAVIOR))
+    if headroom_text is None:
+        (tmp / "data" / "service_headroom.json").unlink()
+    else:
+        (tmp / "data" / "service_headroom.json").write_text(headroom_text)
+    return tmp
+
+
+def case_site_constraints_are_read_from_the_headroom_artifact():
+    """Issue #321 finding 1: the payback is published beside the panel
+    constraint, and every constraint value is the headroom artifact's own.
+    Fixture: ampacity leg fail, position leg not_determined, sum rule fail,
+    30 A shortfall, two unpriced alternatives. Expected values are written out
+    by hand from that fixture."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        sc = json.loads((tmp / "data" / "package_results.json").read_text()
+                        )["site_constraints"]
+    assert sc["source"] == "data/service_headroom.json:battery_inverter", sc
+    assert sc["unit"] == "Fixture Battery" and sc["backfeed_breaker_a"] == 50.0, sc
+    assert sc["interconnection_verdict"] == "FIXTURE VERDICT", sc
+    assert sc["busbar_backfeed_shortfall_a"] == 30.0, sc
+    assert sc["panel_tests"] == {
+        "busbar_120_percent_ampacity_leg": "fail",
+        "busbar_120_percent_position_leg": "not_determined",
+        "sum_of_breakers_rule": "fail"}, sc
+    assert sc["panel_tests_failed"] == ["busbar_120_percent_ampacity_leg",
+                                        "sum_of_breakers_rule"], sc
+    assert sc["panel_tests_not_determined"] == [
+        "busbar_120_percent_position_leg"], sc
+    assert sc["alternative_connections"] == ["fixture route one",
+                                             "fixture route two"], sc
+    assert sc["alternative_connections_note"] == "fixture note: none priced", sc
+    assert sc["alternative_connections_priced"] is False, sc
+    assert sc["connection_cost_usd"] is None, sc
+    assert sc["connection_cost_status"] == "not_determined", sc
+    assert sc["installed_payback_determined"] is False, sc
+    assert sc["installed_payback_status"] == "not_determined", sc
+    assert "FIXTURE VERDICT" in sc["installed_payback_reason"], sc
+    assert "not priced" in sc["installed_payback_reason"], sc
+    # ampacity leg fail + position leg not_determined -> the connection FAILS
+    assert sc["load_side_connection_status"] == "fail", sc
+    assert sc["panel_supports_load_side_connection"] is False, sc
+    assert sc["connection_quote_present"] is False, sc
+    assert sc["installed_payback_blockers"] == [
+        "load_side_connection_failed", "connection_quote_absent"], sc
+    return ("site_constraints carries the headroom artifact's failed tests, "
+            "30 A shortfall and unpriced alternatives, and the installed "
+            "payback reads not_determined")
+
+
+def _site(amp, pos, sum_rule="fail"):
+    """site_constraints from one run on a hand-built headroom fixture."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json(ampacity_leg=amp, position_leg=pos,
+                                          sum_rule=sum_rule))
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        return json.loads((tmp / "data" / "package_results.json").read_text()
+                          )["site_constraints"]
+
+
+def _assert_no_quote_no_payback(sc, label):
+    """What holds in EVERY fixture: no intake field carries a quote, so none is
+    present, no cost is invented and the installed payback is not determined."""
+    assert sc["connection_quote_present"] is False, (label, sc)
+    assert sc["connection_quote_status"] == "absent", (label, sc)
+    assert "household.yaml" in sc["connection_quote_source"], (label, sc)
+    assert sc["connection_cost_usd"] is None, (label, sc)
+    assert sc["connection_cost_status"] == "not_determined", (label, sc)
+    assert sc["installed_payback_determined"] is False, (label, sc)
+    assert sc["installed_payback_status"] == "not_determined", (label, sc)
+    assert "connection_quote_absent" in sc["installed_payback_blockers"], (label, sc)
+
+
+def case_passing_panel_without_a_quote_is_not_a_determined_payback():
+    """Second review of issue #321: a panel passing BOTH busbar legs was
+    published as a determined installed payback although no quote exists.
+    Fixture: ampacity leg pass, position leg pass (sum rule fail and pass both
+    tried: it is an alternative path and must not change the answer). Expected
+    by hand: the panel supports the connection, the ONLY blocker is the absent
+    quote, and the payback stays not determined."""
+    for sum_rule in ("fail", "pass"):
+        sc = _site("pass", "pass", sum_rule)
+        assert sc["load_side_connection_status"] == "pass", sc
+        assert sc["panel_supports_load_side_connection"] is True, sc
+        assert sc["installed_payback_blockers"] == ["connection_quote_absent"], sc
+        assert "no quote" in sc["installed_payback_reason"], sc
+        assert "passes both legs" in sc["installed_payback_reason"], sc
+        _assert_no_quote_no_payback(sc, sum_rule)
+    return ("a panel passing both busbar legs supports the load-side "
+            "connection, yet with no quote present the installed payback is "
+            "not determined and the only blocker is connection_quote_absent")
+
+
+def case_failing_panel_is_reported_as_fail_not_as_unresolved():
+    """Either conjunctive leg failing rules the load-side connection out,
+    whatever the other leg says. Three hand-built pairings, each expected to
+    read fail / False with both blockers."""
+    for amp, pos in (("fail", "pass"), ("pass", "fail"),
+                     ("fail", "not_determined")):
+        sc = _site(amp, pos)
+        assert sc["load_side_connection_status"] == "fail", (amp, pos, sc)
+        assert sc["panel_supports_load_side_connection"] is False, (amp, pos, sc)
+        assert sc["installed_payback_blockers"] == [
+            "load_side_connection_failed", "connection_quote_absent"], (amp, pos, sc)
+        _assert_no_quote_no_payback(sc, (amp, pos))
+    return ("a failed busbar leg reads load_side_connection_status fail and "
+            "panel_supports_load_side_connection false (3 pairings), with the "
+            "failed connection and the absent quote both listed as blockers")
+
+
+def case_unresolved_panel_test_is_reported_as_not_determined():
+    """No leg fails but at least one is not determined: the panel is neither
+    shown to support the connection nor shown to rule it out. Expected by
+    hand: the string "not_determined", never false and never true."""
+    for amp, pos in (("pass", "not_determined"), ("not_determined", "pass"),
+                     ("not_determined", "not_determined")):
+        sc = _site(amp, pos)
+        assert sc["load_side_connection_status"] == "not_determined", (amp, pos, sc)
+        assert sc["panel_supports_load_side_connection"] == "not_determined", (
+            amp, pos, sc)
+        assert sc["installed_payback_blockers"] == [
+            "load_side_connection_not_determined",
+            "connection_quote_absent"], (amp, pos, sc)
+        _assert_no_quote_no_payback(sc, (amp, pos))
+    return ("an unresolved busbar leg with none failed reads "
+            "load_side_connection_status not_determined (3 pairings), distinct "
+            "from both pass and fail")
+
+
+def case_basis_quotes_the_behavior_artifacts_own_audited_actual():
+    """`basis` reads the audited actual and both service-date ranges from the
+    behavior artifact. Fixture actual: $2,750 over 364 days, 2023-01-05 through
+    2024-01-03 (FIXTURE_ACTUAL, invented). Fixture modeled window: 2023-02-01
+    through 2024-01-31 (FIXTURE_WINDOW, invented). The sentence must carry
+    each amount beside its own window, must call the bill window different
+    only when its service dates differ from the modeled window's, must not date
+    the tariffs the actual was billed on by one year, and an artifact without
+    any of those fields must stop the run."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        doc = json.loads((tmp / "data" / "package_results.json").read_text())
+        basis = doc["basis"]
+    # every dollar figure is labelled as a pre-settlement balance or a change
+    # in one, never as a payable bill
+    assert doc["settlement_modeled"] is False, doc
+    for needle in ("signed annual balance before settlement", "savings_yr",
+                   "not determined", "payable"):
+        assert needle in doc["quantity_label"], (needle, doc["quantity_label"])
+    assert "actual 364-day billed baseline $2,750 " in basis, basis
+    assert "3,282" not in basis and "365-day" not in basis, basis
+    # each amount sits beside its own service dates, from the fixture
+    assert ("baseline $4,904 modeled for 2023-02-01 through 2024-01-31 at "
+            "6/1/2026 rates") in basis, basis
+    assert ("billed baseline $2,750 for 2023-01-05 through 2024-01-03, a "
+            "different window, billed at each period's own rates") in basis, basis
+    for stale in ("vintage tariffs", "2025-07-24", "2026-07-23", "2025-06-27",
+                  "2026-06-26"):
+        assert stale not in basis, (stale, basis)
+    # equal service dates: both ranges are printed and the bill window is not
+    # called different
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        same = json.loads(_behavior_json(**BASE_BEHAVIOR))
+        same["window"] = {"start": FIXTURE_ACTUAL["actual_billed_window"]["start"] + " 00:00:00",
+                          "end": FIXTURE_ACTUAL["actual_billed_window"]["end"] + " 23:45:00"}
+        (tmp / "data" / "behavior_rebuild.json").write_text(json.dumps(same))
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        same_basis = json.loads(
+            (tmp / "data" / "package_results.json").read_text())["basis"]
+    assert ("baseline $4,904 modeled for 2023-01-05 through 2024-01-03 at "
+            "6/1/2026 rates") in same_basis, same_basis
+    assert ("billed baseline $2,750 for 2023-01-05 through 2024-01-03, billed "
+            "at each period's own rates") in same_basis, same_basis
+    assert "different window" not in same_basis, same_basis
+    # one differing endpoint is enough for the phrase
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        same["window"]["end"] = "2024-01-04 23:45:00"
+        (tmp / "data" / "behavior_rebuild.json").write_text(json.dumps(same))
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        assert "2024-01-03, a different window, billed at" in json.loads(
+            (tmp / "data" / "package_results.json").read_text())["basis"]
+    # the committed artifact carries the committed behavior artifact's dates
+    committed = json.loads((ANALYSIS.parent / "data" / "package_results.json").read_text())
+    behavior = json.loads((ANALYSIS.parent / "data" / "behavior_rebuild.json").read_text())
+    billed = behavior["baseline"]["actual_billed_window"]
+    for needle in (
+            f"modeled for {behavior['window']['start'][:10]} through "
+            f"{behavior['window']['end'][:10]} at 6/1/2026 rates",
+            f"for {billed['start']} through {billed['end']}, a different window"):
+        assert needle in committed["basis"], (needle, committed["basis"])
+    assert "vintage tariffs" not in committed["basis"], committed["basis"]
+    for field, drop in (("window.start", lambda d: d["window"].pop("start")),
+                        ("window", lambda d: d.pop("window")),
+                        ("actual_billed_window.end",
+                         lambda d: d["baseline"]["actual_billed_window"].pop("end"))):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = _ev_root(td, _headroom_json())
+            doc = json.loads(_behavior_json(**BASE_BEHAVIOR))
+            drop(doc)
+            (tmp / "data" / "behavior_rebuild.json").write_text(json.dumps(doc))
+            r = _run(tmp)
+            assert r.returncode != 0, f"ran without {field}"
+            assert "service-date range" in r.stderr, (field, r.stderr[-800:])
+            assert not (tmp / "data" / "package_results.json").exists(), field
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        doc = json.loads(_behavior_json(**BASE_BEHAVIOR))
+        del doc["baseline"]["actual_billed"]
+        (tmp / "data" / "behavior_rebuild.json").write_text(json.dumps(doc))
+        r = _run(tmp)
+        assert r.returncode != 0, "ran without baseline.actual_billed"
+        assert "baseline.actual_billed" in r.stderr, r.stderr[-800:]
+        assert not (tmp / "data" / "package_results.json").exists()
+    return ("basis quotes the behavior artifact's own audited actual ($2,750 "
+            "over 364 days in the fixture) and both service-date ranges, and "
+            "the run fails closed without them")
+
+
+def case_missing_or_malformed_headroom_artifact_fails_closed():
+    """No service_headroom.json, one with a field missing, and one with an
+    unknown verdict word each stop the run and leave NO package artifact."""
+    shapes = {
+        "missing file": (None, "no service_headroom.json artifact"),
+        "missing shortfall_a": (_headroom_json(drop="shortfall_a"), "shortfall_a"),
+        "missing sum_rule": (_headroom_json(drop="sum_rule"), "sum_rule"),
+        "no battery_inverter block": (json.dumps({}), "battery_inverter"),
+        "unknown verdict word": (_headroom_json(ampacity_leg="maybe"),
+                                 "unrecognised verdict"),
+    }
+    for label, (text, needle) in shapes.items():
+        with tempfile.TemporaryDirectory() as td:
+            tmp = _ev_root(td, text)
+            r = _run(tmp)
+            assert r.returncode != 0, f"{label}: exited 0"
+            assert needle in r.stderr, f"{label}: {r.stderr[-800:]}"
+            assert not (tmp / "data" / "package_results.json").exists(), label
+    return (f"{len(shapes)} missing/malformed headroom shapes each fail closed "
+            "and publish no package artifact")
+
+
+def case_each_payback_names_its_load_basis_and_the_comparison_is_same_basis():
+    """Issue #321 finding 1(c). Fixture saves: published 2328 and evening-only
+    1720 on the baseline load, published 2238 after the free fix; cost 14,500.
+    By hand: 14500/2328 = 6.23 -> 6.2; 14500/1720 = 8.43 -> 8.4;
+    14500/2238 = 6.48 -> 6.5. The evening-only figure shares a load with the
+    6.2, not with the 6.5, and no after-free-fix evening figure exists."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        mid = json.loads((tmp / "data" / "package_results.json").read_text()
+                         )["packages"]["MID"]
+    assert (mid["battery_alone_payback_yr"], mid["battery_alone_payback_post_fix_yr"],
+            mid["battery_alone_payback_evening_only_yr"]) == (6.2, 6.5, 8.4), mid
+    assert mid["payback_load_basis"] == {
+        "battery_alone_payback_yr": "baseline_load_before_free_fix",
+        "battery_alone_payback_post_fix_yr": "load_after_free_fix",
+        "battery_alone_payback_evening_only_yr": "baseline_load_before_free_fix",
+    }, mid
+    cmp_ = mid["dispatch_policy_comparison"]
+    assert cmp_["load_basis"] == "baseline_load_before_free_fix", cmp_
+    assert cmp_["published_policy"] == _published_policy(), cmp_
+    assert (cmp_["published_policy_save_yr"], cmp_["evening_only_save_yr"]) == (
+        2328, 1720), cmp_
+    assert (cmp_["published_policy_payback_yr"], cmp_["evening_only_payback_yr"]
+            ) == (6.2, 8.4), cmp_
+    assert cmp_["evening_only_payback_after_free_fix_yr"] is None, cmp_
+    assert cmp_["evening_only_payback_after_free_fix_status"] == "not_determined", cmp_
+    assert "battery_dispatch_policies.py" in cmp_[
+        "evening_only_payback_after_free_fix_reason"], cmp_
+    return ("each MID payback names its load basis; the policy comparison "
+            "pairs 6.2 yr with 8.4 yr on the baseline load, and the "
+            "after-free-fix evening-only payback is not_determined")
+
+
 def _is_stub(node):
     return isinstance(node, dict) and node.get("not_applicable") is True
 
 
-CASES = [
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/package_results.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "package_results.json" for p in (here, *here.parents)
+                 if (p / "data" / "package_results.json").exists()), None)
+    assert path is not None, "data/package_results.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
+
+
+CASES = [case_artifact_strings_carry_no_process_narrative,
     case_no_current_run_copy_falls_back_to_committed_with_a_notice,
     case_disagreeing_current_run_copy_wins_and_is_announced_loudly,
     case_malformed_current_run_copy_fails_closed,
@@ -866,6 +1237,13 @@ CASES = [
     case_upstream_artifact_from_the_other_household_is_refused,
     case_no_ev_mid_package_includes_the_scenario_c_free_fix,
     case_ev_mid_package_still_includes_the_scenario_a_free_fix,
+    case_site_constraints_are_read_from_the_headroom_artifact,
+    case_passing_panel_without_a_quote_is_not_a_determined_payback,
+    case_failing_panel_is_reported_as_fail_not_as_unresolved,
+    case_unresolved_panel_test_is_reported_as_not_determined,
+    case_basis_quotes_the_behavior_artifacts_own_audited_actual,
+    case_missing_or_malformed_headroom_artifact_fails_closed,
+    case_each_payback_names_its_load_basis_and_the_comparison_is_same_basis,
 ]
 
 

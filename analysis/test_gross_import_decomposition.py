@@ -435,8 +435,7 @@ def case_identifiability_robustness_check_reports_an_alternative_shape_honestly(
     # This alternative scenario's own terms must sum to the SAME observed
     # printed NBC-usage change the baseline scenario does -- the back-solve
     # guarantees this by construction, and it is the property that makes
-    # the two scenarios' terms meaningfully comparable in the first place
-    # (Codex's own explicit request after finding 1 of this pass).
+    # the two scenarios' terms meaningfully comparable in the first place.
     observed_delta = decomp["observed_delta_gross_kwh"]
     assert abs(robust["decomposed_sum_kwh_this_scenario"] - observed_delta) < 0.1, (
         f"EV-concentrated scenario's own terms ({robust['consumption_term_kwh_this_scenario']} "
@@ -510,6 +509,46 @@ def case_build_matches_the_committed_artifacts_headline_figures():
     assert abs(out["decomposition"]["decomposition_pct_error_vs_observed"]
               - committed["decomposition"]["decomposition_pct_error_vs_observed"]) < 0.01
     return "a fresh build() matches the committed artifact's headline decomposition figures"
+
+
+@case
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/gross_import_decomposition.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "gross_import_decomposition.json" for p in (here, *here.parents)
+                 if (p / "data" / "gross_import_decomposition.json").exists()), None)
+    assert path is not None, "data/gross_import_decomposition.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
 
 
 def main():

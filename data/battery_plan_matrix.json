@@ -41,22 +41,22 @@
   "free_fix_scenario": "a",
   "plans": {
    "EV-TOU-5": {
-    "package_bill": 1251,
+    "package_bill": 1250,
     "package_save": 3631,
-    "package_bill_cents": 125107,
-    "package_save_cents": 363066
+    "package_bill_cents": 125029,
+    "package_save_cents": 363144
    },
    "EV-TOU-2": {
-    "package_bill": 3264,
-    "package_save": 2579,
-    "package_bill_cents": 326407,
-    "package_save_cents": 257889
+    "package_bill": 3263,
+    "package_save": 2580,
+    "package_bill_cents": 326329,
+    "package_save_cents": 257967
    },
    "TOU-ELEC": {
     "package_bill": 4856,
-    "package_save": 1500,
-    "package_bill_cents": 485629,
-    "package_save_cents": 149993
+    "package_save": 1501,
+    "package_bill_cents": 485551,
+    "package_save_cents": 150071
    }
   },
   "canonical_crosscheck_ev_tou_5": {

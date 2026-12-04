@@ -299,7 +299,7 @@ def case_numeral_guard_still_accepts_clean_prose_with_no_quantity_words():
 
 
 # ---------------------------------------------------------------------------
-# Codex review finding 3: a {{TOKEN}} reference must be inside the
+# review finding 3: a {{TOKEN}} reference must be inside the
 # ORIGINATING BLOCK's own scope, not just any real token in the whole
 # 143-token system.
 # ---------------------------------------------------------------------------
@@ -332,7 +332,7 @@ def case_numeral_guard_with_no_allowed_tokens_argument_accepts_any_real_token():
 
 
 # ---------------------------------------------------------------------------
-# Codex review finding 2 (the most important one): a mechanical HTML-
+# review finding 2 (the most important one): a mechanical HTML-
 # structure gate. Neither the numeral guard nor prose_lint.py looked at HTML
 # structure at all, so "<script>...</script>" (zero digits, no banned
 # phrase) passed both cleanly. One case per example the review named,
@@ -641,39 +641,47 @@ def case_non_retryable_error_raises_immediately_with_no_backoff():
 # Provenance overrides -- the most load-bearing behavior in this module.
 # ---------------------------------------------------------------------------
 @case
-def case_generation_tool_reflects_the_actual_provider_and_model_used():
+def case_the_generated_statement_names_no_provider_and_no_model():
+    """Issue #321: the published statement credits no tool. The provider and
+    model of the run are recorded in the private manifest only."""
     resolved, gaps, resolve_failures = gr.resolve_tokens_with_gaps()
-    resolved = gr.apply_provenance_overrides(resolved, "openai", "gpt-9-fabricated")
-    assert resolved["GENERATION_TOOL"] == "openai (gpt-9-fabricated)"
-    return "GENERATION_TOOL reflects the actual provider/model passed to this run"
+    for provider, model in (("openai", "gpt-9-fabricated"),
+                            ("anthropic", "claude-fabricated"), ("google", "gemini-fabricated")):
+        out = gr.apply_provenance_overrides(resolved, provider, model)
+        statement = out["PROVENANCE_STATEMENT"]
+        assert statement == gr.GENERATED_PROVENANCE_STATEMENT
+        for word in (provider, model, model.split("-")[0]):
+            assert word.lower() not in statement.lower(), (
+                f"the generated provenance statement names {word!r}")
+    assert not re.search(r"\d", gr.GENERATED_PROVENANCE_STATEMENT), "the statement carries a digit"
+    assert ("No independent or adversarial review of this specific run has been performed."
+            in gr.GENERATED_PROVENANCE_STATEMENT)
+    return "the generated provenance statement is fixed and names no provider or model"
 
 
 @case
-def case_review_tools_are_always_the_disclaimer_never_the_hardcoded_report_tokens_values():
+def case_the_provenance_statement_is_never_resolved_from_the_household():
     resolved, gaps, resolve_failures = gr.resolve_tokens_with_gaps()
-    # STRONGER THAN "the override wins" (issue #135): the provenance tokens are
+    # STRONGER THAN "the override wins" (issue #135): the provenance token is
     # not resolved on this path at all, so there is no household value here for
-    # an override to have to beat. That also means a household which recorded
-    # no review -- the documented default, both fields null, which report_tokens
-    # .py refuses to render -- cannot put a blocking failure in this list.
+    # an override to have to beat. That also means a household whose provenance
+    # block is unanswered -- which report_tokens.py refuses to render -- cannot
+    # put a blocking failure in this list.
+    assert gr.PROVENANCE_OVERRIDDEN == ("PROVENANCE_STATEMENT",)
     for name in gr.PROVENANCE_OVERRIDDEN:
+        assert name in rt.TOKENS, f"{name} is not a token any more"
         assert name not in resolved, (
-            f"{name} was resolved before its override; a household with no review "
-            "recorded would then fail the whole run")
+            f"{name} was resolved before its override; a household with no provenance "
+            "answers would then fail the whole run")
         assert name not in {n for n, _ in resolve_failures}, (
             f"{name} recorded a resolution failure, which run() would treat as "
             "blocking even though the value is about to be replaced")
-    overridden = gr.apply_provenance_overrides(resolved, "anthropic", "claude-fabricated")
-    assert overridden["REVIEW_TOOL_1"] == gr.REVIEW_DISCLAIMER
-    assert overridden["REVIEW_TOOL_2"] == gr.REVIEW_DISCLAIMER
-    assert "Claude Code" not in overridden["REVIEW_TOOL_1"]
-    assert "Codex" not in overridden["REVIEW_TOOL_2"]
-    return ("REVIEW_TOOL_1/2 are never resolved on this path and are always the fixed "
-            "disclaimer, so no household provenance value can reach the output")
+    return ("PROVENANCE_STATEMENT is never resolved on this path, so no household "
+            "provenance answer can reach the generated page")
 
 
 # ---------------------------------------------------------------------------
-# Codex review finding 1: resolve_tokens_with_gaps() used to catch EVERY
+# review finding 1: resolve_tokens_with_gaps() used to catch EVERY
 # SystemExit from token resolution and silently fold it into `gaps`,
 # regardless of whether that token's own kind was actually "gap" -- a real
 # failure (a missing/malformed artifact, a broken path) would disappear into
@@ -733,7 +741,7 @@ def case_a_real_token_resolution_failure_blocks_the_full_run():
 
 
 # ---------------------------------------------------------------------------
-# Codex review (pass 2), finding 1 / issue #66: a --only run leaves every
+# review (pass 2), finding 1 / issue #66: a --only run leaves every
 # OTHER section's blocks unfilled, and render() splices the full,
 # unfiltered template -- an out-of-scope block's raw <!-- TODO --> comment
 # would land in the output. The guarantee that this never actually happened
@@ -835,40 +843,39 @@ def case_only_without_dry_run_is_refused_even_with_no_model_or_provider_given():
 
 
 @case
-def case_a_full_run_writes_with_no_review_recorded():
-    """Issue #135, found by adversarial review. household.example.yaml leaves
-    both provenance review fields null ON PURPOSE -- "nobody reviewed this" is
-    the honest answer for a reproduction, and report_tokens.py refuses to
-    render a name that would claim otherwise.
+def case_a_full_run_writes_with_no_provenance_answered():
+    """Issue #135, found by adversarial review; restated for issue #321.
+    household.example.yaml ships its four provenance answers as placeholders,
+    and report_tokens.py refuses to render a statement from them.
 
-    That refusal must not reach this module's failure list. Every provenance
-    token is overridden here, so their household values never reach the page;
-    resolving them anyway recorded two blocking failures and the report did not
-    write at all -- the documented default configuration broke the documented
+    That refusal must not reach this module's failure list. The provenance
+    statement is overridden here, so the household answers never reach the
+    page; resolving them anyway recorded a blocking failure and the report did
+    not write at all -- the shipped configuration broke the documented
     generation path."""
     _require_gitleaks()
     _require_household()
     import yaml
     node = yaml.safe_load((rt.ROOT / "household.example.yaml").read_text())
-    assert node.get("provenance", {}).get("review_tool_independent") is None, (
-        "household.example.yaml no longer ships a null review_tool_independent, so "
-        "this case is not exercising the documented no-review default any more")
+    shipped = node.get("provenance", {})
+    assert sorted(shipped) == sorted(rt._PROVENANCE_FIELDS + rt._PROVENANCE_SCOPE_FIELDS), (
+        sorted(shipped))
+    assert not any(isinstance(v, bool) for v in shipped.values()), (
+        "household.example.yaml now ships a real provenance answer, so this case is "
+        "not exercising the unanswered default any more")
 
     real = rt.hh._cache
     hh_now = dict(rt.hh._load())
-    hh_now["provenance"] = {"generation_tool": "Stand-In Generator (v0)",
-                            "review_tool_independent": None,
-                            "review_tool_adversarial": None}
+    hh_now["provenance"] = dict(shipped)
     rt.hh._cache = hh_now
     try:
-        for name in ("REVIEW_TOOL_1", "REVIEW_TOOL_2"):
-            try:
-                rt.resolve_token(name)
-                raise AssertionError(
-                    f"{name} resolved with a null review field, so this case is no "
-                    "longer forcing the condition it exists to test")
-            except SystemExit:
-                pass
+        try:
+            rt.resolve_token("PROVENANCE_STATEMENT")
+            raise AssertionError(
+                "PROVENANCE_STATEMENT resolved from the shipped placeholders, so this "
+                "case is no longer forcing the condition it exists to test")
+        except SystemExit:
+            pass
         with tempfile.TemporaryDirectory() as td:
             cache_dir = pathlib.Path(td) / "cache"
             dest_dir = pathlib.Path(td) / "dest"
@@ -876,22 +883,22 @@ def case_a_full_run_writes_with_no_review_recorded():
             manifest_path = pathlib.Path(td) / "manifest.json"
             r = _run_full(cache_dir, dest_dir, manifest_path, make_fake_call())
             assert r["wrote"], (
-                "a run with no review recorded did not write; the provenance tokens "
-                f"must not be resolved before they are overridden: {r['failures']}")
+                "a run with no provenance answered did not write; the provenance token "
+                f"must not be resolved before it is overridden: {r['failures']}")
             assert r["failures"] == [], r["failures"]
             html_out = (dest_dir / "index.generated.html").read_text()
-            assert "no independent or adversarial review" in html_out, (
+            assert "No independent or adversarial review" in html_out, (
                 "the generated report does not state that no review happened")
             assert "{{" not in html_out
     finally:
         rt.hh._cache = real
-    return ("a full run with both review fields null writes successfully and states "
-            "that no independent or adversarial review was performed")
+    return ("a full run with the provenance block unanswered writes successfully and "
+            "states that no independent or adversarial review was performed")
 
 
 @case
 def case_full_run_processes_every_single_block_before_reporting_wrote_true():
-    """Codex's own regression test: a full (non --only) run where every
+    """The review's own regression test: a full (non --only) run where every
     in-scope block succeeds must return wrote=True only when EVERY block in
     the template was actually processed -- checked against report_blocks.
     CLASSIFICATION's full block count (independent of the current
@@ -1185,7 +1192,7 @@ def case_no_human_answer_for_a_human_block_refuses_to_write():
 
 
 # ---------------------------------------------------------------------------
-# Codex review (pass 2), finding 2: a human-supplied --human-answers fragment
+# review (pass 2), finding 2: a human-supplied --human-answers fragment
 # went straight into `fragments[b.id]` with NO validation at all -- unlike
 # LLM output, which now passes through find_html_structure_violations(). A
 # malformed or careless --human-answers file (a typo, a copy-paste accident,
@@ -1275,19 +1282,18 @@ def case_find_html_structure_violations_is_the_gate_not_the_numeral_guard():
 
 @case
 def case_review_clause_override_attempt_is_ignored():
-    """The provenance review clause can NEVER be filled -- not even via
-    --human-answers. A caller sneaking in a "TOKEN:REVIEW_TOOL_1" answer
-    must have it silently ignored: apply_provenance_overrides() always wins
-    on the token values, AND (since the Codex pass-3 fix) the whole fixed
-    sentence those tokens used to sit in is replaced wholesale before the
-    token-substitution pass ever runs, so there is no {{REVIEW_TOOL_1}}/
-    {{REVIEW_TOOL_2}} placeholder left in the document for a sneaked-in
-    value to fill even in principle."""
+    """The provenance statement can NEVER be filled -- not even via
+    --human-answers. A caller sneaking in a "TOKEN:PROVENANCE_STATEMENT"
+    answer must have it silently ignored: apply_provenance_overrides() always
+    wins on the token value, AND the whole slot is replaced before the
+    token-substitution pass ever runs, so there is no placeholder left in the
+    document for a sneaked-in value to fill even in principle."""
     _require_gitleaks()
     _require_household()
     answers = _all_human_answers()
-    answers["TOKEN:REVIEW_TOOL_1"] = "Claude Code (Fable 5)"
-    answers["TOKEN:REVIEW_TOOL_2"] = "Codex (GPT-5.6 Sol)"
+    claim = ("The data, methods, and conclusions went through independent and adversarial "
+             "review by Stand-In Reviewer")
+    answers["TOKEN:PROVENANCE_STATEMENT"] = claim
     with tempfile.TemporaryDirectory() as td:
         cache_dir = pathlib.Path(td) / "cache"
         dest_dir = pathlib.Path(td) / "dest"
@@ -1297,16 +1303,10 @@ def case_review_clause_override_attempt_is_ignored():
                      human_answers=answers)
         assert r["wrote"], r["failures"]
         html = (dest_dir / "index.generated.html").read_text()
-        assert "Claude Code (Fable 5)" not in html
-        assert "Codex (GPT-5.6 Sol)" not in html
-        # PROVENANCE_SENTENCE_REPLACEMENT itself still contains the literal,
-        # unsubstituted {{GENERATION_TOOL}} placeholder -- by the time it
-        # reaches the FINAL rendered output that token has already been
-        # substituted with the real provider/model, so check for a fixed
-        # substring of the replacement that doesn't include the token.
-        assert "no independent or adversarial review of this specific run has been performed" \
+        assert "Stand-In Reviewer" not in html and "went through independent" not in html
+        assert "No independent or adversarial review of this specific run has been performed" \
             in html
-    return "a sneaked-in human-answers override for the review clause is ignored"
+    return "a sneaked-in human-answers override for the provenance statement is ignored"
 
 
 @case
@@ -1704,35 +1704,178 @@ def case_generated_chart_arrays_match_their_committed_artifacts():
 
 
 @case
-def case_generated_output_contains_only_report_tokens_style_provenance():
-    """Since the Codex pass-3 fix, the whole fixed review-claim sentence is
-    replaced (rewrite_provenance_sentence) rather than just its two tool-
-    name tokens -- REVIEW_DISCLAIMER (still set by apply_provenance_
-    overrides, as defense in depth) no longer appears in the output at all,
-    because the sentence that used to carry it is gone."""
+def case_generated_output_carries_the_stress_table_and_the_ev_shift_diagnostics():
+    """Issue #321: a regenerated page keeps the tariff stress table, its
+    settlement diagnostic and the EV shift-delay facts. The prose provider in
+    this run writes a figure-free fragment, so every figure checked here
+    reached the page through a data block or a token, never through a prose
+    block. Each expected string is formatted here from the artifact."""
     html = _generated_html()
-    assert "anthropic (claude-fabricated-for-tests)" in html
-    assert gr.REVIEW_DISCLAIMER not in html, (
-        "the old two-token-only fix's placeholder text survived -- the whole sentence "
-        "should have been replaced instead")
-    return "the generated provenance sentence names the actual provider/model"
+    data = rt.ROOT / "data"
+    stress = json.loads((data / "tou_structure_stress.json").read_text())
+
+    def cell(v):
+        return "$0.00" if round(v, 2) == 0 else f"{'+' if v > 0 else '&minus;'}${abs(v):,.2f}"
+
+    start = html.index('<details id="s7-billing">')
+    block = html[start:html.index("</details>", start)]
+    assert stress["settlement_modeled"] is False
+    assert ("<th>Change in signed annual credit balance before settlement "
+            "(negative = lower)</th>") in block
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", block[block.index("<tbody>"):], re.S)
+    assert len(rows) == len(stress["scenarios"]), (len(rows), len(stress["scenarios"]))
+    for (key, sc), row in zip(stress["scenarios"].items(), rows):
+        cells = [re.sub(r"<[^>]+>", "", c) for c in re.findall(r"<td>(.*?)</td>", row, re.S)]
+        want = [cell(sc[f]) for f in ("baseline_delta_usd", "behavior_save_delta_usd",
+                                      "battery_marginal_delta_usd", "total_package_impact_usd")]
+        assert cells[2:] == want, f"{key}: generated row {cells[2:]} is not the artifact's {want}"
+    fixed = stress["annual_fixed_charge_usd"]
+    assert ("Each figure is a change in the signed annual credit balance before settlement. "
+            "None is a payable bill or a payable-bill reduction.") in block
+    for key in stress["scenarios_with_balance_below_fixed_charge"]:
+        sc = stress["scenarios"][key]
+        balance = sc["post_package_signed_balance_usd"]
+        sign = "−" if balance < 0 else ""
+        assert (f"the implied post-package balance is {sign}${abs(balance):,.2f}. That is "
+                f"${-sc['post_package_balance_minus_fixed_charge_usd']:,.2f} below the "
+                f"${fixed:,.2f} annual fixed charge, so it is not a payable bill; the settled "
+                "amount is not determined.") in block, f"{key}: settlement diagnostic missing"
+    assert stress["scenarios_with_balance_below_fixed_charge"], (
+        "this household's artifact names a scenario below the fixed charge; the check above "
+        "would otherwise prove nothing")
+
+    rebuild = json.loads((data / "behavior_rebuild.json").read_text())
+    if rebuild["detection"].get("not_applicable"):
+        raise SkipCase("this household has no EV, so there is no EV shift to diagnose")
+    a, b = (rebuild["scenario_assumptions"][k] for k in "ab")
+    delay = a["shift_delay"]
+    hours = delay["delay_hours_per_kwh"]
+    s9 = html[html.index('<h2 id="s9">'):html.index('<h2 id="s10">')]
+    for sentence in (
+            "it applies no trip deadline and no vehicle-availability check.",
+            f"The full case moves {delay['kwh_moved']:,.1f} kWh held by {delay['pools_moved']} "
+            f"of the {a['sessions_detected']} sessions.",
+            f"has a median of {hours['median']:g} hours, a 90th percentile of {hours['p90']:g} "
+            f"and a maximum of {hours['max']:g}.",
+            f"It places {delay['kwh_delayed_over_12h']:,.1f} kWh more than 12 hours later and "
+            f"{delay['kwh_delayed_over_24h']:,.1f} kWh more than 24 hours later.",
+            f"places {delay['kwh_placed_earlier_than_source']:,.1f} kWh earlier than its source.",
+            f"It selects {b['sessions_selected']} of the {b['sessions_detected']} sessions, and "
+            f"{b['shift_delay']['pools_moved']} of them hold the "
+            f"{b['shift_delay']['kwh_moved']:,.1f} kWh it moves."):
+        assert sentence in s9, f"the regenerated section 9 does not carry {sentence!r}"
+    limit = "The saving from a specific charging schedule with actual departures is not determined."
+    for name, (first, last) in (("free-win card", ('<div class="cards">', '<h2 id="s1">')),
+                                ("package summary", ('<h2 id="s7">', '<div class="grid3">')),
+                                ("Monday appendix", ('<h2 id="s15">', "<h3>2 · "))):
+        at = html.index(first)
+        assert limit in html[at:html.index(last, at)], (
+            f"the regenerated {name} states the free-change saving without its scenario limit")
+    return (f"the regenerated page carries {len(rows)} stress rows with the settlement "
+            "diagnostic, the EV shift-delay facts and the scenario limit at three fixed sites")
+
+
+# The statements below are the ones the third review of issue #321 found
+# missing from a regenerated page, or found only in the hand-kept page. Each
+# is built by test_report_consistency.py from its artifact with that file's
+# own formatting, never through report_tokens.py, and the prose provider in
+# this run writes a figure-free fragment: every figure checked here reached
+# the generated page through fixed template markup and a token.
+_ROUND_3_REGENERATED = (
+    "LOW package balance", "MID package balance", "EV shift source bands",
+    "EV shift destinations", "EV shift dollar share", "high-power exclusion",
+    "high-power on-peak load", "expansion headroom",
+    "grandfathering ratio is no amount at risk", "engine difference",
+    "archived charger comparison", "current detector agreement")
+
+
+@case
+def case_generated_output_carries_the_round_three_limits_and_figures():
+    import test_report_consistency as trc
+    html = _generated_html()
+    wanted = dict(trc._round_3_expectations_321())
+    wanted.update(dict(trc._issue_321_ledger_production_and_plan_expectations()))
+    rebuild = json.loads((rt.ROOT / "data" / "behavior_rebuild.json").read_text())
+    endgame = json.loads((rt.ROOT / "data" / "all_electric_endgame.json").read_text())
+    ev_only = {"EV shift source bands", "EV shift destinations", "EV shift dollar share",
+               "high-power exclusion", "high-power on-peak load"}
+    names = [n for n in _ROUND_3_REGENERATED
+             if not (rebuild["detection"].get("not_applicable") and n in ev_only)]
+    names += sorted(n for n in wanted if n.startswith("appliance order, "))
+    missing = [n for n in names if n not in wanted]
+    assert not missing, f"test_report_consistency no longer builds {missing}"
+    checked = 0
+    for name in names:
+        assert wanted[name] in html, (
+            f"the regenerated page does not carry {name}: {wanted[name]!r}")
+        checked += 1
+    if endgame.get("applicable") is not False:
+        assert any(n.startswith("appliance order, ") for n in names), (
+            "a gas household's regenerated page must state the appliance order per share")
+        section = html[html.index('<h2 id="s10">'):html.index('<h2 id="s11">')]
+        for label, key, sentence in trc._sequence_expectations_321(endgame):
+            assert section.count(sentence) == 1, (
+                f"the regenerated section 10 does not carry the {label} {key} sentence "
+                f"once: {sentence!r}")
+            checked += 1
+        # Round four: the payback over every schedule case and gas use by
+        # period kind, each rebuilt by test_report_consistency from the public
+        # tables and carried here by a token in fixed markup.
+        hp = json.loads((rt.ROOT / "data" / "heat_pump_conversion.json").read_text())
+        import html as htmllib
+        for what, sentence in (trc._schedule_payback_expectations_321(hp)
+                               + trc._gas_period_expectations_321()):
+            assert htmllib.escape(sentence) in section, (
+                f"the regenerated section 10 does not carry {what}: {sentence!r}")
+            checked += 1
+    round_four = dict(trc._round_4_expectations_321())
+    if not rebuild["detection"].get("not_applicable"):
+        name = "controls summary: the free change moves only detected EV charging"
+        assert round_four[name] in html, f"the regenerated page does not carry {name}"
+        assert wanted["EV charging past 6am"] in html, (
+            "the regenerated page does not carry the off-peak band sentence and its limit")
+        checked += 2
+    # No package balance is called a bill or divided into a monthly amount in
+    # the fixed markup of the two package cards.
+    cards = html[html.index('<div class="grid3">'):html.index('<details id="s7-expansion">')]
+    assert "Projected bill" not in cards and "projected bill" not in cards
+    assert cards.count("Modeled annual balance before settlement") == 2, cards.count(
+        "Modeled annual balance before settlement")
+    assert cards.count("Neither is a payable bill, and the settled amount is not determined.") == 2
+    return (f"the regenerated page carries {checked} round-three statements from fixed markup "
+            "and tokens, and both package cards label their totals as balances before settlement")
+
+
+@case
+def case_generated_output_credits_no_tool_in_its_provenance_note():
+    """Issue #321: the generated page states its provenance once, with this
+    module's fixed statement, and names neither the provider nor the model
+    the run used. Those stay in the private manifest."""
+    html = _generated_html()
+    note = re.findall(r"<p[^>]*><b>How this report was produced:</b>(.*?)</p>", html, re.S)
+    assert len(note) == 1, f"expected one provenance note, found {len(note)}"
+    assert note[0].strip() == gr.GENERATED_PROVENANCE_STATEMENT, note[0]
+    for word in ("anthropic", "claude-fabricated-for-tests", "claude", "openai", "gpt-",
+                 "codex", "cowork", "fable"):
+        assert word not in note[0].lower(), f"the generated provenance note names {word!r}"
+    assert "anthropic (claude-fabricated-for-tests)" not in html, (
+        "the run's provider and model reached the generated page")
+    return "the generated provenance note is the fixed statement and names no provider or model"
 
 
 # ---------------------------------------------------------------------------
-# Codex review (pass 3), finding 1: swapping only REVIEW_TOOL_1/REVIEW_TOOL_2
-# for a disclaimer did not neutralize the FIXED SURROUNDING GRAMMAR ("were
-# then independently reviewed... and adversarially reviewed...", "was
-# subsequently re-worked... to incorporate the findings of both reviews"),
-# which independently asserted a review-and-rework process regardless of
-# what the two tokens said. The prior test only checked the two hardcoded
-# tool names were absent -- never the sentence's actual MEANING, which is
-# exactly the gap Codex found.
+# The generated page makes no review or re-work claim. The statement is
+# fixed, and these phrases are the ones a household's own statement uses
+# when its answers record a review (report_tokens._provenance_statement).
 # ---------------------------------------------------------------------------
 _REVIEW_CLAIM_PHRASES = [
     "were then independently reviewed",
     "adversarially reviewed",
     "to incorporate the findings of both reviews",
     "independently reviewed with",
+    "went through independent",
+    "went through adversarial",
+    "re-worked to incorporate the findings",
 ]
 
 
@@ -1743,7 +1886,7 @@ def case_generated_output_never_claims_a_review_or_rework_occurred():
         assert phrase not in html, (
             f"the generated report claims a review process via {phrase!r}, which for this "
             "run never happened")
-    assert "no independent or adversarial review of this specific run has been performed" \
+    assert "No independent or adversarial review of this specific run has been performed" \
         in html
     return "the generated report's provenance sentence makes no review/rework claim at all"
 
@@ -1999,11 +2142,208 @@ def case_named_equipment_block_renders_without_a_prose_provider():
     fragment = rb.DATA_BUILDERS['balcony-solar#1']()
     rendered, missing = gr.render(template, {'balcony-solar#1': fragment},
                                   {'BALCONY_VERDICT': rt.resolve_token('BALCONY_VERDICT'),
-                                   'GENERATION_TOOL': 'mechanical test'})
+                                   'PROVENANCE_STATEMENT': 'mechanical test'})
     assert not missing and '{{' not in rendered and 'TODO' not in rendered
     assert fragment in rendered and 'balcony-panel-results' in rendered
     assert 'component subtotal' in rendered and 'future US equivalents' in rendered
     return 'the named equipment block renders mechanically with no external prose call'
+
+
+
+# ---------------------------------------------------------------------------
+# Issue #321, review 4 finding 13: production and review claims stand in the
+# controlled provenance slot and nowhere else on a generated page.
+# ---------------------------------------------------------------------------
+# The two sentences the review got past the generator with its provider
+# response stubbed. Each is an INPUT THIS MODULE MUST REFUSE, quoted as the
+# review gave it; the second names a tool for that reason only.
+_REVIEW_CLAIM_EXAMPLE = "Independent reviewers checked the data and conclusions."
+_NAMED_TOOL_EXAMPLE = "Codex reviewed the analysis."
+
+
+def _generated_page(*paragraphs):
+    """A minimal page: the controlled provenance sentence plus `paragraphs`."""
+    slot = f'<p class="small">{gr.PROVENANCE_SENTENCE_REPLACEMENT}</p>'
+    return "<html><body>" + "".join(f"<p>{p}</p>" for p in paragraphs) + slot + "</body></html>"
+
+
+@case
+def case_claim_shapes_catch_review_and_production_claims_and_leave_data_words_alone():
+    refused = {
+        _REVIEW_CLAIM_EXAMPLE: "review claim",
+        _NAMED_TOOL_EXAMPLE: "review claim",
+        "The analysis was independently reviewed.": "review claim",
+        "The figures were audited by an outside firm.": "review claim",
+        "Each conclusion was verified by an independent expert.": "review claim",
+        "A peer review found no error.": "review claim",
+        "This section was generated with a script.": "production claim",
+        "The report was generated by automation.": "production claim",
+        "The text was written by a model.": "production claim",
+        "This is an AI-assisted summary.": "production claim",
+        "The page was drafted with AI assistance.": "production claim",
+        "An LLM summarized the bills.": "named tool",
+        "A language model summarized the bills.": "named tool",
+    }
+    for sentence, kind in refused.items():
+        found = gr.find_provenance_claims(sentence)
+        assert any(k.startswith(kind) and s == sentence for k, s in found), (sentence, found)
+    # The named-tool example is caught as a named tool as well as a review claim.
+    kinds = {k for k, _s in gr.find_provenance_claims(_NAMED_TOOL_EXAMPLE)}
+    assert any(k.startswith("named tool") for k in kinds), kinds
+    # Words about the DATA are not claims about the report.
+    for sentence in ("The audited year's fixed charge was the measured one.",
+                     "The meter analysis is cross-checked by vehicle and charger telemetry.",
+                     "The State Auditor reports growth in that index.",
+                     "Energy produced by the array leaves the meter at midday.",
+                     "The model re-bills the year with the committed billing engine.",
+                     "The bills were checked against the billing-history export.",
+                     "Daily aim: keep charging inside the cheap window."):
+        assert gr.find_provenance_claims(sentence) == [], (sentence,
+                                                           gr.find_provenance_claims(sentence))
+    # The fragment guard carries the same check, so the one retry can fix it.
+    for sentence in (_REVIEW_CLAIM_EXAMPLE, _NAMED_TOOL_EXAMPLE):
+        problems = gr.find_fragment_violations(sentence)
+        assert any("outside the provenance slot" in p and sentence in p for p in problems), (
+            sentence, problems)
+    assert not [p for p in gr.find_fragment_violations(SAFE_FRAGMENT) if "provenance" in p]
+    return f"{len(refused)} claim sentences are caught and 7 sentences about the data are not"
+
+
+@case
+def case_the_whole_page_check_holds_claims_to_the_controlled_slot():
+    """The page-level check sees what no fragment check can: a token value, a
+    table cell, a human answer."""
+    assert gr.provenance_claim_failures(_generated_page("The bills total a stated amount.")) == []
+    # The slot itself contains the words the check refuses elsewhere.
+    slot_words = gr._claim_text(gr.PROVENANCE_SENTENCE_REPLACEMENT)
+    assert gr.find_provenance_claims(slot_words), (
+        "the controlled sentence no longer makes a production statement, so this case "
+        "does not show that the slot is exempted and nothing else is")
+    for sentence in (_REVIEW_CLAIM_EXAMPLE, _NAMED_TOOL_EXAMPLE,
+                     "This page was generated with a template."):
+        failures = gr.provenance_claim_failures(_generated_page("A clean line.", sentence))
+        assert failures and all(kind == "provenance-claim" for _i, kind, _r in failures), failures
+        assert any(repr(sentence) in reason for _i, _k, reason in failures), (sentence, failures)
+    # A claim inside a table cell or a list item, and one split by inline markup.
+    for markup in (f"<table><tr><td>{_REVIEW_CLAIM_EXAMPLE}</td></tr></table>",
+                   "The analysis was <b>independently</b> <i>reviewed</i>."):
+        assert gr.provenance_claim_failures(_generated_page(markup)), markup
+    # The slot missing, or standing twice: the page's production statement is
+    # not the one controlled sentence.
+    no_slot = "<html><body><p>A clean line.</p></body></html>"
+    assert "0 times" in gr.provenance_claim_failures(no_slot)[0][2]
+    twice = _generated_page("A clean line.").replace(
+        "</body>", f"<p>{gr.PROVENANCE_SENTENCE_REPLACEMENT}</p></body>")
+    assert "2 times" in gr.provenance_claim_failures(twice)[0][2]
+    # A claim in a comment or a script is not on the page a reader sees.
+    hidden = _generated_page("A clean line.").replace(
+        "<body>", f"<body><!-- {_REVIEW_CLAIM_EXAMPLE} --><script>// reviewed</script>")
+    assert gr.provenance_claim_failures(hidden) == []
+    return "the page check exempts the one controlled sentence and refuses five other placements"
+
+
+@case
+def case_a_run_whose_provider_returns_a_review_claim_writes_nothing():
+    """THE REVIEW'S PROBE. With the provider response stubbed to each of the
+    two sentences, the normal prose path used to accept it and publish it
+    beside the fixed no-review statement."""
+    _require_gitleaks()
+    _require_household()
+    for sentence in (_REVIEW_CLAIM_EXAMPLE, _NAMED_TOOL_EXAMPLE):
+        with tempfile.TemporaryDirectory() as td:
+            dest_dir = pathlib.Path(td) / "dest"
+            dest_dir.mkdir()
+            r = _run_full(pathlib.Path(td) / "cache", dest_dir,
+                          pathlib.Path(td) / "manifest.json", make_fake_call(text=sentence))
+            assert not r["wrote"], f"a page that says {sentence!r} was written"
+            assert not (dest_dir / "index.generated.html").exists(), sentence
+            prose = [reason for _i, kind, reason in r["failures"] if kind == "prose-failed"]
+            assert prose and all("outside the provenance slot" in reason and sentence in reason
+                                 for reason in prose), (sentence, r["failures"][:2])
+            n_prose = sum(1 for v in rb.CLASSIFICATION.values() if v == "prose")
+            assert len(prose) == n_prose, (len(prose), n_prose)
+    return ("a provider response that claims a review, and one that names a tool, each fail "
+            "every prose block and write nothing")
+
+
+@case
+def case_a_human_answer_that_claims_a_review_is_stopped_by_the_page_check():
+    """A human answer skips the fragment guard: it may state researched
+    figures. It is still on the page, so the whole-page check holds it."""
+    _require_gitleaks()
+    _require_household()
+    answers = _all_human_answers()
+    block = sorted(rb.HUMAN_REASONS)[0]
+    answers[block] = _REVIEW_CLAIM_EXAMPLE
+    with tempfile.TemporaryDirectory() as td:
+        dest_dir = pathlib.Path(td) / "dest"
+        dest_dir.mkdir()
+        r = _run_full(pathlib.Path(td) / "cache", dest_dir, pathlib.Path(td) / "manifest.json",
+                      make_fake_call(), human_answers=answers)
+        assert not r["wrote"] and not (dest_dir / "index.generated.html").exists(), r
+        assert [kind for _i, kind, _r in r["failures"]] == ["provenance-claim"], r["failures"]
+        assert repr(_REVIEW_CLAIM_EXAMPLE) in r["failures"][0][2], r["failures"]
+        manifest = json.loads((pathlib.Path(td) / "manifest.json").read_text())
+        assert manifest["failures"][0]["kind"] == "provenance-claim", manifest
+        # POSITIVE CONTROL: the same run with the stand-in answer writes.
+        r = _run_full(pathlib.Path(td) / "cache", dest_dir, pathlib.Path(td) / "manifest.json",
+                      make_fake_call())
+        assert r["wrote"], r["failures"]
+        page = (dest_dir / "index.generated.html").read_text()
+        assert gr.provenance_claim_failures(page) == []
+    return "a review claim in a human answer stops the run at the page check, by name"
+
+
+@case
+def case_the_fixed_markup_of_round_four_reaches_the_regenerated_page():
+    """Every sentence the fourth review asked for is carried by a token in
+    fixed template markup, so a regenerated page states it without a prose
+    block having to. The run uses a stand-in provider response."""
+    _require_gitleaks()
+    _require_household()
+    import html as htmllib
+    with tempfile.TemporaryDirectory() as td:
+        dest_dir = pathlib.Path(td) / "dest"
+        dest_dir.mkdir()
+        r = _run_full(pathlib.Path(td) / "cache", dest_dir, pathlib.Path(td) / "manifest.json",
+                      make_fake_call())
+        assert r["wrote"], r["failures"]
+        page = (dest_dir / "index.generated.html").read_text()
+    tokens = ["S5_FREE_CHANGE_LEAD", "EV_OFFPEAK_OTHER_BAND", "HIGH_POWER_CONTROL_SUMMARY",
+              "HIGH_POWER_EXCLUSION", "GAS_USAGE_BY_PERIOD_KIND",
+              "HP_SCHEDULE_PAYBACK_STATEMENT", "HP_MATCHED_SCHEDULE_PAYBACK_STATEMENT",
+              "HP_NPV_STATEMENT", "ENDGAME_FINAL_STEP_STATEMENT",
+              "ENDGAME_MATCHED_FINAL_STEP_STATEMENT", "ELECTRIFICATION_ORDER_STANDALONE",
+              "ELECTRIFICATION_ORDER_OVER_AC"]
+    for name in tokens:
+        value = htmllib.escape(rt.resolve_token(name), quote=True)
+        assert page.count(value) == 1, f"{name} is on the regenerated page {page.count(value)} times"
+    # Each stands in its own block, in the template's own markup.
+    for name, before in (("EV_OFFPEAK_OTHER_BAND", "<li><b>Other off-peak hours:</b> "),
+                         ("HIGH_POWER_CONTROL_SUMMARY", "<p>"),
+                         ("GAS_USAGE_BY_PERIOD_KIND", "<p>"),
+                         ("HP_NPV_STATEMENT", "<p>")):
+        assert before + htmllib.escape(rt.resolve_token(name), quote=True) in page, name
+    # The control summary and the supporting calculation agree on the page:
+    # the summary no longer says the free change moves the whole excluded load.
+    assert "treated as EV charging in this model" not in page
+    assert "addresses mistimed charging" in page or "moves flexible house load" in page
+    # A household with no EV: the same template line carries the other sentence.
+    packages = json.loads(json.dumps(rt._json("package_results.json")))
+    packages["packages"]["LOW"]["free_fix_scenario"] = "c"
+    rebuild = json.loads(json.dumps(rt._json("behavior_rebuild.json")))
+    rebuild["detection"] = {"not_applicable": True, "reason": "household.has_ev is false"}
+    with trt._fixture_321(json_docs={"package_results.json": packages,
+                                     "behavior_rebuild.json": rebuild}):
+        lead = rt.resolve_token("S5_FREE_CHANGE_LEAD")
+    assert lead == ("The free schedule change moves flexible house load before either "
+                    "storage purchase."), lead
+    template = rt.TEMPLATE.read_text()
+    assert ("<p>The meter shows when the home buys power and exports surplus. "
+            "{{S5_FREE_CHANGE_LEAD}} ") in template
+    return (f"{len(tokens)} fixed token sentences each stand once on a regenerated page, and "
+            "section 5's lead follows the household's free change")
+
 
 
 def main():

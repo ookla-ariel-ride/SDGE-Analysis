@@ -98,7 +98,7 @@ import pandas as pd
 
 import rates as R                 # canonical TOU assignment
 import behavior_rebuild as br
-from battery_dispatch_policies import (run_batt, free_fix_shift, CHARGE_KW,
+from battery_dispatch_policies import (run_batt, free_fix_channels, CHARGE_KW,
                                        PUBLISHED_POLICY,
                                        FREE_FIX_SCENARIO_EV, FREE_FIX_SCENARIO_NO_EV)
 
@@ -282,7 +282,7 @@ def _resolve_dispatch_artifact(root):
     of this resolver), the published canonical_crosscheck.basis field must
     say so, or the artifact misstates its own provenance in exactly the
     scenario this resolver was built to handle (a current-run copy diverging
-    from a stale committed one) -- caught in Codex review. The label is
+    from a stale committed one). The label is
     deliberately NOT the resolved absolute path: that would bake this
     machine's own working-directory location into a committed artifact,
     breaking the section 9 byte-identical-regeneration gate the moment two
@@ -429,8 +429,13 @@ if __name__ == "__main__":
     # pipelines under the same name. Now the row is the real free fix plus the
     # battery on every household, and mid_package_on_plans.free_fix_scenario
     # records which fix it was.
-    imp_sh, moved, fix_scenario = free_fix_shift(d, imp0)
-    imp_p, exp_p, _, _ = run_batt(d, imp_sh, gen0, 13.5, PUBLISHED_POLICY, charge_kw=CHARGE_KW)
+    #
+    # free_fix_channels() returns BOTH meter channels after the fix: load the
+    # fix adds to an interval is met by the export recorded there before it
+    # raises import. The table rates price import and export differently, so
+    # the package bill depends on that split and not only on the interval net.
+    imp_sh, gen_sh, moved, fix_scenario, _met = free_fix_channels(d, imp0, gen0)
+    imp_p, exp_p, _, _ = run_batt(d, imp_sh, gen_sh, 13.5, PUBLISHED_POLICY, charge_kw=CHARGE_KW)
     pkg = {}
     for plan in PLANS:
         pkg_bill = bill_plan(plan, seas, per, imp_p, exp_p)

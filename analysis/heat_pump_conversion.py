@@ -18,13 +18,13 @@ checkable against CLAUDE.md's own rules:
     every interval of its own TOU window -- a plausible concentrated shape,
     not a computed cost extremum; a real schedule concentrated into one
     specific interval within that window could in principle land outside
-    this bracket, Codex review, issue #1, pass 3) plus a UNIFORM-within-day
+    this bracket; issue #1) plus a UNIFORM-within-day
     illustrative midpoint
     (each heating day's own kWh spread evenly across that day's own real
     intervals) for a single reference number to anchor the payback tables
     against. Uniform spreading is itself a real, specific operational
     assumption -- not an absence of one, and not more likely to be true
-    than either bracket end (Codex adversarial review, issue #1, pass 2) --
+    than either bracket end (issue #1) --
     so it is never called a "central estimate" below, and the bracket, not
     the midpoint, is the honest disclosure of what this script actually
     knows.
@@ -66,17 +66,19 @@ spending on volumetric energy charges) come out of the SAME arithmetic the
 household's real bills are validated against, not a separate assumption.
 
 Gas savings are priced at each REAL billing period's own TRUE MARGINAL-TIER
-rate, generalized to SEGMENT level (issue #109, on top of issue #98's
-period-level version): the heating slice (modeled as the marginal, top
-slice of usage) is allocated, by real day-by-day HDD share, across each
-charge type's own chronological rate segments (data/bill_gas_detail.csv),
-then priced at whichever Gas Service tier(s) that segment's own slice
-actually occupies (split at that segment's own day-proportional share of
-the period's printed baseline_allowance_therms) plus the separate, flat,
-untiered Gas Energy Charge AND other_fees rate (Public Purpose Programs +
-State Regulatory Fee combined) each segment's own slice pays -- see
-gas_savings_by_period()'s, _gas_service_segment_tier_cost()'s, and
-_other_fees_day_ranges()'s own docstrings for the full mechanism. This
+rate, at SEGMENT level. Each period's heating therms are first placed inside
+the statement's billed therms after the non-heating floor (ALLOCATION_RULE).
+The saving is then the difference between two priced states of the period:
+as billed, and with those therms off the period's read. Each state's read is
+prorated by days to each charge type's own chronological rate segments
+(data/bill_gas_detail.csv), as the statement itself prorates one meter read
+(COUNTERFACTUAL_READ_RULE), and each segment is priced at the Gas Service
+tier(s) its share occupies (split at that segment's own day-proportional
+share of the period's printed baseline_allowance_therms) plus the separate,
+flat, untiered Gas Energy Charge AND other_fees rate (Public Purpose Programs
++ State Regulatory Fee combined) -- see gas_savings_by_period()'s,
+period_gas_charges()'s, and _other_fees_day_ranges()'s own docstrings for
+the full mechanism. This
 replaced an earlier period-level blended-rate approximation (issue #98's own
 version, which itself replaced a still-earlier total_gas_service / therms
 blend) once parse_bills.py started extracting per-segment detail into
@@ -126,8 +128,8 @@ KWH_PER_THERM = 29.3   # same conversion extended_findings.py uses (EIA/DOE stan
 # Metered gas THERMS are furnace FUEL INPUT, not delivered heat -- a furnace
 # below 100% AFUE (Annual Fuel Utilization Efficiency) burns more fuel than
 # the heat it actually delivers, and it is the DELIVERED heat a heat pump
-# has to replace, not the raw therms (Codex adversarial review, issue #1,
-# pass 1: treating therms as 100% delivered heat overstates the heat pump's
+# has to replace, not the raw therms (issue #1:
+# treating therms as 100% delivered heat overstates the heat pump's
 # required kWh, and so overstates its electric cost, by 1/AFUE). This
 # household's own furnace nameplate AFUE was never recorded (not in
 # private/household.yaml, not in any committed intake field) -- 0.78 is
@@ -182,7 +184,7 @@ INSTALL_COST_NOTE = (
     "(this household's own CZ7 sizing, Table 4, is 3.0 tons; a smaller "
     "system would likely cost somewhat less, not quantified)")
 INSTALL_COST_STANDALONE_USD = 14529    # Table 8: "AC fails, install new HP & AHU", 2026
-# The TRUE "AC-only" comparator (Codex adversarial review, issue #1, pass 2):
+# The TRUE "AC-only" comparator (issue #1):
 # Table 8's $13,808 "AC fails, install new AC & furnace" line is a
 # SIMULTANEOUS AC-and-furnace replacement, not the AC-only counterfactual
 # this issue's own AC asks for ("marginal cost over an AC replacement that
@@ -208,10 +210,6 @@ INSTALL_COST_SENSITIVITY_USD = (10000, 14529, 20000)
 # this constant on a later run.
 INCENTIVE_USD = 0
 INCENTIVE_VERIFIED_DATE = "2026-08-06"
-
-# The observed per-therm range across this household's own real 25 billed
-# gas statements (data/bill_periods_gas.csv, baseline_rate column, low to
-# high) -- used as the gas-price sensitivity bound, not an invented range.
 
 
 def _flag(path):
@@ -317,7 +315,7 @@ def isolate_heating_therms():
             "heating_therms_yr": round(ann_heat_hdd),
             "slope_therms_per_hdd": round(slope_hdd, 4),
         },
-        # Codex review, issue #1: report BOTH disagreements distinctly, never
+        # Issue #1: report BOTH disagreements distinctly, never
         # let one stand in for the other in prose -- floor and heating are
         # different quantities with different (and here, different-looking)
         # agreement percentages.
@@ -448,8 +446,7 @@ def _segment_day_ranges(period_start, period_end, seg_days_list, context):
 def _capacity_capped_days(period_start, period_end, hdd_by_day, total_hdd, ann_heat,
                           heating_capable_per_day, floor_per_day, gas_daily, context):
     """One (day, heating_therms) pair per REAL CALENDAR DAY of the period
-    (issue #109, round 3 -- closing issue #118, two independent Codex
-    adversarial-review passes on round 2): each day's own real HDD share of
+    (issue #109, closing issue #118): each day's own real HDD share of
     the ANNUAL heating estimate, capped at that SAME day's own heating-
     capable ceiling.
 
@@ -458,10 +455,10 @@ def _capacity_capped_days(period_start, period_end, hdd_by_day, total_hdd, ann_h
     cold day could still silently borrow a warm day's unused capacity. That
     gap was real and material on the real archive (round 2's segment-level
     cap credited 166.15 heating-therms/yr; the true day-level cap credits
-    146.79, a 13% overstatement, independently reproduced by two Codex
-    passes and by hand before that fix, not a rounding-noise concern).
+    146.79, a 13% overstatement, reproduced independently and by hand,
+    not a rounding-noise concern).
 
-    ROUND 4 (issue #109, Codex `review` pass, not adversarial-review): round
+    ROUND 4 (issue #109): round
     3's own per-day ceiling was `heating_capable_per_day`, itself only a
     day-PROPORTIONAL estimate (the period's printed total therms divided
     evenly across its own real days) -- a fabricated uniform split, even
@@ -495,15 +492,13 @@ def _capacity_capped_days(period_start, period_end, hdd_by_day, total_hdd, ann_h
     real, never silently defaulted) rather than quietly falling back to
     the coarser proxy for that one day and mispricing a real dollar figure.
 
-    This is the ONLY place a cap is applied -- every charge type's own
-    segment allocation downstream (_segment_heat_from_days()) just SUMS the
-    relevant days, so no charge type's own total can silently disagree with
-    another's (every charge type's own segments are sums of one or more of
-    these SAME real days by construction), and the period's
-    `heating_therms_attributed` (the sum of every day here) can only shrink
-    relative to a coarser-grained cap, never grow (each day's own capacity
-    sums exactly to the coarser cap's own total capacity, and min() is
-    subadditive)."""
+    This is the day-level cap. One more limit follows it, at period level:
+    allocated_heating_days() places the period's capped heating inside the
+    statement's billed therms after the floor (ALLOCATION_RULE) and scales
+    every day by one factor when it does not fit. The period's capped total
+    here can only shrink relative to a coarser-grained cap, never grow (each
+    day's own capacity sums exactly to the coarser cap's own total capacity,
+    and min() is subadditive)."""
     out = []
     d = period_start
     while d <= period_end:
@@ -528,118 +523,311 @@ def _capacity_capped_days(period_start, period_end, hdd_by_day, total_hdd, ann_h
     return out
 
 
-def _segment_heat_from_days(day_ranges, capped_days):
-    """Each of `day_ranges`' own already-capacity-capped heating therms --
-    the sum of every real day (from _capacity_capped_days()) whose date
-    falls inside it. Every charge type's own day_ranges are built from real
-    segment boundaries applied to the SAME real calendar days
-    _capacity_capped_days() iterates, so this is an exact regrouping of an
-    already-computed per-day total, not a second, independent estimate that
-    could drift from it."""
-    shares = []
-    for start, end in day_ranges:
-        shares.append(sum(h for d, h in capped_days if start <= d <= end))
-    return shares
+# ---------------------------------------------------------------------------
+# ONE segment-total series for every gas state.
+#
+# A statement prints one meter read for the whole period. Where a rate changes
+# mid-cycle the statement splits that printed total across the rate segments by
+# their share of the period's days and bills each share. The committed detail
+# (data/bill_gas_detail.csv) carries printed segment therms for the Public
+# Purpose Programs line only: on both statements where that line splits, the
+# printed therms are the day-count shares of the period total rounded to a
+# whole therm (15 and 82 of 97, 11 and 61 of 72, over 5 and 27 of 32 days).
+# The as-billed state priced on day-count shares reproduces the fixed annual
+# window's printed charges to within the price of those rounded fractions
+# (all_electric_endgame.json gas_states.as_billed_vs_printed_usd). The daily
+# Green Button readings are a different quantity: on the 2026-01-29
+# statement's 5-day segment they sum to 16.24 therms, the day-count share is
+# 11.25, and the statement bills 11.
+#
+# A COUNTERFACTUAL state is billed the same way. Removing an appliance changes
+# the period's meter read; the statement would prorate THAT read by days. So a
+# state is priced in two steps: (1) the period read = billed therms less the
+# therms removed in the period, never below zero; (2) each rate segment of
+# every per-therm charge holds its day-count share of that read. The day on
+# which a therm was burned does not enter the price: in a two-day, 20-therm
+# period priced at $1 then $2, removing 10 therms leaves a 10-therm read
+# prorated 5 / 5 and saves $15, whichever day the therms came off.
+#
+# The daily readings still decide HOW MANY heating therms a day can carry
+# (_capacity_capped_days()); they never decide where a therm sits on a bill.
+#
+# What the series is not: the statement's own whole-therm rounding. A
+# counterfactual read is not a whole number of therms and no statement shows
+# how such a read would round, so every state -- the bill as billed included
+# -- is priced on the unrounded shares. A modeled as-billed charge can
+# therefore differ from the printed one by the price of a fraction of a therm
+# per segment.
+# ---------------------------------------------------------------------------
+SEGMENT_TOTAL_SERIES = (
+    "each statement's period read, allocated to a rate segment by that "
+    "segment's share of the period's days (the statement's own proration; "
+    "unrounded)")
+COUNTERFACTUAL_READ_RULE = (
+    "a state's period read is the statement's billed therms less the therms "
+    "removed in that period, never below zero; every per-therm charge then "
+    "prices its rate segments on the day-count shares of that read. The shares "
+    "are not rounded to whole therms: a counterfactual read is fractional and "
+    "the statements do not show how one rounds")
+
+# A segment that prints no nonbaseline rate billed no nonbaseline therms. The
+# unrounded day-count share can still sit a fraction of a therm above the
+# day-count share of the allowance, because the statement rounds both to whole
+# therms. Up to this many therms of such overflow are priced at the baseline
+# rate, as the statement did; more than that contradicts the statement and
+# fails closed. Half a therm is the reach of one whole-therm rounding and the
+# bound is inclusive: on the 2024-10-29 statement's 5-day segment the shares
+# are 14 x 5/30 = 2.33 billed against 11 x 5/30 = 1.83 allowed, exactly half a
+# therm over, and the statement prints 2 baseline therms and no nonbaseline
+# therms. The comparison carries 1e-9 of float slack for that exact case. The
+# largest overflow in the fixed annual window is 0.46875 therms (2025-10-29,
+# segment 0).
+SEGMENT_ALLOCATION_TOLERANCE_THERMS = 0.5
 
 
-def _segment_real_or_proxy_therms(start, end, therms, period_days, gas_daily,
-                                  heat_s, context):
-    """A Gas Service segment's own TOTAL billed therms (issue #109 round 5,
-    Codex `review` pass 2): summed from REAL per-day meter readings
-    (`gas_daily`) across the segment's own real day range wherever gas.csv
-    covers every one of those days, rather than a fabricated day-
-    proportional share of the period's own printed total.
+def _segment_billed_therms(seg_days, period_therms, period_days):
+    """A rate segment's total therms on SEGMENT_TOTAL_SERIES."""
+    return period_therms * seg_days / period_days
 
-    Round 4 fixed `heat_s` (a segment's own attributed HEATING therms) to
-    come from real daily data via _capacity_capped_days(); it left `t_s`
-    (that SAME segment's own TOTAL therms, used only for tier placement)
-    still fabricated by day-proportion -- a real-data numerator against a
-    proxy denominator context, which _gas_service_segment_tier_cost() uses
-    to decide the baseline/nonbaseline split point, so an inaccurate `t_s`
-    can misplace real heating therms in the wrong tariff tier. Quantified
-    before fixing, not assumed: on the 3 real periods with a Gas Service
-    split, the day-proportional proxy and the real daily sum disagree by up
-    to 44% on one segment (2026-01-29's 5-day segment: proxy 11.25 therms,
-    real 16.24).
 
-    Falls back to the day-proportional proxy when `gas_daily` is None
-    entirely (no real daily data available for this run at all -- the same
-    legitimate synthetic-unit-test case _capacity_capped_days() documents).
-    When `gas_daily` IS supplied but doesn't cover every day of this
-    segment, this fails closed -- but ONLY when the segment's own `heat_s`
-    is actually nonzero, mirroring _gas_service_segment_tier_cost()'s own
-    missing-nonbaseline-rate convention (a value only needs to be real when
-    it actually changes the output: `t_s` multiplies through to zero cost
-    whenever `heat_s` is zero -- see _gas_service_segment_tier_cost()'s own
-    arithmetic -- so an unreliable `t_s` on a zero-heat segment can never
-    misprice anything)."""
-    seg_days = (end - start).days + 1
-    proxy = therms * seg_days / period_days
-    if gas_daily is None:
-        return proxy
-    d, missing, total = start, [], 0.0
-    while d <= end:
-        if d in gas_daily.index:
-            total += float(gas_daily.loc[d])
-        else:
-            missing.append(d)
-        d += dt.timedelta(days=1)
-    if missing:
-        if heat_s > 1e-9:
-            extra = f" (and {len(missing) - 1} more day(s))" if len(missing) > 1 else ""
+def _gas_service_charge(therms, segment_billed_therms, baseline_allowance,
+                        baseline_rate, nonbaseline_rate):
+    """(charge in dollars, therms left unpriced) for the Gas Service line of
+    ONE segment holding `therms`: the allowance at the baseline rate, the rest
+    at the nonbaseline rate. `therms` is the segment's billed total in the
+    as-billed state and less than that in any state with gas removed.
+
+    A segment with no printed nonbaseline rate is priced wholly at the
+    baseline rate when its BILLED total exceeds its allowance share by no more
+    than SEGMENT_ALLOCATION_TOLERANCE_THERMS (inclusive). Beyond that the
+    statement and the shares disagree: the therms above the allowance have no
+    rate, are NOT priced (never as zero dollars of saving, never at the
+    baseline rate) and are returned as the second value. A caller that needs
+    them fails closed -- period_gas_saving() when a removal changes them,
+    all_electric_endgame.gas_removal_states() for any published state total."""
+    if nonbaseline_rate is None or pd.isna(nonbaseline_rate):
+        overflow = max(0.0, segment_billed_therms - baseline_allowance)
+        if overflow <= SEGMENT_ALLOCATION_TOLERANCE_THERMS + 1e-9:
+            return therms * baseline_rate, 0.0
+        return (min(therms, baseline_allowance) * baseline_rate,
+                max(0.0, therms - baseline_allowance))
+    return (min(therms, baseline_allowance) * baseline_rate
+            + max(0.0, therms - baseline_allowance) * nonbaseline_rate), 0.0
+
+
+def period_gas_charges(start, end, period_therms, baseline_allowance,
+                       gs_segs, ge_segs, of_segs, removed_days, context):
+    """The three per-therm charges of ONE billing period in ONE state: the
+    period as billed (`removed_days` empty) or with gas removed.
+
+    `removed_days` is [(date, therms removed that day)]. Only its SUM enters
+    the price (COUNTERFACTUAL_READ_RULE): the state's period read is
+    `period_therms` less that sum, floored at zero, and each rate segment of
+    each charge type holds its day-count share of the read. A state cannot
+    bill negative therms, so therms removed beyond the period's billed total
+    earn nothing and are returned in `removed_beyond_billed_therms`.
+
+    `gas_service_unpriced_therms` lists, per Gas Service segment, therms
+    above the allowance that have no printed nonbaseline rate (see
+    _gas_service_charge()); they are excluded from the dollar totals.
+
+    A saving is the difference between two states' `total_usd`
+    (period_gas_saving()). Every gas saving in this module and in
+    all_electric_endgame.py is such a difference on this one series."""
+    period_days = (end - start).days + 1
+    gs_ranges = _segment_day_ranges(
+        start, end, [s["segment_days"] for s in gs_segs], f"{context} gas_service")
+    ge_ranges = _segment_day_ranges(
+        start, end, [s["segment_days"] for s in ge_segs], f"{context} gas_energy")
+    # other_fees splits by therm count on the statement; an unsplit one is one
+    # segment over the whole period, a split one takes the day ranges its own
+    # printed therm quantities reproduce (_other_fees_day_ranges()).
+    of_ranges = _other_fees_day_ranges(
+        gs_ranges, ge_ranges, of_segs, context, period_therms) or [(start, end)]
+    removed = sum(float(t) for _, t in (removed_days or []))
+    read = max(0.0, period_therms - removed)
+
+    def held(ranges):
+        """[(billed share, share of this state's read)] per segment."""
+        return [(_segment_billed_therms((seg_end - seg_start).days + 1,
+                                        period_therms, period_days),
+                 _segment_billed_therms((seg_end - seg_start).days + 1, read, period_days))
+                for seg_start, seg_end in ranges]
+
+    gs_usd, unpriced = 0.0, []
+    for (seg_start, seg_end), (billed, left), seg in zip(gs_ranges, held(gs_ranges), gs_segs):
+        allowance = baseline_allowance * ((seg_end - seg_start).days + 1) / period_days
+        usd, no_rate = _gas_service_charge(
+            left, billed, allowance, seg["baseline_rate"], seg["nonbaseline_rate"])
+        gs_usd += usd
+        unpriced.append(no_rate)
+    ge_usd = sum(left * seg["energy_rate"]
+                 for (_, left), seg in zip(held(ge_ranges), ge_segs))
+    of_usd = sum(left * seg["other_fees_rate"]
+                 for (_, left), seg in zip(held(of_ranges), of_segs))
+    return {"gas_service_usd": gs_usd, "gas_energy_usd": ge_usd, "other_fees_usd": of_usd,
+            "total_usd": gs_usd + ge_usd + of_usd,
+            "period_read_therms": read,
+            "gas_service_unpriced_therms": unpriced,
+            "removed_beyond_billed_therms": max(0.0, removed - period_therms)}
+
+
+def period_gas_saving(state, before_days, after_days, context):
+    """Dollars saved by moving ONE billing period from the state with
+    `before_days` removed to the state with `after_days` removed: the
+    difference between two period_gas_charges() totals. `state` is that
+    function's first seven arguments.
+
+    Fails closed when the move changes the therms a Gas Service segment holds
+    above its allowance and the statement prints no nonbaseline rate for that
+    segment: the saving needs a rate the bill does not give. Unpriced therms
+    that the move leaves untouched cancel and do not block it."""
+    before = period_gas_charges(*state, before_days, context)
+    after = period_gas_charges(*state, after_days, context)
+    for index, (was, now) in enumerate(zip(before["gas_service_unpriced_therms"],
+                                           after["gas_service_unpriced_therms"])):
+        if abs(was - now) > 1e-6:
             raise SystemExit(
-                f"heat_pump_conversion.py: {context} needs real daily gas "
-                f"usage for {missing[0]}{extra} to price this Gas Service "
-                f"segment's own true total therms -- it has {heat_s:.2f} "
-                f"nonzero heating therms of its own, so a fabricated "
-                f"day-proportional total could misplace them in the wrong "
-                f"tariff tier; investigate the gas.csv coverage gap before "
-                f"pricing this period.")
-        return proxy
-    return total
+                f"heat_pump_conversion.py: {context} gas_service segment "
+                f"{state[4][index]['segment']} needs {abs(was - now):.2f} "
+                "nonbaseline-tier therms priced but bill_gas_detail.csv has "
+                "no nonbaseline_rate for this Gas Service segment -- "
+                "baseline_allowance_therms, the removed therms, or the rate "
+                "extraction disagree with the bill.")
+    return before["total_usd"] - after["total_usd"]
 
 
-def _other_fees_day_ranges(gs_ranges, ge_ranges, of_segs, context):
-    """Day ranges for other_fees's (Public Purpose Programs + State
-    Regulatory Fee) own segments, or None if it never split (the common
-    case -- 23 of this household's 25 real periods).
+# ---------------------------------------------------------------------------
+# ONE feasible allocation of each statement's billed therms.
+#
+# Two estimates claim therms from one meter read: the non-heating floor (the
+# regression intercept times the period's days) and space heating (each day's
+# HDD share of the annual estimate, capped at that day's reading less the
+# floor). The daily readings of a period do not sum to its billed therms, so
+# the two claims together can exceed what the statement billed: the 2026-06-01
+# statement bills 15 therms against 11.28 of floor and 5.84 of capped heating.
+# A household cannot electrify more gas than it bought.
+#
+# The rule follows the order the day-level cap already uses, where the floor is
+# reserved before heating gets a day's remaining capacity: the floor is placed
+# first (at most the billed therms), heating takes at most what the floor
+# leaves, and whatever is left is the rest. Heating that does not fit is
+# clipped, each day of the period by the same factor, and the SAME clipped
+# therms are removed from the gas bill and converted to replacement
+# electricity in every state.
+# ---------------------------------------------------------------------------
+ALLOCATION_RULE = (
+    "each statement's billed therms are allocated once, in this order: the "
+    "non-heating floor (the regression's daily floor times the period's days, "
+    "at most the billed therms), then space heating (the day-level "
+    "capacity-capped heating, at most the billed therms the floor leaves), "
+    "then the rest. Heating that does not fit is clipped, every day of the "
+    "period by the same factor. Avoided gas and replacement electricity use "
+    "these same therms in every state")
+ALLOCATION_FLOAT_SLACK_THERMS = 1e-9
 
-    Unlike Gas Service/Gas Energy Charge, other_fees splits mid-cycle by
-    THERM COUNT, not real calendar days (parse_bills.py's _gas_other_fees()
-    docstring) -- there is no day-count column in bill_gas_detail.csv to
-    build a range from directly for this charge type. This household's real
-    25-bill corpus shows other_fees only ever splits (2 of 25 periods,
-    2025-01-29 and 2026-01-29) when Gas Service AND Gas Energy Charge ALSO
-    split into the SAME number of segments, and in both cases the
-    day-proportional share the Gas Service/Energy day split implies (5 of
-    32 period days) reproduces other_fees's own printed segment_therms split
-    (15 of 97, 11 of 72 -- both within half a therm of 5/32 x the period
-    total) almost exactly -- real evidence the same underlying rate-change
-    date drives all three charge types' segmentation even though only two of
-    them print it in days.
 
-    Reused here ONLY when the segment counts actually match a day-based
-    charge type's own segment count for the SAME period (Gas Energy Charge
-    preferred, since it splits on nearly every bill in this corpus and so is
-    almost always available; Gas Service as a fallback). A mismatch means
-    this corpus's own pattern does not hold for that period and there is no
-    reliable calendar-day basis to allocate HDD against other_fees's
-    segments -- this fails closed rather than inventing a mapping
-    (CLAUDE.md section 0), since a wrong mapping would silently misprice
-    real dollars, not just look temporarily wrong."""
+def allocate_period_therms(period_therms, floor_wanted, heating_wanted):
+    """ALLOCATION_RULE for one statement. Returns the therms placed
+    (`floor_therms`, `heating_therms`, `rest_therms`, summing to
+    `period_therms`) and the therms each estimate wanted beyond its place
+    (`floor_clipped_therms`, `heating_clipped_therms`)."""
+    if period_therms < 0 or floor_wanted < 0 or heating_wanted < 0:
+        raise SystemExit(
+            "heat_pump_conversion.py: allocate_period_therms() needs "
+            f"non-negative therms; got billed {period_therms!r}, floor "
+            f"{floor_wanted!r}, heating {heating_wanted!r}")
+    floor = min(floor_wanted, period_therms)
+    room = period_therms - floor
+    # float slack: a heating estimate equal to the room by construction is not
+    # a clip
+    heating = heating_wanted if heating_wanted <= room + ALLOCATION_FLOAT_SLACK_THERMS else room
+    return {"floor_therms": floor, "heating_therms": heating,
+            "rest_therms": max(0.0, period_therms - floor - heating),
+            "floor_clipped_therms": floor_wanted - floor,
+            "heating_clipped_therms": heating_wanted - heating}
+
+
+def allocated_heating_days(start, end, period_therms, iso, context):
+    """([(day, heating therms)], allocation) for one statement: the day-level
+    capacity-capped heating (_capacity_capped_days()) placed by
+    allocate_period_therms(). When the period's capped heating exceeds the
+    billed therms the floor leaves, every day is scaled by one factor so the
+    days sum to the allocated heating. The one source of heating therms for
+    the gas states AND the replacement electric load, in this module and in
+    all_electric_endgame.py."""
+    period_days = (end - start).days + 1
+    floor_per_day = iso["floor_therms_per_day"]
+    capped_days = _capacity_capped_days(
+        start, end, iso["hdd_by_day"], iso["total_hdd"], iso["annual_heating_therms"],
+        max(0.0, period_therms / period_days - floor_per_day), floor_per_day,
+        iso.get("gas_daily"), context)
+    wanted = sum(h for _, h in capped_days)
+    allocation = allocate_period_therms(period_therms, floor_per_day * period_days, wanted)
+    if allocation["heating_clipped_therms"] > 0:
+        scale = allocation["heating_therms"] / wanted
+        capped_days = [(day, h * scale) for day, h in capped_days]
+    return capped_days, allocation
+
+
+def _fee_therms_match_day_proration(ranges, of_segs, period_therms):
+    """True when the therm quantities a split fee line PRINTS are the
+    day-count proration of the period's therms over `ranges`, to the reach of
+    one whole-therm rounding (half a therm, inclusive), and add up to the
+    period's therms. `period_therms` None means the printed quantities' own
+    sum (a caller that has only the statement detail)."""
+    printed = [seg.get("segment_therms") for seg in of_segs]
+    if any(p is None or pd.isna(p) for p in printed):
+        return False
+    printed = [float(p) for p in printed]
+    total = sum(printed) if period_therms is None else float(period_therms)
+    if abs(sum(printed) - total) > 1e-9:
+        return False
+    period_days = sum((seg_end - seg_start).days + 1 for seg_start, seg_end in ranges)
+    return all(
+        abs(p - _segment_billed_therms((seg_end - seg_start).days + 1, total, period_days))
+        <= SEGMENT_ALLOCATION_TOLERANCE_THERMS + 1e-9
+        for p, (seg_start, seg_end) in zip(printed, ranges))
+
+
+def _other_fees_day_ranges(gs_ranges, ge_ranges, of_segs, context, period_therms=None):
+    """Day ranges for the segments of other_fees (Public Purpose Programs +
+    State Regulatory Fee), or None if the line never split (the common case:
+    count the single-segment other_fees statements in
+    data/bill_gas_detail.csv; two statements split, named below).
+
+    Unlike Gas Service and the Gas Energy Charge, other_fees prints a split by
+    THERM COUNT, with no day counts and no dates. Its segments take the day
+    ranges of a day-based charge type only when BOTH hold for the same period:
+      1. that charge type splits into the same number of segments, and
+      2. the fee line's printed therm quantities equal the day-count proration
+         of the period's therms over those ranges, to within one whole-therm
+         rounding, and sum to the period's therms
+         (_fee_therms_match_day_proration()).
+    Equal segment counts alone establish nothing: two 15-day energy segments
+    beside fee quantities of 5 and 25 therms do not date the fee change.
+
+    Both statements that split in this household's corpus pass: 2025-01-29
+    (15 and 82 of 97 therms; 5 and 27 of 32 days give 15.16 and 81.84) and
+    2026-01-29 (11 and 61 of 72 therms; 11.25 and 60.75). The Gas Energy
+    Charge is tried first, then Gas Service. When neither passes there is no
+    dated evidence for the fee segments and this fails closed; the matched
+    rate selection reports that as "unavailable"."""
     if len(of_segs) == 1:
         return None
-    if len(ge_ranges) == len(of_segs):
-        return ge_ranges
-    if len(gs_ranges) == len(of_segs):
-        return gs_ranges
+    for ranges in (ge_ranges, gs_ranges):
+        if len(ranges) == len(of_segs) and _fee_therms_match_day_proration(
+                ranges, of_segs, period_therms):
+            return ranges
     raise SystemExit(
         f"heat_pump_conversion.py: {context} other_fees split into "
-        f"{len(of_segs)} segments, matching neither Gas Energy Charge's "
-        f"{len(ge_ranges)} nor Gas Service's {len(gs_ranges)} segment count -- "
-        f"no reliable day-boundary basis to allocate heating therms across "
-        f"other_fees's own segments for this period; investigate before "
-        f"pricing it (see _other_fees_day_ranges's own docstring).")
+        f"{len(of_segs)} segments printed by therm count "
+        f"({[seg.get('segment_therms') for seg in of_segs]}), and neither the "
+        f"Gas Energy Charge's {len(ge_ranges)} nor Gas Service's "
+        f"{len(gs_ranges)} day-based segments reproduce those quantities by "
+        "day-count proration -- the service days each fee segment covers are "
+        "not established; investigate before pricing it (see "
+        "_other_fees_day_ranges()).")
 
 
 def load_gas_detail():
@@ -664,7 +852,250 @@ def load_gas_detail():
     return out
 
 
-def gas_savings_by_period(iso):
+# ---------------------------------------------------------------------------
+# ONE rate vintage per projection (CLAUDE.md section 9; issue #321).
+#
+# The published result subtracts electricity priced by rates.bill_nem() at the
+# FROZEN June 2026 tariff from gas priced at each HISTORICAL statement's own
+# printed rates. That is two vintages in one difference. The matched-basis
+# result re-prices the SAME physical therms (same periods, same day-level
+# capacity cap, same position in each segment's own tier ladder) at ONE set of
+# gas rates: the rates in force on the date the electric model's rates took
+# effect, read from data/bill_gas_detail.csv -- never typed here.
+#
+# That date is rates.RATES_EFFECTIVE_DATE, a typed constant. It is imported,
+# not parsed out of a docstring, so the selection works under `python -OO`.
+#
+# The rates are SELECTED, never typed, and by SERVICE DAYS at two levels:
+#   1. the gas statement whose printed service period contains the date;
+#   2. inside that statement, for each charge type, the rate segment whose own
+#      days include the date. A statement that straddles a rate change prints
+#      two rates for one charge type; only one of them was in force on the date.
+# When no statement in the corpus contains the date the matched comparison is
+# "unavailable". The latest earlier statement is a different service period:
+# its rate is not published under the one-vintage label, whatever the gap.
+# A statement's ISSUE date plays no part: another household on a different
+# cycle covers the same tariff month under a different issue date.
+#
+# When the selected statement does not print all four rates the comparison is
+# also "unavailable", with the reason -- the published result does not depend
+# on it, so the generator does not abort. A missing rate is never priced as
+# zero and never borrowed from another statement. A no-gas household gets
+# status "not_applicable".
+#
+# What this basis is NOT: a forecast of next winter's gas price. The Gas
+# Energy Charge is a commodity rate that this corpus shows repricing within
+# most billing cycles; the June 2026 value is one observed month, applied to
+# therms burned mostly in winter. Neither basis is established as the correct
+# projection -- the matched basis only removes the vintage mismatch.
+# ---------------------------------------------------------------------------
+MATCHED_BASIS_NAME = "matched_june2026_basis"
+MATCHED_STATUS_AVAILABLE = "available"
+MATCHED_STATUS_UNAVAILABLE = "unavailable"
+MATCHED_STATUS_NOT_APPLICABLE = "not_applicable"
+NO_GAS_REASON = "household.has_gas is false"
+ELECTRICITY_RATE_DATE_SOURCE = "analysis/rates.py RATES_EFFECTIVE_DATE"
+MATCHED_STATEMENT_RULE = (
+    "the gas statement whose printed service period contains the electricity "
+    "rate effective date and, inside it, for each charge type the rate segment "
+    "whose own service days include that date; when no statement in the corpus "
+    "contains the date the matched basis is unavailable, because an earlier "
+    "statement's rates belong to a different service period; the statement "
+    "issue date is not used")
+MATCHED_QUANTITY_BASIS = (
+    "The matched case freezes prices and retains historical quantities and "
+    "tier positions.")
+
+
+def electricity_rate_effective_date(value=None):
+    """The date the electric model's frozen rates took effect: the typed
+    rates.RATES_EFFECTIVE_DATE. Fails closed unless it is exactly a
+    datetime.date -- the matched basis must not guess which vintage the
+    electric side is on, and a string or a datetime would compare wrongly
+    against service dates."""
+    value = getattr(R, "RATES_EFFECTIVE_DATE", None) if value is None else value
+    if type(value) is not dt.date:
+        raise SystemExit(
+            "heat_pump_conversion.py: analysis/rates.py RATES_EFFECTIVE_DATE is "
+            f"{value!r}, not a datetime.date -- the electricity rate vintage "
+            "date the matched gas basis is selected by cannot be read "
+            "(issue #321)")
+    return value
+
+
+ELECTRICITY_RATE_EFFECTIVE_DATE = electricity_rate_effective_date()
+ELECTRICITY_PRICE_BASIS = (
+    "rates.bill_nem() at the frozen June 2026 tariff constants in "
+    "analysis/rates.py (EV-TOU-5 delivery + CCA generation, effective "
+    f"{ELECTRICITY_RATE_EFFECTIVE_DATE.isoformat()}), applied to every "
+    "interval of the measured year")
+
+
+def _parse_service_period(text):
+    """(start, end) dates of a printed 'Mon DD, YYYY - Mon DD, YYYY' period."""
+    start, end = (dt.datetime.strptime(part.strip(), "%b %d, %Y").date()
+                  for part in str(text).split(" - "))
+    return start, end
+
+
+def select_matched_gas_statement(statement_periods, rate_date):
+    """Pick the matched-basis statement by SERVICE COVERAGE of `rate_date`.
+
+    `statement_periods` is {statement_date_str: (period_start, period_end)}.
+    Returns a selection record. `statement_date` is None, with a `reason`,
+    unless exactly one statement's service period contains `rate_date`. A
+    statement that ended before the date is never selected, however close:
+    its rates are another service period's."""
+    record = {
+        "rule": MATCHED_STATEMENT_RULE,
+        "electricity_rate_effective_date": rate_date.isoformat(),
+        "electricity_rate_date_source": ELECTRICITY_RATE_DATE_SOURCE,
+        "statement_date": None,
+    }
+    containing = sorted(stmt for stmt, (start, end) in statement_periods.items()
+                        if start <= rate_date <= end)
+    if len(containing) > 1:
+        record["reason"] = (
+            f"{len(containing)} gas statements' service periods contain "
+            f"{rate_date.isoformat()} ({', '.join(containing)}); which one "
+            "carries the matched rates is not determined")
+        return record
+    if not containing:
+        earlier = sorted((end, stmt) for stmt, (start, end) in statement_periods.items()
+                         if end < rate_date)
+        nearest = (f"; the latest earlier statement is {earlier[-1][1]}, whose "
+                   f"service period ended {earlier[-1][0].isoformat()}, and its "
+                   "rates are not used" if earlier else "")
+        record["reason"] = (
+            "no gas statement's service period contains the electricity rate "
+            f"effective date {rate_date.isoformat()}{nearest}")
+        return record
+    chosen = containing[0]
+    start, end = statement_periods[chosen]
+    record.update({
+        "statement_date": chosen,
+        "matched_by": "service_period_contains_rate_date",
+        "service_period_start": start.isoformat(),
+        "service_period_end": end.isoformat(),
+    })
+    return record
+
+
+def _segment_covering(ranges, rate_date):
+    """Index of the one (start, end) range that contains `rate_date`."""
+    hits = [i for i, (start, end) in enumerate(ranges) if start <= rate_date <= end]
+    return hits[0] if len(hits) == 1 else None
+
+
+def matched_gas_rate_basis(rate_date=None):
+    """The four gas $/therm rates in force ON `rate_date`, read from
+    data/bill_gas_detail.csv: inside the statement chosen by
+    select_matched_gas_statement(), the segment of each charge type whose own
+    service days include the date. Gas Service and Gas Energy Charge segments
+    carry day counts; a Public Purpose Programs/State Regulatory Fee line that
+    splits carries therm counts and takes the day ranges of the day-based
+    charge type with the same segment count (_other_fees_day_ranges()).
+
+    Returns {"status": "available", "rates_usd_per_therm", "source_rows",
+    "statement_selection"} or {"status": "unavailable", "reason",
+    "statement_selection"}. Unavailable covers: no statement whose service
+    period contains the date, a missing charge type, segment day counts that
+    do not locate the date, or a rate the covering segment does not print -- a
+    missing rate is never priced as zero or replaced by another segment's or
+    another statement's."""
+    rate_date = ELECTRICITY_RATE_EFFECTIVE_DATE if rate_date is None else rate_date
+    all_detail = load_gas_detail()
+    statement_periods = {}
+    for stmt, by_type in all_detail.items():
+        printed = sorted({seg["period"] for segs in by_type.values() for seg in segs})
+        if len(printed) != 1:
+            raise SystemExit(
+                f"heat_pump_conversion.py: statement {stmt} carries {len(printed)} "
+                "different printed service periods in bill_gas_detail.csv -- "
+                "run parse_bills.py (issue #321)")
+        statement_periods[stmt] = _parse_service_period(printed[0])
+    selection = select_matched_gas_statement(statement_periods, rate_date)
+
+    def unavailable(reason):
+        return {"status": MATCHED_STATUS_UNAVAILABLE, "reason": reason,
+                "statement_selection": {k: v for k, v in selection.items() if k != "reason"}}
+
+    statement_date = selection["statement_date"]
+    if statement_date is None:
+        return unavailable(selection["reason"])
+    detail = all_detail[statement_date]
+    start, end = statement_periods[statement_date]
+    for charge_type in ("gas_service", "gas_energy", "other_fees"):
+        if not detail.get(charge_type):
+            return unavailable(
+                f"statement {statement_date} has no {charge_type} segment in "
+                "data/bill_gas_detail.csv, so the matched gas basis cannot take "
+                "all four rates from one statement")
+    ranges = {}
+    try:
+        for charge_type in ("gas_service", "gas_energy"):
+            ranges[charge_type] = _segment_day_ranges(
+                start, end, [s["segment_days"] for s in detail[charge_type]],
+                f"{statement_date} {charge_type}")
+        ranges["other_fees"] = _other_fees_day_ranges(
+            ranges["gas_service"], ranges["gas_energy"], detail["other_fees"],
+            statement_date) or [(start, end)]
+    except (SystemExit, TypeError, ValueError) as exc:
+        return unavailable(
+            f"statement {statement_date}'s segment day counts do not locate "
+            f"{rate_date.isoformat()} within its service period ({exc}), so the "
+            "segment in force on that date is not determined")
+    rates, rows = {}, []
+    for charge_type, columns in (("gas_service", ("baseline_rate", "nonbaseline_rate")),
+                                 ("gas_energy", ("energy_rate",)),
+                                 ("other_fees", ("other_fees_rate",))):
+        index = _segment_covering(ranges[charge_type], rate_date)
+        if index is None:
+            return unavailable(
+                f"statement {statement_date} has no single {charge_type} segment "
+                f"whose service days include {rate_date.isoformat()}")
+        covering = detail[charge_type][index]
+        for col in columns:
+            value = covering[col]
+            if value is None or pd.isna(value):
+                return unavailable(
+                    f"statement {statement_date} {charge_type} segment "
+                    f"{int(covering['segment'])} prints no {col}, so the matched gas "
+                    "basis cannot take all four rates from one statement")
+            rates[col] = float(value)
+        seg_start, seg_end = ranges[charge_type][index]
+        rows.append({"statement_date": statement_date, "charge_type": charge_type,
+                     "segment": int(covering["segment"]), "columns": list(columns),
+                     "segment_service_start": seg_start.isoformat(),
+                     "segment_service_end": seg_end.isoformat()})
+    return {"status": MATCHED_STATUS_AVAILABLE, "rates_usd_per_therm": rates,
+            "source_rows": rows, "statement_selection": selection}
+
+
+def matched_basis_status_block(status, reason):
+    """The price_basis entry for a matched comparison that carries no
+    figures: 'unavailable' (a gas household without a usable statement) or
+    'not_applicable' (no gas service)."""
+    return {"status": status, "reason": reason, "keys": []}
+
+
+def not_applicable_artifact():
+    """The whole artifact for a household without gas service."""
+    return {"applicable": False, "reason": NO_GAS_REASON,
+            "price_basis": {MATCHED_BASIS_NAME: matched_basis_status_block(
+                MATCHED_STATUS_NOT_APPLICABLE, NO_GAS_REASON)}}
+
+
+def _apply_rate_override(segs, rate_override, columns):
+    """Copies of `segs` with `columns` replaced by `rate_override`'s values --
+    quantities, day counts and segment order untouched, so only the PRICE
+    vintage changes. `rate_override=None` returns `segs` itself."""
+    if rate_override is None:
+        return segs
+    return [{**seg, **{col: rate_override[col] for col in columns}} for seg in segs]
+
+
+def gas_savings_by_period(iso, rate_override=None):
     """Real per-statement gas savings: each billed period's own share of
     annual heating therms (from that period's OWN days' HDD, never a flat
     annual average) priced at each of the period's own charge-type SEGMENTS'
@@ -675,8 +1106,20 @@ def gas_savings_by_period(iso):
     of THEIR OWN segments charges every therm -- rather than a period-wide
     blended average $/therm for any of the three charge types.
 
-    HISTORY (why this exists, Codex adversarial review, issue #1 then #98,
-    several passes). Two real gas bill PDFs for this household's own
+    HOW A PERIOD IS PRICED. (1) The period's capped heating is placed inside
+    the statement's billed therms after the floor (ALLOCATION_RULE,
+    allocated_heating_days()). (2) The saving is the difference between the
+    period as billed and the period with those therms off its read; each
+    state's read is prorated to the rate segments by day count for every
+    per-therm charge (COUNTERFACTUAL_READ_RULE, period_gas_charges()). The
+    day a therm was burned decides how many heating therms a period carries
+    and where the replacement electricity lands; it does not decide which rate
+    segment the therm is priced in, because the statement prorates one read.
+    Where a paragraph below describes placing therms on a segment by the days
+    they were burned, that describes the capacity cap, not the price.
+
+    HISTORY (why this exists, issue #1 then #98). Two real gas bill PDFs for this
+    household's own
     GR-Residential rate were read directly (sdge_gas_2025-07-30.pdf, a
     low-usage summer statement; sdge_gas_2025-12-30.pdf, a 61-therm winter
     statement) to see what a gas bill actually contains: FOUR separate
@@ -700,20 +1143,28 @@ def gas_savings_by_period(iso):
     different rates within one period (a mid-cycle rate change, independent
     of the heating attribution's own day-level HDD weighting) --
     quantified as small (issue #98's own closing note, then issue #109's own
-    body): a Gas Service tier-boundary channel affecting 3 of 25 real
+    body): a Gas Service tier-boundary channel affecting 3 of the 25 real
     periods, and a Gas Energy Charge flat-rate-averaging channel affecting
-    all 9 real heating periods, together bounded well under the $23/yr the
-    other-fees fix above had already closed. This function now allocates the
-    heating slice AND the non-heating floor to each charge type's OWN
-    chronological segments first (day-range boundaries for Gas Service/Gas
-    Energy Charge, straight from bill_gas_detail.csv's own segment_days;
-    Public Purpose Programs/State Regulatory Fee borrows Gas Energy
-    Charge's or Gas Service's day ranges when their segment counts match,
-    the only case this real corpus ever produces -- see
-    _other_fees_day_ranges()), then prices each segment's own attributed
-    heating therms at that segment's own rate (tiered for Gas Service via
-    _gas_service_segment_tier_cost(), flat for Gas Energy Charge/other_fees
-    via _flat_segment_cost()) before summing to the period total. A period
+    all 9 real heating periods (counts of the 25-statement corpus examined
+    then, not of the current one), together bounded well under the $23/yr the
+    other-fees fix above had already closed. This function now prices each
+    charge type on its OWN chronological rate segments (day-range boundaries
+    for Gas Service/Gas Energy Charge, straight from bill_gas_detail.csv's
+    own segment_days; a split Public Purpose Programs/State Regulatory Fee
+    line takes Gas Energy Charge's or Gas Service's day ranges only when the
+    segment counts match AND its printed therm quantities reproduce the
+    day-count proration of those ranges -- see _other_fees_day_ranges()).
+    It does NOT place heating or floor therms on a segment by the days they
+    were burned before billing. period_gas_charges() sums the therms removed
+    over the whole statement, takes that sum off the statement's one read,
+    and prorates the remaining read to each segment by the segment's share
+    of the period's days. Each segment is then priced at its own rate
+    (tiered for Gas Service, flat for Gas Energy Charge/other_fees), and the
+    saving is the difference between two priced states of the period.
+    _gas_service_segment_tier_
+    cost() and _flat_segment_cost() state the same saving as a marginal slice
+    and are the independent form all_electric_endgame.py checks the state
+    differences against. A period
     whose charge types never split still resolves to exactly one segment
     each, covering the whole period -- algebraically identical to the old
     period-level computation, not a separate code path that could drift
@@ -734,15 +1185,14 @@ def gas_savings_by_period(iso):
     reserving the floor once per multi-day CELL of the finest partition
     every day-based charge type's own segments agreed on.
 
-    ROUND 3 (issue #109, two independent Codex adversarial-review passes;
-    closes issue #118): round 2's cell was still often several real days
+    ROUND 3 (issue #109; closes issue #118): round 2's cell was still often several real days
     wide (whichever charge type split least often set the cell width), so
     a cold day inside one cell could still silently borrow a warm day's
     unused capacity WITHIN that same cell -- the identical bug one
     granularity level down. Quantified before fixing, not assumed: round
     2's cell-level cap credited 166.15 heating-therms/yr on the real
     archive; the true day-level cap credits 146.78, a 19.37-therm (13%)
-    overstatement, reproduced independently by two Codex passes and by
+    overstatement, reproduced independently and by
     hand. Fixed by reserving the floor (and capping heating demand against
     it) once per REAL CALENDAR DAY (_capacity_capped_days()) -- the finest
     granularity this model's own day-proportional-usage proxy can support,
@@ -750,8 +1200,8 @@ def gas_savings_by_period(iso):
     whole period under that proxy (a period's printed total therms divided
     evenly across its own real days), so per-day capping needs no merged
     multi-charge-type partition at all: every charge type's own segments
-    are sums of one or more of the SAME real days by construction
-    (_segment_heat_from_days()), so they always sum back to the SAME
+    are sums of one or more of the SAME real days by construction,
+    so they always sum back to the SAME
     period total regardless of which charge type's segmentation produced
     them -- there is no risk of Gas Service crediting a different total
     than Gas Energy Charge for the same period. Each round's cap can only
@@ -766,7 +1216,7 @@ def gas_savings_by_period(iso):
     shrinks, which is the whole point of reserving the floor per real day
     rather than once per period or once per multi-day segment.
 
-    ROUND 4 (issue #109, plain Codex `review` pass, not adversarial-review):
+    ROUND 4 (issue #109):
     round 3's own per-day ceiling (`heating_capable_per_day`) was itself
     still a fabricated uniform proxy -- the period's printed total therms
     divided evenly across its own real days -- even though this module
@@ -797,34 +1247,24 @@ def gas_savings_by_period(iso):
     remaining question is which number describes that same day, not how
     many further days to split it into.
 
-    JUDGMENT CALL (stated per CLAUDE.md section 8): bill_gas_detail.csv does
-    not carry each Gas Service/Gas Energy Charge segment's own billed therm
-    count (parse_bills.py's _gas_segments() reads and cross-foots it against
-    the bill's own printed charge but does not persist it -- out of this
-    issue's own scope box to add, since that is parse_bills.py's territory).
-    Each Gas Service segment's own baseline_allowance (a_s) is therefore
-    estimated by DAY-PROPORTION of the period's own printed
-    baseline_allowance_therms (segment_days / period_days) rather than read
-    directly, and has NO better alternative: gas.csv records actual metered
-    CONSUMPTION, not the tariff's own baseline-allowance ENTITLEMENT (set by
-    rate schedule and billing-cycle length, not by measured usage), so there
-    is no real daily reading to substitute the way round 5 substitutes real
-    data for a segment's own total_therms (t_s, see
-    _segment_real_or_proxy_therms()) below. This day-proportion proxy is
-    validated, not merely assumed, everywhere it's still used: it is the
-    SAME implicit assumption bill_gas_detail.csv's own other_fees segments
-    confirm independently in the two real periods where other_fees actually
-    splits (2025-01-29, 2026-01-29) -- both times a 5-of-32-days first
-    segment implies (by day proportion) 15.2 and 11.3 therms respectively,
-    against the bill's own printed other_fees segment_therms of 15 and 11,
-    agreement within half a therm in both real cross-checks. The SAME
-    uniform-per-day proxy also underlies `heating_capable_per_day` above
-    (round 3) as the fallback for a day gas.csv doesn't cover: under day-
-    proportion, every real day of a period is assumed to bill the identical
-    `therms / period_days` absent better information, which is exactly why
-    a single per-day capacity ceiling was ever valid to reuse across EVERY
-    charge type's own days in the first place, before round 4 replaced it
-    with real per-day data wherever available.
+    SEGMENT TOTALS AND ALLOWANCES. bill_gas_detail.csv does not carry a Gas
+    Service or Gas Energy Charge segment's billed therm count, so each
+    segment's total therms and its share of the printed
+    baseline_allowance_therms are both the day-count share of the period's
+    printed figure (SEGMENT_TOTAL_SERIES; see the note above
+    _segment_billed_therms() for the statement evidence). The saving is
+    priced as the difference between two states of the period on that one
+    series, by period_gas_charges(): the period as billed and the period with
+    the capped heating therms removed. The daily meter readings set each
+    day's heating capacity only; they are not a second series of segment
+    totals.
+
+    `rate_override` (issue #321, finding 10): None prices every segment at
+    its own printed rates (the published, historical-statement basis). A dict
+    with baseline_rate / nonbaseline_rate / energy_rate / other_fees_rate
+    re-prices the SAME therms -- same periods, same capped days, same tier
+    position within each segment -- at that one set of rates instead; see
+    matched_gas_rate_basis().
 
     Returns (rows, total_savings, total_allocated_heat, day_heat_therms).
     `day_heat_therms` (issue #119) is {date: capacity-capped heating therms}
@@ -843,16 +1283,14 @@ def gas_savings_by_period(iso):
     hdd_by_day = iso["hdd_by_day"]
     total_hdd = iso["total_hdd"]
     ann_heat = iso["annual_heating_therms"]
-    floor_per_day = iso["floor_therms_per_day"]
-    # None for a unit test's hand-built iso that deliberately has no real
-    # daily gas data (see _capacity_capped_days()'s own docstring); always
-    # populated in a real run, since isolate_heating_therms() always loads it.
-    gas_daily = iso.get("gas_daily")
+    # iso["gas_daily"] is absent for a unit test's hand-built iso that
+    # deliberately has no real daily gas data (see _capacity_capped_days());
+    # always populated in a real run, since isolate_heating_therms() loads it.
 
     # Each period's own REAL service dates come straight from the CSV's own
     # "period" column ("Mon DD, YYYY - Mon DD, YYYY", the exact range SDG&E
     # itself prints on the statement) -- NOT reconstructed from adjacent
-    # statement_dates. Codex adversarial review, issue #1, pass 3: an
+    # statement_dates (issue #1). An
     # earlier version of this function assumed "period" was unparseable
     # prose and rebuilt each period as (previous statement_date, this one],
     # which can be off by several real days from the printed range (the
@@ -894,7 +1332,6 @@ def gas_savings_by_period(iso):
         period_hdd = hdd_by_day[(hdd_by_day.index >= start) & (hdd_by_day.index <= end)].sum()
         heat_share = ann_heat * (period_hdd / total_hdd) if total_hdd > 0 else 0.0
         therms = row["therms"]
-        period_days = (end - start).days + 1
 
         detail = gas_detail.get(str(row["statement_date"]))
         if not detail or not all(ct in detail for ct in
@@ -904,39 +1341,25 @@ def gas_savings_by_period(iso):
                 f"of gas_service/gas_energy/other_fees in bill_gas_detail.csv "
                 f"-- every real period must have all three (parse_bills.py "
                 f"prints one segment even when a charge type never splits).")
-        gs_segs, ge_segs, of_segs = (detail["gas_service"], detail["gas_energy"],
-                                     detail["other_fees"])
+        # rate_override (issue #321): the matched-basis run prices the SAME
+        # segments' own therms at one stated set of rates. Only the four rate
+        # columns are replaced; None leaves every segment exactly as printed.
+        gs_segs = _apply_rate_override(detail["gas_service"], rate_override,
+                                       ("baseline_rate", "nonbaseline_rate"))
+        ge_segs = _apply_rate_override(detail["gas_energy"], rate_override, ("energy_rate",))
+        of_segs = _apply_rate_override(detail["other_fees"], rate_override,
+                                       ("other_fees_rate",))
 
-        gs_ranges = _segment_day_ranges(
-            start, end, [s["segment_days"] for s in gs_segs], f"{context} gas_service")
-        ge_ranges = _segment_day_ranges(
-            start, end, [s["segment_days"] for s in ge_segs], f"{context} gas_energy")
-
-        # Codex review, issue #1, pass 2 (period-level); issue #109 round 2
-        # (multi-day segment level); issue #109 round 3 / issue #118 (real
-        # calendar day level -- two independent Codex adversarial-review
-        # passes on round 2 caught the same gap one granularity down: a
-        # cold day could still borrow a warm day's unused capacity within
-        # the same multi-day segment); issue #109 round 4 (each day's own
-        # capacity ceiling now comes from that REAL day's own metered
-        # therms, gas_daily, wherever gas.csv covers it -- a plain Codex
-        # `review` pass, not adversarial-review, caught round 3's ceiling
-        # still being a fabricated uniform per-day proxy even though real
-        # daily meter data was already loaded elsewhere in this file).
-        # Capping at total period therms alone still lets a shoulder-season
-        # period attribute nearly ALL its usage to heating, when this same
-        # model's own non-heating floor (water heating/cooking, floor_per_
-        # day) had to run every one of those days too. Reserve that floor's
-        # share of EVERY REAL DAY, against that day's OWN real usage where
-        # it's known, before capping -- applied once per real calendar day
-        # (_capacity_capped_days()), not once per period or once per
-        # multi-day segment, so heating attribution can never borrow spare
-        # capacity from a real day that had no heating demand to justify
-        # it, even when the period (or the segment) AS A WHOLE had room.
-        heating_capable_per_day = max(0.0, therms / period_days - floor_per_day)
-        capped_days = _capacity_capped_days(start, end, hdd_by_day, total_hdd, ann_heat,
-                                            heating_capable_per_day, floor_per_day,
-                                            gas_daily, context)
+        # The non-heating floor (water heating, cooking) runs every day, so its
+        # share of EVERY REAL DAY is reserved, against that day's own metered
+        # therms where gas.csv has them, before heating is capped -- once per
+        # calendar day (_capacity_capped_days()), never once per period or per
+        # multi-day segment, so a cold day cannot borrow a warm day's unused
+        # capacity. The period's capped heating is then placed inside the
+        # statement's BILLED therms after the floor (ALLOCATION_RULE): the
+        # daily readings do not sum to the billed read, and a period cannot
+        # give up more gas than it was billed.
+        capped_days, allocation = allocated_heating_days(start, end, therms, iso, context)
         heating_therms_attributed = sum(h for _, h in capped_days)
         for cd, ch in capped_days:
             assert cd not in day_heat_therms, (
@@ -945,54 +1368,13 @@ def gas_savings_by_period(iso):
                 "contiguous/non-overlapping above")
             day_heat_therms[cd] = ch
 
-        gs_shares = _segment_heat_from_days(gs_ranges, capped_days)
-        ge_shares = _segment_heat_from_days(ge_ranges, capped_days)
-
-        # Gas Service: tiered, so each segment needs its OWN total_therms and
-        # baseline_allowance. total_therms (t_s) now comes from REAL daily
-        # gas.csv readings wherever they cover this segment's own days
-        # (_segment_real_or_proxy_therms(), issue #109 round 5 -- Codex
-        # `review` pass 2 caught round 4 leaving this one fabricated even
-        # after heat_s itself was fixed to use real data). baseline_allowance
-        # (a_s) has NO real-data analog to fall back on -- gas.csv records
-        # actual metered CONSUMPTION, not the tariff's own baseline-
-        # allowance ENTITLEMENT, which SDG&E sets by rate schedule and
-        # billing-cycle length, not by measured usage -- so it is still
-        # estimated by day-proportion of the period's own printed total
-        # (see this function's own JUDGMENT CALL docstring paragraph for the
-        # validation against other_fees's real segments).
-        gs_cost = 0.0
-        for (seg_start, seg_end), heat_s, seg in zip(gs_ranges, gs_shares, gs_segs):
-            seg_days = (seg_end - seg_start).days + 1
-            t_s = _segment_real_or_proxy_therms(
-                seg_start, seg_end, therms, period_days, gas_daily, heat_s,
-                context=f"{context} gas_service segment {seg['segment']}")
-            a_s = row["baseline_allowance_therms"] * seg_days / period_days
-            gs_cost += _gas_service_segment_tier_cost(
-                total_therms=t_s, heating_therms=heat_s, baseline_allowance=a_s,
-                baseline_rate=seg["baseline_rate"], nonbaseline_rate=seg["nonbaseline_rate"],
-                context=f"{context} gas_service segment {seg['segment']}")
-
-        # Gas Energy Charge: flat, so each segment just needs its own
-        # attributed heating therms and its own printed rate.
-        ge_cost = sum(_flat_segment_cost(heat_s, seg["energy_rate"])
-                     for heat_s, seg in zip(ge_shares, ge_segs))
-
-        # Public Purpose Programs/State Regulatory Fee (other_fees): flat,
-        # but segmented by therm count, not days -- borrow a day-based
-        # charge type's ranges when the segment counts match (see
-        # _other_fees_day_ranges()'s own docstring), or price the whole
-        # period at its one rate when other_fees never split.
-        of_ranges = _other_fees_day_ranges(gs_ranges, ge_ranges, of_segs, context)
-        if of_ranges is None:
-            of_cost = _flat_segment_cost(heating_therms_attributed,
-                                         of_segs[0]["other_fees_rate"])
-        else:
-            of_shares = _segment_heat_from_days(of_ranges, capped_days)
-            of_cost = sum(_flat_segment_cost(heat_s, seg["other_fees_rate"])
-                         for heat_s, seg in zip(of_shares, of_segs))
-
-        savings = gs_cost + ge_cost + of_cost
+        # The saving is the difference between two directly priced states of
+        # this period on SEGMENT_TOTAL_SERIES: as billed, and with the
+        # allocated heating therms taken off the period's read, which is then
+        # prorated across the rate segments by days (period_gas_charges()).
+        state = (start, end, therms, row["baseline_allowance_therms"],
+                 gs_segs, ge_segs, of_segs)
+        savings = period_gas_saving(state, [], capped_days, context)
         all_in_rate = (savings / heating_therms_attributed
                        if heating_therms_attributed > 0 else 0.0)
         total_savings += savings
@@ -1002,6 +1384,9 @@ def gas_savings_by_period(iso):
             "therms": float(therms),
             "period_hdd": round(float(period_hdd), 1),
             "heating_therms_attributed": round(float(heating_therms_attributed), 2),
+            "heating_therms_clipped_to_billed": round(
+                float(allocation["heating_clipped_therms"]), 2),
+            "floor_therms_reserved": round(float(allocation["floor_therms"]), 2),
             "realized_rate_usd_per_therm": round(float(all_in_rate), 4),
             "gas_savings_usd": round(float(savings), 2),
         })
@@ -1024,8 +1409,8 @@ def build_hp_load_series(d, iso, cop):
       off_peak   -- ILLUSTRATIVE low-cost lean: every kWh spread evenly
                     across that day's SUPER-OFF-PEAK intervals only
                     (rates.period()'s "sop" code) -- the genuinely cheapest
-                    tariff period, not "not on-peak" (Codex adversarial
-                    review, issue #1, pass 3: EV-TOU-5 has THREE tiers, not
+                    tariff period, not "not on-peak" (issue #1:
+                    EV-TOU-5 has THREE tiers, not
                     two; a load spread across off-peak AND super-off-peak
                     together is not the cheap lean, since super-off-peak
                     alone prices lower than off-peak). Physically plausible
@@ -1040,7 +1425,7 @@ def build_hp_load_series(d, iso, cop):
     for the single cheapest or costliest interval placement, so a real
     schedule concentrated into one specific interval within that window
     could in principle land outside this bracket in either direction
-    (Codex review, issue #1, pass 3). These are illustrative
+    (issue #1). These are illustrative
     TOU-concentrated distributions, not proven upper/lower bounds.
 
     A day with zero intervals of the required kind (on_peak/super-off-peak)
@@ -1166,6 +1551,117 @@ def payback_and_npv(annual_net_savings, install_cost, discount_rates, years):
     return {"payback_years": round(payback, 1), "npv": npv}
 
 
+def matched_basis_paybacks(published_paybacks, matched_gas_savings_annual,
+                           install_standalone, install_marginal, discount_rates, years):
+    """Per-COP paybacks with gas at the matched basis and the electric cost
+    increase taken unchanged from `published_paybacks` (it is already on the
+    June 2026 basis). Each entry also carries the published net saving and
+    whether its SIGN differs, so a reader sees directly whether a near-zero
+    published result survives the change of gas vintage (issue #321)."""
+    out = {}
+    for cop_key, pub in published_paybacks.items():
+        electric_increase = pub["annual_electric_cost_increase_usd"]
+        net = matched_gas_savings_annual - electric_increase
+        pub_net = pub["annual_net_savings_usd"]
+        out[cop_key] = {
+            "annual_gas_savings_usd": matched_gas_savings_annual,
+            "annual_electric_cost_increase_usd": electric_increase,
+            "annual_net_savings_usd": round(net, 2),
+            "standalone": payback_and_npv(net, install_standalone, discount_rates, years),
+            "marginal_over_ac_replacement": payback_and_npv(
+                net, install_marginal, discount_rates, years),
+            "published_basis_annual_net_savings_usd": pub_net,
+            "net_savings_change_vs_published_basis_usd": round(round(net, 2) - pub_net, 2),
+            "net_savings_sign_changes_vs_published_basis": bool(
+                (round(net, 2) > 0) != (pub_net > 0)),
+        }
+    return out
+
+
+SCHEDULE_CASES = ("uniform", "on_peak", "off_peak")
+SCHEDULE_CASE_LABELS = {
+    "uniform": "each heating day's kWh spread evenly across that day",
+    "on_peak": "each heating day's kWh in that day's on-peak intervals",
+    "off_peak": "each heating day's kWh in that day's super-off-peak intervals",
+}
+COST_BASES = {"standalone": "standalone_usd",
+              "marginal_over_ac_replacement": "marginal_over_ac_replacement_usd"}
+
+
+def schedule_case_paybacks(gas_savings_annual, electric, install_costs, discount_rates,
+                           years):
+    """Simple payback and NPV for EVERY published heating schedule case, per
+    COP and per cost basis, and the shortest payback over all of them.
+
+    `electric` is electric_cost_scenarios()'s result; `install_costs` is
+    {cost basis: dollars}. A case whose net saving is not positive has no
+    payback and says so. A case with a positive net saving must carry a
+    payback: anything else fails closed, so a sentence about "the shortest
+    payback" can never be derived from a subset of the cases.
+
+    `within_useful_life` compares the unrounded payback with `years`, the
+    study's useful life for the equipment."""
+    cases, flat = {}, {basis: [] for basis in install_costs}
+    for cop_key, by_schedule in electric.items():
+        cases[cop_key] = {}
+        for schedule in SCHEDULE_CASES:
+            if schedule not in by_schedule:
+                raise SystemExit(
+                    f"heat_pump_conversion.py: {cop_key} has no {schedule} "
+                    "schedule case; every published case needs a payback record")
+            increase = by_schedule[schedule]["electric_cost_increase_usd"]
+            net = round(gas_savings_annual - increase, 2)
+            entry = {"schedule": SCHEDULE_CASE_LABELS[schedule],
+                     "annual_gas_savings_usd": gas_savings_annual,
+                     "annual_electric_cost_increase_usd": increase,
+                     "annual_net_savings_usd": net}
+            for basis, cost in install_costs.items():
+                pb = payback_and_npv(net, cost, discount_rates, years)
+                if net > 0 and pb.get("payback_years") is None:
+                    raise SystemExit(
+                        f"heat_pump_conversion.py: {cop_key}/{schedule}/{basis} "
+                        f"saves ${net}/yr but carries no payback")
+                within = bool(net > 0 and cost / net <= years)
+                entry[basis] = {**pb, "status": "payback" if net > 0 else "no_payback",
+                                "within_useful_life": within}
+                flat[basis].append((cop_key, schedule, net, cost, pb.get("payback_years"),
+                                    within))
+            cases[cop_key][schedule] = entry
+    shortest = {}
+    for basis, rows in flat.items():
+        paying = [r for r in rows if r[2] > 0]
+        record = {
+            "install_cost_usd": install_costs[basis],
+            "useful_life_years": years,
+            "cases_published": len(rows),
+            "cases_with_no_payback": [
+                {"cop": r[0], "schedule": r[1], "annual_net_savings_usd": r[2]}
+                for r in rows if r[2] <= 0],
+            "cases_within_useful_life": [
+                {"cop": r[0], "schedule": r[1], "annual_net_savings_usd": r[2],
+                 "payback_years": r[4]} for r in rows if r[5]],
+        }
+        if paying:
+            best = min(paying, key=lambda r: r[3] / r[2])
+            record.update({"status": "payback", "cop": best[0], "schedule": best[1],
+                           "annual_net_savings_usd": best[2], "payback_years": best[4],
+                           "within_useful_life": best[5]})
+        else:
+            record.update({"status": "no_payback", "payback_years": None,
+                           "within_useful_life": False})
+        uniform = [r for r in rows if r[1] == "uniform" and r[2] > 0]
+        if uniform:
+            best_uniform = min(uniform, key=lambda r: r[3] / r[2])
+            record["shortest_uniform_schedule"] = {
+                "cop": best_uniform[0], "annual_net_savings_usd": best_uniform[2],
+                "payback_years": best_uniform[4], "within_useful_life": best_uniform[5]}
+        else:
+            record["shortest_uniform_schedule"] = {
+                "status": "no_payback", "payback_years": None, "within_useful_life": False}
+        shortest[basis] = record
+    return {"cases": cases, "shortest": shortest}
+
+
 def sensitivity_table(iso, electric, gas_realized_rate_avg, gas_rows):
     """COP x install-cost x gas-price grid, each row a real payback/NPV, all
     on the PRIMARY (uniform) electric-distribution basis -- the on/off-peak
@@ -1179,13 +1675,13 @@ def sensitivity_table(iso, electric, gas_realized_rate_avg, gas_rows):
     the same per-period `realized_rate_usd_per_therm` figure in
     data/heat_pump_conversion.json's own gas_savings_by_period array),
     never a mix of that true-marginal rate and the period's blended
-    average (issue #98, Codex adversarial review round 1: an earlier
+    average (issue #98: an earlier
     version of this function paired a true-marginal `central` against
     low/high still drawn from the retired total_gas_service/therms blended
     figure -- two different quantities, silently no longer sharing a basis
     once gas_savings_by_period() stopped using the blended average itself.
-    Before that: Codex adversarial review, issue #1, pass 1, caught the
-    same class of bug in the PRIOR design -- an earlier version compared a
+    Before that (issue #1), the PRIOR design had the
+    same class of bug -- an earlier version compared a
     single-tier rate's low/high against an all-in blended-rate central,
     which could and did invert the ordering -- and a still-earlier attempt
     at using the nonbaseline tier rate alone turned out to OMIT two real
@@ -1228,7 +1724,7 @@ def sensitivity_table(iso, electric, gas_realized_rate_avg, gas_rows):
 
 def build():
     if not HAS_GAS:
-        return {"applicable": False, "reason": "household.has_gas is false"}
+        return not_applicable_artifact()
 
     d = BR.load()
     iso = isolate_heating_therms()
@@ -1243,7 +1739,7 @@ def build():
     gas_realized_rate_avg = sum(r["gas_savings_usd"] for r in gas_rows) / \
         sum(r["heating_therms_attributed"] for r in gas_rows if r["heating_therms_attributed"] > 0)
 
-    # Codex review, issue #1, pass 3 (P1): the raw HDD-regression estimate
+    # Issue #1: the raw HDD-regression estimate
     # (iso["annual_heating_therms"]) is an unconstrained annual extrapolation;
     # once each period's own non-heating floor is reserved (above), not all
     # of it can actually be attributed to a specific billed period without
@@ -1262,7 +1758,7 @@ def build():
     # heating_therms_attributed; day_heat_therms sums every real day's own
     # unrounded value). That alone produces a real, expected residual of up
     # to 0.005 therms PER PERIOD even with zero bug. A fixed 0.01 tolerance
-    # passed on this household's real 25-period archive only by ~1e-14 of
+    # passed on this household's then-25-period archive only by ~1e-14 of
     # float luck (145.19 vs 145.18369...155904486, rounding to a diff of
     # 0.009999999999990905) -- caught by adversarial review, since the next
     # billing period added, or a rate change moving one period's attribution
@@ -1303,8 +1799,115 @@ def build():
                 net_savings, INSTALL_COST_MARGINAL_USD, DISCOUNT_RATES, NPV_HORIZON_YEARS),
         }
 
+    install_costs = {"standalone": INSTALL_COST_STANDALONE_USD,
+                     "marginal_over_ac_replacement": INSTALL_COST_MARGINAL_USD}
+    scenario_electric = {cop_key: {k: v for k, v in electric[cop_key].items()
+                                   if not k.startswith("_")} for cop_key in COP_SCENARIOS}
+    schedule_cases = schedule_case_paybacks(
+        gas_savings_annual, scenario_electric, install_costs, DISCOUNT_RATES,
+        NPV_HORIZON_YEARS)
+    for cop_key in COP_SCENARIOS:
+        uniform_case = schedule_cases["cases"][cop_key]["uniform"]
+        for basis in install_costs:
+            if uniform_case[basis].get("payback_years") != paybacks[cop_key][basis][
+                    "payback_years"]:
+                raise SystemExit(
+                    f"heat_pump_conversion.py: {cop_key} uniform-schedule {basis} "
+                    "payback differs between payback and payback_by_schedule_case")
+
+    # Issue #321 finding 10: the SAME therms and the SAME electric re-bill,
+    # with gas re-priced at one June 2026 set of rates so both fuels share a
+    # vintage. Added ALONGSIDE the published figures above, which are unchanged.
+    matched = matched_gas_rate_basis()
+    matched_figures = {}
+    if matched["status"] == MATCHED_STATUS_AVAILABLE:
+        matched_rows, matched_gas_savings_annual, _, matched_day_heat = gas_savings_by_period(
+            iso, rate_override=matched["rates_usd_per_therm"])
+        if matched_day_heat != day_heat_therms:
+            raise SystemExit(
+                "heat_pump_conversion.py: the matched-basis run attributed different "
+                "heating therms than the published run -- a rate override must "
+                "change prices only, never quantities (issue #321)")
+        matched_figures = {
+            f"gas_savings_annual_usd_{MATCHED_BASIS_NAME}": matched_gas_savings_annual,
+            f"gas_realized_rate_avg_usd_per_therm_{MATCHED_BASIS_NAME}": round(
+                sum(r["gas_savings_usd"] for r in matched_rows)
+                / sum(r["heating_therms_attributed"] for r in matched_rows
+                      if r["heating_therms_attributed"] > 0), 4),
+            f"payback_{MATCHED_BASIS_NAME}": matched_basis_paybacks(
+                paybacks, matched_gas_savings_annual, INSTALL_COST_STANDALONE_USD,
+                INSTALL_COST_MARGINAL_USD, DISCOUNT_RATES, NPV_HORIZON_YEARS),
+        }
+        matched_schedule_cases = schedule_case_paybacks(
+            matched_gas_savings_annual, scenario_electric, install_costs, DISCOUNT_RATES,
+            NPV_HORIZON_YEARS)
+        matched_figures[f"payback_by_schedule_case_{MATCHED_BASIS_NAME}"] = (
+            matched_schedule_cases["cases"])
+        matched_figures[
+            f"shortest_payback_over_all_published_cases_{MATCHED_BASIS_NAME}"] = (
+            matched_schedule_cases["shortest"])
+        matched_block = {
+            "status": MATCHED_STATUS_AVAILABLE,
+            "keys": [f"gas_savings_annual_usd_{MATCHED_BASIS_NAME}",
+                     f"gas_realized_rate_avg_usd_per_therm_{MATCHED_BASIS_NAME}",
+                     f"payback_{MATCHED_BASIS_NAME}",
+                     f"payback_by_schedule_case_{MATCHED_BASIS_NAME}",
+                     f"shortest_payback_over_all_published_cases_{MATCHED_BASIS_NAME}"],
+            "electricity": ELECTRICITY_PRICE_BASIS,
+            "gas": (f"the rates in force on "
+                    f"{matched['statement_selection']['electricity_rate_effective_date']}"
+                    ", the electricity rate effective date: for each charge "
+                    "type, the rate segment of the "
+                    f"{matched['statement_selection']['statement_date']} gas "
+                    "statement whose service days include that date "
+                    "(data/bill_gas_detail.csv), applied to the same "
+                    "heating therms, periods and tier positions as the "
+                    "published result"),
+            "quantity_basis": MATCHED_QUANTITY_BASIS,
+            "gas_statement_selection": matched["statement_selection"],
+            "gas_rates_usd_per_therm": matched["rates_usd_per_therm"],
+            "gas_rate_source": "data/bill_gas_detail.csv",
+            "gas_rate_source_rows": matched["source_rows"],
+            "single_rate_vintage": True,
+            "limitation": ("not a forecast of future winter gas prices: the "
+                           "Gas Energy Charge reprices within most billing "
+                           "cycles in this corpus, and this basis applies one "
+                           "observed June 2026 value to therms burned mostly "
+                           "in winter. Which basis better predicts a future "
+                           "year is not determined; a dated winter gas tariff "
+                           "on the same vintage as the electric rates would "
+                           "settle it."),
+        }
+    else:
+        matched_block = {
+            **matched_basis_status_block(matched["status"], matched["reason"]),
+            "gas_statement_selection": matched["statement_selection"],
+        }
+    price_basis = {
+        "published_result": {
+            "keys": ["gas_savings_annual_usd", "gas_savings_by_period",
+                     "gas_realized_rate_avg_usd_per_therm", "payback",
+                     "payback_by_schedule_case",
+                     "shortest_payback_over_all_published_cases",
+                     "sensitivity_table"],
+            "electricity": ELECTRICITY_PRICE_BASIS,
+            "gas": ("each historical gas statement's own printed rates, segment "
+                    "by segment (data/bill_gas_detail.csv); the statements "
+                    "that carry heating therms are listed in "
+                    "gas_statements_with_heating_therms"),
+            "gas_statements_with_heating_therms": [
+                r["statement_date"] for r in gas_rows if r["heating_therms_attributed"] > 0],
+            "single_rate_vintage": False,
+            "note": ("the two fuels are priced at different vintages, so the "
+                     "net saving is not a one-vintage projection"),
+        },
+        MATCHED_BASIS_NAME: matched_block,
+    }
+
     out = {
         "applicable": True,
+        "price_basis": price_basis,
+        **matched_figures,
         "basis": ("furnace therms isolated two ways and cross-checked; heat "
                   "pump kWh added into real 15-minute intervals and the "
                   "whole measured year re-billed with rates.bill_nem() "
@@ -1313,6 +1916,25 @@ def build():
                   "realized $/therm"),
         "isolation": {k: v for k, v in iso.items() if k not in ("hdd_by_day", "gas_daily")},
         "reconciled_heating_therms_yr": reconciled_heat_therms,
+        "therm_allocation": {
+            "rule": ALLOCATION_RULE,
+            "heating_therms_allocated_yr": reconciled_heat_therms,
+            "heating_therms_clipped_to_billed_yr": round(
+                sum(r["heating_therms_clipped_to_billed"] for r in gas_rows), 2),
+            "statements_with_clipped_heating": [
+                {"statement_date": r["statement_date"], "billed_therms": r["therms"],
+                 "floor_therms_reserved": r["floor_therms_reserved"],
+                 "heating_therms_allocated": r["heating_therms_attributed"],
+                 "heating_therms_clipped_to_billed": r["heating_therms_clipped_to_billed"]}
+                for r in gas_rows if r["heating_therms_clipped_to_billed"] > 0],
+            "replacement_electricity": (
+                "the heat pump's added kWh are built from these same allocated "
+                "heating therms, day by day"),
+        },
+        "gas_pricing": {
+            "segment_total_series": SEGMENT_TOTAL_SERIES,
+            "counterfactual_read_rule": COUNTERFACTUAL_READ_RULE,
+        },
         "gas_savings_by_period": gas_rows,
         "gas_savings_annual_usd": gas_savings_annual,
         "gas_realized_rate_avg_usd_per_therm": round(gas_realized_rate_avg, 4),
@@ -1330,8 +1952,7 @@ def build():
                            "mean the cooling-side efficiency delta between a "
                            "heat pump's cooling mode and a same-tier "
                            "standalone AC is small and not separately "
-                           "quantified here -- a secondary term, per this "
-                           "issue's own scope."),
+                           "quantified here -- a secondary term."),
         },
         "install_cost": {
             "note": INSTALL_COST_NOTE,
@@ -1364,6 +1985,8 @@ def build():
             ],
         },
         "payback": paybacks,
+        "payback_by_schedule_case": schedule_cases["cases"],
+        "shortest_payback_over_all_published_cases": schedule_cases["shortest"],
         "sensitivity_table": sensitivity_table(iso_reconciled, electric, gas_realized_rate_avg, gas_rows),
         "npv_horizon_years": NPV_HORIZON_YEARS,
         "discount_rates": list(DISCOUNT_RATES),

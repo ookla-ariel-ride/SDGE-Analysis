@@ -20,8 +20,9 @@ after, they are super-off-peak. That measured change is exactly the shape of
 the "midday super-off-peak narrowed or removed" scenario below, so that
 scenario reverts to the pre-2026-03-01 structure directly rather than
 inventing a hypothetical window. `analysis/lifetime_payback.py` separately
-hardcodes a THIRD, older window shape for 2020-2025 (`_per_old`: midday SOP
-only in March/April) for its multi-year valuation, but that shape is not
+hardcodes a THIRD, older window shape for production before 2026-03-01
+(`_per_old`: midday SOP only in March/April; 2026 is split at that date, not
+at the year boundary) for its multi-year valuation, but that shape is not
 independently bill-confirmed the way the 2026-03-01 change is (no
 `tou_audit.py` function scores it, and the bill corpus used here only starts
 2024-05-25) -- noted, not relied on, as a lead for a future audit rather than
@@ -44,8 +45,8 @@ ungrounded scenario hypothetical:
   the 2019 transition already moved (16-21 -> 17-22) -- a real, precedented
   lever, not an invented one, even though the specific magnitude modeled here
   is a bounding choice, not a re-enactment of the 2019 change itself. Labeled
-  "historically motivated" rather than "measured" for exactly that reason
-  (Codex adversarial review, second pass): the DIRECTION and mechanism trace
+  "historically motivated" rather than "measured" for exactly that reason: the
+  DIRECTION and mechanism trace
   to real history, but neither exact scenario was itself ever observed, so
   claiming "measured" would overstate the evidentiary basis of the dollar
   figures that follow from it.
@@ -91,11 +92,30 @@ is apples-to-apples on identical code and identical physical data):
     integrated, decision-relevant convention battery_dispatch_policies.py and
     the report's MID package use)
 and a combined `total_package_impact_usd` = baseline_delta_usd -
-behavior_save_delta_usd - battery_marginal_delta_usd: how much MORE (or
-less) a fully-optimized household (free-fix shift + price-aware battery)
-would pay per year under that scenario, holding physical usage fixed -- the
-single number that answers "which structural change hurts most, and by how
-much."
+behavior_save_delta_usd - battery_marginal_delta_usd: the change in the
+signed annual credit balance before settlement of a household with the
+free-fix shift and the price-aware battery both applied, under that scenario,
+holding physical usage fixed. Positive = a higher balance. It ranks the
+scenarios; it is NOT what the household would pay or save (see below).
+
+WHAT THE DOLLAR FIGURES MEASURE (issue #321 finding 2). rates.bill_nem sums
+one SIGNED balance per calendar month the modeled year touches (a 365-day year
+that starts mid-month touches thirteen; the count is read off the frame and
+published as `monthly_balances_summed`, never typed): a month in which export
+credits exceed charges contributes a negative amount, and no annual true-up,
+credit forfeiture or minimum-charge settlement is applied. Every *_usd figure here is therefore a
+signed annual credit balance BEFORE annual settlement, or a change in one. It
+is not a payable bill. A scenario's own implied post-package balance
+(baseline_bill_usd - behavior_save_usd - battery_marginal_save_usd) can fall
+below the year's fixed charges (rates.BSC x billing days), and can go negative:
+that is a balance no customer is billed. The artifact states this in
+`quantity_label`, publishes each scenario's `post_package_signed_balance_usd`
+beside `annual_fixed_charge_usd`, and flags
+`post_package_balance_below_fixed_charge`. The settled payable amount is NOT
+computed (the settlement mechanics are not modeled): it reads not_determined.
+Every generated string that states a dollar figure names this quantity:
+worst_scenario.sentence states a change in the signed balance before
+settlement, never a cost to the household.
 
 Output: tou_structure_stress.json. This script fully regenerates the
 committed artifact.
@@ -176,10 +196,9 @@ SCENARIOS = {
             "7 hours (14-21) matches that historical WIDTH, not its exact "
             "clock hours (11-18) -- the DIRECTION and rough magnitude are real "
             "precedent, but this specific scenario was never itself observed, "
-            "so it is labeled 'historically motivated', not 'measured' (Codex "
-            "adversarial review: an earlier version labeled this 'measured', "
-            "overstating how directly this exact scenario traces to the cited "
-            "history). Sources: KPBS \"SDG&E's New Time-Of-Use Plan "
+            "so it is labeled 'historically motivated', not 'measured': the "
+            "cited history supports the direction and the width, not this "
+            "exact window. Sources: KPBS \"SDG&E's New Time-Of-Use Plan "
             "Explained\" (Jul 2019), Utility Dive \"California utilities prep "
             "nation's biggest time-of-use rate roll-out\"."),
     ),
@@ -199,9 +218,8 @@ SCENARIOS = {
             "lever, not an invented one -- but this exact magnitude (17-22) "
             "was never itself observed (the 2019 transition landed at 16-21 "
             "and stopped there), so it is labeled 'historically motivated', "
-            "not 'measured' (Codex adversarial review: an earlier version "
-            "labeled this 'measured', overstating how directly this exact "
-            "scenario traces to the cited history)."),
+            "not 'measured': the cited history supports the direction of the "
+            "shift, not this exact window."),
     ),
     "midday_sop_narrowed": dict(
         label="Midday super-off-peak narrowed (weekday 10-14 reverts to off-peak)",
@@ -252,7 +270,7 @@ def _steady_state_battery(d, imp_shifted, gen0, charge_kw=None):
     battery meaningfully more or less full at year's end than another
     scenario would fold un-costed "free" starting charge or un-recovered
     "stranded" ending charge into the very DELTA this script exists to
-    report (Codex adversarial review, third pass -- the identical class of
+    report (the identical class of
     boundary-condition issue battery_sizing_curve.py's `_steady_state_run`
     fixed for issue #12's capacity sweep, reimplemented locally here rather
     than importing that module's underscore-prefixed internal helper
@@ -280,7 +298,7 @@ def _steady_state_battery(d, imp_shifted, gen0, charge_kw=None):
 
 
 def _free_fix(d):
-    """Frame adapter for battery_dispatch_policies.free_fix_shift(d, imp0).
+    """Frame adapter for battery_dispatch_policies.free_fix_channels().
 
     free_fix_shift() -- and behavior_rebuild.detect_sessions/shift_ev/
     shift_house underneath it -- read d.Consumption/d.Generation directly.
@@ -294,9 +312,15 @@ def _free_fix(d):
     the one place this script calls the shared function rather than
     re-deriving household.has_ev itself (issue #245).
 
-    Returns (imp_shifted, kwh_moved, scenario), exactly as free_fix_shift."""
+    Returns (imp, exp, kwh_moved, scenario): the two meter channels after
+    the fix, from battery_dispatch_policies.free_fix_channels(). Load the
+    fix adds to an interval reduces the export recorded there before it
+    raises import, so the battery below never sees shifted load as import
+    beside the surplus that load consumes."""
     imp0 = d.imp.values.astype(float)
-    return bdp.free_fix_shift(d, imp0)
+    exp0 = d.exp.values.astype(float)
+    imp, exp, moved, scenario, _met = bdp.free_fix_channels(d, imp0, exp0)
+    return imp, exp, moved, scenario
 
 
 def _pipeline(d):
@@ -318,14 +342,14 @@ def _pipeline(d):
     re-deriving household.has_ev a second time."""
     baseline_bill = br.bill(d, "imp", "exp")
 
-    imp_shifted, _moved, scenario = _free_fix(d)
+    imp_shifted, exp_shifted, _moved, scenario = _free_fix(d)
 
-    f = d.copy(); f["imp"] = imp_shifted
+    f = d.copy(); f["imp"] = imp_shifted; f["exp"] = exp_shifted
     behavior_bill = br.bill(f, "imp", "exp")
     behavior_save = baseline_bill - behavior_bill
 
-    gen0 = d.exp.values.astype(float)
-    imp_batt, exp_batt, _soc0 = _steady_state_battery(d, imp_shifted, gen0, charge_kw=CHARGE_KW)
+    imp_batt, exp_batt, _soc0 = _steady_state_battery(
+        d, imp_shifted, exp_shifted, charge_kw=CHARGE_KW)
     battery_bill = bdp.billed(d, imp_batt, exp_batt)
     battery_marginal = behavior_bill - battery_bill
 
@@ -350,6 +374,62 @@ _FIX_SENTENCE_PHRASE = {
 }
 
 
+QUANTITY_NAME = "signed annual credit balance before settlement"
+
+
+def monthly_balances_summed(d):
+    """How many monthly balances rates.bill_nem sums for frame `d`: one per
+    distinct `ym`, the column rates.bill_nem_monthly groups by."""
+    return int(d.ym.nunique())
+
+
+def quantity_label(n_months):
+    """The artifact's statement of what every *_usd figure is. The month count
+    is the frame's own (monthly_balances_summed), never a typed "twelve"."""
+    return (
+        f"Every *_usd figure is a {QUANTITY_NAME} (the sum of the {n_months} "
+        "signed monthly balances from rates.bill_nem, one per calendar month "
+        "the modeled year touches), or a change in one. It is not a payable "
+        "bill and not a payable-bill reduction: no annual true-up, credit "
+        "forfeiture or minimum charge is applied.")
+
+
+def worst_sentence(label, impact, fix_phrase):
+    """worst_scenario.sentence. States the figure as what it is -- a change in
+    the signed balance before settlement -- and says in the same sentence pair
+    that it is not a household cost."""
+    if impact > 0:
+        lead = (f"{label} raises the {QUANTITY_NAME} the most: by "
+                f"${impact:.2f}/yr against the current structure")
+    else:
+        lead = (f"No scenario raises the {QUANTITY_NAME}; {label} has the "
+                f"largest change, ${impact:.2f}/yr against the current "
+                "structure")
+    return (f"{lead}, with {fix_phrase} and the price-aware battery applied "
+            "and physical usage held at the measured year. This is a change "
+            "in a signed balance before annual settlement, not a cost to the "
+            "household; the change in the settled payable amount is not "
+            "determined.")
+
+
+def _balance_diagnostics(baseline_bill, behavior_save, battery_marginal,
+                         fixed_charge):
+    """The signed balance a structure's own three figures imply once the free
+    fix and the battery are both applied, set beside the year's fixed charges.
+
+    Pure arithmetic on figures this script already computes; no settlement is
+    modeled. A balance under the fixed charges means the signed energy and NBC
+    terms net to a credit over the year -- an amount annual settlement would
+    change, which is why the flag exists."""
+    balance = baseline_bill - behavior_save - battery_marginal
+    return {
+        "post_package_signed_balance_usd": round(balance, 2),
+        "annual_fixed_charge_usd": round(fixed_charge, 2),
+        "post_package_balance_minus_fixed_charge_usd": round(balance - fixed_charge, 2),
+        "post_package_balance_below_fixed_charge": bool(balance < fixed_charge),
+    }
+
+
 def _jsonify_structure(params):
     """Plain-JSON rendering of a scenario's window-structure params."""
     return {
@@ -368,6 +448,10 @@ def _build_output(d):
     text (issue #245 fix round 1) against a synthetic no-EV frame without
     ever touching the real committed data/tou_structure_stress.json."""
     cur_baseline, cur_behavior_save, cur_battery_marginal, cur_scenario = _pipeline(d)
+    # The year's fixed charges exactly as rates.bill_nem_monthly bills them:
+    # BSC per billing day. Structure-invariant (no scenario changes the days).
+    fixed_charge = int(d.dt.dt.date.nunique()) * R.BSC
+    n_months = monthly_balances_summed(d)
 
     out = {
         "method": (
@@ -380,12 +464,22 @@ def _build_output(d):
             "p/seas assignment -- both already read p/hour/seas off the "
             "frame they are given, so no changes to either module were "
             "needed."),
+        "quantity_label": quantity_label(n_months),
+        "monthly_balances_summed": n_months,
+        "settlement_modeled": False,
+        "payable_bill_after_settlement": "not_determined",
+        "annual_fixed_charge_usd": round(fixed_charge, 2),
+        "annual_fixed_charge_basis": (
+            "rates.BSC ($/day) x the billing days in the modeled year; the "
+            "floor a signed balance is compared with"),
         "current_structure": _jsonify_structure(CURRENT),
         "current_figures_usd": {
             "baseline_bill": round(cur_baseline, 2),
             "behavior_save": round(cur_behavior_save, 2),
             "battery_marginal_save": round(cur_battery_marginal, 2),
         },
+        "current_balance_diagnostics": _balance_diagnostics(
+            cur_baseline, cur_behavior_save, cur_battery_marginal, fixed_charge),
         "scenarios": {},
     }
 
@@ -409,6 +503,12 @@ def _build_output(d):
             "battery_marginal_delta_usd": round(battery_delta, 2),
             "total_package_impact_usd": round(total_impact, 2),
         }
+        out["scenarios"][key].update(
+            _balance_diagnostics(base, beh, batt, fixed_charge))
+
+    out["scenarios_with_balance_below_fixed_charge"] = [
+        k for k, v in out["scenarios"].items()
+        if v["post_package_balance_below_fixed_charge"]]
 
     worst_key = max(out["scenarios"], key=lambda k: out["scenarios"][k]["total_package_impact_usd"])
     worst = out["scenarios"][worst_key]
@@ -416,11 +516,10 @@ def _build_output(d):
         "key": worst_key,
         "label": worst["label"],
         "total_package_impact_usd": worst["total_package_impact_usd"],
-        "sentence": (
-            f"{worst['label']} hurts most: it would cost this household an "
-            f"extra ${worst['total_package_impact_usd']:.2f}/yr even after "
-            f"{_FIX_SENTENCE_PHRASE[cur_scenario]} and the price-aware "
-            "battery, holding physical usage fixed at the measured year."),
+        "quantity": f"change in {QUANTITY_NAME}",
+        "sentence": worst_sentence(
+            worst["label"], worst["total_package_impact_usd"],
+            _FIX_SENTENCE_PHRASE[cur_scenario]),
     }
     return out
 

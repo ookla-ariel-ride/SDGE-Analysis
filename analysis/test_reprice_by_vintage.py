@@ -300,7 +300,7 @@ def case_check_coverage_accepts_full_coverage():
 
 @case
 def case_check_slot_coverage_rejects_a_truncated_day_that_passes_the_date_only_check():
-    """A Codex review finding: _check_coverage() only confirms each calendar
+    """_check_coverage() only confirms each calendar
     date appears AT LEAST ONCE -- a day truncated to a single 15-minute
     reading (instead of the full 96) would pass it silently and understate
     every kWh sum downstream. _check_slot_coverage() (added for this finding,
@@ -418,7 +418,7 @@ def case_delivery_and_pcia_kwh_rejects_a_sign_mismatch_between_sourced_and_unpri
     would price 50 kWh at the current-vintage fallback rate on the
     own-vintage side while current-vintage bills only the bucket's true
     combined net of 45 kWh -- a real, structural divergence, not a false
-    alarm; Codex review pass 3's finding)."""
+    alarm)."""
     rows = [
         # 2026-02-10 (unpriced/absent): +50 kWh net import.
         dict(dt=pd.Timestamp("2026-02-10 07:00"), Consumption=50.0, Generation=0.0,
@@ -552,8 +552,8 @@ def case_delivery_pcia_restart_artifact_matches_direct_difference():
 
 # ---------------------------------------------------------------------------
 # (b5) _verify_cca_generation_rate_flat() -- the evidence generation_tou_
-# window_effect's construction depends on (a fresh Codex adversarial review
-# of this branch flagged the prior "generation vintage" claim as unsupported).
+# window_effect's construction depends on (a "generation vintage" claim is unsupported
+# without it).
 # The "passes on the real corpus" case reads the real, committed, PUBLIC
 # data/cca_generation_rates.csv -- no private archive needed. The fail-closed
 # cases patch rbv.CCA_RATES_CSV to fabricated files.
@@ -624,7 +624,7 @@ def case_verify_cca_generation_rate_flat_rejects_a_missing_period():
 
 # ---------------------------------------------------------------------------
 # (b6) _verify_and_compute_generation_side_fees() -- the CIP adder and state
-# surcharge tax separation (a Codex review finding: an earlier version folded
+# surcharge tax separation (an earlier version folded
 # both into generation_tou_window_effect, silently mislabeling real,
 # unmodeled, non-vintage dollars as part of the TOU-window-shape confound).
 # ---------------------------------------------------------------------------
@@ -933,15 +933,15 @@ def case_build_runs_end_to_end_on_the_real_archive_and_the_identity_holds():
         "archive -- this is the exact relationship adversarial review pass 1 found "
         "inverted; check bill_window_all_current_vintage_modeled_total's "
         "construction before trusting this result")
-    # regression guard for the bug a fresh Codex review found: total_vintage_effect
+    # regression guard: total_vintage_effect
     # (delivery + fixed-charge only) must be small relative to
     # generation_tou_window_effect on the real data -- the pre-fix version folded
     # nearly all of generation_tou_window_effect INTO total_vintage_effect,
     # reporting an unsupported ~20% "rate vintage" headline.
     assert abs(result["total_vintage_effect"]) < abs(result["generation_tou_window_effect"]), (
         "total_vintage_effect is no longer smaller than generation_tou_window_effect "
-        "on the real archive -- this is the exact relationship the Codex review found "
-        "inverted (generation miscounted as vintage); check "
+        "on the real archive -- an inverted relationship means generation is "
+        "miscounted as vintage; check "
         "_verify_cca_generation_rate_flat()'s evidence and the generation/"
         "fixed-charge split before trusting this result")
     # CEA's generation rate vintage is proven zero, by evidence -- confirm build()
@@ -997,6 +997,112 @@ def case_nbc_diagnostic_does_not_treat_raw_consumption_as_printed_usage():
     assert out['mean_abs_nbc_kwh_diff'] == .375
     assert out['material'] is None
     return 'unlike-candidate diagnostic stays distinct from positive-net NBC residuals'
+
+
+@case
+def case_generation_gap_term_states_what_was_measured_not_a_cause():
+    """The generation gap term is a measured difference: billed TOU-only
+    generation dollars minus a continuous-window model, plus a delivery/PCIA
+    netting-restart component. No run changes only the TOU calendar, so no
+    string may attribute the term to window shape alone. Key names that read
+    as a cause each carry a *_meaning label."""
+    import re as _re
+    meanings = {
+        "generation_tou_window_effect_meaning": rbv.GENERATION_TOU_WINDOW_EFFECT_MEANING,
+        "generation_clean_tou_effect_meaning": rbv.GENERATION_CLEAN_TOU_EFFECT_MEANING,
+        "delivery_pcia_restart_artifact_usd_meaning": rbv.DELIVERY_PCIA_RESTART_MEANING,
+    }
+    flat = {k: " ".join(v.split()) for k, v in meanings.items()}
+    for key in ("generation_tou_window_effect_meaning",
+                "generation_clean_tou_effect_meaning"):
+        assert "no run changes only the TOU calendar" in flat[key].replace(
+            "No run", "no run"), key
+        assert "alone is not established" in flat[key], key
+    assert "billed TOU-only generation dollars" in flat[
+        "generation_clean_tou_effect_meaning"]
+    assert "minus the continuous-window" in flat["generation_clean_tou_effect_meaning"]
+    assert "generation_clean_tou_effect + delivery_pcia_restart_artifact_usd" in flat[
+        "generation_tou_window_effect_meaning"]
+    assert "not a generation dollar" in flat["delivery_pcia_restart_artifact_usd_meaning"]
+
+    path = ROOT / "data" / "reprice_by_vintage.json"
+    if not path.exists():
+        return "generator labels state the measurement; no committed artifact to read"
+    doc = json.loads(path.read_text())
+    for key, text in meanings.items():
+        assert doc[key] == text, f"committed {key} differs from the generator's"
+    note = " ".join(doc["notes"]["generation_tou_window_effect_explanation"].split())
+    total = doc["generation_tou_window_effect"]
+    clean = doc["generation_clean_tou_effect"]
+    restart = doc["delivery_pcia_restart_artifact_usd"]
+    # The note must name all three amounts, and they must add up.
+    assert abs(total - (clean + restart)) < 1e-6, (total, clean, restart)
+    for amount in (total, clean, restart):
+        assert f"${amount:+.2f}" in note, f"note omits ${amount:+.2f}"
+    assert "ATTRIBUTION TO TOU-WINDOW SHAPE ALONE IS NOT ESTABLISHED" in note
+    assert "only the TOU calendar changed" in note
+    assert "not determined" in note
+    # A causal attribution of the term, in any string of the artifact.
+    causal = _re.compile(
+        r"believed to be|predominantly|PURELY isolated|"
+        r"quantified measurement of the SAME TOU-window-shape|"
+        r"is (?:the|a) (?:pure )?TOU-window-shape (?:effect|confound)", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for value in node.values():
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    hits = [m.group(0) for t in strings(doc) for m in [causal.search(" ".join(t.split()))] if m]
+    assert not hits, f"causal attribution of the gap term: {hits[:3]}"
+    assert causal.search("is believed to be predominantly the TOU-window-shape confound")
+    return (f"gap term ${total:+.2f} = ${clean:+.2f} billed-minus-model generation "
+            f"+ ${restart:+.2f} restart; window-shape attribution not established")
+
+
+@case
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/reprice_by_vintage.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "reprice_by_vintage.json" for p in (here, *here.parents)
+                 if (p / "data" / "reprice_by_vintage.json").exists()), None)
+    assert path is not None, "data/reprice_by_vintage.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
 
 
 def main():

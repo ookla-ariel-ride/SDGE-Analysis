@@ -22,9 +22,11 @@ model uses this interval-net basis; exact utility replication remains unresolved
 fixed dollar floor. Its energy base can change under a purchase.
 
 THE QUESTION. Every payback this repo quotes (package_results.json's LOW/MID/
-HIGH) is against a PROJECTED ANNUAL BILL. This script states the STRICT,
+HIGH) is against a MODELED ANNUAL BALANCE BEFORE SETTLEMENT (the key names
+say "projected bill"; data/package_results.json's quantity_label states what
+the quantity is). This script states the STRICT,
 unconditional floor (the fixed charge alone) in dollars and as a percentage
-of the 12-month billed total and of each package's projected bill; it also
+of the 12-month billed total and of each package's modeled balance; it also
 reports non-bypassable charges as a separate, clearly-labeled figure --
 historical bill dollars or conditional package-model estimates,
 but not part of the "no purchase can ever remove this" claim -- so a reader
@@ -133,8 +135,9 @@ prior version of this docstring/artifact read as if it were -- fixed here,
 issue #7 review after the sixth pass).
 
 STRICTLY_IRREDUCIBLE_USD = fixed_charge, summed over
-parse_bills.SUMMARY_STATEMENTS_ELEC (this repo's own definition of "the most
-recent 12 months of bills", reused rather than re-invented). This is the
+parse_bills.SUMMARY_STATEMENTS_ELEC (this repo's fixed 12-statement bill
+audit, a pinned list and not the latest statements in the corpus; reused
+rather than re-invented). This is the
 ONLY figure this script calls a floor: it accrues per day no matter what,
 even at zero kWh imported, and no purchase changes that.
 
@@ -151,7 +154,7 @@ case-by-case, not one-directional; a SECOND adversarial review then found
 that fix had only made the non-bypassable term current-vintage, leaving the
 fixed-charge term historical -- see build_package_floor_fractions()'s
 docstring for that fix, which prices both terms of the per-package figures
-at the same current rate vintage as the projected bill they are compared
+at the same current rate vintage as the modeled balance they are compared
 against; a THIRD adversarial review then found that even after both terms
 were vintage-consistent, the two terms were still being SUMMED into one
 "floor" and both called irreducible -- fixed here by reporting them
@@ -539,15 +542,19 @@ def worst_residual(rows):
 # ---------------------------------------------------------------------------
 def build_floor(rows):
     """The STRICT, unconditional floor -- fixed_charge alone -- summed over
-    parse_bills.SUMMARY_STATEMENTS_ELEC -- this repo's own definition of "the
-    most recent 12 months of bills" (12 statements; the 2025-10-31 statement
+    parse_bills.SUMMARY_STATEMENTS_ELEC -- this repo's fixed bill audit, a
+    pinned list of statements and not the latest statements in the corpus
+    (12 statements; the 2025-10-31 statement
     carries two periods, both in-window by construction since they share its
     statement_date, so the window covers 13 periods).
 
     strictly_irreducible_usd (bucket 1, fixed_charge) is the ONLY figure this
-    function calls a floor: it is billed per day no matter what, even at
-    zero kWh imported, and no purchase -- battery, behavior change, or bigger
-    panel -- changes that.
+    function calls a floor: it is billed no matter what, even at zero kWh
+    imported, and no purchase -- battery, behavior change, or bigger panel --
+    changes that. Over the audit it is the fixed charges actually billed: the
+    flat Monthly Service Fee on the periods before 2025-10-01 and the per-day
+    Base Services Charge on the periods from that date. The two component
+    sums are published beside the total and must add up to it.
 
     non_bypassable_usd_historical (bucket 2) is reported ALONGSIDE it, not
     summed into it. It is real money, actually billed over this same window,
@@ -558,7 +565,7 @@ def build_floor(rows):
     actually happens, not just could). It is therefore NOT part of
     strictly_irreducible_usd; combined_usd_historical is kept as a
     reference figure (what these two components actually cost together over
-    the last 12 real months) but is explicitly not itself called a floor.
+    the audit's 12 real months) but is explicitly not itself called a floor.
 
     taxes_and_fees is not part of either figure: within the window its own
     two largest components (Franchise Fee Equivalent Surcharge, State
@@ -654,10 +661,24 @@ def build_floor(rows):
         f"{r['statement_date']}/{r['period']}" for r in window_rows
         if r["fixed_charge_kind"] == "base_services_charge")
 
+    monthly_fee_usd = _c(sum(r["fixed_charge_usd"] for r in window_rows
+                             if r["fixed_charge_kind"] == "monthly_service_fee"))
+    bsc_usd = _c(sum(r["fixed_charge_usd"] for r in window_rows
+                     if r["fixed_charge_kind"] == "base_services_charge"))
+    if (len(monthly_fee_periods) + len(bsc_periods) != len(window_rows)
+            or abs(_c(monthly_fee_usd + bsc_usd) - strictly_irreducible_usd) > 0.005):
+        raise SystemExit(
+            "the audit's fixed charge does not split into the Monthly Service Fee "
+            f"(${monthly_fee_usd}, {len(monthly_fee_periods)} periods) and the Base "
+            f"Services Charge (${bsc_usd}, {len(bsc_periods)} periods): together they "
+            f"must equal ${strictly_irreducible_usd} over {len(window_rows)} periods")
+
     return {
         "window_statements": sorted(window_stmts),
         "window_period_count": len(window_rows),
         "strictly_irreducible_usd": strictly_irreducible_usd,
+        "strictly_irreducible_monthly_service_fee_usd": monthly_fee_usd,
+        "strictly_irreducible_base_services_charge_usd": bsc_usd,
         "strictly_irreducible_pct_of_total": strict_pct,
         "non_bypassable_usd_historical": non_bypassable_usd_historical,
         "non_bypassable_pct_of_total_historical": non_bypassable_pct,
@@ -739,11 +760,14 @@ def compute_package_gross_imports():
     within GROSS_IMPORT_SANITY_FRACTION of printed historical NBC usage.
     The fixed model year differs from build_floor()'s historical bill window;
     this is a coarse magnitude guard, not a same-window reconciliation.
-    LOW's raw gross imports
+    LOW's raw gross imports plus the shifted kWh met by recorded export
     must equal the baseline's EXACTLY: both free-fix shifts only move energy
     the household already drew (and behavior_rebuild's _conserve() already
     refuses a run that drops or invents energy), so a timing-only scenario
-    cannot change the annual gross-import total at all -- if it ever does,
+    cannot change the annual load total at all. LOW's gross import alone is
+    lower than the baseline's by the shifted kWh that land in an interval
+    with recorded export (battery_dispatch_policies.free_fix_channels()
+    routes added load through that export first) -- if the total ever moves,
     something in the reused pipeline is not doing what its own docstring says,
     and this must fail closed rather than publish a wrong LOW figure. The
     check holds for either branch, which is why it is stated about the fix
@@ -781,15 +805,27 @@ def compute_package_gross_imports():
     # nothing, so LOW was the bare baseline and MID/HIGH dispatched the battery
     # on an unshifted year while package_results.json's own LOW/MID/HIGH were
     # scenario c -- two pipelines under one set of package names.
-    imp_sh, moved, free_fix_scenario = bdp.free_fix_shift(d, imp0)
+    #
+    # Both meter channels after the fix come from free_fix_channels(): load the
+    # fix adds to an interval reduces the export recorded there before it
+    # raises import. LOW's gross import is therefore the baseline's minus the
+    # shifted kWh met by recorded export (LOW.kwh_met_by_export), and MID/HIGH
+    # dispatch on those two channels. The interval net is the same as the load
+    # series against the recorded export, so LOW's nbc_kwh does not depend on
+    # the routing. The conservation guard reads the load total: import plus
+    # the kWh met by export.
+    imp_sh, exp_sh, moved, free_fix_scenario, met_by_export = (
+        bdp.free_fix_channels(d, imp0, gen0))
     low_gross_kwh = float(imp_sh.sum())
-    if abs(low_gross_kwh - baseline_gross_kwh) > EPS:
+    low_load_kwh = low_gross_kwh + met_by_export
+    if abs(low_load_kwh - baseline_gross_kwh) > EPS:
         _shift_fn = ("behavior_rebuild.shift_ev()" if free_fix_scenario == "a"
                      else "behavior_rebuild.shift_house()")
         raise SystemExit(
             "compute_package_gross_imports: LOW's free-behavior-fix gross "
-            f"imports (behavior scenario {free_fix_scenario}, "
-            f"{low_gross_kwh:.3f} kWh) differ from the baseline "
+            f"imports plus the shifted kWh met by recorded export "
+            f"(behavior scenario {free_fix_scenario}, "
+            f"{low_load_kwh:.3f} kWh) differ from the baseline "
             f"({baseline_gross_kwh:.3f} kWh) by more than floating-point "
             f"rounding -- {_shift_fn} is supposed to only move "
             "WHEN energy is drawn, never the annual total; refusing to "
@@ -802,13 +838,13 @@ def compute_package_gross_imports():
     # post_behavior.mid/high now use. An earlier version of this function
     # passed no charge_kw at all, silently defaulting to the OLD symmetric
     # 11.5 kW charge behavior for both -- missed entirely by issue #40's
-    # original consumer audit (Codex adversarial review caught it).
-    mid_imp, mid_exp, mid_served, _ = bdp.run_batt(d, imp_sh, gen0, 13.5,
+    # original consumer audit.
+    mid_imp, mid_exp, mid_served, _ = bdp.run_batt(d, imp_sh, exp_sh, 13.5,
                                              bdp.PUBLISHED_POLICY,
                                              charge_kw=bdp.CHARGE_KW)
     mid_gross_kwh = float(mid_imp.sum())
 
-    high_imp, high_exp, high_served, _ = bdp.run_batt(d, imp_sh, gen0, 27.0,
+    high_imp, high_exp, high_served, _ = bdp.run_batt(d, imp_sh, exp_sh, 27.0,
                                                bdp.PUBLISHED_POLICY,
                                                charge_kw=bdp.CHARGE_KW_WITH_EXPANSION)
     high_gross_kwh = float(high_imp.sum())
@@ -818,7 +854,8 @@ def compute_package_gross_imports():
     return {
         "baseline_gross_kwh": round(baseline_gross_kwh, 1),
         "baseline_nbc_kwh": round(float(R.nbc_kwh(imp0, gen0).sum()), 6),
-        "LOW": {"gross_kwh": round(low_gross_kwh, 1), "nbc_kwh": round(float(R.nbc_kwh(imp_sh, gen0).sum()), 6)},
+        "LOW": {"gross_kwh": round(low_gross_kwh, 1), "nbc_kwh": round(float(R.nbc_kwh(imp_sh, exp_sh).sum()), 6),
+                "kwh_met_by_export": round(met_by_export, 1)},
         "MID": {"gross_kwh": round(mid_gross_kwh, 1), "nbc_kwh": round(float(R.nbc_kwh(mid_imp, mid_exp).sum()), 6), "kwh_served": round(mid_served, 1)},
         "HIGH": {"gross_kwh": round(high_gross_kwh, 1), "nbc_kwh": round(float(R.nbc_kwh(high_imp, high_exp).sum()), 6), "kwh_served": round(high_served, 1)},
         "kwh_moved_free_fix": round(moved, 1),
@@ -827,13 +864,15 @@ def compute_package_gross_imports():
         "method": (
             "behavior_rebuild.load() on the raw Green Button interval export "
             "(private/1-raw-data/" + RAW_INTERVAL_GLOB + "), battery_dispatch_"
-            "policies.free_fix_shift() for the free behavior fix every package "
+            "policies.free_fix_channels() for the free behavior fix every package "
             "sits on top of -- behavior scenario " + free_fix_scenario + ", "
             + ("the 100%-compliance EV charge reschedule"
                if free_fix_scenario == "a"
                else "the flexible on-peak house-load shift, since "
                     "household.has_ev is false")
-            + ", applied with behavior_rebuild.py's own shift function -- "
+            + ", applied with behavior_rebuild.py's own shift function, "
+            "with load added to an interval met by that interval's recorded "
+            "export before it raises import -- "
             "then battery_dispatch_policies.run_batt("
             "..., PUBLISHED_POLICY, charge_kw=...) at 13.5 kWh / 5 kW charge "
             "(MID) and "
@@ -980,7 +1019,8 @@ def _load_packages_doc(gross):
 
 
 def build_package_floor_fractions(floor, gross):
-    """What fraction of each LOW/MID/HIGH package's projected annual bill
+    """What fraction of each LOW/MID/HIGH package's modeled annual balance
+    before settlement (the key names say "projected bill"; see QUANTITY_LABEL)
     (data/package_results.json, current-rate model) is the STRICT floor
     (fixed charge alone), reported with full confidence -- and, SEPARATELY,
     what fraction is non-bypassable charges AT THIS PACKAGE'S OWN MODELED
@@ -993,7 +1033,7 @@ def build_package_floor_fractions(floor, gross):
     ONE RATE VINTAGE FOR THIS WHOLE COMPUTATION (Finding 1, issue #7 SECOND
     adversarial review -- CLAUDE.md 9's rule). The denominator,
     projected_bill_current_rates_yr, is a fully current-rate, 365-day MODELED
-    bill (rates.bill_nem_monthly() at constant current rates, via
+    signed balance before settlement (rates.bill_nem_monthly() at constant current rates, via
     data/package_results.json):
       1. strictly_irreducible_usd = annual_days x rates.BSC (the current
          per-day Base Services Charge), where annual_days is
@@ -1068,8 +1108,7 @@ def build_package_floor_fractions(floor, gross):
 
 
 def build_baseline_floor_fraction(gross):
-    """Finding 1, issue #7 FOURTH adversarial review (a Codex pass over the
-    already-committed script). §12's report prose compared
+    """Issue #7. §12's report prose compared
     model_baseline_current_rates (data/package_results.json -- a FULLY
     current-rate MODEL of the no-package/baseline scenario: the household's
     own historical interval data, priced at TODAY'S tariff throughout,
@@ -1127,9 +1166,7 @@ def build_baseline_floor_fraction(gross):
             "the no-package baseline's own current-rate-vintage split, "
             "priced the same way as build_package_floor_fractions()'s "
             "LOW/MID/HIGH entries so it can be compared against the "
-            "equally current-rate model_baseline_current_rates total (issue "
-            "#7 fourth adversarial review, CLAUDE.md 9): "
-            "strictly_irreducible_usd = annual_days x rates.BSC (same "
+            "equally current-rate model_baseline_current_rates total: strictly_irreducible_usd = annual_days x rates.BSC (same "
             "365-day frame as every package -- a per-day charge that does "
             "not depend on usage). non_bypassable_usd = "
             "gross['baseline_nbc_kwh'] x rates.NBC -- the household's own "
@@ -1186,8 +1223,8 @@ def group_periods_by_true_up_year(rows, true_up_date_by_stmt):
     """Finding 2 (issue #7 review). Group periods (dicts carrying at least
     statement_date, period, days, net_kwh) by the true-up date the printed
     field on their OWN statement names -- NOT by
-    parse_bills.SUMMARY_STATEMENTS_ELEC's rolling 12-statement billing
-    window, which was found to straddle two different true-up years on this
+    parse_bills.SUMMARY_STATEMENTS_ELEC's fixed 12-statement bill
+    audit, which was found to straddle two different true-up years on this
     corpus: its first 6 periods print true-up date 12/26/2025 and its last
     6 print 12/28/2026 -- two different actual settlement years, previously
     summed together as if they were one "annual" figure.
@@ -1337,7 +1374,7 @@ def build_minimum_bill_provision(rows, statements):
         reported that as "the year" -- fixed by summing first, then testing
         the sign. A FOURTH adversarial review then found that "the window"
         being summed was itself wrong: parse_bills.SUMMARY_STATEMENTS_ELEC
-        is a rolling 12-statement BILLING window, not the utility's own
+        is a fixed 12-statement BILLING audit, not the utility's own
         annual NEM TRUE-UP year, which is anchored to this household's PTO
         date (12/27/2019) and prints its own "True-Up Date:" field on every
         statement. On this corpus SUMMARY_STATEMENTS_ELEC's 13 periods
@@ -1351,15 +1388,15 @@ def build_minimum_bill_provision(rows, statements):
         True-Up Date field (bd._TRUE_UP_FIELD, reused read-only) and
         group_periods_by_true_up_year() groups ALL periods in the corpus
         (not just the SUMMARY_STATEMENTS_ELEC window -- a true-up year can,
-        and on this corpus does, sit partly or wholly outside that rolling
-        window) by which true-up year they accrue toward, then checks
+        and on this corpus does, sit partly or wholly outside that fixed
+        audit) by which true-up year they accrue toward, then checks
         whether the corpus covers a COMPLETE cycle for each: contiguous
         periods from the day after the prior true-up date through a period
         ending exactly on this one, totalling a real year's days. The
         annual trigger (annual_net_kwh_sum / annual_net_generator /
         provision_triggered_in_this_data below) is now evaluated against
-        the true-up year(s) the corpus actually completes, not the rolling
-        billing window -- see true_up_years for the full per-year detail
+        the true-up year(s) the corpus actually completes, not the fixed
+        bill audit -- see true_up_years for the full per-year detail
         and annual_trigger_basis/annual_trigger_limitation for whether a
         complete cycle was found or the closest available approximation is
         being reported instead, with that limitation stated rather than
@@ -1368,7 +1405,7 @@ def build_minimum_bill_provision(rows, statements):
         The per-period breakdown (monthly_net_position_window) and its
         any_period_net_generator_in_window flag are kept as before --
         useful, explicitly month-level, informational context over the
-        rolling billing window -- but they were never the trigger and still
+        fixed bill audit -- but they were never the trigger and still
         are not; only the true-up-year-grouped annual figures are.
 
         FINDING 2, issue #7 SECOND adversarial review (this pass): the
@@ -1397,7 +1434,7 @@ def build_minimum_bill_provision(rows, statements):
         {"statement_date": r["statement_date"], "period": r["period"],
          "net_kwh": r["net_kwh"], "is_net_generator_this_period": r["net_kwh"] < 0}
         for r in window_rows]
-    # Month-level only, over the rolling billing window -- informative
+    # Month-level only, over the fixed bill audit -- informative
     # (which periods were individually net-negative) but explicitly NOT the
     # tariff's own trigger condition, and NOT the true-up year either
     # (Finding 2, issue #7 second and fourth adversarial reviews).
@@ -1406,7 +1443,7 @@ def build_minimum_bill_provision(rows, statements):
 
     # THE actual trigger condition (Finding 2, fourth adversarial review):
     # grouped by each period's own printed True-Up Date, over the WHOLE
-    # corpus (rows), not the SUMMARY_STATEMENTS_ELEC rolling window -- a
+    # corpus (rows), not the SUMMARY_STATEMENTS_ELEC fixed audit -- a
     # true-up year need not align with that window at all.
     true_up_date_by_stmt = {stmt: statement_true_up_date(stmt) for stmt in statements}
     true_up_years = group_periods_by_true_up_year(rows, true_up_date_by_stmt)
@@ -1527,11 +1564,37 @@ def build_nbc_gross_check(rows):
     }
 
 
-CAVEAT = (
+QUANTITY_LABEL = (
+    "projected_bill_current_rates_yr (in baseline_floor and in each "
+    "package_floor_fractions entry) is a modeled signed annual balance before "
+    "settlement at current rates, read from data/package_results.json "
+    "(model_baseline_current_rates and packages[*]."
+    "projected_bill_current_rates_yr; that file's quantity_label). It is not "
+    "a payable bill, a projected bill or a monthly bill: no annual true-up, "
+    "credit forfeiture or minimum charge is applied, and the settled amount "
+    "is not determined. Every *_fraction_of_projected_bill is a share of "
+    "that modeled balance; the key names are kept for their readers. The "
+    "actual billed amounts are separate and are labeled as such: "
+    "twelve_month_floor.total_current_charges_usd is ACTUAL: the sum of each "
+    "billing period's printed current charges over the periods that "
+    "twelve_month_floor lists (window_period_count of them), billed at the "
+    "tariffs then in force.")
+
+
+# The audit's service dates are not typed here. caveat_text() fills the two
+# placeholders from audit_service_window(), which reads them off the audit's own
+# billing periods.
+CAVEAT_TEMPLATE = (
     "strictly_irreducible_usd, in BOTH twelve_month_floor and "
     "package_floor_fractions, is the ONLY figure in this artifact that is a "
-    "genuine, unconditional floor: the per-day fixed charge, billed no matter "
-    "what the household buys or does, even at zero kWh imported. "
+    "genuine, unconditional floor: the fixed charge, billed no matter "
+    "what the household buys or does, even at zero kWh imported. In "
+    "twelve_month_floor it is the fixed charges actually billed over the fixed "
+    "bill audit: ${monthly_fee_usd:,.2f} of the flat Monthly Service Fee in "
+    "{monthly_fee_periods} periods plus ${base_services_usd:,.2f} of the per-day "
+    "Base Services Charge, which replaced that fee, in {base_services_periods} "
+    "periods. In package_floor_fractions and baseline_floor it is the current "
+    "per-day Base Services Charge alone. "
     "non_bypassable_usd_historical / non_bypassable_usd is a SEPARATE figure, "
     "not summed into the floor: non-bypassable charges (NBC). Historical NBC "
     "dollars come from bills; modeled NBC uses positive physical interval net. "
@@ -1543,13 +1606,15 @@ CAVEAT = (
     "reference (what they actually cost together) but is explicitly NOT "
     "itself called a floor -- only strictly_irreducible_usd is. "
     "twelve_month_floor states what these two components ACTUALLY cost over "
-    "the most recent 12 months of statements: every dollar figure in that "
+    "the fixed bill audit's 12 months of statements, service "
+    "{audit_service_start} through {audit_service_end}: every dollar figure in that "
     "section is read from the PDFs this repository already has committed "
     "derivatives of (data/bill_periods_electric.csv, data/bill_tou_detail.csv) "
     "or re-derived directly from statement text; nothing in it is modeled or "
     "projected forward at a different rate vintage. package_floor_fractions "
     "answers a DIFFERENT question: what share of a fully CURRENT-rate "
-    "projected bill (data/package_results.json) is each component. Both of "
+    "modeled annual balance before settlement (data/package_results.json; "
+    "see quantity_label) is each component. Both of "
     "its components are current-rate-vintage, matching the denominator they "
     "are divided into -- non_bypassable_usd is a per-package RECOMPUTATION "
     "(see build_package_floor_fractions()'s and "
@@ -1562,16 +1627,14 @@ CAVEAT = (
     "deliberately NOT reconciled against twelve_month_floor's historical "
     "figures -- the two sections answer different questions (what actually "
     "happened over 12 real months, vs. what fraction of a current-rate "
-    "projected bill each component is) and mixing their vintages was "
-    "exactly Finding 1 of this script's second adversarial review. A THIRD "
-    "adversarial review found that, even after both terms were vintage-"
-    "consistent, they were still being summed into one 'floor' and both "
-    "called irreducible -- non_bypassable_usd is a per-package "
+    "modeled annual balance before settlement each component is) and mixing their vintages would compare unlike "
+    "quantities. The two vintage-consistent terms are NOT summed into one 'floor' "
+    "and are NOT both called irreducible -- non_bypassable_usd is a per-package "
     "recomputation, and on this corpus MID and HIGH's own modeled gross "
     "imports (and therefore their non_bypassable_usd) come out LOWER than "
     "LOW's/the baseline's, proving a purchase moves this component; it is "
     "reported separately here rather than summed into the floor. "
-    "baseline_floor (issue #7 fourth adversarial review) answers the SAME "
+    "baseline_floor answers the SAME "
     "current-rate-vintage question as package_floor_fractions but for the "
     "no-package baseline: what share of model_baseline_current_rates (the "
     "no-solar-purchase, fully current-rate model in data/package_results.json) "
@@ -1581,33 +1644,27 @@ CAVEAT = (
     "minimum-bill-provision test is against the NEM true-up 'Minimum Charge "
     "Adjustment' concept printed on this household's own pre-2025-10-01 "
     "statements, not against a dollar figure specific to EV-TOU-5 -- none "
-    "was found. Its trigger condition (Finding 2, fourth adversarial review) "
-    "is the ANNUAL sum of net_kwh over the true-up year(s) the corpus "
+    "was found. Its trigger condition is the ANNUAL sum of net_kwh over the true-up year(s) the corpus "
     "actually completes (true_up_years, grouped by each statement's own "
     "printed 'True-Up Date:' field, not by parse_bills.SUMMARY_STATEMENTS_ELEC's "
-    "rolling billing window, which was found to straddle two different "
-    "true-up years on this corpus) -- annual_net_kwh_sum/annual_net_generator "
-    "now refer to that true-up-year figure, and annual_trigger_basis/"
+    "fixed bill audit, service {audit_service_start} through {audit_service_end}, "
+    "which straddles two different true-up years on this "
+    "corpus) -- annual_net_kwh_sum/annual_net_generator refer to that true-up-year figure, and annual_trigger_basis/"
     "annual_trigger_limitation say whether a complete cycle was found. "
     "monthly_net_position_window/any_period_net_generator_in_window remain "
-    "separate, informational, month-level detail over the rolling billing "
-    "window -- never the trigger. A SECOND adversarial review then found "
-    "that annual_trigger_true_up_date/annual_net_kwh_sum/annual_net_generator "
-    "collapsed to null the moment more than one complete true-up cycle was "
-    "chosen -- not a problem in this corpus today (exactly one complete "
-    "cycle), but a near-certain future one as this repo's own bills "
-    "accumulate. Fixed by reporting annual_trigger_years (every chosen "
-    "year's own full detail, never collapsed) as the primary structure, and "
-    "most_recent_true_up_year (always populated whenever any year was "
-    "chosen) as the explicitly-named single-year pick the singular fields "
-    "are sourced from -- so no field reads as null while a sibling field "
+    "separate, informational, month-level detail over the fixed bill audit's "
+    "periods -- never the trigger. annual_trigger_years (every chosen year's own full "
+    "detail, never collapsed) is the primary structure, and "
+    "most_recent_true_up_year (always populated whenever any year was chosen) is "
+    "the explicitly-named single-year pick that "
+    "annual_trigger_true_up_date/annual_net_kwh_sum/annual_net_generator are "
+    "sourced from; this holds when more than one complete true-up cycle is chosen "
+    "(this corpus has exactly one complete cycle) -- so no field reads as null while a sibling field "
     "reports a real, aggregated answer from the same underlying data. "
-    "generation_credit_cancel_usd is also now gated: it used to be computed "
-    "and stored per period but never checked before build() returned, "
-    "exactly the 'computed a check, never asked it anything' gap the first "
-    "adversarial review already fixed for netted_energy_cross_check_pass "
-    "and four_bucket_arithmetic_check_pass -- generation_credit_cancel_pass "
-    "closes it, checked on every period (trivially satisfied on non-CCA "
+    "generation_credit_cancel_usd is gated in the same way as "
+    "netted_energy_cross_check_pass and four_bucket_arithmetic_check_pass: "
+    "generation_credit_cancel_pass is checked on every period before build() "
+    "returns (trivially satisfied on non-CCA "
     "periods, where it is hardcoded to 0.0, but checked uniformly rather "
     "than exempted). four_bucket_arithmetic_check_pass is named, and "
     "documented in classify_periods(), as a TAUTOLOGICAL arithmetic check "
@@ -1704,6 +1761,38 @@ def _assert_nbc_gross_check_confirmed(nbc_check):
             "publish an artifact whose historical NBC quantity check did not pass")
 
 
+def audit_service_window(rows):
+    """First and last service date of the fixed bill audit: the billing periods
+    on parse_bills.SUMMARY_STATEMENTS_ELEC's statements, the same rows
+    build_floor() sums. Read from each period's own printed label. Stops if the
+    periods leave a gap or overlap, because a first-to-last date range would
+    then describe days that the summed dollars do not cover."""
+    window_stmts = set(SUMMARY_STATEMENTS_ELEC)
+    spans = sorted(bd._period_dates(r["period"]) for r in rows
+                   if r["statement_date"] in window_stmts)
+    if not spans:
+        raise SystemExit("no periods matched SUMMARY_STATEMENTS_ELEC -- window is empty")
+    for (_a, prev_end), (nxt_start, _b) in zip(spans, spans[1:]):
+        if nxt_start != prev_end + dt.timedelta(days=1):
+            raise SystemExit(
+                "the fixed bill audit's periods are not contiguous: one ends "
+                f"{prev_end} and the next starts {nxt_start} -- refusing to "
+                "describe the audit by a first-to-last service date range")
+    return spans[0][0], spans[-1][1]
+
+
+def caveat_text(service_start, service_end, floor):
+    """The artifact's caveat, with the fixed bill audit's own service dates and
+    the two fixed-charge components that build_floor() summed."""
+    return CAVEAT_TEMPLATE.format(
+        audit_service_start=service_start.isoformat(),
+        audit_service_end=service_end.isoformat(),
+        monthly_fee_usd=floor["strictly_irreducible_monthly_service_fee_usd"],
+        monthly_fee_periods=len(floor["periods_on_monthly_service_fee"]),
+        base_services_usd=floor["strictly_irreducible_base_services_charge_usd"],
+        base_services_periods=len(floor["periods_on_base_services_charge"]))
+
+
 def build():
     periods = load_periods()
     rows = classify_periods(periods)
@@ -1735,7 +1824,8 @@ def build():
         "baseline_floor": baseline_floor,
         "minimum_bill_provision": min_bill,
         "nbc_gross_reverification": nbc_check,
-        "caveat": CAVEAT,
+        "caveat": caveat_text(*audit_service_window(rows), floor),
+        "quantity_label": QUANTITY_LABEL,
         "provenance": {
             "bill_periods_electric_csv": {"file": "data/bill_periods_electric.csv",
                                           "rows": len(periods)},
@@ -1778,12 +1868,12 @@ def main():
         print(f"  {name}: strict floor is "
               f"{pf['strictly_irreducible_fraction_of_projected_bill']*100:.1f}%, "
               f"+ non-bypassable {pf['non_bypassable_fraction_of_projected_bill']*100:.1f}%, "
-              f"of the projected ${pf['projected_bill_current_rates_yr']}/yr bill")
+              f"of the modeled ${pf['projected_bill_current_rates_yr']}/yr balance before settlement")
     bf = result["baseline_floor"]
     print(f"  baseline (no package), current rates: strict floor is "
           f"{bf['strictly_irreducible_fraction_of_projected_bill']*100:.1f}%, "
           f"+ non-bypassable {bf['non_bypassable_fraction_of_projected_bill']*100:.1f}%, "
-          f"of the projected ${bf['projected_bill_current_rates_yr']}/yr bill")
+          f"of the modeled ${bf['projected_bill_current_rates_yr']}/yr balance before settlement")
     mb = result["minimum_bill_provision"]
     print(f"  minimum-bill annual trigger basis: {mb['annual_trigger_basis']} "
           f"({mb['annual_trigger_true_up_date']}): "

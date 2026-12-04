@@ -15,6 +15,7 @@ Run from the repo root:  ./.venv/bin/python analysis/test_battery_sizing_curve.p
 import glob
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -123,7 +124,7 @@ def case_cost_model_is_reproducible_from_the_reports_own_anchors():
 
 @case
 def case_cost_anchors_are_only_the_two_same_power_configs():
-    """Codex adversarial review (second pass): fitting all four quoted configs
+    """Fitting all four quoted configs
     together confounds energy cost with power cost, since only the two Tesla
     configs share the energy sweep's own 11.5 kW reference power. The fit must
     use ONLY those two -- the other two are documented context, never anchors."""
@@ -144,11 +145,11 @@ def case_excluded_cost_context_names_the_two_different_power_configs_and_why():
 @case
 def case_cost_fit_passes_through_both_shipping_configs_exactly():
     """Because both shipping configs are the fit's only two anchors, the
-    fitted cost at 13.5 kWh and 27 kWh must equal their own real quoted cost
+    fitted cost at 13.5 kWh and 27 kWh must equal their own researched estimate
     exactly (zero residual) -- unlike the retired 4-anchor blended fit."""
     assert abs(bsc.cost_usd(13.5) - 14500.0) < EPS
     assert abs(bsc.cost_usd(27.0) - 20400.0) < EPS
-    return "the fitted cost at both shipping configs matches their real quoted cost exactly"
+    return "the fitted cost at both shipping configs matches their researched estimate exactly"
 
 
 @case
@@ -322,7 +323,7 @@ def case_sensitivity_is_energy_not_power_for_this_house():
 
 @case
 def case_sensitivity_elasticity_is_a_local_property_not_a_raw_span():
-    """Codex adversarial review (second pass): a raw top-to-bottom span between
+    """A raw top-to-bottom span between
     two arbitrarily-chosen grid endpoints can flip under a different choice of
     endpoints without any real change in sensitivity. The elasticity computed
     here must instead come from a centered difference AT the shared reference
@@ -342,7 +343,7 @@ def case_sensitivity_elasticity_is_a_local_property_not_a_raw_span():
 
 @case
 def case_elasticity_derivative_is_exact_on_an_asymmetric_quadratic_grid():
-    """Codex adversarial review (third pass): a plain secant between the two
+    """A plain secant between the two
     neighbors estimates the derivative at their MIDPOINT, not at the
     reference, whenever the grid is asymmetric around the reference (true for
     both real grids here). The corrected unequal-spacing 3-point formula must
@@ -411,7 +412,7 @@ def case_shipping_products_payback_matches_index_html_s6_range():
 
 @case
 def case_steady_state_shipping_saves_stay_close_to_the_canonical_single_pass_artifact():
-    """The steady-state correction (Codex adversarial review, third pass)
+    """The steady-state correction
     deliberately makes this artifact's shipping-product savings differ
     slightly from battery_dispatch_policies.json's own pw3/pw3x figures --
     that canonical artifact stays single-pass by design (correcting it is a
@@ -571,7 +572,7 @@ def case_steady_state_run_and_sweep_thread_charge_kw_through_to_run_batt():
 
 @case
 def case_sweep_routes_the_expansion_charge_rate_only_above_the_bare_unit_reference():
-    """issue #40 Finding 1 (Codex adversarial review): an earlier version of
+    """issue #40: an earlier version of
     _sweep() applied CHARGE_KW (the BARE-unit 5 kW rate) uniformly to every
     energy-grid point, including 27 kWh and above -- capacities that require
     at least one expansion pack and so are cited at CHARGE_KW_WITH_EXPANSION
@@ -633,7 +634,7 @@ def case_sweep_routes_the_expansion_charge_rate_only_above_the_bare_unit_referen
 
 @case
 def case_power_sweep_holds_charge_kw_fixed_at_every_point_not_symmetric_with_discharge():
-    """Codex adversarial review, fourth pass: the power sweep is supposed to
+    """The power sweep is supposed to
     isolate discharge power as the SOLE varying dimension. An earlier version
     passed charge_kw=CHARGE_KW only at the one real REF_POWER_KW anchor and
     let every OTHER power-sweep point fall back to charge_kw=None (symmetric
@@ -682,7 +683,7 @@ def case_power_sweep_holds_charge_kw_fixed_at_every_point_not_symmetric_with_dis
 
 @case
 def case_energy_elasticity_charge_held_fixed_diagnostic_is_close_to_the_published_number():
-    """Codex adversarial review, fourth pass: the published energy elasticity's
+    """The published energy elasticity's
     flanking point above the 13.5 kWh reference (15 kWh) correctly uses the
     real with-expansion charge rate (8 kW) while the reference point uses the
     bare-unit rate (5 kW) -- a small second variable in that one derivative.
@@ -777,7 +778,7 @@ def case_committed_sizing_curve_artifact_27kwh_point_matches_the_expansion_rate_
 @case
 def case_committed_artifact_power_sweep_confound_fix_is_reflected():
     """Regression guard on the committed artifact for the power sweep's own
-    charge-power confound fix (Codex adversarial review, fourth pass): pins
+    charge-power confound fix: pins
     power_elasticity to the value produced once charge_kw is held fixed at
     every power-sweep point (0.0023 current-behavior; ~0, not the old
     0.0004, post-behavior -- floating-point noise around a true zero once
@@ -941,6 +942,178 @@ def case_post_behavior_sweep_still_uses_the_ev_shift_when_the_household_has_one(
 
 
 # ---------------------------------------------------------------------------
+# The post-behavior sweep reads BOTH meter channels after the free fix. Load
+# the fix adds to an interval is met by the export recorded there first; the
+# sweep must not dispatch on the shifted load as import beside that export.
+# ---------------------------------------------------------------------------
+_ROUTED_PROBE = """
+import json, sys
+sys.path.insert(0, {tmp!r})
+import numpy as np
+import behavior_rebuild as br
+from battery_dispatch_policies import (run_batt, free_fix_shift, billed,
+                                       CHARGE_KW, PUBLISHED_POLICY)
+d = br.load()
+imp0 = d.Consumption.values.astype(float)
+gen0 = d.Generation.values.astype(float)
+load, moved, scenario = free_fix_shift(d, imp0)
+# written out here, not read from the generator's source function
+added = np.clip(load - imp0, 0.0, None)
+met = np.minimum(added, gen0)
+
+def steady_save(imp, exp):
+    # the year repeated until the starting and ending charge agree to 0.01 kWh
+    eta = np.sqrt(0.90)
+    soc0 = 13.5 / 2
+    for _ in range(8):
+        i2, e2, served, thru = run_batt(d, imp, exp, 13.5, PUBLISHED_POLICY,
+                                        power_kw=11.5, charge_kw=CHARGE_KW, soc0=soc0)
+        end = soc0 + thru - served / eta
+        if abs(end - soc0) < 0.01:
+            return float(billed(d, imp, exp) - billed(d, i2, e2)), float(served)
+        soc0 = end
+    raise SystemExit("probe: no steady cycle")
+
+routed = steady_save(load - met, gen0 - met)
+paired = steady_save(load, gen0)
+print(json.dumps({{"routed_save": routed[0], "routed_served": routed[1],
+                   "paired_save": paired[0], "paired_served": paired[1],
+                   "met_by_export": float(met.sum()), "scenario": scenario}}))
+"""
+
+
+def _add_small_overnight_export(usage_csv):
+    """Give every 15-minute interval from 12:00 AM to 5:45 AM a recorded export
+    of 0.05 kWh. The free fix places the load it moves in those hours, so the
+    load lands in intervals that carry export: the added load meets 0.05 kWh
+    of it and the rest is import. Returns the number of rows changed."""
+    out, n = [], 0
+    for line in usage_csv.read_text().splitlines():
+        cells = line.split(",")
+        if (len(cells) == 7 and cells[2].endswith(' AM"')
+                and cells[2].strip('"').split(":")[0] in ("12", "1", "2", "3", "4", "5")):
+            imp = float(cells[4].strip('"'))
+            cells[5] = '"0.0500"'
+            cells[6] = f'"{imp - 0.05:.4f}"'
+            line = ",".join(cells)
+            n += 1
+        out.append(line)
+    usage_csv.write_text("\n".join(out) + "\n")
+    return n
+
+
+@case
+def case_post_behavior_sweep_reads_both_channels_where_shifted_load_meets_export():
+    """On a house whose overnight intervals carry a 0.05 kWh export, the
+    shifted EV charging lands on export. The 13.5 kWh post-behavior point must
+    equal a steady-cycle dispatch on the routed channels (added load met by
+    the interval's export first), computed by a probe with its own routing
+    arithmetic, and must differ from the same dispatch on the paired reading
+    (shifted load as import beside the recorded export)."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = pathlib.Path(td)
+        TSR._build_throwaway_root(tmp, synthetic=True)
+        changed = _add_small_overnight_export(tmp / "usage.csv")
+        assert changed > 8000, ("the fixture edit did not reach the overnight "
+                                "intervals", changed)
+        for script in ("behavior_rebuild.py", "battery_sizing_curve.py"):
+            r = subprocess.run([sys.executable, script], cwd=tmp,
+                               capture_output=True, text=True, timeout=900)
+            assert r.returncode == 0, f"{script} failed: {r.stderr[-2000:]}"
+        art = json.loads((tmp / "data" / "battery_sizing_curve.json").read_text())
+        r = subprocess.run([sys.executable, "-c", _ROUTED_PROBE.format(tmp=str(tmp))],
+                           cwd=tmp, capture_output=True, text=True, timeout=900)
+        assert r.returncode == 0, f"routed probe failed: {r.stderr[-2000:]}"
+        ref = json.loads(r.stdout)
+
+    assert ref["scenario"] == "a", ref["scenario"]
+    assert ref["met_by_export"] > 1.0, (
+        "no shifted load met recorded export, so the two readings are the "
+        "same series", ref["met_by_export"])
+    assert abs(ref["routed_save"] - ref["paired_save"]) > 1.0, (
+        "the routed and paired savings are within $1 on this fixture, so the "
+        "case cannot tell which one the generator used", ref)
+    row = [x for x in art["post_behavior"]["energy_sweep_at_11.5kw"]
+           if x["kwh"] == 13.5]
+    assert len(row) == 1, row
+    row = row[0]
+    assert abs(row["save_usd"] - ref["routed_save"]) < 0.01, (
+        "the 13.5 kWh post-behavior saving is not the routed-channel saving",
+        row["save_usd"], ref)
+    assert abs(row["kwh_served"] - ref["routed_served"]) < 0.01, (
+        row["kwh_served"], ref)
+    assert abs(row["save_usd"] - ref["paired_save"]) > 1.0, (
+        "the 13.5 kWh post-behavior saving equals the paired reading",
+        row["save_usd"], ref)
+    return ("with a 0.05 kWh export in every overnight interval, "
+            f"{ref['met_by_export']:.1f} kWh of shifted charging meets recorded "
+            f"export; the 13.5 kWh post-behavior saving (${row['save_usd']}) "
+            f"equals the routed-channel dispatch and not the paired reading "
+            f"(${ref['paired_save']:.2f})")
+
+
+# ---------------------------------------------------------------------------
+# Process-narrative shapes a generated string must not carry (CLAUDE.md section 9).
+NARRATIVE = re.compile(
+    r"Codex|Claude|CLAUDE\.md|\bissue #?\d+|\(#\d+\)|adversarial|\breview(?:s|ed|er)?\b|"
+    r"\b(?:first|second|third|fourth) pass\b|\bPhase \d|"
+    r"\bearlier (?:version|estimate|draft)|\b[Ll]egacy field\b|\bnow measures\b|"
+    r"\bsupersed|\bpreviously\b|\boriginally\b|\bcorrected\b|\bcorrection\b")
+
+
+def _strings(node, path=""):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from _strings(v, f"{path}.{k}")
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _strings(v, f"{path}[{i}]")
+    elif isinstance(node, str):
+        yield path, node
+
+
+@case
+def case_costs_are_labelled_researched_estimates_never_quotes():
+    """research/battery-research-notes.md heads its price table "pre-quote
+    estimates": Powerwall 3 ~$13,000-16,500 installed, Expansion Pack ~$5,900.
+    No installer quoted this site, so no key or string may call a cost quoted.
+    Paper: 14,500 lies inside 13,000-16,500 and 14,500 + 5,900 = 20,400."""
+    notes = (ROOT / "research" / "battery-research-notes.md").read_text()
+    assert "pre-quote estimates" in notes
+    assert "$13,000–16,500" in notes and "$5,900" in notes
+    costs = {p["kwh"]: p["cost_usd"] for p in bsc.SHIPPING_PRODUCTS}
+    assert 13000 <= costs[13.5] <= 16500 and costs[27.0] == costs[13.5] + 5900, costs
+    assert "not a quote for this site" in bsc.COST_BASIS
+    if not ARTIFACT.is_file():
+        raise SkipCase(f"{ARTIFACT} not present")
+    data = json.loads(ARTIFACT.read_text())
+    assert data["cost_model"]["cost_basis"] == bsc.COST_BASIS
+    rows = 0
+    for scen in ("current_behavior", "post_behavior"):
+        for row in data[scen]["shipping_products_on_curve"]:
+            assert "quoted_cost_usd" not in row, row
+            assert row["cost_basis"] == bsc.COST_BASIS
+            assert row["estimated_installed_cost_usd"] == costs[row["kwh"]], row
+            rows += 1
+    assert rows == 4, rows
+    quoted = [(p, s) for p, s in _strings(data)
+              if re.search(r"\bquoted\b|\breal quote", s) or "quoted" in p]
+    assert not quoted, quoted
+    return ("4 product rows carry estimated_installed_cost_usd and the researched-estimate "
+            "label; nothing in the artifact is called quoted")
+
+
+@case
+def case_no_generated_string_narrates_process():
+    if not ARTIFACT.is_file():
+        raise SkipCase(f"{ARTIFACT} not present")
+    data = json.loads(ARTIFACT.read_text())
+    hits = [(p, NARRATIVE.search(s).group(0)) for p, s in _strings(data) if NARRATIVE.search(s)]
+    assert not hits, hits
+    assert NARRATIVE.search("that one derivative (Codex adversarial review, fourth pass).")
+    return "no artifact string names a review, an issue or an earlier version"
+
+
 def main():
     listed = [fn.__name__ for fn in CASES]
     assert len(listed) == len(set(listed)), \

@@ -75,10 +75,15 @@ ASSUMPTIONS, every one stated in the artifact:
     own exclusion), so they carry NO increment. The artifact publishes the
     excluded days' share of the year's metered production, which bounds the
     understatement.
-  * NEM 2.0: the netting structure is NEM 2.0's. An expansion inside the
-    growth cap keeps that status; the section 8 verdict about exceeding the
-    cap is a separate, artifact-backed question, and this script re-checks
-    the derived value against the grandfathering bracket it rests on.
+  * NEM 2.0: the netting structure is NEM 2.0's, so the value is the value
+    of a kW that is billed under it. Whether THIS household may add that kW
+    under its existing tariff treatment is NOT DETERMINED here: NEM-ST
+    Special Condition 9(b) measures the allowance from the ORIGINAL
+    interconnected capacity, and no input records that capacity or the
+    additions already made. verdict_check publishes the rule, the inputs that
+    settle it, and the conditional arithmetic on today's DC nameplate,
+    labelled as conditional. It also restates the modeled value of NEM 2.0
+    status beside the added kW's value, as a ratio of two modeled figures.
 
 THE PAYBACK IS NOT A FIGURE THIS REPO CAN PUBLISH. Retrofit dollars per watt
 is a fact about a local installer market on a date, which nothing here
@@ -451,7 +456,7 @@ def decompose(d, imp0, exp0, imp1, exp1, offset):
         "surplus_kwh": round(surplus_kwh, 1),
         "surplus_value_usd": round(surplus_usd, 2),
         "nbc_saved_on_offset_imports_usd": round(nbc_usd, 2),
-        "nbc_basis": "Legacy field nbc_saved_on_offset_imports_usd now measures the finite change in positive physical interval net; raw import offset alone does not determine NBC.",
+        "nbc_basis": "nbc_saved_on_offset_imports_usd is the NBC rate times the finite change in positive physical interval net; raw import offset alone does not determine NBC.",
         "buckets_pushed_net_negative": flipped,
         "total_usd": netted_usd + surplus_usd + nbc_usd,
         "by_period": {k: {kk: round(vv, 2 if kk.endswith("usd") else 1)
@@ -470,10 +475,38 @@ def payback_ladder(delta_usd_yr, added_kw):
     return rungs
 
 
+# What settles the remaining allowance. Nothing in this repo records any of it.
+HEADROOM_INPUTS_NEEDED = [
+    "the original interconnected nameplate capacity on the interconnection "
+    "agreement, and the capacity method the utility applies to it",
+    "every addition made since interconnection (expansion history)",
+    "annual onsite load as the utility applies it to the proposed addition",
+    "the proposed connection: an addition under the existing agreement, a "
+    "separate interconnection, or a transfer of the whole facility",
+]
+TARIFF_RULE = (
+    "NEM-ST Special Condition 9(b), sheet 27, effective February 14, 2024: growth by "
+    "the greater of 10% of the original interconnected nameplate capacity or 1 kW, "
+    "subject to annual onsite load; larger additions have a separate-interconnection "
+    "or other authorized route (research/sb868-portable-solar-storage.md, section 4)")
+TARIFF_FLOOR_KW = 1.0
+TARIFF_SHARE_OF_ORIGINAL = 0.10
+
+
 def verdict_check(delta_usd_yr, kw_dc, added_kw):
-    """The section 8 verdict re-checked: the growth cap the tariff permits,
-    whether the increment sits inside it, and the derived value against the
-    grandfathering bracket that exceeding the cap puts at risk."""
+    """What the artifact can and cannot say about adding this kW under the
+    household's existing tariff treatment.
+
+    NOT DETERMINED: the remaining allowance, whether the increment fits in it,
+    and whether a larger addition costs the existing array its treatment. The
+    rule counts from the ORIGINAL interconnected capacity and is consumed by
+    earlier additions; household.yaml carries today's DC nameplate only.
+
+    PUBLISHED, labelled as conditional arithmetic: the allowance the rule gives
+    IF today's DC nameplate is the original capacity and no addition was made.
+
+    PUBLISHED, modeled: the NEM 2.0 status value (data/nem3_grandfathering.json)
+    beside the added kW's value, as a ratio."""
     if not NEM3_JSON.is_file():
         raise SystemExit(f"marginal_capacity_value.py: {NEM3_JSON} is missing; the "
                          "verdict check needs the grandfathering bracket")
@@ -482,18 +515,38 @@ def verdict_check(delta_usd_yr, kw_dc, added_kw):
     if not (math.isfinite(low) and math.isfinite(high) and 0.0 < low <= high):
         raise SystemExit(f"marginal_capacity_value.py: data/nem3_grandfathering.json's "
                          f"grandfathering bracket is {nem!r}, not a positive low-high range")
-    # Schedule NEM Special Condition 7(b): the greater of 10% of capacity or 1 kW.
-    cap_kw = max(0.10 * kw_dc, 1.0)
+    conditional_kw = max(TARIFF_SHARE_OF_ORIGINAL * kw_dc, TARIFF_FLOOR_KW)
     return {
-        "nem2_growth_cap_kw": round(cap_kw, 3),
-        "cap_rule": "greater of 10% of the array's DC nameplate or 1 kW "
-                    "(Schedule NEM, Special Condition 7(b))",
-        "added_kw_within_cap": bool(added_kw <= cap_kw + 1e-9),
-        "grandfathering_at_risk_usd_yr": {"low": low, "high": high,
-                                          "source": "data/nem3_grandfathering.json"},
+        "remaining_expansion_headroom": "not_determined",
+        "added_kw_within_remaining_allowance": "not_determined",
+        "loss_of_existing_tariff_treatment_if_exceeded": "not_determined",
+        "not_determined_reason": (
+            "the rule counts from the original interconnected capacity and earlier "
+            "additions consume it; this repo's only capacity input is today's DC "
+            "nameplate (solar.kw_dc), which establishes neither"),
+        "inputs_that_would_settle_it": list(HEADROOM_INPUTS_NEEDED),
+        "tariff_rule": TARIFF_RULE,
+        "tariff_floor_kw": TARIFF_FLOOR_KW,
+        "priced_increment_kw": added_kw,
+        "conditional_allowance": {
+            "status": "conditional arithmetic, not a finding about this household",
+            "assumes": ["today's DC nameplate equals the original interconnected capacity",
+                        "no addition was made since interconnection",
+                        "the annual onsite-load limit does not bind"],
+            "allowance_kw_under_those_assumptions": round(conditional_kw, 3),
+            "priced_increment_within_it_under_those_assumptions":
+                bool(added_kw <= conditional_kw + 1e-9),
+        },
+        "nem2_status_value_usd_yr": {"low": low, "high": high,
+                                     "source": "data/nem3_grandfathering.json",
+                                     "confidence": "modeled, before settlement"},
         "grandfathering_over_added_kw_value": {
             "low": round(low / delta_usd_yr, 1) if delta_usd_yr > 0 else None,
             "high": round(high / delta_usd_yr, 1) if delta_usd_yr > 0 else None},
+        "grandfathering_over_added_kw_value_meaning": (
+            "the modeled NEM 2.0 status value divided by the modeled value of the "
+            "priced kW; a ratio of two modeled figures, not an amount this addition "
+            "puts at risk"),
     }
 
 
@@ -675,10 +728,11 @@ def build():
                                 "stays net-positive, and settles at rates.credit() only "
                                 "once the bucket runs to surplus; the decomposition "
                                 "reports which happened",
-            "grandfathering": "the value applies to an expansion inside the NEM 2.0 "
-                              "growth cap; exceeding the cap forfeits the grandfathering "
-                              "bracket in verdict_check, which this value is compared "
-                              "against and does not approach",
+            "grandfathering": "the value is that of a kW billed under NEM 2.0 netting; "
+                              "whether this household can add it under its existing "
+                              "tariff treatment is not determined (verdict_check), and "
+                              "the tariff consequence of a larger addition depends on "
+                              "the connection route, which is also not determined",
         },
     }
     return out
@@ -715,7 +769,8 @@ def main():
         print(f"  {name}: ceiling {c['ceiling_kw_ac']} kW AC, {c['clipped_kwh']} kWh "
               f"clipped in {c['hours_clipped']} hours, bill delta ${c['bill_delta_usd_yr']}/yr")
     vc = out["verdict_check"]
-    print(f"verdict check: cap {vc['nem2_growth_cap_kw']} kW, grandfathering at risk is "
+    print(f"verdict check: remaining headroom {vc['remaining_expansion_headroom']}; "
+          f"modeled NEM 2.0 status value is "
           f"{vc['grandfathering_over_added_kw_value']['low']}-"
           f"{vc['grandfathering_over_added_kw_value']['high']}x the added kW's value")
 

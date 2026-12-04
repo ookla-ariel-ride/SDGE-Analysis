@@ -362,7 +362,7 @@ def case_no_token_declared_twice():
 
 
 # ---------------------------------------------------------------------------
-# Codex review (pass 3), finding 2: _paid_off() used to compare season NAMES
+# review (pass 3), finding 2: _paid_off() used to compare season NAMES
 # as strings ("fall" < "summer" is alphabetically true even though fall
 # comes after summer in the same year), which could report a same-year
 # crossover as already paid off before it had actually happened. Fixed to
@@ -398,6 +398,7 @@ def _frozen_today(year, month, day=15):
 def _paid_off_for(crossover_year, crossover_month, today_year, today_month):
     fake_crossover = lambda which: ("fake-season", crossover_year, crossover_month)  # noqa: E731
     with _patched(rt, "_crossover_season_year", fake_crossover), \
+         _patched(rt, "_gross_reached", lambda: True), \
          _patched(rt.dt, "date", _frozen_today(today_year, today_month)):
         return rt._paid_off(None)
 
@@ -418,7 +419,7 @@ def case_paid_off_is_true_for_a_crossover_earlier_in_the_current_year():
 
 @case
 def case_paid_off_is_false_for_the_exact_bug_scenario():
-    """The exact case Codex found wrong: crossover in fall (~month 10) of the
+    """The exact case the review found wrong: crossover in fall (~month 10) of the
     current year, "today" in summer (~month 7) of the SAME year. String
     comparison said 'fall' < 'summer' (alphabetically true, f < s) and
     reported this as already paid off, even though fall is chronologically
@@ -456,14 +457,432 @@ def case_paid_off_is_false_for_a_crossover_in_a_future_year():
     return "a crossover in a later year is not yet paid off regardless of season/month"
 
 
+_LIFETIME_NET_ITC_FIXTURE = {
+    # The $21,000 net cost is crossed 25% through 2023's production. No dated
+    # production covers 2023, so the crossing has a year and an explicit null
+    # date: it has no month and no season.
+    "reached": True, "target_usd": 21000, "year": 2023, "fraction_through_year": 0.25,
+    "date": None, "cumulative_usd": 33000, "margin_usd": 12000,
+    "data_through": "2026-07-23"}
+
+
+def _lifetime_gross(margin, date=None, year=None, through="2026-07-23"):
+    """One stored gross-cost result against the $30,000 invoice: reached by
+    `margin` (with a crossing date, or a year and a null date), or short by
+    -`margin` when it is negative."""
+    if margin < 0:
+        return {"reached": False, "target_usd": 30000, "cumulative_usd": 30000 + margin,
+                "shortfall_usd": -margin, "margin_usd": margin, "data_through": through}
+    return {"reached": True, "target_usd": 30000,
+            "year": year if year is not None else int(date[:4]),
+            "fraction_through_year": 0.9, "date": date,
+            "cumulative_usd": 30000 + margin, "margin_usd": margin, "data_through": through}
+
+
+def _lifetime_fixture(main, alt, established, thin, thin_usd=105, through="2026-07-23",
+                      main_dates=("2026-02-28", "2026-03-01", "2026-05-01"),
+                      alt_dates=("2026-02-28", "2026-03-01", "2026-03-02")):
+    """A lifetime artifact in the shape the generator writes: three stored cases
+    per scenario (earliest, configured, latest change date), their summary in
+    gross_recovery, and the configured main case as crossover.gross.
+
+    `established` and `thin` are the artifact's own decisions. They are passed
+    in, never derived here, because the tokens must read them and apply no
+    rule of their own."""
+    def group(results, dates):
+        return [{"role": role, "change_date": day, "production_before_kwh": 2000,
+                 "gross": copy.deepcopy(g)}
+                for role, day, g in zip(("earliest", "configured", "latest"), dates, results)]
+
+    def summary(results):
+        dated = sorted(g["date"] for g in results if g["reached"] and g.get("date"))
+        margins = [g["margin_usd"] for g in results]
+        return {"cases_compared": len(results),
+                "every_case_reaches_gross_cost": all(g["reached"] for g in results),
+                "margin_usd_min": min(margins), "margin_usd_max": max(margins),
+                "crossing_date_earliest": dated[0] if dated else None,
+                "crossing_date_latest": dated[-1] if dated else None}
+
+    block = dict(summary(list(main) + list(alt)), target_usd=30000, data_through=through,
+                 thin_margin_days=7, thin_margin_usd=thin_usd,
+                 smallest_margin_is_thin=thin, recovery_date_established=established)
+    return {
+        "invoice_usd": 30000, "data_through": through,
+        "rounding": "every dollar figure is rounded once, to the nearest dollar",
+        "years": [{"year": 2025, "value_usd": 6000, "cumulative_usd": 26940,
+                   "production_kwh": 16000},
+                  {"year": int(through[:4]), "value_usd": 3060, "cumulative_usd": 30020,
+                   "production_kwh": 9000}],
+        "tou_change": {"date": main_dates[1], "unseparated_dates": {
+            "main": {"earliest": main_dates[0], "latest": main_dates[2]},
+            "without_march_april_midday": {"earliest": alt_dates[0], "latest": alt_dates[2]}}},
+        "gross_recovery": block,
+        "change_date_cases": {"main": group(main, main_dates),
+                              "without_march_april_midday": group(alt, alt_dates)},
+        "crossover": {"net_itc": _LIFETIME_NET_ITC_FIXTURE,
+                      "gross": copy.deepcopy(main[1])}}
+
+
+# $30,000 invoice. Every stored case crosses the gross cost on one dated day in
+# June 2025, with a margin of about $3,000 when the data ends a year later: the
+# artifact establishes the recovery date.
+_LIFETIME_REACHED_FIXTURE = _lifetime_fixture(
+    main=[_lifetime_gross(m, "2025-06-15") for m in (2990, 3000, 3010)],
+    alt=[_lifetime_gross(m, "2025-06-15") for m in (3040, 3050, 3060)],
+    established=True, thin=False)
+# Every stored case reaches the gross cost during 2026, by $12 to $2,410, on
+# days from March 1 to July 23. The configured case crosses two days before the
+# data ends, by $20. The artifact establishes no recovery date.
+_LIFETIME_OPEN_FIXTURE = _lifetime_fixture(
+    main=[_lifetime_gross(12, "2026-07-23"), _lifetime_gross(20, "2026-07-21"),
+          _lifetime_gross(400, "2026-06-30")],
+    alt=[_lifetime_gross(m, "2026-03-01") for m in (2390, 2400, 2410)],
+    established=False, thin=True)
+# $30,000 invoice, $29,400 of value by the end of the data in the configured
+# case, and no stored case reaches the cost.
+_LIFETIME_UNREACHED_FIXTURE = _lifetime_fixture(
+    main=[_lifetime_gross(m) for m in (-610, -600, -200)],
+    alt=[_lifetime_gross(m) for m in (-90, -80, -70)],
+    established=False, thin=True)
+
+
+def _payback_tokens_with(fixture, today=(2026, 12)):
+    names = ("PAYBACK_STATUS_SHORT", "PAYBACK_CARD_LABEL", "S11_VERDICT_SHORT",
+             "PAYBACK_HEADLINE")
+    real = rt._json
+    stub = lambda name: fixture if name == "lifetime_payback.json" else real(name)  # noqa: E731
+    with _patched(rt, "_json", stub), \
+         _patched(rt, "hh1", lambda key: 30000), \
+         _patched(rt.dt, "date", _frozen_today(*today)):
+        return {name: rt.TOKENS[name]["get"](None) for name in names}, rt._paid_off(None)
+
+
+def _payback_case_tokens_with(fixture):
+    real = rt._json
+    stub = lambda name: fixture if name == "lifetime_payback.json" else real(name)  # noqa: E731
+    with _patched(rt, "_json", stub), _patched(rt, "hh1", lambda key: 30000):
+        return {name: rt.TOKENS[name]["get"](None)
+                for name in ("PAYBACK_UNSETTLED_INPUTS", "PAYBACK_CONFIGURED_CASE")}
+
+
 @case
 def case_crossover_season_year_returns_a_three_tuple_with_a_numeric_month():
-    result = rt._crossover_season_year("gross")
-    assert len(result) == 3, result
+    real = rt._json
+    stub = lambda name: (_LIFETIME_REACHED_FIXTURE if name == "lifetime_payback.json"  # noqa: E731
+                         else real(name))
+    with _patched(rt, "_json", stub):
+        result = rt._crossover_season_year("gross")
+        net = rt._crossover_season_year("net_itc")
+    assert result == ("summer", 2025, 6), result
     season, year, month = result
-    assert isinstance(month, int) and 1 <= month <= 12, result
-    assert rt._season_for_month(month) == season, result
-    return f"_crossover_season_year returns (season, year, month) = {result}"
+    assert isinstance(month, int) and rt._season_for_month(month) == season, result
+    # The season comes from the crossing's date, never from the share of the
+    # year's production: 90% of the year's production is not November.
+    assert _LIFETIME_REACHED_FIXTURE["crossover"]["gross"]["fraction_through_year"] == 0.9
+    # A crossing with an explicit null date has a year and nothing finer.
+    assert net == (None, 2023, None), net
+    # A reached crossing with no date field, a date outside its year, or a date
+    # after the data ends is refused.
+    for label, edit in (
+            ("no date field", lambda c: c.pop("date")),
+            ("a date in another year", lambda c: c.update(date="2024-06-15")),
+            ("a date after the data ends", lambda c: c.update(data_through="2025-06-01")),
+            ("a date that is not a date", lambda c: c.update(date="mid-2025"))):
+        broken = copy.deepcopy(_LIFETIME_REACHED_FIXTURE)
+        edit(broken["crossover"]["gross"])
+        with _patched(rt, "_json", lambda name, b=broken: (
+                b if name == "lifetime_payback.json" else real(name))):
+            try:
+                rt._crossover_season_year("gross")
+            except SystemExit:
+                continue
+        raise AssertionError(f"a reached crossing with {label} returned a season")
+    return (f"_crossover_season_year returns (season, year, month) = {result} from the "
+            f"crossing's date, {net} for a crossing with no date, and refuses a missing or "
+            "inconsistent date")
+
+
+@case
+def case_payback_tokens_date_a_reached_gross_cost():
+    got, paid = _payback_tokens_with(_LIFETIME_REACHED_FIXTURE)
+    assert paid is True
+    assert got == {
+        "PAYBACK_STATUS_SHORT": "Modeled recovery",
+        "PAYBACK_CARD_LABEL": "$30,000 gross cost reaches modeled recovery ~summer 2025",
+        "S11_VERDICT_SHORT": ("the model estimates recovery of the solar installation cost "
+                              "around summer 2025"),
+        "PAYBACK_HEADLINE": ("The model estimates recovery of the $30,000 gross cost around "
+                             "summer 2025."),
+    }, got
+    # the same crossing, read before it happens, is a projection
+    early, paid_early = _payback_tokens_with(_LIFETIME_REACHED_FIXTURE, today=(2025, 3))
+    assert paid_early is False
+    assert early["PAYBACK_STATUS_SHORT"] == "Modeled recovery near summer 2025", early
+    assert early["PAYBACK_HEADLINE"].startswith("The model projects recovery"), early
+    for text in list(got.values()) + list(early.values()):
+        assert "no recovery date" not in text.lower(), text
+    # The date is the artifact's to establish. The same cases with
+    # recovery_date_established false state no recovery and no season.
+    undecided = copy.deepcopy(_LIFETIME_REACHED_FIXTURE)
+    undecided["gross_recovery"]["recovery_date_established"] = False
+    open_, _ = _payback_tokens_with(undecided)
+    assert open_["PAYBACK_STATUS_SHORT"] == "Gross cost reached in 2025", open_
+    for text in open_.values():
+        assert not re.search(r"\b(estimates|projects) recovery\b|summer", text), text
+    return ("a gross cost the artifact establishes a date for is dated, as an estimate once "
+            "past and a projection before; without that decision it is not")
+
+
+@case
+def case_payback_tokens_state_an_open_gross_result_as_ranges_not_a_recovery_date():
+    got, _paid = _payback_tokens_with(_LIFETIME_OPEN_FIXTURE)
+    assert got == {
+        "PAYBACK_STATUS_SHORT": "Gross cost reached in 2026",
+        "PAYBACK_CARD_LABEL": ("The model reaches the $30,000 gross cost during 2026 in all "
+                               "six stored cases, $12 to $2,410 above it by Jul 23, 2026; no "
+                               "recovery date is established"),
+        "S11_VERDICT_SHORT": ("the model reaches the gross solar installation cost during "
+                              "2026 in every stored case, with no recovery date established"),
+        "PAYBACK_HEADLINE": ("The model reaches the $30,000 gross cost during 2026 in all six "
+                             "stored cases. On Jul 23, 2026, the margin above that cost ranges "
+                             "from $12 to $2,410, and the crossing date ranges from "
+                             "Mar 1, 2026 to Jul 23, 2026. No recovery date is established. "
+                             "The smallest margin is below the value of the last seven days "
+                             "of production."),
+    }, got
+    for text in got.values():
+        assert not re.search(r"\b(spring|summer|fall|winter) \d{4}", text), (
+            f"an open result was given a season: {text!r}")
+        assert not re.search(r"\b(estimates|projects) recovery\b|near-tie", text), (
+            f"an open result was stated as a recovery or as one margin: {text!r}")
+        # The configured case's own margin and day are one case, not the result.
+        assert "$20" not in text and "Jul 21" not in text, text
+    cases = _payback_case_tokens_with(_LIFETIME_OPEN_FIXTURE)
+    assert cases == {
+        "PAYBACK_UNSETTLED_INPUTS": (
+            "Two inputs that the evidence does not settle set those results. The first is "
+            "the tariff change date. In the main scenario, every change date from "
+            "Feb 28, 2026 to May 1, 2026 gives each metered interval the same TOU period, so "
+            "the committed evidence cannot separate those dates. There, the model reaches "
+            "the cost between Jun 30, 2026 and Jul 23, 2026, with a margin of $12 to $400. "
+            "The second is the assumed March and April weekday midday window. Without it, "
+            "the bill audit leaves the change date open only from Feb 28, 2026 to "
+            "Mar 2, 2026, one day either side of the configured date, and the model reaches "
+            "the cost on Mar 1, 2026, with a margin of $2,390 to $2,410."),
+        "PAYBACK_CONFIGURED_CASE": (
+            "The configured case, a Mar 1, 2026 change with that window, crosses on "
+            "Jul 21, 2026 and stands $20 above the cost at $30,020 on Jul 23, 2026."),
+    }, cases
+    # The one-day bound is stated only for the scenario it holds in.
+    assert cases["PAYBACK_UNSETTLED_INPUTS"].count("one day either side") == 1
+    assert "one day" not in cases["PAYBACK_UNSETTLED_INPUTS"].split("The second is")[0]
+
+    # THE DECISION IS THE ARTIFACT'S. A thin margin with the flag true is dated;
+    # a wide margin with the flag false is not. No margin rule lives here.
+    def flag(established, thin):
+        doc = copy.deepcopy(_LIFETIME_REACHED_FIXTURE)
+        doc["gross_recovery"].update(recovery_date_established=established,
+                                     smallest_margin_is_thin=thin)
+        return doc
+
+    assert _payback_tokens_with(flag(True, False))[0]["PAYBACK_STATUS_SHORT"] == (
+        "Modeled recovery")
+    assert _payback_tokens_with(flag(False, False))[0]["PAYBACK_STATUS_SHORT"] == (
+        "Gross cost reached in 2025")
+
+    # THE YEAR BOUNDARY. The data ends on January 1 of a new year, a day with no
+    # production, and the configured case crossed on December 30 by $20. A rule
+    # that valued the margin in days of the year the data ends in had no
+    # crossing-year row to divide by and fell through to "Modeled recovery" with
+    # the margin unchanged. The state comes from the artifact, so it does not move.
+    boundary = _lifetime_fixture(
+        main=[_lifetime_gross(12, "2026-12-31", through="2027-01-01"),
+              _lifetime_gross(20, "2026-12-30", through="2027-01-01"),
+              _lifetime_gross(400, "2026-12-01", through="2027-01-01")],
+        alt=[_lifetime_gross(m, "2026-03-01", through="2027-01-01")
+             for m in (2390, 2400, 2410)],
+        established=False, thin=True, through="2027-01-01")
+    boundary["years"][-1].update(value_usd=0, production_kwh=0)
+    for today in ((2026, 12), (2027, 1), (2027, 6)):
+        over, _ = _payback_tokens_with(boundary, today=today)
+        assert over["PAYBACK_STATUS_SHORT"] == "Gross cost reached in 2026", (today, over)
+        assert "no recovery date is established" in over["PAYBACK_CARD_LABEL"], over
+        assert "$12 to $2,410" in over["PAYBACK_HEADLINE"], over
+        for text in over.values():
+            assert "Modeled recovery" not in text and not re.search(
+                r"\b(estimates|projects) recovery\b", text), (today, text)
+
+    # A summary that disagrees with the cases it summarizes, or a decision the
+    # cases contradict, is refused.
+    for label, edit in (
+            ("no gross_recovery block", lambda d: d.pop("gross_recovery")),
+            ("no stored cases", lambda d: d.pop("change_date_cases")),
+            ("a smaller minimum margin than any case",
+             lambda d: d["gross_recovery"].update(margin_usd_min=5)),
+            ("a larger maximum margin than any case",
+             lambda d: d["gross_recovery"].update(margin_usd_max=9999)),
+            ("an earlier crossing date than any case",
+             lambda d: d["gross_recovery"].update(crossing_date_earliest="2026-02-01")),
+            ("a later crossing date than any case",
+             lambda d: d["gross_recovery"].update(crossing_date_latest="2026-07-22")),
+            ("a wrong case count", lambda d: d["gross_recovery"].update(cases_compared=5)),
+            ("every-case-reaches against a case that does not",
+             lambda d: d["change_date_cases"]["main"][0].update(gross=_lifetime_gross(-5))),
+            ("an established date beside a thin margin",
+             lambda d: d["gross_recovery"].update(recovery_date_established=True)),
+            ("an established date beside an undated case",
+             lambda d: (d["gross_recovery"].update(recovery_date_established=True,
+                                                   smallest_margin_is_thin=False,
+                                                   thin_margin_usd=1),
+                        d["change_date_cases"]["main"][2]["gross"].update(date=None),
+                        d["gross_recovery"].update(crossing_date_earliest="2026-03-01"))),
+            ("a decision that is not true or false",
+             lambda d: d["gross_recovery"].update(recovery_date_established="no")),
+            ("a configured case that is not crossover.gross",
+             lambda d: d["crossover"]["gross"].update(margin_usd=21, cumulative_usd=30021)),
+            ("a margin that does not add up",
+             lambda d: (d["crossover"]["gross"].update(margin_usd=500),
+                        d["change_date_cases"]["main"][1]["gross"].update(margin_usd=500),
+                        d["gross_recovery"].update(margin_usd_max=2410))),
+            ("stored cases off the unseparated dates",
+             lambda d: d["tou_change"]["unseparated_dates"]["main"].update(
+                 latest="2026-04-30"))):
+        broken = copy.deepcopy(_LIFETIME_OPEN_FIXTURE)
+        edit(broken)
+        try:
+            _payback_tokens_with(broken)
+            _payback_case_tokens_with(broken)
+        except SystemExit:
+            continue
+        raise AssertionError(f"a lifetime artifact with {label} rendered")
+    return ("a gross cost every stored case reaches, with no date established, renders the "
+            "ranges of margin and crossing date and the two inputs behind them; the "
+            "decision is read from the artifact, across a year boundary too, and 14 "
+            "contradictory artifacts are refused")
+
+
+@case
+def case_payback_tokens_give_an_undated_crossing_a_year_and_no_season():
+    # No stored case carries a crossing date: the dated series does not cover the
+    # crossing year. The artifact establishes no recovery date for such a result.
+    undated = _lifetime_fixture(
+        main=[_lifetime_gross(m, None, year=2025) for m in (2990, 3000, 3010)],
+        alt=[_lifetime_gross(m, None, year=2025) for m in (3040, 3050, 3060)],
+        established=False, thin=False)
+    got, paid = _payback_tokens_with(undated)
+    assert paid is True, "a crossing in a finished year was not reported as past"
+    assert got == {
+        "PAYBACK_STATUS_SHORT": "Gross cost reached in 2025",
+        "PAYBACK_CARD_LABEL": ("The model reaches the $30,000 gross cost during 2025 in all "
+                               "six stored cases, $2,990 to $3,060 above it by Jul 23, 2026; "
+                               "no recovery date is established"),
+        "S11_VERDICT_SHORT": ("the model reaches the gross solar installation cost during "
+                              "2025 in every stored case, with no recovery date established"),
+        "PAYBACK_HEADLINE": ("The model reaches the $30,000 gross cost during 2025 in all six "
+                             "stored cases. On Jul 23, 2026, the margin above that cost ranges "
+                             "from $2,990 to $3,060. The crossing date is not determined. No "
+                             "recovery date is established."),
+    }, got
+    early, _ = _payback_tokens_with(undated, today=(2025, 12))
+    assert early == got, "an undated crossing reads differently before its year ends"
+    cases = _payback_case_tokens_with(undated)
+    assert cases["PAYBACK_CONFIGURED_CASE"] == (
+        "The configured case, a Mar 1, 2026 change with that window, crosses during 2025 "
+        "and stands $3,000 above the cost at $33,000 on Jul 23, 2026."), cases
+    assert "the model reaches the cost during 2025, with a margin of $2,990 to $3,010" in (
+        cases["PAYBACK_UNSETTLED_INPUTS"]), cases
+    # One undated case among dated ones leaves the date range unstated too.
+    mixed = copy.deepcopy(_LIFETIME_OPEN_FIXTURE)
+    mixed["change_date_cases"]["main"][2]["gross"].update(date=None)
+    mixed["gross_recovery"].update(crossing_date_earliest="2026-03-01")
+    part, _ = _payback_tokens_with(mixed)
+    assert "The crossing date is not determined." in part["PAYBACK_HEADLINE"], part
+    assert "crossing date ranges" not in part["PAYBACK_HEADLINE"], part
+    for text in list(got.values()) + list(cases.values()) + list(part.values()):
+        assert not re.search(r"\b(spring|summer|fall|winter)\b", text), (
+            f"an undated crossing was given a season: {text!r}")
+    return ("an undated crossing renders its year and the margins, says the crossing date is "
+            "not determined, and has no season")
+
+
+@case
+def case_payback_tokens_state_an_unreached_gross_cost_with_its_shortfall():
+    got, paid = _payback_tokens_with(_LIFETIME_UNREACHED_FIXTURE)
+    assert paid is False, "an unreached cost target was reported as paid off"
+    assert got == {
+        "PAYBACK_STATUS_SHORT": "Recovery not reached",
+        "PAYBACK_CARD_LABEL": ("Cumulative value reaches $29,400 of the $30,000 gross cost "
+                               "by Jul 23, 2026"),
+        "S11_VERDICT_SHORT": ("the model does not reach recovery of the gross solar "
+                              "installation cost by Jul 23, 2026"),
+        "PAYBACK_HEADLINE": ("The model does not reach recovery of the $30,000 gross cost in "
+                             "the data. Modeled value reaches $29,400 by Jul 23, 2026, $600 "
+                             "short."),
+    }, got
+    for text in got.values():
+        assert not re.search(r"\b(spring|summer|fall|winter) \d{4}", text), (
+            f"an unreached target was given a date: {text!r}")
+    cases = _payback_case_tokens_with(_LIFETIME_UNREACHED_FIXTURE)
+    assert cases["PAYBACK_CONFIGURED_CASE"] == (
+        "The configured case, a Mar 1, 2026 change with that window, reaches $29,400 by "
+        "Jul 23, 2026, $600 short."), cases
+    assert "0 of its 3 stored cases reach the cost" in cases["PAYBACK_UNSETTLED_INPUTS"], cases
+    # The configured case falls short while other stored cases reach the cost:
+    # the page says so instead of stating the shortfall as the whole result.
+    some = _lifetime_fixture(
+        main=[_lifetime_gross(-610), _lifetime_gross(-600),
+              _lifetime_gross(200, "2026-07-01")],
+        alt=[_lifetime_gross(m, "2026-03-01") for m in (2390, 2400, 2410)],
+        established=False, thin=True)
+    part, paid_part = _payback_tokens_with(some)
+    assert paid_part is False and part["PAYBACK_STATUS_SHORT"] == "Recovery not reached", part
+    assert part["PAYBACK_CARD_LABEL"].endswith(
+        "in the configured case; 4 of 6 stored cases reach it"), part
+    assert part["PAYBACK_HEADLINE"].endswith(
+        "That is the configured case; 4 of 6 stored cases reach the cost."), part
+    # The configured case reaches the cost and another stored case does not.
+    split = _lifetime_fixture(
+        main=[_lifetime_gross(-10), _lifetime_gross(20, "2026-07-21"),
+              _lifetime_gross(400, "2026-06-30")],
+        alt=[_lifetime_gross(m, "2026-03-01") for m in (2390, 2400, 2410)],
+        established=False, thin=True)
+    half, _ = _payback_tokens_with(split)
+    assert half == {
+        "PAYBACK_STATUS_SHORT": "Gross cost not settled",
+        "PAYBACK_CARD_LABEL": ("The model reaches the $30,000 gross cost by Jul 23, 2026 in "
+                               "5 of 6 stored cases; whether it is reached is not "
+                               "established"),
+        "S11_VERDICT_SHORT": ("the model reaches the gross solar installation cost in 5 of 6 "
+                              "stored cases"),
+        "PAYBACK_HEADLINE": ("The model reaches the $30,000 gross cost by Jul 23, 2026 in 5 "
+                             "of 6 stored cases. Whether the model reaches that cost is not "
+                             "established."),
+    }, half
+    real = rt._json
+    stub = lambda name: (_LIFETIME_UNREACHED_FIXTURE if name == "lifetime_payback.json"  # noqa: E731
+                         else real(name))
+    with _patched(rt, "_json", stub):
+        try:
+            rt._crossover_season_year("gross")
+        except SystemExit as e:
+            assert "not reached" in str(e), e
+        else:
+            raise AssertionError("an unreached target returned a season and a year")
+    # a crossing with no stated state, or a shortfall that does not add up, is refused
+    for label, edit in (
+            ("no state", lambda c: c.pop("reached")),
+            ("shortfall that does not add up", lambda c: c.update(shortfall_usd=6000)),
+            ("zero shortfall", lambda c: c.update(shortfall_usd=0, cumulative_usd=30000))):
+        broken = copy.deepcopy(_LIFETIME_UNREACHED_FIXTURE)
+        edit(broken["crossover"]["gross"])
+        edit(broken["change_date_cases"]["main"][1]["gross"])
+        try:
+            _payback_tokens_with(broken)
+        except SystemExit:
+            continue
+        raise AssertionError(f"a gross target with {label} rendered")
+    return ("an unreached gross cost renders its cumulative value, shortfall and data date, "
+            "never a season, and a malformed state is refused")
 
 
 @case
@@ -735,7 +1154,7 @@ def case_sec9_teaser_agrees_with_the_artifacts_section_9_itself_cites():
 
     Deliberately NOT gated on _require_household(): SEC9_TEASER reads only
     committed public artifacts, so this case must run in CI too -- gating it
-    would let a reversion merge green (Codex adversarial review, issue #130)."""
+    would let a reversion merge green (adversarial review, issue #130)."""
     teaser = rt.resolve_token("SEC9_TEASER")
     br = rt._json("behavior_rebuild.json")["detection"]
     dr = rt._json("deep_results.json")
@@ -754,7 +1173,7 @@ def case_sec9_teaser_agrees_with_the_artifacts_section_9_itself_cites():
     # The assertion above only discriminates while the two artifacts happen to
     # disagree. Pin the DECLARED source too, so a regeneration that made
     # deep_results report 563 as well could not quietly restore the pre-fix
-    # wiring (Codex /review, issue #130).
+    # wiring (/review, issue #130).
     declared = " ".join(rt.TOKENS["SEC9_TEASER"]["sources"])
     assert "behavior_rebuild.json" in declared, (
         f"SEC9_TEASER must declare behavior_rebuild.json as its session source -- got: {declared}")
@@ -1214,7 +1633,7 @@ def _plan_repriced(provider, prices):
             row["total"] = was
 
 
-# CLAUDE.md section 10's density cap applies to EVERY branch, but
+# REPORT-REQUIREMENTS.md section 10's density cap applies to EVERY branch, but
 # test_report_consistency.py can only see the one branch index.html happens to
 # carry. Same lead-sentence rule, applied here to the branches that do not
 # render today: a period glued to digits (6.5-yr) is not a sentence break.
@@ -1512,7 +1931,7 @@ def case_s10_verdict_calls_an_exact_tie_a_tie_rather_than_a_cheaper_cca():
         f"S10_VERDICT must say plainly that a zero delta means the two cost the same: {tie}")
     assert "$0/yr" not in tie, (
         f"S10_VERDICT quotes a $0/yr gap as if it were a priced difference: {tie}")
-    # Section 10 is advanced-tier, so CLAUDE.md section 10's 35-word cap is
+    # Section 10 is advanced-tier, so REPORT-REQUIREMENTS.md section 10's 35-word cap is
     # formally exempt here -- but the sentence is long already, so the tie
     # branch may not lengthen it.
     assert len(tie.split()) <= len(published.split()), (
@@ -2053,7 +2472,7 @@ def case_plan_verdicts_invert_rather_than_refusing_when_the_household_plan_loses
     Every branch of the ranking is driven, for both tokens together (which is
     what proves they share one ranking rather than two that can drift):
     sole cheapest, an exact tie, and beaten by a cheaper plan. Each rendering
-    is held to CLAUDE.md section 10's lead-sentence density cap, including
+    is held to REPORT-REQUIREMENTS.md section 10's lead-sentence density cap, including
     section 0's connected explanation after the opening conclusion.
 
     The two genuine fail-closed paths are driven too -- no priced rows for the
@@ -4261,7 +4680,8 @@ def _s8_scaffolds():
         "S8_VERDICT_SHORT": (
             "Defer rooftop expansion pending connection, settlement, and installed "
             f"price; keep healthy hardware. The array exports {exp_pct}% of production, with "
-            f"{rt._grandfathering_bracket('S8_VERDICT_SHORT')} of NEM 2.0 grandfathering"),
+            f"{rt._grandfathering_bracket('S8_VERDICT_SHORT')} of pre-settlement NEM 2.0 "
+            "grandfathering"),
         "EXPANSION_VERDICT_SHORT": (
             "Defer purchase pending connection, settlement, and installed "
             f"price. About {midday_pct}% of the year's exports leave in the {window} window"),
@@ -8869,13 +9289,13 @@ _DECLINED_HOUSEHOLD_PATHS = {
     "private/household.yaml:household.plan": _DECLINE_NO_NUMBER,
     "private/household.yaml:household.pto_date": _DECLINE_NO_NUMBER,
     "private/household.yaml:household.utility": _DECLINE_NO_NUMBER,
-    # The provenance three (issue #135): tool names. "Claude Code (Opus 5)"
-    # carries digits, but they are part of a product name, not a quantity --
-    # there is no non-finite form of a model number and nothing downstream does
-    # arithmetic on it.
-    "private/household.yaml:provenance.generation_tool": _DECLINE_NO_NUMBER,
-    "private/household.yaml:provenance.review_tool_adversarial": _DECLINE_NO_NUMBER,
-    "private/household.yaml:provenance.review_tool_independent": _DECLINE_NO_NUMBER,
+    # The four provenance answers (issue #321): true or false, nothing else.
+    # A boolean has no non-finite form and nothing downstream does arithmetic
+    # on it; report_tokens refuses any other type by name.
+    "private/household.yaml:provenance.adversarial_review_performed": _DECLINE_NO_NUMBER,
+    "private/household.yaml:provenance.ai_assisted": _DECLINE_NO_NUMBER,
+    "private/household.yaml:provenance.independent_review_performed": _DECLINE_NO_NUMBER,
+    "private/household.yaml:provenance.reworked_after_review": _DECLINE_NO_NUMBER,
     "private/household.yaml:monitoring[].measures": _DECLINE_NO_NUMBER,
     "private/household.yaml:monitoring[].resolution": _DECLINE_NO_NUMBER,
     "private/household.yaml:monitoring[].source": _DECLINE_NO_NUMBER,
@@ -8891,13 +9311,11 @@ _TOKENS_WITH_NO_POISONABLE_FIELD = {
     "GENERATION_PROVIDER", "GENERATION_PROVIDER_SHORT", "INSTALL_PAYMENT_DATE",
     "NEM_EXPIRY_YEAR", "NEM_STATUS", "PTO_DATE", "RATE_SOURCES_DETAIL",
     "SIZE_VERIFICATION_SOURCE", "UTILITY_NAME",
-    # The provenance three (issue #135). They were cited_constant tokens, which
-    # this sweep excludes by KIND; moving them onto private/household.yaml made
-    # them derived, so they now need naming here for the same reason the twelve
-    # above do. Their only field is a tool name, whose digits are part of a
-    # product name rather than a quantity -- see the matching entries in
-    # _DECLINED_HOUSEHOLD_PATHS.
-    "GENERATION_TOOL", "REVIEW_TOOL_1", "REVIEW_TOOL_2",
+    # The provenance statement (issue #321). It is derived from
+    # private/household.yaml, so it needs naming here for the same reason the
+    # twelve above do. Its only fields are four booleans -- see the matching
+    # entries in _DECLINED_HOUSEHOLD_PATHS.
+    "PROVENANCE_STATEMENT",
 }
 
 # Tokens that read no committed artifact at all. Every one resolves out of
@@ -9566,6 +9984,17 @@ def _no_ev_behavior(doc):
         node = doc["scenarios"][key]
         node["label"] = label
         node["kwh_moved"] = node["house_kwh_moved"]
+    # scenario_assumptions follows the same branch in behavior_rebuild.py: the
+    # EV rungs are stubs, and the house-load rungs carry no EV scenario under
+    # them and no trip or vehicle flags.
+    assumptions = doc["scenario_assumptions"]
+    for key in ("a", "b"):
+        assumptions[key] = _no_ev_stub(
+            "the EV-only shift scenario does not apply to this household")
+    for key in ("c", "d"):
+        assumptions[key]["includes_scenario"] = None
+        assumptions[key].pop("trip_deadline_enforced", None)
+        assumptions[key].pop("vehicle_availability_modeled", None)
     battery = doc["battery"]
     battery.pop("marginal_after_scenario_a", None)
     battery.pop("double_count_avoided", None)
@@ -9577,6 +10006,25 @@ def _no_ev_behavior(doc):
                    "a/b) are not applicable and scenarios c/d are pure house-load "
                    "shifts. Report DELTAS between scenarios, not the absolute "
                    "model bill.")
+    # The two blocks issue #321 added follow the same branch in the generator.
+    doc["ev_shift_band_split"] = _no_ev_stub(
+        "the EV shift band split does not apply to this household")
+    doc["high_power_intervals"] = _no_ev_stub(
+        "the high-power interval census against detected EV charging does not apply "
+        "to this household")
+
+
+def _no_ev_extra(doc):
+    """data/extra_results.json for that household: extra_results.py finds no
+    current detector and publishes the comparison as not_applicable, keeping
+    the stored figures of the archived record."""
+    compared = doc["provenance"]["ev_fleet_detector_comparison"]
+    doc["provenance"]["ev_fleet_detector_comparison"] = {
+        "kind": "calculated", "status": "not_applicable",
+        "reason": ("behavior_rebuild.json publishes its detection block as "
+                   "not_applicable (household.has_ev is false), so there are no "
+                   "current detector figures"),
+        "stored": compared["stored"], "stored_source": compared["stored_source"]}
 
 
 def _no_ev_package(c, d):
@@ -9814,7 +10262,8 @@ def _no_ev_household():
         "package_results.json": _no_ev_package(scen["c"], scen["d"]),
         "carbon_fullyear_results.json": _no_ev_carbon,
         "extended_results.json": _no_ev_extended,
-        "quiet_night_floor.json": _no_ev_quiet_night})
+        "quiet_night_floor.json": _no_ev_quiet_night,
+        "extra_results.json": _no_ev_extra})
 
 
 @case
@@ -9984,7 +10433,7 @@ def case_a_legitimate_null_or_not_applicable_emission_renders_rather_than_aborts
             assert "has_ev" in value, value
 
         # 4b. Section 9's <summary> teaser is that section's ONLY permitted
-        #     one-line conclusion (CLAUDE.md section 10 calls a section with
+        #     one-line conclusion (REPORT-REQUIREMENTS.md section 10 calls a section with
         #     none a bug), so it may not degrade into a bare disclaimer: the
         #     always-on overnight floor is measured for every household, off
         #     an artifact that knows nothing about EVs, and it has to carry
@@ -10026,7 +10475,7 @@ def case_a_legitimate_null_or_not_applicable_emission_renders_rather_than_aborts
         #     must state the move this household can actually make -- naming
         #     a charger is an instruction that cannot be carried out, and in
         #     the Monday appendix it is the ONE instruction on the page --
-        #     and each stays inside CLAUDE.md section 10's density cap, which
+        #     and each stays inside REPORT-REQUIREMENTS.md section 10's density cap, which
         #     governs every branch and not just the one index.html carries.
         #     Sections 0 and 7 name the FIX ("the free load-shift fix"); the
         #     Monday appendix names what to MOVE, because it is an
@@ -10266,7 +10715,7 @@ def case_every_token_in_the_report_resolves_on_a_complete_no_ev_artifact_set():
     The positive half matters as much. A token can also survive by giving up
     -- rendering a bare disclaimer where a conclusion belongs -- and that
     passes any test that only asks whether resolution raised. SEC13_TEASER
-    and SEC9_TEASER are <summary> teasers, which CLAUDE.md section 10 makes
+    and SEC9_TEASER are <summary> teasers, which REPORT-REQUIREMENTS.md section 10 makes
     the ONLY permitted one-line conclusion for their sections, so both are
     checked for a real measured figure and against not-applicable
     boilerplate."""
@@ -10379,7 +10828,7 @@ def case_every_token_in_the_report_resolves_on_a_complete_no_ev_artifact_set():
         f"SEC13_TEASER does not state the measured overnight-vs-midday grid gap "
         f"({gap_kg_mwh:,.0f} kg CO₂/MWh, from carbon_fullyear_results.json:"
         f"intensity_kg_per_mwh.window_means_annual): {sec13!r}")
-    assert re.search(r"Modeled NEM 2\.0 value is \$[\d,]+–[\d,]+/yr", sec13), (
+    assert re.search(r"Modeled pre-settlement NEM 2\.0 value is \$[\d,]+–[\d,]+/yr", sec13), (
         f"SEC13_TEASER lost the NEM clause, which never depended on an EV: {sec13!r}")
     assert "not applicable" not in sec13 and "does not apply" not in sec13, (
         f"SEC13_TEASER degraded section 13's ONE permitted conclusion into a "
@@ -10432,7 +10881,7 @@ def case_every_token_in_the_report_resolves_on_a_complete_no_ev_artifact_set():
 
 @case
 def case_section_7s_switch_clause_names_the_move_this_household_can_make():
-    """ISSUE #147, CODEX REVIEW. S7_PLAN_FOOTING's priced beaten branch named
+    """ISSUE #147, REVIEW. S7_PLAN_FOOTING's priced beaten branch named
     the MID package's own contents in FIXED TEXT -- "the MID package (the EV
     fix plus one battery)" -- so a household whose intake says
     household.has_ev is false read a live section 7 sentence about a car it
@@ -10505,7 +10954,7 @@ def case_section_7s_switch_clause_names_the_move_this_household_can_make():
 
 @case
 def case_section_2_asks_about_overnight_charging_only_where_there_is_an_ev():
-    """ISSUE #147, CODEX REVIEW. S2_VERDICT closes on a clause about when the
+    """ISSUE #147, REVIEW. S2_VERDICT closes on a clause about when the
     EV charges, and ALL THREE of its states assert an EV: the supported one
     says it charges overnight, and the state written for the opposite reading
     says it "does not usually charge overnight", which is still a claim about
@@ -10610,7 +11059,7 @@ _NO_EV_TRUTHFUL_EV_PHRASES = {
 @case
 def case_no_token_says_ev_to_a_household_that_has_none():
     """ISSUE #147, THE STRUCTURAL GUARD FOR WORDING. The sweep above proves
-    every token RESOLVES for a household with no EV. Both defects Codex found
+    every token RESOLVES for a household with no EV. Both defects the review found
     after it went green resolved perfectly well -- section 7 priced "the EV
     fix plus one battery" and section 2 closed "while the EV does not usually
     charge overnight" -- so resolution was never the property that mattered
@@ -10630,7 +11079,7 @@ def case_no_token_says_ev_to_a_household_that_has_none():
     AND SO IS THE PLAN STANDING. A token renders one branch at a time, and
     this household is on the cheapest plan, so a single pass never reaches
     section 7's beaten-branch switch clause at all -- which is exactly where
-    Codex found "the MID package (the EV fix plus one battery)". The sweep
+    the review found "the MID package (the EV fix plus one battery)". The sweep
     therefore runs TWICE: as published, and with the household repriced just
     below a rival that battery_plan_matrix.json prices, which is the state an
     ordinary household on the wrong tariff generates. Both passes are the same
@@ -10739,7 +11188,7 @@ def case_no_token_says_ev_to_a_household_that_has_none():
 
 
 # ===========================================================================
-# THE MARKUP AROUND THE TOKENS (ISSUE #147, CODEX ADVERSARIAL REVIEW).
+# THE MARKUP AROUND THE TOKENS (ISSUE #147, ADVERSARIAL REVIEW).
 #
 # Every case above this point checks a token VALUE. That is exactly half of
 # what the reader sees, and the half that was already right: issue #147's
@@ -10838,10 +11287,17 @@ _EV_VOCABULARY = re.compile(r"\bEVs?\b(?!-TOU)|\bcharger\b|\bcharging\b|"
 # The success-metrics heading separates that check from hypothetical batteries.
 # The cohesive report adds the portable purchase action before this check, so
 # its displayed step number changes from 3 to 4; its no-EV contract stays intact.
+# The free-win card label now ends with {{FREE_FIX_SCENARIO_LIMIT}} (issue #321):
+# the card states what its saving is a scenario of. The token follows the
+# scenario packages.LOW prices, so a household with no EV reads the house-load
+# form of the sentence, which names no charger and no vehicle.
 _EV_HOUSEHOLD_LITERALS = (
     ("section 0's free-win card",
      '<div class="card"><div class="big">$1,222/yr</div><div class="lbl">Free win: '
-     'fully super-off-peak EV charging (session-level, 100% compliance)</div></div>'),
+     'fully super-off-peak EV charging (session-level, 100% compliance). The '
+     'free-change saving is an unrestricted compliance scenario: the model applies no '
+     'trip deadline and no vehicle-availability check. The saving from a specific '
+     'charging schedule with actual departures is not determined.</div></div>'),
     ("the Monday appendix's first instruction",
      "<h3>1 · Check EV charging ($0)</h3>"),
     ("the Monday appendix's success-metrics heading",
@@ -10854,7 +11310,7 @@ _EV_HOUSEHOLD_LITERALS = (
 
 @case
 def case_the_markup_around_the_no_ev_tokens_names_no_ev_either():
-    """ISSUE #147 (Codex adversarial review). Issue #147's first pass made
+    """ISSUE #147 (adversarial review). Issue #147's first pass made
     seven tokens render truthfully for a household whose intake says
     household.has_ev is false. The page stayed false anyway, because the
     FIXED MARKUP around them still asserted an EV -- a "/yr" welded onto a
@@ -10921,7 +11377,7 @@ def case_the_markup_around_the_no_ev_tokens_names_no_ev_either():
         lbl = re.search(r'<div class="lbl">(.*?)</div>', card)
         assert lbl, card
         # The cap is applied to the label THIS change owns, not to all six:
-        # CLAUDE.md section 10 puts it on a section's LEAD sentence, and the
+        # REPORT-REQUIREMENTS.md section 10 puts it on a section's LEAD sentence, and the
         # other five card labels are older markup that reads as a caption
         # (the best-plan card spends two asides on the scenarios it beat).
         if re.match(r"(Free win|No modeled saving|Costs money here):", lbl.group(1)):
@@ -10981,7 +11437,7 @@ _SIGIL_PREFIX_RE = re.compile(r"[$~¢+\-±]\s*$")
 
 @case
 def case_no_live_markup_welds_a_unit_onto_a_token_that_can_state_it_does_not_apply():
-    """THE CLASS, NOT THE THREE INSTANCES (issue #147, Codex adversarial
+    """THE CLASS, NOT THE THREE INSTANCES (issue #147, adversarial
     review). "{{EV_FIX_SAVINGS_100}}/yr" was true markup right up to the
     moment that token learned to answer "not applicable to this household --
     household.has_ev is false ...", and then it published a sentence with an
@@ -11098,7 +11554,10 @@ def case_the_free_win_card_stops_calling_it_a_win_when_the_artifacts_say_it_is_n
             doc["scenarios"]["a"]["saved"] = float(amount)
 
         def package(doc):
+            # The balance moves with the saving, as one run writes them.
             doc["packages"]["LOW"]["savings_yr"] = round(amount)
+            doc["packages"]["LOW"]["projected_bill_current_rates_yr"] = (
+                doc["model_baseline_current_rates"] - round(amount))
         return _stub_for_many({"behavior_rebuild.json": behavior,
                                "package_results.json": package})
 
@@ -11142,7 +11601,7 @@ def case_the_third_free_fix_naming_renders_a_heading_and_a_label_of_its_own():
 
     It is still a branch the markup depends on: the Monday appendix's first
     heading looks its imperative up by that name and REFUSES a name it has no
-    instruction for, and CLAUDE.md section 10's density cap governs every
+    instruction for, and REPORT-REQUIREMENTS.md section 10's density cap governs every
     branch rather than the one that renders today. A branch nothing exercises
     is where the next KeyError lives."""
     scen = rt._json("behavior_rebuild.json")["scenarios"]
@@ -11221,7 +11680,7 @@ _ANNUAL_NIGHT_FLOOR_FLOOR_SET = frozenset((
 
 @case
 def case_a_corpus_that_is_not_a_year_never_publishes_a_figure_wearing_an_annual_unit():
-    """ISSUE #132, PASS 3 AND CODEX PASS 1 FINDING 1. NIGHT_FLOOR_ANNUAL_KWH
+    """ISSUE #132, PASS 3 AND REVIEW PASS 1 FINDING 1. NIGHT_FLOOR_ANNUAL_KWH
     annualizes floor_kw x nights x 24 and labels it "/yr", while the artifact
     declares its own basis as the floor "applied as a constant across all 8,760
     hours of the year". nights_total is only the count of dated rows, so the
@@ -11542,7 +12001,7 @@ def case_a_corpus_with_no_dated_record_cannot_claim_a_year_off_its_count_alone()
 
 @case
 def case_a_degradation_sentence_never_contradicts_its_own_numbers():
-    """ISSUE #132, CODEX PASS 1, FINDINGS 2 AND 3. Two sentences whose
+    """ISSUE #132, REVIEW PASS 1, FINDINGS 2 AND 3. Two sentences whose
     conclusion WORD was fixed text sitting beside numbers it never compared.
 
     DEGRADATION_NAIVE_RANGE tested `hi <= 0` first, so an array whose three
@@ -11634,7 +12093,7 @@ def case_a_degradation_sentence_never_contradicts_its_own_numbers():
 
 @case
 def case_the_install_cost_caveat_is_the_artifacts_own_words_not_a_paraphrase():
-    """ISSUE #132, CODEX PASS 1's SWEEP. HEAT_PUMP_COST_BASIS asserted the
+    """ISSUE #132, REVIEW PASS 1's SWEEP. HEAT_PUMP_COST_BASIS asserted the
     study's example system was "larger than this household's own sizing" -- a
     comparison this module never makes and cannot make from what it reads. It
     happened to be true of today's artifact (a 4-ton example against a 3.0-ton
@@ -11685,13 +12144,21 @@ def case_the_second_sweep_of_legitimate_generator_emissions():
         node["payback_years"] = None
         node.pop("npv", None)          # the generator omits npv on this branch too
 
+    # The generator writes a null payback ONLY beside a saving that is not
+    # positive (payback_and_npv), and the tokens read the two together (issue
+    # #321), so each fixture below moves the saving with the payback.
     # 1. All four payback tokens, each on its own null.
     def wh_never(doc):
         wh = doc["water_heater_conversion"]
-        never_pay(wh["payback"][wh["headline_uef"]]["central_install"])
+        headline = wh["payback"][wh["headline_uef"]]
+        headline["annual_net_savings_usd"] = -12.0
+        never_pay(headline["central_install"])
         for s in wh["water_heater_share_sensitivity"]["scenarios"].values():
+            s["annual_net_savings_usd"] = -12.0
             never_pay(s["payback"]["central_install"])
-        never_pay(doc["sequencing_and_paybacks"]["complete_transition_payback"])
+        joint = doc["sequencing_and_paybacks"]["complete_transition_payback"]
+        joint["combined_annual_net_savings_usd"] = -12.0
+        never_pay(joint)
 
     with _patched(rt, "_json", endgame(wh_never)):
         for token in ("HPWH_PAYBACK", "HPWH_PAYBACK_SENSITIVITY",
@@ -11703,6 +12170,7 @@ def case_the_second_sweep_of_legitimate_generator_emissions():
 
     def hp_never(doc):
         for scenario in doc["payback"].values():
+            scenario["annual_net_savings_usd"] = -12.0
             never_pay(scenario["standalone"])
 
     with _patched(rt, "_json", _stub_for("heat_pump_conversion.json", hp_never)):
@@ -11712,6 +12180,7 @@ def case_the_second_sweep_of_legitimate_generator_emissions():
     # ... and a partial one: some scenarios repay, some never do.
     def hp_mixed(doc):
         keys = sorted(doc["payback"])
+        doc["payback"][keys[0]]["annual_net_savings_usd"] = -12.0
         never_pay(doc["payback"][keys[0]]["standalone"])
 
     with _patched(rt, "_json", _stub_for("heat_pump_conversion.json", hp_mixed)):
@@ -12879,7 +13348,7 @@ def case_the_poison_harness_does_not_claim_findings_it_does_not_close():
 #     A short repeated number is not flagged, and neither is a figure repeated
 #     in a DIFFERENT CONTAINER. The live example of the latter is the lifetime
 #     table, which prints the first year's value in both the annual and the
-#     cumulative cell (report-template.html:865) -- and be precise about WHICH
+#     cumulative cell (report-template.html:891) -- and be precise about WHICH
 #     rule spares it, because there are two and only one of them is load-
 #     bearing. Today's FIRST_YEAR_VALUE happens to be 7 characters, one under
 #     _SEAM_MIN_ECHO, so the length floor would exclude it anyway; that is an
@@ -13228,7 +13697,7 @@ _SEAM_INLINE_TAGS = frozenset((
 # or list items are not one run of text however few characters of markup the
 # author put between them, so the echo rule does not compare ACROSS one at all
 # -- not "at a distance", not at all. That is what spares the lifetime table's
-# cumulative column (report-template.html:865, which prints FIRST_YEAR_VALUE in
+# cumulative column (report-template.html:891, which prints FIRST_YEAR_VALUE in
 # both the annual and the cumulative cell) no matter how long that value grows,
 # and it does so without a second threshold to tune.
 #
@@ -13398,7 +13867,7 @@ _SEAM_CLASSES = ("doubled-sigil", "missing-unit", "echoed-phrase")
 #
 # ONE STATED LIMIT: a marker cannot separate two occurrences of the SAME token
 # on the SAME line. Several template lines print a token twice -- the lifetime
-# table's row (report-template.html:865, FIRST_YEAR_VALUE in both the annual
+# table's row (report-template.html:891, FIRST_YEAR_VALUE in both the annual
 # and the cumulative cell) is the one this file has reason to name elsewhere --
 # and none of them is allowlisted, so an entry for one would excuse both.
 # Line numbers are the next granularity down and they do not help here either.
@@ -14081,17 +14550,18 @@ class _seam_stand_in_household:
             "report_tokens._cleaning_window_medians reads, and the same shape it "
             "would refuse this stand-in on")
         node["cleaning_history"] = [{"date": chosen, "cost_usd": 150}]
-        # The provenance answers (issue #135). household.example.yaml leaves the
-        # two review fields null ON PURPOSE -- "nobody reviewed this" is the
-        # honest default for a reproduction, and REVIEW_TOOL_1/2 refuse to
-        # render a name that would claim otherwise. That refusal is correct and
-        # is tested elsewhere; here it would stop the seam guard before it
-        # checked a single seam. This path exercises RENDERING, not provenance
-        # policy, so it answers as a household that did have both reviews.
+        # The provenance answers (issue #135, restated for #321).
+        # household.example.yaml ships the four answers as placeholders ON
+        # PURPOSE, and PROVENANCE_STATEMENT refuses to render from them. That
+        # refusal is correct and is tested elsewhere; here it would stop the
+        # seam guard before it checked a single seam. This path exercises
+        # RENDERING, not provenance policy, so it answers as a household that
+        # had both reviews and a re-work.
         node["provenance"] = {
-            "generation_tool": "Stand-In Generator (v0)",
-            "review_tool_independent": "Stand-In Independent Reviewer (v0)",
-            "review_tool_adversarial": "Stand-In Adversarial Reviewer (v0)",
+            "ai_assisted": True,
+            "independent_review_performed": True,
+            "adversarial_review_performed": True,
+            "reworked_after_review": True,
         }
         self.old_cache, self.old_path = rt.hh._cache, rt.hh.PATH
         self.old_provider = rt._generation_provider_short
@@ -14457,174 +14927,6 @@ def case_no_token_renders_a_broken_seam_in_its_own_template_context():
             f"{len(_SEAM_ALLOWLIST)} occurrence(s) allowlisted"
             + (" -- resolved against the real archive)" if rt.hh.PATH.is_file()
                else " -- resolved against the committed stand-in household)"))
-
-
-@case
-def case_provenance_fields_refuse_anything_that_is_not_a_tool_name():
-    """Issue #135. These three values are published as the names of the tools
-    that produced and checked the report, so anything that merely stringifies
-    is a false claim rather than a formatting problem.
-
-    `review_tool_independent: false` is the case that matters: it is a
-    realistic way to write "nobody reviewed it", YAML parses it as a boolean,
-    and a truthiness check passes it straight through to "the data, methodology,
-    and conclusions were then independently reviewed with False". Lists and
-    mappings render just as readably and just as wrongly. null, and only null,
-    means nobody."""
-    _require_household()
-    real = rt.hh._cache
-    base = dict(rt.hh._load())
-    try:
-        for field, token in (("generation_tool", "GENERATION_TOOL"),
-                             ("review_tool_independent", "REVIEW_TOOL_1"),
-                             ("review_tool_adversarial", "REVIEW_TOOL_2")):
-            for bad in (False, True, 0, 5, ["a name"], {"tool": "a name"}):
-                prov = {"generation_tool": "A Generator",
-                        "review_tool_independent": "An Independent Reviewer",
-                        "review_tool_adversarial": "An Adversarial Reviewer"}
-                prov[field] = bad
-                base["provenance"] = prov
-                rt.hh._cache = base
-                try:
-                    rendered = rt.resolve_token(token)
-                except SystemExit:
-                    continue
-                raise AssertionError(
-                    f"provenance.{field} = {bad!r} rendered {token} as "
-                    f"{rendered!r} instead of refusing -- the report would "
-                    "publish that as the name of a tool")
-        # POSITIVE CONTROL: a real name still renders, so the check above is
-        # rejecting the shape and not simply refusing everything.
-        base["provenance"] = {"generation_tool": "A Generator",
-                              "review_tool_independent": "An Independent Reviewer",
-                              "review_tool_adversarial": "An Adversarial Reviewer"}
-        rt.hh._cache = base
-        assert rt.resolve_token("REVIEW_TOOL_1") == "An Independent Reviewer"
-        # null is the one non-string that is allowed, and it refuses to RENDER
-        # rather than refusing to parse -- a different, documented path.
-        base["provenance"]["review_tool_independent"] = None
-        rt.hh._cache = base
-        try:
-            rt.resolve_token("REVIEW_TOOL_1")
-            raise AssertionError("a null review field rendered a name")
-        except rt.ProvenanceUnanswered as e:
-            # The dedicated type matters, not just the message: resolve_all()
-            # uses it to skip this token instead of losing every other one.
-            assert "not answered" in str(e), str(e)
-    finally:
-        rt.hh._cache = real
-    return ("the three provenance fields refuse booleans, numbers, lists and "
-            "mappings, and take null to mean nobody")
-
-
-@case
-def case_the_shipped_provenance_placeholder_is_refused():
-    """A reproduction that copies household.example.yaml and forgets this one
-    field must not publish "generated with REPLACE ME".
-
-    The placeholder is READ OFF the example file rather than written here, so
-    changing that file without changing the refusal set fails this case instead
-    of silently reopening the hole. Quoted no-review words are checked with it:
-    "false" is a string, so the type check cannot see it, and it would render
-    as the name of a reviewer."""
-    _require_household()
-    import yaml
-    node = yaml.safe_load((rt.ROOT / "household.example.yaml").read_text())
-    shipped = node["provenance"]["generation_tool"]
-    assert isinstance(shipped, str) and shipped.strip(), (
-        "household.example.yaml's generation_tool is no longer a placeholder string; "
-        "this case assumes the example ships one for a reproducer to replace")
-    assert shipped.strip().casefold() in rt._PROVENANCE_NON_ANSWERS, (
-        f"household.example.yaml ships {shipped!r} but report_tokens.py would accept "
-        "it as a tool name -- a reproduction that copied the file unedited would "
-        "publish it")
-
-    real = rt.hh._cache
-    base = dict(rt.hh._load())
-    try:
-        for bad in (shipped, "false", "None", " tbd ", "n/a", "TODO"):
-            base["provenance"] = {"generation_tool": bad,
-                                  "review_tool_independent": "An Independent Reviewer",
-                                  "review_tool_adversarial": "An Adversarial Reviewer"}
-            rt.hh._cache = base
-            try:
-                rendered = rt.resolve_token("GENERATION_TOOL")
-            except SystemExit:
-                continue
-            raise AssertionError(
-                f"provenance.generation_tool = {bad!r} rendered as {rendered!r} "
-                "instead of refusing")
-        # POSITIVE CONTROL: a real name still renders, so this is rejecting
-        # placeholders rather than refusing everything.
-        base["provenance"]["generation_tool"] = "Claude Code (Opus 5)"
-        rt.hh._cache = base
-        assert rt.resolve_token("GENERATION_TOOL") == "Claude Code (Opus 5)"
-    finally:
-        rt.hh._cache = real
-    return (f"the shipped placeholder {shipped!r} and quoted no-review words are refused, "
-            "while a real tool name renders")
-
-
-@case
-def case_an_unanswered_review_does_not_take_resolve_all_down():
-    """Issue #135, found by /review. resolve_all() is all-or-nothing, and null
-    review fields are the DOCUMENTED default -- household.example.yaml ships
-    them, CLAUDE.md section 11 recommends them, the README step says to leave
-    them. Refusing to render them is right; letting that refusal abort the bulk
-    resolve lost the household all 218 tokens over the one sentence it had
-    answered correctly.
-
-    That is the shape this file already records twice, and the fix for the
-    generate_report caller did not cover this one -- a patch, not a sweep.
-
-    The split this pins: NOT ANSWERED is skipped like a gap; a MISTAKE still
-    fails the whole resolve, because a placeholder or a boolean is something to
-    fix rather than a state to render around."""
-    _require_household()
-    real = rt.hh._cache
-    base = dict(rt.hh._load())
-    filled = {"generation_tool": "A Generator",
-              "review_tool_independent": "An Independent Reviewer",
-              "review_tool_adversarial": "An Adversarial Reviewer"}
-    try:
-        base["provenance"] = dict(filled)
-        rt.hh._cache = base
-        full = len(rt.resolve_all())
-        assert full > 100, f"resolve_all returned only {full} tokens with everything filled"
-
-        for label, prov in (
-            ("both review fields null",
-             {**filled, "review_tool_independent": None, "review_tool_adversarial": None}),
-            ("review keys omitted entirely", {"generation_tool": filled["generation_tool"]}),
-        ):
-            base["provenance"] = prov
-            rt.hh._cache = base
-            out = rt.resolve_all()
-            assert len(out) == full - 2, (
-                f"with {label}, resolve_all returned {len(out)} of {full} tokens -- an "
-                "unanswered provenance field must cost only its own token")
-            assert "REVIEW_TOOL_1" not in out and "REVIEW_TOOL_2" not in out, (
-                "an unanswered review field rendered a value instead of being skipped")
-
-        # POSITIVE CONTROL: a MISTAKE must still take the resolve down, or this
-        # case would pass against a version that simply swallowed everything.
-        for label, prov in (
-            ("the shipped placeholder", {**filled, "generation_tool": "REPLACE ME"}),
-            ("a boolean review name", {**filled, "review_tool_independent": False}),
-        ):
-            base["provenance"] = prov
-            rt.hh._cache = base
-            try:
-                rt.resolve_all()
-            except SystemExit:
-                continue
-            raise AssertionError(
-                f"resolve_all succeeded with {label}; a malformed provenance value must "
-                "fail the run, not be skipped like an unanswered one")
-    finally:
-        rt.hh._cache = real
-    return ("an unanswered review field costs only its own token, while a placeholder "
-            "or a malformed one still fails the whole resolve")
 
 
 @case
@@ -15230,7 +15532,7 @@ def _pre_129_seams(values):
         ("~{{BATTERY_COST}} (template line 366)",
          "<tr class=\"win\"><td>{{BATTERY_MODEL}}</td><td>~{{BATTERY_COST}}</td></tr>",
          {}, "BATTERY_COST", "doubled-sigil"),
-        # The suffix half of the same class, found by Codex's adversarial pass
+        # The suffix half of the same class, found by an adversarial pass
         # on #129: the token owns the unit and the template repeated it.
         ("{{SOILING_RATE_RANGE}}/month",
          "<p><!-- TODO: bracket the soiling rate honestly "
@@ -16182,14 +16484,14 @@ def case_the_lifetime_tables_cumulative_cell_is_not_an_echo():
     clear the floor, and a case that passed only because of the floor fails.
 
     The line number is pinned too. Three contextual comments in this file name
-    report-template.html:865 as this row. Keep those citations synchronized
+    report-template.html:891 as this row. Keep those citations synchronized
     when template edits move it."""
     text = rt.TEMPLATE.read_text()
     row = _seam_template_line("FIRST_YEAR_VALUE", text)
     lineno = text.splitlines().index(row) + 1
-    assert lineno == 865, (
+    assert lineno == 891, (
         f"the lifetime table's repeated-value row is report-template.html:{lineno}, "
-        "not 865. Update the three contextual comments that name that line -- "
+        "not 891. Update the three contextual comments that name that line -- "
         "the class 3 explanation, container-boundary policy, and allowlist "
         "limitation -- in the same edit, which is what this assertion exists to force")
     assert row.count("{{FIRST_YEAR_VALUE}}") == 2, (
@@ -17214,7 +17516,7 @@ def case_section_0_states_the_exclusion_rate_beside_the_floor():
     Both halves of the token's own value are asserted, and the section 0
     density cap with them: the exclusion rate goes in as its own short
     sentence rather than as more clauses on a lead that would then blow the
-    35-word / one-aside cap CLAUDE.md section 10 puts on the basic tier."""
+    35-word / one-aside cap REPORT-REQUIREMENTS.md section 10 puts on the basic tier."""
     _require_household()
     html = (rt.ROOT / "index.html").read_text()
     m = re.search(r"<li><b>Always-on baseload.*?</li>", html, re.S)
@@ -18116,6 +18418,2266 @@ def case_archived_cleaning_cadence_does_not_support_a_purchase_verdict():
     assert "future cleaning payback and the best interval remain undetermined" in text.lower(), text
     assert "covers the" not in text and "modeled schedule" not in text, text
     assert "production gain" in text, text
+
+
+# ---------------------------------------------------------------------------
+# ISSUE #321: limit and matched-basis tokens.
+#
+# Each fixture below is written by hand, with its expected rendering worked
+# out here rather than taken from report_tokens.py, so a formula that drifts
+# fails against arithmetic it did not produce.
+# ---------------------------------------------------------------------------
+@contextlib.contextmanager
+def _fixture_321(json_docs=None, csv_docs=None):
+    """Serve the named artifacts from fixtures and every other one from disk."""
+    real_json, real_csv = rt._json, rt._csv_rows
+
+    def fake_json(name):
+        return json_docs[name] if json_docs and name in json_docs else real_json(name)
+
+    def fake_csv(name):
+        return csv_docs[name] if csv_docs and name in csv_docs else real_csv(name)
+
+    rt._json, rt._csv_rows = fake_json, fake_csv
+    try:
+        yield
+    finally:
+        rt._json, rt._csv_rows = real_json, real_csv
+
+
+def _refuses_321(token):
+    try:
+        rt.resolve_token(token)
+    except SystemExit as e:
+        assert token in str(e), f"{token}'s refusal does not name it: {e}"
+        return True
+    return False
+
+
+def _plan_rows_321(sdge_totals):
+    return [{"plan": plan, "provider": "SDGE", "total": str(total)}
+            for plan, total in sdge_totals.items()]
+
+
+@case
+def case_plan_tool_gap_range_matches_hand_arithmetic_and_refuses_a_false_sentence():
+    # Tool totals x 1.02, 1.03, 1.04, 1.05, in the tool's own order.
+    rows = _plan_rows_321({"EV-TOU-5": 4610.043, "EV-TOU-2": 5628.8676,
+                           "TOU-DR1": 6628.7312, "TOU-DR2": 6952.512})
+    with _fixture_321(csv_docs={"plan_results.csv": rows}):
+        got = rt.resolve_token("PLAN_TOOL_GAP_RANGE")
+    assert got == "2.0% to 5.0% above the tool totals on the four overlapping plans", got
+    # A modeled total below the tool's makes "above" false.
+    below = _plan_rows_321({"EV-TOU-5": 4500.00, "EV-TOU-2": 5628.87,
+                            "TOU-DR1": 6628.73, "TOU-DR2": 6952.51})
+    with _fixture_321(csv_docs={"plan_results.csv": below}):
+        assert _refuses_321("PLAN_TOOL_GAP_RANGE"), "a model below the tool still rendered"
+    # A different order makes "the same ranking" false.
+    swapped = _plan_rows_321({"EV-TOU-5": 5700.00, "EV-TOU-2": 5628.87,
+                              "TOU-DR1": 6628.73, "TOU-DR2": 6952.51})
+    with _fixture_321(csv_docs={"plan_results.csv": swapped}):
+        assert _refuses_321("PLAN_TOOL_GAP_RANGE"), "a different ranking still rendered"
+    # A plan the tool priced and the model did not.
+    with _fixture_321(csv_docs={"plan_results.csv": rows[:3]}):
+        assert _refuses_321("PLAN_TOOL_GAP_RANGE"), "a missing plan still rendered"
+    # The committed artifact: 4575.58/4519.65 = 1.01237, 6720.42/6621.44 = 1.01495.
+    live = rt.resolve_token("PLAN_TOOL_GAP_RANGE")
+    assert live == "1.2% to 1.5% above the tool totals on the four overlapping plans", live
+    return "PLAN_TOOL_GAP_RANGE matches hand arithmetic and refuses three false sentences"
+
+
+@case
+def case_utility_tool_table_equals_the_research_capture():
+    """The constant table has one source, the capture note. Read its
+    'SDG&E tool' column and hold the table to it, both directions."""
+    note = (rt.ROOT / rt.UTILITY_TOOL_CAPTURE).read_text()
+    section = note[note.index("## Comparison with this analysis"):]
+    captured = {}
+    for line in section.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 2 and re.fullmatch(r"\$[\d,]+\.\d\d", cells[1]):
+            captured[cells[0]] = float(cells[1].lstrip("$").replace(",", ""))
+    assert captured == rt.UTILITY_TOOL_BUNDLED_USD, (
+        f"{rt.UTILITY_TOOL_CAPTURE} records {captured}, and report_tokens.py holds "
+        f"{rt.UTILITY_TOOL_BUNDLED_USD}")
+    return f"all {len(captured)} tool totals equal the capture note's own column"
+
+
+_AMPACITY_321 = "busbar_120_percent_ampacity_leg"
+_POSITION_321 = "busbar_120_percent_position_leg"
+_SUM_RULE_321 = "sum_of_breakers_rule"
+
+
+def _package_fixture_321(failed=(_SUM_RULE_321, _AMPACITY_321), undecided=(_POSITION_321,),
+                         status="fail", quote=False, **site_changes):
+    """A site record written by hand. `status` is stated, never computed
+    here, so a fixture can also hold a record that contradicts itself."""
+    doc = copy.deepcopy(rt._json("package_results.json"))
+    determined = status == "pass" and quote
+    doc["site_constraints"] = {
+        "interconnection_verdict": "fixture verdict text, which no token reads",
+        "backfeed_breaker_a": 40.0,
+        "busbar_backfeed_shortfall_a": 15.0,
+        "panel_tests_failed": list(failed),
+        "panel_tests_not_determined": list(undecided),
+        "alternative_connections": ["a", "b", "c"],
+        "alternative_connections_priced": False,
+        "connection_cost_usd": None,
+        "load_side_connection_status": status,
+        "connection_quote_present": quote,
+        "installed_payback_determined": determined,
+        "installed_payback_status": "determined" if determined else "not_determined",
+    }
+    doc["site_constraints"].update(site_changes)
+    return doc
+
+
+def _site_tokens_321(**fixture):
+    with _fixture_321(json_docs={"package_results.json": _package_fixture_321(**fixture)}):
+        return (rt.resolve_token("BATTERY_SITE_LIMIT"),
+                rt.resolve_token("BATTERY_SITE_LIMIT_DETAIL"))
+
+
+_NO_QUOTE_321 = "Installed payback is not determined until a supported connection has a quote."
+
+
+@case
+def case_site_limit_tokens_render_every_panel_status_the_generator_can_write():
+    """One hand-written record per branch: the panel fails, is undetermined,
+    passes without a quote, and passes with one. The household record is the
+    first; the other three belong to households this repository has not
+    seen, and each must still get a true sentence instead of a refusal."""
+    # 1. Both busbar tests fail-or-undetermined as on the committed page.
+    short, detail = _site_tokens_321()
+    assert short == ("The modeled load-side connection fails this panel as it stands. "
+                     + _NO_QUOTE_321), short
+    assert detail == ("The 40 A battery breaker is 15 A over the 120% busbar allowance of this "
+                      "panel, and the sum-of-breakers test also fails. The breaker-position "
+                      "test is not determined. The record lists three alternative connections "
+                      "and prices none."), detail
+    # 2. Ampacity passes, position fails: still a failed connection, and the
+    #    detail must not print an allowance overrun that did not happen.
+    short, detail = _site_tokens_321(failed=(_POSITION_321,), undecided=(),
+                                     busbar_backfeed_shortfall_a=0.0)
+    assert short.startswith("The modeled load-side connection fails this panel"), short
+    assert detail == ("The 40 A battery breaker is within the 120% busbar allowance of this "
+                      "panel, and the sum-of-breakers test also passes. The breaker-position "
+                      "test fails. The record lists three alternative connections and prices "
+                      "none."), detail
+    # 3. Not determined: ampacity passes, position unknown.
+    short, detail = _site_tokens_321(failed=(_SUM_RULE_321,), undecided=(_POSITION_321,),
+                                     status="not_determined", busbar_backfeed_shortfall_a=-5.0,
+                                     alternative_connections=["a"])
+    assert short == ("Whether the modeled load-side connection fits this panel is not "
+                     "determined. " + _NO_QUOTE_321), short
+    assert detail == ("The 40 A battery breaker is within the 120% busbar allowance of this "
+                      "panel, and the sum-of-breakers test fails. The breaker-position test is "
+                      "not determined. The record lists one alternative connection and prices "
+                      "none."), detail
+    # 3b. Every test undetermined.
+    short, detail = _site_tokens_321(failed=(), status="not_determined",
+                                     undecided=(_AMPACITY_321, _POSITION_321, _SUM_RULE_321),
+                                     busbar_backfeed_shortfall_a=None, alternative_connections=[])
+    assert short.startswith("Whether the modeled load-side connection fits"), short
+    assert detail == ("Whether the 40 A battery breaker fits the 120% busbar allowance of this "
+                      "panel is not determined, and the sum-of-breakers test is also not "
+                      "determined. The breaker-position test is not determined. The record "
+                      "lists no alternative connection."), detail
+    # 4. The panel passes and no quote exists: the payback stays undetermined.
+    short, detail = _site_tokens_321(failed=(), undecided=(), status="pass",
+                                     busbar_backfeed_shortfall_a=0.0)
+    assert short == ("The modeled load-side connection passes both busbar tests for this panel. "
+                     "Installed payback is not determined until that connection has a quote."), short
+    assert "not determined" in short and "fails" not in short
+    assert detail.startswith("The 40 A battery breaker is within the 120% busbar allowance of "
+                             "this panel, and the sum-of-breakers test also passes. The "
+                             "breaker-position test passes."), detail
+    # 5. The panel passes and a quote is on record.
+    short, _detail = _site_tokens_321(failed=(), undecided=(), status="pass", quote=True)
+    assert short == ("The modeled load-side connection passes both busbar tests for this panel, "
+                     "and the record holds a quote for that connection."), short
+    assert "not determined" not in short
+    return "both site tokens render fail, not determined, pass without a quote and pass with one"
+
+
+@case
+def case_site_limit_tokens_refuse_a_record_that_contradicts_itself_or_is_missing():
+    refused = []
+    for token, fixture in (
+            # status disagrees with the two busbar legs
+            ("BATTERY_SITE_LIMIT", {"status": "pass"}),
+            ("BATTERY_SITE_LIMIT", {"failed": (), "undecided": (), "status": "fail"}),
+            ("BATTERY_SITE_LIMIT", {"status": "maybe"}),
+            # determined without a quote, and a quote with a failed panel called determined
+            ("BATTERY_SITE_LIMIT", {"failed": (), "undecided": (), "status": "pass",
+                                    "installed_payback_determined": True,
+                                    "installed_payback_status": "determined"}),
+            ("BATTERY_SITE_LIMIT", {"quote": True, "installed_payback_determined": True,
+                                    "installed_payback_status": "determined"}),
+            ("BATTERY_SITE_LIMIT", {"connection_quote_present": None}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"failed": ("a_test_nobody_defined",)}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"failed": (_AMPACITY_321,),
+                                           "undecided": (_AMPACITY_321,)}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"alternative_connections_priced": True}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"connection_cost_usd": 2500.0}),
+            # a failed allowance with no positive overrun
+            ("BATTERY_SITE_LIMIT_DETAIL", {"busbar_backfeed_shortfall_a": 0.0}),
+            ("BATTERY_SITE_LIMIT_DETAIL", {"backfeed_breaker_a": None})):
+        with _fixture_321(json_docs={"package_results.json": _package_fixture_321(**fixture)}):
+            assert _refuses_321(token), f"{token} rendered over {fixture}"
+        refused.append(fixture)
+    # A record from before the status field existed, and no record at all.
+    old = _package_fixture_321()
+    del old["site_constraints"]["load_side_connection_status"]
+    absent = copy.deepcopy(rt._json("package_results.json"))
+    absent.pop("site_constraints", None)
+    for doc in (old, absent):
+        with _fixture_321(json_docs={"package_results.json": doc}):
+            assert _refuses_321("BATTERY_SITE_LIMIT"), "rendered with a missing site record"
+            assert _refuses_321("BATTERY_SITE_LIMIT_DETAIL")
+    return f"the site tokens refuse {len(refused) + 2} contradictory or missing records"
+
+
+@case
+def case_evening_only_basis_names_its_load_and_refuses_a_changed_basis():
+    def doc(**changes):
+        d = copy.deepcopy(rt._json("package_results.json"))
+        mid = d["packages"]["MID"]
+        mid.update({"battery_alone_payback_yr": 7.0, "battery_alone_payback_post_fix_yr": 7.4,
+                    "battery_alone_payback_evening_only_yr": 9.25,
+                    "payback_load_basis": {
+                        "battery_alone_payback_yr": "baseline_load_before_free_fix",
+                        "battery_alone_payback_post_fix_yr": "load_after_free_fix",
+                        "battery_alone_payback_evening_only_yr": "baseline_load_before_free_fix"},
+                    "dispatch_policy_comparison": {
+                        "evening_only_payback_after_free_fix_yr": None,
+                        "evening_only_payback_after_free_fix_status": "not_determined"}})
+        for path, value in changes.items():
+            node = mid
+            *parents, leaf = path.split(".")
+            for key in parents:
+                node = node[key]
+            node[leaf] = value
+        return d
+    with _fixture_321(json_docs={"package_results.json": doc()}):
+        got = rt.resolve_token("BATTERY_EVENING_ONLY_BASIS")
+    # 9.25 prints to one decimal as 9.2 (binary 9.25 rounds half to even).
+    assert got == ("Evening-only dispatch takes about 9.2 years on the load before the free "
+                   "change, so it compares with 7.0 years, not 7.4. Its payback after the free "
+                   "change is not determined."), got
+    for change in (
+            {"payback_load_basis.battery_alone_payback_evening_only_yr": "load_after_free_fix"},
+            {"dispatch_policy_comparison.evening_only_payback_after_free_fix_yr": 10.1},
+            {"dispatch_policy_comparison.evening_only_payback_after_free_fix_status": "determined"}):
+        with _fixture_321(json_docs={"package_results.json": doc(**change)}):
+            assert _refuses_321("BATTERY_EVENING_ONLY_BASIS"), f"rendered over {change}"
+    return "BATTERY_EVENING_ONLY_BASIS renders the fixture and refuses three changed bases"
+
+
+_MB_321 = "matched_june2026_basis"
+
+
+_ORDER_MISSING_321 = [
+    "the installation dates of the two appliances (the length and season of the interval "
+    "between them)",
+    "a discount rate for that interval",
+    "the decision objective (for example least cost outstanding, or most saving while "
+    "only one step is done)",
+]
+_MISSING_WORDS_321 = "the installation dates, a discount rate and the decision objective"
+_INSTALL_321 = {"water_heater": 4000, "furnace": 5000}
+
+
+def _sequenced_321(alone, joint, final_years, alone_years):
+    """One price basis's sequenced_step_paybacks, in the shape
+    all_electric_endgame.py writes: both sequences under by_order, neither
+    chosen. `alone` is each appliance's standalone saving, `joint` the joint
+    saving; a final step's incremental saving is the joint saving less the
+    other appliance's standalone saving. `final_years` and `alone_years` are
+    the paybacks, worked by hand beside each call and typed in."""
+    def step(years):
+        return "payback" if years is not None else "no_payback"
+    by_order = {}
+    for first, last in (("water_heater", "furnace"), ("furnace", "water_heater")):
+        incremental = round(joint - alone[first], 2)
+        by_order[f"{first}_then_{last}"] = {
+            "sequence": [first, last], "sequence_kind": "illustrative",
+            "first_step": {"step": first, "savings_basis": "standalone",
+                           "annual_net_savings_usd": alone[first]},
+            "final_step": {"step": last, "savings_basis": "incremental",
+                           "install_usd": _INSTALL_321[last],
+                           "annual_incremental_net_savings_usd": incremental,
+                           "payback_years": final_years[last], "status": step(final_years[last]),
+                           "standalone_annual_net_savings_usd": alone[last],
+                           "standalone_payback_years": alone_years[last],
+                           "standalone_status": step(alone_years[last])},
+            "joint_annual_net_savings_usd": joint,
+            "step_savings_add_back_to_joint": True}
+    return {"sequence_kind": "illustrative", "installation_order": "not_determined",
+            "installation_order_missing_inputs": list(_ORDER_MISSING_321),
+            "same_joint_saving_and_combined_install_in_both_sequences": True,
+            "by_order": by_order}
+
+
+def _matched_docs_321():
+    """Hand-written furnace and joint artifacts on an available matched basis.
+    Each published-basis figure is 9999 so a token that reads the wrong key
+    prints it.
+
+    THE TWO BASES HOLD DIFFERENT FIGURES FOR EVERY STEP, on purpose, and on
+    the matched basis one final step has no payback. A token that takes a
+    device or a sequence from one basis and a figure from the other prints a
+    sentence neither block holds."""
+    basis = {"status": "available", "single_rate_vintage": True,
+             "gas_statement_selection": {"electricity_rate_effective_date": "2031-03-15"}}
+    hp = {"applicable": True,
+          "price_basis": {_MB_321: dict(basis)},
+          "gas_savings_annual_usd": 9999.0,
+          "gas_savings_annual_usd_matched_june2026_basis": 1234.5,
+          # Every published saving is +9999.00: positive, so a matched saving
+          # changes sign exactly when it is at or below zero (COP 2.8 only).
+          "payback": {"central_3.5": {"annual_net_savings_usd": 9999.0,
+                                      "standalone": {"payback_years": 9999.0}},
+                      "high_4.2": {"annual_net_savings_usd": 9999.0},
+                      "low_2.8": {"annual_net_savings_usd": 9999.0}},
+          "payback_matched_june2026_basis": {
+              "central_3.5": {"annual_net_savings_usd": 10.0,
+                              "published_basis_annual_net_savings_usd": 9999.0,
+                              "net_savings_sign_changes_vs_published_basis": False,
+                              "standalone": {"payback_years": 300.04},
+                              "marginal_over_ac_replacement": {"payback_years": 80.06}},
+              "high_4.2": {"annual_net_savings_usd": 1050.5,
+                           "published_basis_annual_net_savings_usd": 9999.0,
+                           "net_savings_sign_changes_vs_published_basis": False},
+              "low_2.8": {"annual_net_savings_usd": -0.5,
+                          "published_basis_annual_net_savings_usd": 9999.0,
+                          "net_savings_sign_changes_vs_published_basis": True}}}
+    eg = {"applicable": True,
+          "price_basis": {_MB_321: dict(basis)},
+          # Published. Alone: water heater 80.00, furnace 30.00. Joint 100.00.
+          # The water heater costs 4,000 and the furnace 5,000.
+          #   furnace after the water heater  100.00 - 80.00 = 20.00   5,000 / 20.00 = 250.0 yr
+          #   furnace alone                                            5,000 / 30.00 = 166.67 yr
+          #   water heater after the furnace  100.00 - 30.00 = 70.00   4,000 / 70.00 = 57.14 yr
+          #   water heater alone                                       4,000 / 80.00 = 50.0 yr
+          "sequencing_and_paybacks": {"sequenced_step_paybacks": _sequenced_321(
+              {"water_heater": 80.0, "furnace": 30.0}, 100.0,
+              final_years={"furnace": 250.0, "water_heater": 57.1},
+              alone_years={"furnace": 166.7, "water_heater": 50.0})},
+          # Matched. Alone: water heater 80.00, furnace 10.00. Joint 77.70.
+          #   furnace after the water heater  77.70 - 80.00 = -2.30    no payback
+          #   furnace alone                                            5,000 / 10.00 = 500.0 yr
+          #   water heater after the furnace  77.70 - 10.00 = 67.70    4,000 / 67.70 = 59.08 yr
+          #   water heater alone                                       4,000 / 80.00 = 50.0 yr
+          _MB_321: {
+              "status": "available",
+              "complete_transition_payback": {"combined_annual_net_savings_usd": 77.7,
+                                              "payback_years": 241.07,
+                                              "naive_summed_annual_net_savings_usd": 90.0},
+              "tier_interaction_overstatement_usd": 12.3,
+              "water_heater": {"annual_net_savings_usd": 80.0},
+              "furnace_central_cop_3_5": {"annual_net_savings_usd": 10.0},
+              "sequenced_step_paybacks": _sequenced_321(
+                  {"water_heater": 80.0, "furnace": 10.0}, 77.7,
+                  final_years={"furnace": None, "water_heater": 59.1},
+                  alone_years={"furnace": 500.0, "water_heater": 50.0})}}
+    return hp, eg
+
+
+_MATCHED_TOKENS_321 = {
+    "HP_MATCHED_GAS_SAVINGS": "$1,234.50/yr",
+    "HP_MATCHED_NET_SAVINGS": ("+$10.00/yr at COP 3.5, +$1,050.50/yr at COP 4.2, "
+                               "and −$0.50/yr at COP 2.8"),
+    "HP_MATCHED_SIGN_CHANGE": "The COP 2.8 case changes sign.",
+    "HP_MATCHED_PAYBACK_STANDALONE": "300.0 years",
+    "HP_MATCHED_PAYBACK_OVER_AC": "80.1 years",
+    "ENDGAME_MATCHED_SAVINGS": "$77.70/yr",
+    "ENDGAME_MATCHED_PAYBACK": "241.1 years",
+    "ENDGAME_MATCHED_NAIVE_SUM": "$90.00/yr",
+    "ENDGAME_MATCHED_TIER_OVERLAP": "$12.30/yr",
+    "ENDGAME_MATCHED_WH_NET": "$80.00",
+    "ENDGAME_MATCHED_FURNACE_NET": "$10.00",
+    # The matched basis: its own four figures, and one final step with no payback.
+    "ENDGAME_MATCHED_FINAL_STEP_STATEMENT": (
+        "On the matched March 2031 basis, the installation order is not determined, because "
+        f"the record lacks {_MISSING_WORDS_321}. Two illustrative sequences price each "
+        "appliance as the final step. If the furnace follows the water heater, its "
+        "incremental saving is −$2.30/yr, so it has no final-step payback; as the only "
+        "conversion, its standalone payback is 500.0 years. If the water heater follows the "
+        "furnace, its incremental saving is $67.70/yr, for a final-step payback of 59.1 "
+        "years; as the only conversion, its standalone payback is 50.0 years."),
+}
+_FINAL_STEP_TOKENS_321 = {
+    "ENDGAME_FINAL_STEP_STATEMENT": (
+        "With gas at each statement's own rates, the installation order is not determined, "
+        f"because the record lacks {_MISSING_WORDS_321}. Two illustrative sequences price "
+        "each appliance as the final step. If the furnace follows the water heater, its "
+        "incremental saving is $20.00/yr, for a final-step payback of 250.0 years; as the "
+        "only conversion, its standalone payback is 166.7 years. If the water heater follows "
+        "the furnace, its incremental saving is $70.00/yr, for a final-step payback of 57.1 "
+        "years; as the only conversion, its standalone payback is 50.0 years."),
+}
+_HP_321, _EG_321 = "heat_pump_conversion.json", "all_electric_endgame.json"
+
+
+def _resolve_321(names, hp, eg):
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        return {name: rt.resolve_token(name) for name in names}
+
+
+@case
+def case_matched_basis_electrification_tokens_read_the_matched_keys_only():
+    hp, eg = _matched_docs_321()
+    expected = {**_MATCHED_TOKENS_321, **_FINAL_STEP_TOKENS_321}
+    got = _resolve_321(expected, hp, eg)
+    assert got == expected, {k: (got[k], expected[k]) for k in expected if got[k] != expected[k]}
+    # Not labeled one vintage, or carrying no status at all: every matched
+    # token refuses, because neither record is one the three states describe.
+    for change in ({"single_rate_vintage": False}, {"status": None}, {"status": "partial"}):
+        mixed_hp, mixed_eg = _matched_docs_321()
+        mixed_hp["price_basis"][_MB_321].update(change)
+        mixed_eg["price_basis"][_MB_321].update(change)
+        with _fixture_321(json_docs={_HP_321: mixed_hp, _EG_321: mixed_eg}):
+            for name in _MATCHED_TOKENS_321:
+                assert _refuses_321(name), f"{name} rendered over a matched basis with {change}"
+    # The joint artifact's label says available and its block does not.
+    hp, eg = _matched_docs_321()
+    eg[_MB_321]["status"] = "unavailable"
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("ENDGAME_MATCHED_SAVINGS"), "rendered over two disagreeing statuses"
+    return f"{len(expected)} matched-basis and final-step tokens render the hand fixture"
+
+
+@case
+def case_each_sequence_statement_reads_one_price_basis_and_shows_both_sequences():
+    """Issue #321, review 3 finding 7 and review 4 finding 2. Each statement
+    carries its own basis's figures for BOTH sequences, names no installation
+    order, and takes nothing from the other basis."""
+    hp, eg = _matched_docs_321()
+    got = _resolve_321(["ENDGAME_FINAL_STEP_STATEMENT",
+                        "ENDGAME_MATCHED_FINAL_STEP_STATEMENT"], hp, eg)
+    published, matched = (got["ENDGAME_FINAL_STEP_STATEMENT"],
+                          got["ENDGAME_MATCHED_FINAL_STEP_STATEMENT"])
+    assert published == _FINAL_STEP_TOKENS_321["ENDGAME_FINAL_STEP_STATEMENT"], published
+    assert matched == _MATCHED_TOKENS_321["ENDGAME_MATCHED_FINAL_STEP_STATEMENT"], matched
+    for foreign in ("250.0", "166.7", "57.1", "$20.00", "$70.00"):
+        assert foreign not in matched, f"the matched sentence carries a published figure: {foreign}"
+    for foreign in ("500.0", "59.1", "$2.30", "$67.70"):
+        assert foreign not in published, f"the published sentence carries a matched figure: {foreign}"
+    for text in (published, matched):
+        # Symmetric: each appliance is the final step of one sequence.
+        assert text.count("If the furnace follows the water heater") == 1, text
+        assert text.count("If the water heater follows the furnace") == 1, text
+        for claim in ("supports", "lists the", "goes first", "recommended", "preferred order is"):
+            assert claim not in text, f"an installation order is asserted: {claim!r}"
+    # No token renders a device name or one of the figures alone.
+    for retired in ("ENDGAME_FINAL_STEP_NAME", "ENDGAME_FINAL_STEP_SAVINGS",
+                    "ENDGAME_FINAL_STEP_PAYBACK", "ENDGAME_MATCHED_FINAL_STEP_SAVINGS",
+                    "ENDGAME_MATCHED_FINAL_STEP_PAYBACK"):
+        assert retired not in rt.TOKENS, f"{retired} can be joined to another basis's device"
+    template = rt.TEMPLATE.read_text()
+    assert ("<p>{{ENDGAME_FINAL_STEP_STATEMENT}}</p>\n"
+            "<p>{{ENDGAME_MATCHED_FINAL_STEP_STATEMENT}}</p>") in template, (
+        "the template no longer renders the two statements as adjacent paragraphs")
+    refused = 0
+
+    def refuses(token, mutate):
+        hp, eg = _matched_docs_321()
+        block = (eg["sequencing_and_paybacks"] if token == "ENDGAME_FINAL_STEP_STATEMENT"
+                 else eg[_MB_321])
+        mutate(block["sequenced_step_paybacks"])
+        with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+            return _refuses_321(token)
+
+    wh_first = "water_heater_then_furnace"
+    for token in ("ENDGAME_FINAL_STEP_STATEMENT", "ENDGAME_MATCHED_FINAL_STEP_STATEMENT"):
+        for why, mutate in {
+                # THE REVERSED ORDER ARRAY (review 4 finding 11): the sequence
+                # names furnace first while its own steps say water heater first.
+                "a reversed sequence array":
+                    lambda s: s["by_order"][wh_first].update(
+                        sequence=["furnace", "water_heater"]),
+                "a final step that names the first step's appliance":
+                    lambda s: s["by_order"][wh_first]["final_step"].update(step="water_heater"),
+                "an installation order the record does not hold":
+                    lambda s: s.update(installation_order=["water_heater", "furnace"]),
+                "an order with no missing input": lambda s: s.update(
+                    installation_order_missing_inputs=[]),
+                "a sequence called chosen": lambda s: s.update(sequence_kind="chosen"),
+                "one sequence removed": lambda s: s["by_order"].pop(wh_first),
+                "two joint savings": lambda s: s["by_order"][wh_first].update(
+                    joint_annual_net_savings_usd=101.0)}.items():
+            assert refuses(token, mutate), f"{token} rendered over {why}"
+            refused += 1
+    # Missing inputs this module has no words for are counted, not paraphrased.
+    hp, eg = _matched_docs_321()
+    eg["sequencing_and_paybacks"]["sequenced_step_paybacks"][
+        "installation_order_missing_inputs"] = ["a fourth input"]
+    assert "because the record lacks inputs the record lists as missing." in _resolve_321(
+        ["ENDGAME_FINAL_STEP_STATEMENT"], hp, eg)["ENDGAME_FINAL_STEP_STATEMENT"]
+    return ("each statement shows both sequences from its own basis and names no order; "
+            f"{refused} records that contradict their own operands are refused")
+
+
+@case
+def case_matched_basis_tokens_render_unavailable_and_not_applicable_instead_of_raising():
+    """A gas household with no statement covering the rate date, and a
+    household with no gas, each get a report. The fixtures are the shapes
+    heat_pump_conversion.py and all_electric_endgame.py write for them."""
+    why = "no gas statement covers the electricity rate date"
+    hp, eg = _matched_docs_321()
+    for doc in (hp, eg):
+        doc["price_basis"][_MB_321] = {"status": "unavailable", "reason": why, "keys": []}
+    del hp["gas_savings_annual_usd_matched_june2026_basis"]
+    del hp["payback_matched_june2026_basis"]
+    eg[_MB_321] = {"status": "unavailable", "reason": why}
+    got = _resolve_321(_MATCHED_TOKENS_321, hp, eg)
+    unavailable = f"not determined on the matched basis — {why}"
+    statement = got.pop("ENDGAME_MATCHED_FINAL_STEP_STATEMENT")
+    assert statement == f"The matched-basis final step is not determined — {why}.", statement
+    assert set(got.values()) == {unavailable}, got
+    # The published final-step sentence does not depend on the matched basis.
+    assert _resolve_321(_FINAL_STEP_TOKENS_321, hp, eg) == _FINAL_STEP_TOKENS_321
+    # No gas service: the stub both generators write.
+    reason = "household.has_gas is false"
+    stub = {"applicable": False, "reason": reason,
+            "price_basis": {_MB_321: {"status": "not_applicable", "reason": reason, "keys": []}}}
+    eg_stub = dict(stub, matched_june2026_basis={"status": "not_applicable", "reason": reason})
+    names = {**_MATCHED_TOKENS_321, **_FINAL_STEP_TOKENS_321}
+    got = _resolve_321(names, stub, eg_stub)
+    na = f"not applicable to this household — {reason}"
+    assert got.pop("ENDGAME_FINAL_STEP_STATEMENT") == (
+        f"The final conversion step is {na}."), got
+    assert got.pop("ENDGAME_MATCHED_FINAL_STEP_STATEMENT") == (
+        f"The matched-basis final step is {na}."), got
+    assert set(got.values()) == {na}, got
+    return (f"{len(names)} tokens render 'not applicable' for a no-gas household, and "
+            f"{len(_MATCHED_TOKENS_321)} render 'not determined' on an unavailable basis")
+
+
+@case
+def case_a_matched_status_that_contradicts_the_household_or_the_results_is_refused():
+    """Issue #321, review 3 finding 8. The matched state is read from three
+    records: whether the household has gas, the price-basis status, and
+    whether the matched result fields exist. One corrupt field must not turn
+    a gas household's real result into "not applicable to this household"."""
+    refused = 0
+
+    def all_refuse(hp, eg, why, names=_MATCHED_TOKENS_321):
+        with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+            for name in names:
+                try:
+                    rendered = rt.resolve_token(name)
+                except SystemExit:
+                    continue
+                raise AssertionError(f"{name} rendered {rendered!r} over a record where {why}")
+        return len(names)
+
+    # THE REVIEW'S PROBE: only the nested status changed, on a gas household
+    # whose matched results are all present.
+    hp, eg = _matched_docs_321()
+    hp["price_basis"][_MB_321]["status"] = "not_applicable"
+    eg["price_basis"][_MB_321]["status"] = "not_applicable"
+    refused += all_refuse(hp, eg, "a gas household's nested status says not_applicable")
+    # The same nested status with the joint block agreeing with it: the
+    # household marker still says the domain applies.
+    hp, eg = _matched_docs_321()
+    eg["price_basis"][_MB_321]["status"] = "not_applicable"
+    eg[_MB_321] = {"status": "not_applicable", "reason": "x"}
+    joint = [n for n in _MATCHED_TOKENS_321 if n.startswith("ENDGAME")]
+    refused += all_refuse(hp, eg, "applicable is true and the matched basis is not_applicable",
+                          joint)
+    # A no-gas stub that still carries an available matched basis.
+    hp, eg = _matched_docs_321()
+    hp["applicable"] = eg["applicable"] = False
+    hp["reason"] = eg["reason"] = "household.has_gas is false"
+    refused += all_refuse(hp, eg, "applicable is false and matched results are present")
+    # Status available with the furnace's result fields gone.
+    hp, eg = _matched_docs_321()
+    del hp["payback_matched_june2026_basis"]
+    del hp["gas_savings_annual_usd_matched_june2026_basis"]
+    furnace = [n for n in _MATCHED_TOKENS_321 if n.startswith("HP_")]
+    refused += all_refuse(hp, eg, "the status is available and the results are absent", furnace)
+    # One of the two furnace result fields gone.
+    hp, eg = _matched_docs_321()
+    del hp["gas_savings_annual_usd_matched_june2026_basis"]
+    refused += all_refuse(hp, eg, "one of two matched result fields is absent", furnace)
+    # Status unavailable with results still present.
+    hp, eg = _matched_docs_321()
+    hp["price_basis"][_MB_321] = {"status": "unavailable", "reason": "x", "keys": []}
+    refused += all_refuse(hp, eg, "the status is unavailable and results are present", furnace)
+    return f"{refused} token renderings over six contradictory records are all refused"
+
+
+@case
+def case_no_payback_needs_an_explicit_null_beside_a_saving_that_is_not_positive():
+    """Issue #321, review 3 finding 8. "No payback" is a claim that the saving
+    is not positive. Four records, by hand:
+
+      payback_years   saving    answer
+      null            -0.50     no payback
+      null            +10.00    refused: a null beside a positive saving
+      (field absent)  +10.00    refused: a missing field is not a result
+      (field absent)  -0.50     refused: a missing field is not a result
+      300.04          -0.50     refused: a payback needs a positive saving"""
+    no_payback = "no payback (no positive annual saving)"
+    tokens = {"standalone": "HP_MATCHED_PAYBACK_STANDALONE",
+              "marginal_over_ac_replacement": "HP_MATCHED_PAYBACK_OVER_AC"}
+
+    def central(saving, **nodes):
+        hp, eg = _matched_docs_321()
+        case = hp["payback_matched_june2026_basis"]["central_3.5"]
+        case["annual_net_savings_usd"] = saving
+        for key, node in nodes.items():
+            case[key] = node
+        return hp, eg
+
+    # Explicit null, saving not positive: the one record that renders it.
+    for saving in (-0.5, 0.0):
+        hp, eg = central(saving, standalone={"payback_years": None, "note": "no saving"},
+                         marginal_over_ac_replacement={"payback_years": None})
+        got = _resolve_321(tokens.values(), hp, eg)
+        assert set(got.values()) == {no_payback}, (saving, got)
+    refused = 0
+    for saving, node, why in ((10.0, {"payback_years": None}, "a null beside a positive saving"),
+                              (10.0, {"note": "field removed"}, "an absent field, positive saving"),
+                              (-0.5, {"note": "field removed"}, "an absent field, negative saving"),
+                              (-0.5, {"payback_years": 300.04}, "a payback with a negative saving"),
+                              (0.0, {"payback_years": 300.04}, "a payback with a zero saving")):
+        for key, token in tokens.items():
+            hp, eg = central(saving, **{key: dict(node)})
+            with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+                assert _refuses_321(token), f"{token} rendered over {why}"
+            refused += 1
+    # The joint payback reads its saving from its own record.
+    hp, eg = _matched_docs_321()
+    joint = eg[_MB_321]["complete_transition_payback"]
+    joint["payback_years"] = None
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("ENDGAME_MATCHED_PAYBACK"), "a null joint payback beside +77.70"
+    joint["combined_annual_net_savings_usd"] = -3.0
+    assert _resolve_321(["ENDGAME_MATCHED_PAYBACK"], hp, eg) == {
+        "ENDGAME_MATCHED_PAYBACK": no_payback}
+    del joint["payback_years"]
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("ENDGAME_MATCHED_PAYBACK"), "an absent joint payback"
+    refused += 2
+    # THE SAME READER SERVES THE PUBLISHED TOKENS. On the committed artifact,
+    # remove one payback_years: the token must refuse, never print "never
+    # repays" beside the positive saving the artifact still records.
+    live = copy.deepcopy(rt._json(_HP_321))
+    if live.get("applicable") is not False:
+        central_key = [k for k in live["payback"] if k.startswith("central")][0]
+        assert live["payback"][central_key]["annual_net_savings_usd"] > 0
+        for basis, token in (("standalone", "HEAT_PUMP_PAYBACK"),
+                             ("marginal_over_ac_replacement", "HEAT_PUMP_MARGINAL_PAYBACK")):
+            doc = copy.deepcopy(live)
+            del doc["payback"][central_key][basis]["payback_years"]
+            with _fixture_321(json_docs={_HP_321: doc}):
+                assert _refuses_321(token), f"{token} rendered with payback_years removed"
+            doc = copy.deepcopy(live)
+            doc["payback"][central_key][basis]["payback_years"] = None
+            with _fixture_321(json_docs={_HP_321: doc}):
+                assert _refuses_321(token), f"{token} rendered a null beside a positive saving"
+            refused += 2
+    return (f"no payback renders from an explicit null beside a saving at or below zero; "
+            f"{refused} absent, null-with-saving and payback-without-saving records are refused")
+
+
+def _set_sign_change_321(hp, key, flips):
+    """Make one COP's record a case that changes sign, or one that does not,
+    in its operands as well as its flag: the published saving takes the
+    opposite sign of the matched saving, or the same one."""
+    case = hp["payback_matched_june2026_basis"][key]
+    matched_positive = case["annual_net_savings_usd"] > 0
+    published = 40.0 if matched_positive != flips else -40.0
+    case["published_basis_annual_net_savings_usd"] = published
+    case["net_savings_sign_changes_vs_published_basis"] = flips
+    hp["payback"].setdefault(key, {})["annual_net_savings_usd"] = published
+
+
+@case
+def case_matched_sign_change_renders_no_one_and_several_reversals():
+    """The matched savings are +10.00, +1,050.50 and -0.50. A case changes
+    sign when its published saving sits on the other side of zero."""
+    keys = ("central_3.5", "high_4.2", "low_2.8")
+    expected = {
+        (False, False, False): "No tested case changes sign.",
+        (False, False, True): "The COP 2.8 case changes sign.",
+        (False, True, False): "The COP 4.2 case changes sign.",
+        (True, False, True): "The COP 3.5 and COP 2.8 cases change sign.",
+        (True, True, True): "The COP 3.5, COP 4.2 and COP 2.8 cases change sign.",
+    }
+    for flips, sentence in expected.items():
+        hp, eg = _matched_docs_321()
+        for key, flag in zip(keys, flips):
+            _set_sign_change_321(hp, key, flag)
+        got = _resolve_321(["HP_MATCHED_SIGN_CHANGE"], hp, eg)["HP_MATCHED_SIGN_CHANGE"]
+        assert got == sentence, (flips, got)
+    # A flag that is not true or false is not a count of anything.
+    hp, eg = _matched_docs_321()
+    del hp["payback_matched_june2026_basis"]["high_4.2"][
+        "net_savings_sign_changes_vs_published_basis"]
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("HP_MATCHED_SIGN_CHANGE"), "rendered with a missing sign record"
+    # THE FLIPPED FLAG (issue #321, review 4 finding 11). Only the label
+    # changes; the two savings beside it still say what happened.
+    refused = 0
+    for key, flag, why in (("low_2.8", False, "-0.50 against +9,999.00 labeled no change"),
+                           ("central_3.5", True, "+10.00 against +9,999.00 labeled a change")):
+        hp, eg = _matched_docs_321()
+        hp["payback_matched_june2026_basis"][key][
+            "net_savings_sign_changes_vs_published_basis"] = flag
+        with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+            assert _refuses_321("HP_MATCHED_SIGN_CHANGE"), f"rendered over {why}"
+        refused += 1
+    # The published saving in the matched block is a copy; the two must agree.
+    hp, eg = _matched_docs_321()
+    hp["payback"]["low_2.8"]["annual_net_savings_usd"] = -3.0
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("HP_MATCHED_SIGN_CHANGE"), "rendered over two published savings"
+    hp, eg = _matched_docs_321()
+    del hp["payback_matched_june2026_basis"]["high_4.2"]["published_basis_annual_net_savings_usd"]
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("HP_MATCHED_SIGN_CHANGE"), "rendered with an operand missing"
+    return (f"HP_MATCHED_SIGN_CHANGE renders {len(expected)} sign-reversal counts and refuses "
+            f"{refused + 3} records whose flag and savings disagree")
+
+
+@case
+def case_sequence_statements_render_no_payback_and_refuse_records_they_do_not_describe():
+    no_payback = "no payback (no positive annual saving)"
+    # Alone: water heater 80.00, furnace -1.00. Joint 75.00.
+    #   furnace after the water heater  75.00 - 80.00 = -5.00    no payback, and none alone
+    #   water heater after the furnace  75.00 - (-1.00) = 76.00  4,000 / 76.00 = 52.63 yr
+    hp, eg = _matched_docs_321()
+    eg["sequencing_and_paybacks"]["sequenced_step_paybacks"] = _sequenced_321(
+        {"water_heater": 80.0, "furnace": -1.0}, 75.0,
+        final_years={"furnace": None, "water_heater": 52.6},
+        alone_years={"furnace": None, "water_heater": 50.0})
+    got = _resolve_321(_FINAL_STEP_TOKENS_321, hp, eg)["ENDGAME_FINAL_STEP_STATEMENT"]
+    assert got == (
+        "With gas at each statement's own rates, the installation order is not determined, "
+        f"because the record lacks {_MISSING_WORDS_321}. Two illustrative sequences price "
+        "each appliance as the final step. If the furnace follows the water heater, its "
+        "incremental saving is −$5.00/yr, so it has no final-step payback; as the only "
+        f"conversion, it has {no_payback}. If the water heater follows the furnace, its "
+        "incremental saving is $76.00/yr, for a final-step payback of 52.6 years; as the "
+        "only conversion, its standalone payback is 50.0 years."), got
+
+    def published(mutate):
+        hp, eg = _matched_docs_321()
+        mutate(eg["sequencing_and_paybacks"]["sequenced_step_paybacks"])
+        with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+            return _refuses_321("ENDGAME_FINAL_STEP_STATEMENT")
+
+    def record(seq):
+        return seq["by_order"]["water_heater_then_furnace"]
+
+    def final(seq):
+        return record(seq)["final_step"]
+
+    mutations = {
+        "a standalone saving labeled as the final step":
+            lambda s: final(s).update(savings_basis="standalone"),
+        "steps flagged as not adding back":
+            lambda s: record(s).update(step_savings_add_back_to_joint=False),
+        "an incremental saving that does not add back to the joint saving":
+            lambda s: final(s).update(annual_incremental_net_savings_usd=21.0),
+        # FINITE AGAINST NULL (review 4 finding 11): a payback and its saving
+        # are read together, in both directions.
+        "a final-step payback removed beside a positive saving":
+            lambda s: final(s).pop("payback_years"),
+        "a null final-step payback beside a positive saving":
+            lambda s: final(s).update(payback_years=None),
+        "status no_payback beside a positive saving and a payback":
+            lambda s: final(s).update(status="no_payback"),
+        "a finite payback beside a saving that is not positive":
+            lambda s: (final(s).update(annual_incremental_net_savings_usd=-20.0),
+                       record(s).update(joint_annual_net_savings_usd=60.0),
+                       s["by_order"]["furnace_then_water_heater"].update(
+                           joint_annual_net_savings_usd=60.0),
+                       s["by_order"]["furnace_then_water_heater"]["final_step"].update(
+                           annual_incremental_net_savings_usd=30.0)),
+        "an unknown final-step status": lambda s: final(s).update(status="unknown"),
+        # 5,000 / 20.00 is 250.0 years; the record says 166.7, the standalone figure.
+        "a final-step payback its install cost and saving do not give":
+            lambda s: final(s).update(payback_years=166.7),
+        "a standalone payback its install cost and saving do not give":
+            lambda s: final(s).update(standalone_payback_years=250.0),
+        "a standalone payback removed": lambda s: final(s).pop("standalone_payback_years"),
+        "a null standalone payback beside a positive standalone saving":
+            lambda s: final(s).update(standalone_payback_years=None),
+        "no install cost": lambda s: final(s).pop("install_usd"),
+        # The furnace's standalone saving is 30.00 where it goes first.
+        "a standalone saving that differs between the two sequences":
+            lambda s: final(s).update(standalone_annual_net_savings_usd=31.0,
+                                      standalone_payback_years=161.3),
+        "no by_order record": lambda s: s.pop("by_order"),
+    }
+    for why, mutate in mutations.items():
+        assert published(mutate), f"ENDGAME_FINAL_STEP_STATEMENT rendered over {why}"
+    hp, eg = _matched_docs_321()
+    del eg["sequencing_and_paybacks"]["sequenced_step_paybacks"]
+    with _fixture_321(json_docs={_HP_321: hp, _EG_321: eg}):
+        assert _refuses_321("ENDGAME_FINAL_STEP_STATEMENT"), "rendered with no sequenced record"
+    # The committed artifact, by hand. The furnace costs 14,529 and the water
+    # heater 4,200.
+    #   published  14,529 / 67.56 = 215.05    4,200 / 116.89 = 35.93
+    #   matched    14,529 / 39.91 = 364.04    4,200 / 103.48 = 40.59
+    if rt._json(_EG_321).get("applicable") is not False:
+        live = {n: rt.resolve_token(n) for n in ("ENDGAME_FINAL_STEP_STATEMENT",
+                                                 "ENDGAME_MATCHED_FINAL_STEP_STATEMENT")}
+        assert live["ENDGAME_FINAL_STEP_STATEMENT"].endswith(
+            "If the furnace follows the water heater, its incremental saving is $67.56/yr, "
+            "for a final-step payback of 215.1 years; as the only conversion, its standalone "
+            "payback is 167.0 years. If the water heater follows the furnace, its incremental "
+            "saving is $116.89/yr, for a final-step payback of 35.9 years; as the only "
+            "conversion, its standalone payback is 30.8 years."), live
+        assert live["ENDGAME_MATCHED_FINAL_STEP_STATEMENT"].startswith(
+            "On the matched June 2026 basis, the installation order is not determined") and \
+            live["ENDGAME_MATCHED_FINAL_STEP_STATEMENT"].endswith(
+            "If the furnace follows the water heater, its incremental saving is $39.91/yr, "
+            "for a final-step payback of 364.0 years; as the only conversion, its standalone "
+            "payback is 242.1 years. If the water heater follows the furnace, its incremental "
+            "saving is $103.48/yr, for a final-step payback of 40.6 years; as the only "
+            "conversion, its standalone payback is 34.0 years."), live
+    return (f"no payback renders in both clauses and the sequence statement refuses "
+            f"{len(mutations) + 1} records")
+
+
+def _shift_doc_321():
+    """behavior_rebuild.json with hand-written scenario assumptions."""
+    doc = copy.deepcopy(rt._json("behavior_rebuild.json"))
+    limits = {"kind": "compliance scenario", "trip_deadline_enforced": False,
+              "vehicle_availability_modeled": False,
+              "constraints_enforced": ["destination power cap per 15-minute interval",
+                                       "energy conservation"]}
+    delay = {"pools_moved": 40, "kwh_moved": 1500.0,
+             "delay_hours_per_kwh": {"min": -3.0, "median": 9.25, "p90": 14.0, "max": 30.5},
+             "kwh_delayed_over_12h": 200.5, "kwh_delayed_over_24h": 12.0,
+             "kwh_placed_earlier_than_source": 7.5, "kwh_placed_by_backward_search": 7.5}
+    doc["scenario_assumptions"] = {
+        "a": dict(limits, selection="all detected sessions", sessions_detected=1200,
+                  shift_delay=dict(delay)),
+        "b": dict(limits, selection="single seeded draw", selection_probability=0.6,
+                  selection_draws_run=1, sessions_detected=1200, sessions_selected=700,
+                  shift_delay=dict(delay, pools_moved=25, kwh_moved=1000.0)),
+        "c": {"kind": "compliance scenario", "movable_share": 0.4,
+              "movable_share_basis": "assumed", "appliances_identified": False,
+              "deadline_enforced": False, "trip_deadline_enforced": False,
+              "vehicle_availability_modeled": False,
+              "house_shift_delay": {"kwh_moved": 321.0}},
+    }
+    doc["scenarios"]["b"] = dict(doc["scenarios"]["b"], sessions_selected=700, sessions_moved=25)
+    return doc
+
+
+def _shift_tokens_321(doc, names):
+    with _fixture_321(json_docs={"behavior_rebuild.json": doc}):
+        return {name: rt.resolve_token(name) for name in names}
+
+
+_SHIFT_TOKENS_321 = ("EV_SHIFT_COMPLIANCE_BASIS", "EV_SHIFT_DELAY_FULL",
+                     "EV_SHIFT_PARTIAL_DRAW", "HOUSE_SHIFT_BASIS")
+
+
+@case
+def case_shift_assumption_tokens_state_the_recorded_limits_and_delays():
+    doc = _shift_doc_321()
+    got = _shift_tokens_321(doc, _SHIFT_TOKENS_321)
+    assert got == {
+        "EV_SHIFT_COMPLIANCE_BASIS": (
+            "Both figures are compliance scenarios. The model applies the charger power cap "
+            "and conserves energy; it applies no trip deadline and no vehicle-availability "
+            "check."),
+        "EV_SHIFT_DELAY_FULL": (
+            "The full case moves 1,500.0 kWh held by 40 of the 1,200 sessions. Per moved kWh, "
+            "the delay from source to destination interval has a median of 9.25 hours, a 90th "
+            "percentile of 14 and a maximum of 30.5. It places 200.5 kWh more than 12 hours "
+            "later and 12.0 kWh more than 24 hours later. A backward search from the end of "
+            "the window places 7.5 kWh earlier than its source."),
+        "EV_SHIFT_PARTIAL_DRAW": (
+            "The 60% figure is one seeded draw; it is not an average across draws. It selects "
+            "700 of the 1,200 sessions, and 25 of them hold the 1,000.0 kWh it moves."),
+        "HOUSE_SHIFT_BASIS": ("The 40% house-load case moves 321.0 kWh on an assumed share, "
+                              "with no appliance identified."),
+    }, got
+    # Nothing placed earlier, and earlier energy that is not all from the backward search.
+    doc["scenario_assumptions"]["a"]["shift_delay"].update(
+        kwh_placed_earlier_than_source=0.0, kwh_placed_by_backward_search=0.0)
+    full = _shift_tokens_321(doc, ["EV_SHIFT_DELAY_FULL"])["EV_SHIFT_DELAY_FULL"]
+    assert full.endswith("24 hours later. It places no energy earlier than its source."), full
+    doc["scenario_assumptions"]["a"]["shift_delay"].update(
+        kwh_placed_earlier_than_source=9.0, kwh_placed_by_backward_search=4.0)
+    full = _shift_tokens_321(doc, ["EV_SHIFT_DELAY_FULL"])["EV_SHIFT_DELAY_FULL"]
+    assert full.endswith("It places 9.0 kWh earlier than its source; a backward search from "
+                         "the end of the window places 4.0 kWh."), full
+    # A scenario that moved nothing carries no delay distribution at all.
+    doc["scenario_assumptions"]["a"]["shift_delay"] = {"pools_moved": 0, "kwh_moved": 0.0}
+    full = _shift_tokens_321(doc, ["EV_SHIFT_DELAY_FULL"])["EV_SHIFT_DELAY_FULL"]
+    assert full == "The full case moves no energy, so it has no delay to report.", full
+    return "four shift tokens render the hand fixture and three delay variants"
+
+
+@case
+def case_shift_assumption_tokens_render_a_no_ev_household_and_refuse_changed_limits():
+    # No EV: behavior_rebuild.py publishes scenarios a and b as stubs.
+    doc = _shift_doc_321()
+    stub = {"not_applicable": True, "reason": "household.has_ev is false"}
+    doc["scenario_assumptions"]["a"] = dict(stub)
+    doc["scenario_assumptions"]["b"] = dict(stub)
+    del doc["scenario_assumptions"]["c"]["trip_deadline_enforced"]
+    del doc["scenario_assumptions"]["c"]["vehicle_availability_modeled"]
+    got = _shift_tokens_321(doc, _SHIFT_TOKENS_321)
+    absent = "not applicable to this household — household.has_ev is false"
+    assert [got[n] for n in _SHIFT_TOKENS_321[:3]] == [absent] * 3, got
+    assert got["HOUSE_SHIFT_BASIS"].startswith("The 40% house-load case moves 321.0 kWh"), got
+    refused = 0
+    for token, key, change in (
+            ("EV_SHIFT_COMPLIANCE_BASIS", "a", {"trip_deadline_enforced": True}),
+            ("EV_SHIFT_COMPLIANCE_BASIS", "b", {"vehicle_availability_modeled": True}),
+            ("EV_SHIFT_COMPLIANCE_BASIS", "a", {"constraints_enforced": ["energy conservation"]}),
+            ("EV_SHIFT_PARTIAL_DRAW", "b", {"selection_draws_run": 50}),
+            ("EV_SHIFT_PARTIAL_DRAW", "b", {"selection": "mean of draws"}),
+            # the scenario block's own counts disagree with the assumptions block
+            ("EV_SHIFT_PARTIAL_DRAW", "b", {"sessions_selected": 701}),
+            ("HOUSE_SHIFT_BASIS", "c", {"movable_share_basis": "measured"}),
+            ("HOUSE_SHIFT_BASIS", "c", {"appliances_identified": True})):
+        doc = _shift_doc_321()
+        doc["scenario_assumptions"][key].update(change)
+        with _fixture_321(json_docs={"behavior_rebuild.json": doc}):
+            assert _refuses_321(token), f"{token} rendered over {key} {change}"
+        refused += 1
+    doc = _shift_doc_321()
+    del doc["scenario_assumptions"]
+    with _fixture_321(json_docs={"behavior_rebuild.json": doc}):
+        assert _refuses_321("EV_SHIFT_DELAY_FULL"), "rendered with no assumptions record"
+    return f"three EV tokens answer a no-EV household and {refused + 1} changed records are refused"
+
+
+@case
+def case_free_fix_scenario_limit_follows_the_scenario_the_low_package_prices():
+    def docs(key, has_ev=True, **changes):
+        package = copy.deepcopy(rt._json("package_results.json"))
+        package["packages"]["LOW"]["free_fix_scenario"] = key
+        shift = _shift_doc_321()
+        if not has_ev:
+            stub = {"not_applicable": True, "reason": "household.has_ev is false"}
+            shift["detection"] = dict(stub)
+            shift["scenario_assumptions"]["a"] = dict(stub)
+            shift["scenario_assumptions"]["b"] = dict(stub)
+            del shift["scenario_assumptions"]["c"]["trip_deadline_enforced"]
+            del shift["scenario_assumptions"]["c"]["vehicle_availability_modeled"]
+        shift["scenario_assumptions"][key].update(changes)
+        return {"package_results.json": package, "behavior_rebuild.json": shift}
+
+    def limit(*args, **kwargs):
+        with _fixture_321(json_docs=docs(*args, **kwargs)):
+            return rt.resolve_token("FREE_FIX_SCENARIO_LIMIT")
+    ev = limit("a")
+    assert ev == ("The free-change saving is an unrestricted compliance scenario: the model "
+                  "applies no trip deadline and no vehicle-availability check. The saving from "
+                  "a specific charging schedule with actual departures is not determined."), ev
+    house = limit("c", has_ev=False)
+    assert house == ("The free-change saving is a compliance scenario on an assumed share of "
+                     "house load: the model identifies no appliance and applies no deadline. "
+                     "The saving from a specific appliance schedule is not determined."), house
+    assert "charging" not in house and "vehicle" not in house
+    both = limit("c")
+    assert both == ("The free-change saving is an unrestricted compliance scenario: the model "
+                    "applies no trip deadline and no vehicle-availability check, and it moves "
+                    "an assumed share of house load with no appliance identified. The saving "
+                    "from a specific schedule is not determined."), both
+    refused = 0
+    for args, kwargs in ((("a",), {"trip_deadline_enforced": True}),
+                         (("a",), {"kind": "forecast"}),
+                         (("c",), {"appliances_identified": True}),
+                         (("c",), {"has_ev": False, "deadline_enforced": True}),
+                         (("c",), {"vehicle_availability_modeled": True})):
+        with _fixture_321(json_docs=docs(*args, **kwargs)):
+            assert _refuses_321("FREE_FIX_SCENARIO_LIMIT"), f"rendered over {args} {kwargs}"
+        refused += 1
+    return f"FREE_FIX_SCENARIO_LIMIT renders three scenarios and refuses {refused} changed records"
+
+
+@case
+def case_npv_bill_window_and_settlement_label_read_their_fields():
+    deep = copy.deepcopy(rt._json("deep_results.json"))
+    deep["monte_carlo"]["npv10_at_4pct_median"] = -1234
+    with _fixture_321(json_docs={"deep_results.json": deep}):
+        assert rt.resolve_token("MC_NPV10_MEDIAN") == "-$1,234"
+    deep["monte_carlo"]["npv10_at_4pct_median"] = 8000
+    with _fixture_321(json_docs={"deep_results.json": deep}):
+        assert rt.resolve_token("MC_NPV10_MEDIAN") == "+$8,000"
+    br = copy.deepcopy(rt._json("behavior_rebuild.json"))
+    br["baseline"]["actual_billed_window"] = {"start": "2023-01-05", "end": "2024-01-04",
+                                              "days": 365}
+    with _fixture_321(json_docs={"behavior_rebuild.json": br}):
+        got = rt.resolve_token("ACTUAL_BILL_WINDOW")
+    assert got == "January 5, 2023–January 4, 2024", got
+    br["baseline"]["actual_billed_window"]["days"] = 364
+    with _fixture_321(json_docs={"behavior_rebuild.json": br}):
+        assert _refuses_321("ACTUAL_BILL_WINDOW"), "rendered a window whose day count disagrees"
+    del br["baseline"]["actual_billed_window"]
+    with _fixture_321(json_docs={"behavior_rebuild.json": br}):
+        assert _refuses_321("ACTUAL_BILL_WINDOW"), "rendered with no window recorded"
+    nem = copy.deepcopy(rt._json("nem3_grandfathering.json"))
+    nem["settlement_modeled"] = False
+    with _fixture_321(json_docs={"nem3_grandfathering.json": nem}):
+        assert rt._settlement_label() == "pre-settlement "
+    nem["settlement_modeled"] = True
+    with _fixture_321(json_docs={"nem3_grandfathering.json": nem}):
+        assert rt._settlement_label() == ""
+    return "the NPV sign, the bill window and the settlement label each follow their field"
+
+
+# ---------------------------------------------------------------------------
+# ISSUE #321, THIRD REVIEW: balances before settlement, the EV shift by band,
+# the high-power exclusion, expansion headroom, the archived charger record,
+# the two billing methods, the appliance order and the provenance statement.
+#
+# Every fixture is written by hand and every expected sentence is typed here.
+# ---------------------------------------------------------------------------
+def _renders_or_refuses_321(token, docs):
+    """The rendering, or None when the token refuses by name."""
+    with _fixture_321(json_docs=docs):
+        try:
+            return rt.resolve_token(token)
+        except SystemExit as e:
+            assert token in str(e), f"{token}'s refusal does not name it: {e}"
+            return None
+
+
+@case
+def case_package_balances_are_labeled_as_balances_before_settlement():
+    """Issue #321, review 3 finding 1. 5,000 - 1,200 = 3,800 and
+    5,000 - 3,700 = 1,300; neither figure is a bill."""
+    def doc(**top):
+        d = {"settlement_modeled": False, "quantity_label": "balances before settlement",
+             "model_baseline_current_rates": 5000,
+             "packages": {"LOW": {"savings_yr": 1200, "projected_bill_current_rates_yr": 3800},
+                          "MID": {"savings_yr": 3700, "projected_bill_current_rates_yr": 1300}}}
+        d.update(top)
+        return d
+    expected = {
+        "PACKAGE_BALANCE_LABEL": "Modeled annual balance before settlement",
+        "PACKAGE_BASELINE_BALANCE": "$5,000", "PACKAGE_LOW_BALANCE": "$3,800",
+        "PACKAGE_MID_BALANCE": "$1,300",
+        "PACKAGE_SETTLEMENT_LIMIT": ("Both figures are signed annual balances before "
+                                     "settlement. Neither is a payable bill, and the settled "
+                                     "amount is not determined."),
+    }
+    for token, want in expected.items():
+        assert _renders_or_refuses_321(token, {"package_results.json": doc()}) == want, token
+    # A package balance in credit keeps its sign outside the sigil.
+    credit = doc()
+    credit["packages"]["MID"] = {"savings_yr": 5250, "projected_bill_current_rates_yr": -250}
+    assert _renders_or_refuses_321("PACKAGE_MID_BALANCE", {"package_results.json": credit}) == "-$250"
+    # A record that models settlement, or has no label, is not what the label says.
+    refused = 0
+    for change in ({"settlement_modeled": True}, {"settlement_modeled": None},
+                   {"quantity_label": ""}, {"quantity_label": None}):
+        for token in expected:
+            assert _renders_or_refuses_321(token, {"package_results.json": doc(**change)}) is None, (
+                token, change)
+            refused += 1
+    # A balance that is not the baseline less the saving.
+    wrong = doc()
+    wrong["packages"]["LOW"]["projected_bill_current_rates_yr"] = 3900
+    assert _renders_or_refuses_321("PACKAGE_LOW_BALANCE", {"package_results.json": wrong}) is None
+    template = rt.TEMPLATE.read_text()
+    for name in ("LOW", "MID"):
+        assert ("<li><b>{{PACKAGE_BALANCE_LABEL}} at constant {{RATES_EFFECTIVE_DATE}} rates: "
+                f"{{{{PACKAGE_{name}_BALANCE}}}}/yr</b>, against {{{{PACKAGE_BASELINE_BALANCE}}}}"
+                "/yr with no changes. {{PACKAGE_SETTLEMENT_LIMIT}}") in template, name
+    # The committed artifact: 4,901 - 1,222 = 3,679 and 4,901 - 3,600 = 1,301 (stored 1,302).
+    assert (rt.resolve_token("PACKAGE_LOW_BALANCE"), rt.resolve_token("PACKAGE_MID_BALANCE"),
+            rt.resolve_token("PACKAGE_BASELINE_BALANCE")) == ("$3,679", "$1,302", "$4,901")
+    return f"five package-balance tokens render the fixture and refuse {refused + 1} records"
+
+
+def _band_doc_321():
+    """behavior_rebuild.json with a hand-written band split and high-power
+    record. Source: 100 + 50 + 250 = 400 kWh, so 25.0%, 12.5% and 62.5%.
+    Destination: 380 + 20 = 400 kWh."""
+    doc = _shift_doc_321()
+    doc["scenario_assumptions"]["a"]["shift_delay"]["kwh_moved"] = 400.0
+    doc["ev_shift_band_split"] = {
+        "dollar_attribution": {"per_band_dollar_share": "not_determined"},
+        "a": {"source_kwh_by_band": {"on_peak": 100.0, "off_peak_9pm_to_midnight": 50.0,
+                                     "off_peak_other_hours": 250.0, "super_off_peak": 0.0},
+              "source_kwh_total": 400.0,
+              "destination_kwh_by_group": {"super_off_peak_midnight_to_6am": 380.0,
+                                           "super_off_peak_6am_to_2pm": 20.0,
+                                           "not_super_off_peak": 0.0},
+              "destination_kwh_total": 400.0, "kwh_unplaced": 0.0}}
+
+    def band(imported, detected):
+        return {"import_kwh": imported, "detected_ev_kwh": detected,
+                "import_kwh_not_moved_by_scenario_a": round(imported - detected, 1)}
+    # Off-peak: 300 + 700 = 1,000 imported, 50 + 250 = 300 detected, 700 left.
+    doc["high_power_intervals"] = {"threshold_kw": 3.0, "by_band": {
+        "on_peak": band(900.0, 100.0), "off_peak_9pm_to_midnight": band(300.0, 50.0),
+        "off_peak_other_hours": band(700.0, 250.0),
+        "super_off_peak": {"import_kwh": 5000.0, "detected_ev_kwh": 4000.0,
+                           "import_kwh_not_moved_by_scenario_a": 5000.0}}}
+    return doc
+
+
+@case
+def case_ev_shift_band_split_states_kwh_by_band_and_no_dollar_share():
+    """Issue #321, review 3 finding 5."""
+    token, name = "EV_SHIFT_BAND_SPLIT", "behavior_rebuild.json"
+    priced = ("The model re-bills the combined shift once. The dollar share of each time band "
+              "is not determined, and kWh shares are not dollar shares.")
+    got = _renders_or_refuses_321(token, {name: _band_doc_321()})
+    assert got == (
+        "The full case takes 100.0 kWh from on-peak, 50.0 kWh from off-peak intervals between "
+        "9pm and midnight, and 250.0 kWh from other off-peak hours. Those are 25.0%, 12.5% and "
+        "62.5% of the 400.0 kWh it moves. It places 380.0 kWh in super-off-peak intervals "
+        "between midnight and 6am and 20.0 kWh in super-off-peak intervals between 6am and "
+        f"2pm. {priced}"), got
+    assert "$" not in got, "the band split assigns a dollar figure"
+    # A full case that moves nothing.
+    empty = _band_doc_321()
+    empty["scenario_assumptions"]["a"]["shift_delay"]["kwh_moved"] = 0.0
+    case = empty["ev_shift_band_split"]["a"]
+    for part in ("source_kwh_by_band", "destination_kwh_by_group"):
+        case[part] = dict.fromkeys(case[part], 0.0)
+    case["source_kwh_total"] = case["destination_kwh_total"] = 0.0
+    assert _renders_or_refuses_321(token, {name: empty}) == (
+        f"The full case moves no energy, so it has no band split. {priced}")
+    # No EV: the generator's stub, rendered with its reason.
+    stub = _band_doc_321()
+    stub["ev_shift_band_split"] = {"not_applicable": True, "reason": "household.has_ev is false."}
+    assert _renders_or_refuses_321(token, {name: stub}) == (
+        "This record is not applicable to this household — household.has_ev is false.")
+    refused = 0
+
+    def mutated(change):
+        doc = _band_doc_321()
+        change(doc["ev_shift_band_split"])
+        return _renders_or_refuses_321(token, {name: doc})
+    for why, change in {
+            "a dollar share per band": lambda s: s["dollar_attribution"].update(
+                per_band_dollar_share={"on_peak": 0.4}),
+            "no dollar-attribution record": lambda s: s.pop("dollar_attribution"),
+            "source bands that do not sum to the total": lambda s: s["a"].update(
+                source_kwh_total=450.0, destination_kwh_total=450.0),
+            "energy taken from super-off-peak": lambda s: s["a"]["source_kwh_by_band"].update(
+                super_off_peak=1.0),
+            "energy placed outside super-off-peak":
+                lambda s: s["a"]["destination_kwh_by_group"].update(not_super_off_peak=5.0),
+            "unplaced energy": lambda s: s["a"].update(kwh_unplaced=3.0),
+            "a destination total that is not the source total": lambda s: (
+                s["a"]["destination_kwh_by_group"].update(super_off_peak_6am_to_2pm=10.0),
+                s["a"].update(destination_kwh_total=390.0)),
+            "a band this module has no words for": lambda s: s["a"]["source_kwh_by_band"].update(
+                shoulder=0.0),
+            "a non-finite band": lambda s: s["a"]["source_kwh_by_band"].update(
+                on_peak=float("nan")),
+            "no full case": lambda s: s.pop("a")}.items():
+        assert mutated(change) is None, f"{token} rendered over {why}"
+        refused += 1
+    # A split whose total is not the energy the delay record says the case moves.
+    doc = _band_doc_321()
+    doc["scenario_assumptions"]["a"]["shift_delay"]["kwh_moved"] = 410.0
+    assert _renders_or_refuses_321(token, {name: doc}) is None
+    doc = _band_doc_321()
+    del doc["ev_shift_band_split"]
+    assert _renders_or_refuses_321(token, {name: doc}) is None
+    # The committed artifact, by hand: 911.0 + 312.1 + 1,395.4 = 2,618.5, stored
+    # total 2,618.4 (three roundings); 911.0 / 2,618.4 = 34.79%.
+    live = rt.resolve_token(token)
+    if not rt._json(name)["detection"].get("not_applicable"):
+        assert live.startswith("The full case takes 911.0 kWh from on-peak, 312.1 kWh from "
+                               "off-peak intervals between 9pm and midnight, and 1,395.4 kWh"), live
+        assert "34.8%, 11.9% and 53.3% of the 2,618.4 kWh" in live, live
+        assert "2,453.4 kWh in super-off-peak intervals between midnight and 6am and 165.0 kWh" in live
+    return f"EV_SHIFT_BAND_SPLIT renders three states and refuses {refused + 2} records"
+
+
+@case
+def case_high_power_tokens_separate_the_exclusion_from_detected_ev_charging():
+    """Issue #321, review 3 finding 5: the battery's whole-interval threshold
+    is not the session detector, and the load it leaves is not EV charging."""
+    name = "behavior_rebuild.json"
+    exclusion = _renders_or_refuses_321("HIGH_POWER_EXCLUSION", {name: _band_doc_321()})
+    assert exclusion == (
+        "The battery model withholds service from every interval that imports at 3 kW or more "
+        "outside on-peak. That test reads the interval's whole import and is separate from the "
+        "EV session detector. Off-peak intervals at or above the threshold import 1,000.0 kWh. "
+        "The detector assigns 300.0 kWh of that to EV charging, which the full free change "
+        "moves. The other 700.0 kWh is not detected EV charging and stays in place."), exclusion
+    onpeak = _renders_or_refuses_321("HIGH_POWER_ONPEAK", {name: _band_doc_321()})
+    assert onpeak == (
+        "Intervals that import at 3 kW or more hold 900.0 kWh of on-peak import across the "
+        "model year. The session detector assigns 100.0 kWh of that to EV charging; the other "
+        "800.0 kWh is not detected EV charging. No matched re-bill prices moving this load."), onpeak
+    for text in (exclusion, onpeak):
+        assert "$" not in text and "spillover" not in text
+    stub = _band_doc_321()
+    stub["high_power_intervals"] = {"not_applicable": True, "reason": "household.has_ev is false"}
+    for token in ("HIGH_POWER_EXCLUSION", "HIGH_POWER_ONPEAK"):
+        assert _renders_or_refuses_321(token, {name: stub}) == (
+            "This record is not applicable to this household — household.has_ev is false.")
+    refused = 0
+    for why, change in {
+            "no threshold": lambda h: h.update(threshold_kw=None),
+            "a zero threshold": lambda h: h.update(threshold_kw=0),
+            "a missing band": lambda h: h["by_band"].pop("off_peak_other_hours"),
+            "more detected EV energy than import":
+                lambda h: h["by_band"]["on_peak"].update(detected_ev_kwh=950.0,
+                                                         import_kwh_not_moved_by_scenario_a=0.0),
+            "energy left that is not import less detected":
+                lambda h: h["by_band"]["off_peak_other_hours"].update(
+                    import_kwh_not_moved_by_scenario_a=100.0),
+            "a non-finite import": lambda h: h["by_band"]["on_peak"].update(
+                import_kwh=float("inf"))}.items():
+        for token in ("HIGH_POWER_EXCLUSION", "HIGH_POWER_ONPEAK"):
+            doc = _band_doc_321()
+            change(doc["high_power_intervals"])
+            assert _renders_or_refuses_321(token, {name: doc}) is None, (token, why)
+            refused += 1
+    # The committed artifact: 783.0 + 1,765.2 = 2,548.2; 312.1 + 1,395.4 = 1,707.5;
+    # 470.9 + 369.8 = 840.7.
+    if not rt._json(name)["detection"].get("not_applicable"):
+        live = rt.resolve_token("HIGH_POWER_EXCLUSION")
+        assert ("import 2,548.2 kWh. The detector assigns 1,707.5 kWh" in live
+                and "The other 840.7 kWh is not detected EV charging" in live), live
+        assert "hold 2,606.8 kWh of on-peak import" in rt.resolve_token("HIGH_POWER_ONPEAK")
+    return f"the two high-power tokens render the fixture and refuse {refused} records"
+
+
+@case
+def case_expansion_headroom_is_published_as_not_determined():
+    """Issue #321, review 3 finding 3."""
+    token, name = "EXPANSION_HEADROOM_LIMIT", "marginal_capacity_value.json"
+    fields = ("remaining_expansion_headroom", "added_kw_within_remaining_allowance",
+              "loss_of_existing_tariff_treatment_if_exceeded")
+
+    def doc(**change):
+        d = copy.deepcopy(rt._json(name))
+        d["verdict_check"] = dict(dict.fromkeys(fields, "not_determined"),
+                                  priced_increment_kw=2.5)
+        d["verdict_check"].update(change)
+        return d
+    assert _renders_or_refuses_321(token, {name: doc()}) == (
+        "Remaining headroom under the tariff's expansion allowance is not determined, and "
+        "neither is whether the priced 2.5 kW fits within it. Whether exceeding the allowance "
+        "ends the existing array's tariff treatment is also not determined.")
+    refused = 0
+    for field in fields:
+        for value in (True, "within_cap", None, 1.005):
+            assert _renders_or_refuses_321(token, {name: doc(**{field: value})}) is None, (
+                field, value)
+            refused += 1
+    assert _renders_or_refuses_321(token, {name: doc(priced_increment_kw=None)}) is None
+    live = rt.resolve_token(token)
+    assert "the priced 1 kW fits within it" in live, live
+    assert "{{EXPANSION_HEADROOM_LIMIT}}" in rt.TEMPLATE.read_text()
+    return f"EXPANSION_HEADROOM_LIMIT renders three undetermined facts and refuses {refused + 1} records"
+
+
+def _charger_doc_321(current_sessions=910, current_kwh=20500.0, status="available"):
+    doc = copy.deepcopy(rt._json("extra_results.json"))
+    stored = {"sessions": 900, "wall_kwh": 20000.0}
+    current = {"sessions": current_sessions, "wall_kwh": current_kwh}
+    doc["ev_fleet"] = {"wall_charger_daily": {
+        "clean_window_jul1_20": {"charger_kwh": 500.0, "detector_kwh": 490.0, "agreement": 0.98,
+                                 "daily_correlation_r": 0.9, "mean_abs_daily_diff_kwh": 1.5},
+        "tail_note": "later rows arrive in batches"}}
+    doc["provenance"] = {
+        "keys": {"ev_fleet": {"kind": "archived_record", "recorded_against_detector": dict(stored)}},
+        "ev_fleet_detector_comparison": {
+            "status": status, "stored": dict(stored), "current": current,
+            "archived_record_matches_current_detector": stored == current}}
+    return doc
+
+
+@case
+def case_charger_comparison_names_the_detector_run_it_was_recorded_against():
+    """Issue #321, review 3 finding 14: the archived comparison renders from
+    a token, with its detector identity, on every regeneration."""
+    token, name = "EV_CHARGER_COMPARISON", "extra_results.json"
+    head = ("An archived record compares 500.0 kWh from the wall charger with 490.0 kWh from ")
+    tail = ("98.0% aggregate agreement, with daily correlation r = 0.9. Its daily errors "
+            "average 1.5 kWh. The record limits this comparison to its clean window and "
+            "excludes later rows.")
+    assert _renders_or_refuses_321(token, {name: _charger_doc_321()}) == (
+        f"{head}an earlier detector run of 900 sessions: {tail} Agreement for the current "
+        "910-session detector is not determined.")
+    # The archived run IS the current detector: the agreement is the current one's.
+    same = _charger_doc_321(current_sessions=900, current_kwh=20000.0)
+    assert _renders_or_refuses_321(token, {name: same}) == (
+        f"{head}a detector run of 900 sessions, the same session count and energy as the "
+        f"current detector: {tail}")
+    # Without the record's note on later rows, the clean-window sentence is not written.
+    bare = _charger_doc_321()
+    del bare["ev_fleet"]["wall_charger_daily"]["tail_note"]
+    assert "clean window" not in _renders_or_refuses_321(token, {name: bare})
+    # No EV.
+    stub = _charger_doc_321()
+    stub["provenance"]["ev_fleet_detector_comparison"] = {
+        "status": "not_applicable", "reason": "there are no current detector figures"}
+    assert _renders_or_refuses_321(token, {name: stub}) == (
+        "This record is not applicable to this household — there are no current "
+        "detector figures.")
+    refused = 0
+    for why, change in {
+            "a match flag the figures contradict":
+                lambda d: d["provenance"]["ev_fleet_detector_comparison"].update(
+                    archived_record_matches_current_detector=True),
+            "a recorded detector that is not the stored one":
+                lambda d: d["provenance"]["keys"]["ev_fleet"]["recorded_against_detector"].update(
+                    sessions=901),
+            "no recorded detector": lambda d: d["provenance"]["keys"]["ev_fleet"].pop(
+                "recorded_against_detector"),
+            "an unknown status": lambda d: d["provenance"]["ev_fleet_detector_comparison"].update(
+                status="partial"),
+            "no agreement figure": lambda d: d["ev_fleet"]["wall_charger_daily"][
+                "clean_window_jul1_20"].pop("agreement"),
+            "a match flag that is not true or false":
+                lambda d: d["provenance"]["ev_fleet_detector_comparison"].update(
+                    archived_record_matches_current_detector=None)}.items():
+        doc = _charger_doc_321()
+        change(doc)
+        assert _renders_or_refuses_321(token, {name: doc}) is None, f"rendered over {why}"
+        refused += 1
+    assert "{{EV_CHARGER_COMPARISON}}" in rt.TEMPLATE.read_text()
+    return f"EV_CHARGER_COMPARISON renders four states and refuses {refused} records"
+
+
+@case
+def case_engine_difference_states_the_gap_and_assigns_no_cause():
+    """Issue #321, review 3 finding 10. 4,000.50 - 3,990.25 = 10.25."""
+    token = "ENGINE_DIFFERENCE_STATEMENT"
+
+    def docs(cents=399025, baseline=4000.5, crosscheck=4000):
+        matrix = {"plans": {"EV-TOU-5": {"no_battery_cents": cents},
+                            "EV-TOU-2": {"no_battery_cents": 500000}},
+                  "canonical_crosscheck_ev_tou_5": {"no_battery": crosscheck}}
+        rebuild = copy.deepcopy(rt._json("behavior_rebuild.json"))
+        rebuild["baseline"] = dict(rebuild["baseline"], model_bill=baseline)
+        return {"battery_plan_matrix.json": matrix, "behavior_rebuild.json": rebuild}
+    methods = ("The two methods differ in more than their rates. The matrix prices import and "
+               "export channels separately at published table rates. The bill-derived engine "
+               "nets energy within each month and TOU period and charges NBC on each "
+               "interval's positive net import.")
+    assert _renders_or_refuses_321(token, docs()) == (
+        f"{methods} Their no-battery EV-TOU-5 totals are $4,000.50 on the bill-derived engine "
+        "and $3,990.25 on the table-rate method, a difference of $10.25. No run changes one "
+        "input or billing rule at a time, so the cause of that difference is not determined.")
+    # The table-rate method higher: the sentence states a difference, never a sign.
+    assert "a difference of $9.75." in _renders_or_refuses_321(token, docs(cents=401025))
+    assert _renders_or_refuses_321(token, docs(cents=400050)) == (
+        f"{methods} Their no-battery EV-TOU-5 totals agree to the cent, at $4,000.50.")
+    refused = 0
+    for bad in (docs(crosscheck=4100), docs(cents=None), docs(baseline=float("nan"))):
+        assert _renders_or_refuses_321(token, bad) is None
+        refused += 1
+    two = docs()
+    two["battery_plan_matrix.json"]["canonical_crosscheck_ev_tou_2"] = {"no_battery": 5000}
+    none = docs()
+    del none["battery_plan_matrix.json"]["canonical_crosscheck_ev_tou_5"]
+    for bad in (two, none):
+        assert _renders_or_refuses_321(token, bad) is None
+        refused += 1
+    # The committed artifacts: 4,901.38 - 4,881.73 = 19.65.
+    live = rt.resolve_token(token)
+    assert "$4,901.38 on the bill-derived engine and $4,881.73 on the table-rate method, a " \
+        "difference of $19.65." in live, live
+    for claim in ("explain", "because of", "due to"):
+        assert claim not in live, f"the statement assigns a cause: {claim!r}"
+    return f"ENGINE_DIFFERENCE_STATEMENT renders three states and refuses {refused} records"
+
+
+_ORDER_NOT_AN_ORDER_321 = ("That comparison ranks standalone paybacks; it does not establish "
+                           "an installation order.")
+_ORDER_CROSSOVER_321 = ("That crossover ranks standalone paybacks; it does not establish an "
+                        "installation order.")
+
+
+def _order_scenario_321(share, wh_saving, wh_years, furnace_install, furnace_saving,
+                        lower, larger, dominant, ranking):
+    """One illustrated share. Every label is typed here by hand from the
+    figures beside it, never computed by this file."""
+    return {"water_heater_share": share, "water_heater_install_usd": 4000,
+            "water_heater_annual_net_savings_usd": wh_saving,
+            "water_heater_payback_years": wh_years,
+            "furnace_install_usd": furnace_install,
+            "furnace_annual_net_savings_usd": furnace_saving,
+            "standalone_payback_ranking": ranking,
+            "lower_install_cost_step": lower, "larger_annual_net_saving_step": larger,
+            "annual_dominance": "holds" if dominant else "does_not_hold",
+            "step_with_lower_cost_and_larger_annual_saving": dominant,
+            "installation_order": "not_determined",
+            "installation_order_missing_inputs": list(_ORDER_MISSING_321)}
+
+
+def _order_doc_321():
+    """all_electric_endgame.json with a hand-written share_robustness.
+
+    The water heater costs 4,000 at every share. Its saving and payback:
+
+        share   saving    payback
+        90%     120.00    4,000 / 120.00 =  33.3 yr
+        60%      50.00    4,000 /  50.00 =  80.0 yr
+        25%      20.00    4,000 /  20.00 = 200.0 yr
+
+    STANDALONE BASIS. The furnace costs 14,000 and saves 100.00: 140.0 yr.
+    The water heater's payback is shorter at 90% and 60% and longer at 25%,
+    so the two cross between 25% and 60%; the record says 30.5%. The water
+    heater costs less at every share. It also saves more at 90% only.
+
+    OVER AN AC REPLACEMENT. The furnace costs 3,000 and saves 100.00: 30.0 yr,
+    shorter than the water heater's payback at all three shares, so there is
+    no crossing. The furnace costs less at every share. The water heater
+    saves more at 90% only."""
+    wh, f = "water_heater", "furnace"
+    crossover = {"crossover_kind": "standalone_payback_crossover",
+                 "crossover_establishes_installation_order": False,
+                 "crossover_searched_shares": [0.0001, 1.0],
+                 "crossover_no_finite_payback_for": [],
+                 "installation_order": "not_determined",
+                 "installation_order_missing_inputs": list(_ORDER_MISSING_321)}
+    doc = copy.deepcopy(rt._json("all_electric_endgame.json"))
+    doc["applicable"] = True
+    doc["sequencing_and_paybacks"] = {
+        "installation_order": "not_determined",
+        "installation_order_missing_inputs": list(_ORDER_MISSING_321),
+        "not_verified_caveat": "the water-heater share is not verified",
+        "standalone_payback_ranking": [wh, f],
+        "sequenced_step_paybacks": {"annual_comparison": {
+            "steps": {wh: {"install_usd": 4000, "standalone_annual_net_savings_usd": 120.0,
+                           "standalone_payback_years": 33.3},
+                      f: {"install_usd": 14000, "standalone_annual_net_savings_usd": 100.0,
+                          "standalone_payback_years": 140.0}},
+            "lower_install_cost_step": wh, "larger_annual_net_saving_step": wh,
+            "annual_dominance": "holds", "step_with_lower_cost_and_larger_annual_saving": wh}},
+        "share_robustness": dict(
+            crossover, crossover_outcome="crossing_at_share", crossover_water_heater_share=0.305,
+            named_scenarios={
+                "a": _order_scenario_321(0.9, 120.0, 33.3, 14000, 100.0, wh, wh, wh, [wh, f]),
+                "b": _order_scenario_321(0.6, 50.0, 80.0, 14000, 100.0, wh, f, None, [wh, f]),
+                "c": _order_scenario_321(0.25, 20.0, 200.0, 14000, 100.0, wh, f, None, [f, wh])},
+            marginal_basis=dict(
+                crossover, crossover_outcome="no_crossing_furnace_shorter_at_every_share",
+                crossover_water_heater_share=None,
+                furnace_install_usd=3000, furnace_payback_years=30.0,
+                furnace_payback_years_basis="marginal_over_ac_replacement",
+                named_scenarios={
+                    "a": _order_scenario_321(0.9, 120.0, 33.3, 3000, 100.0, f, wh, None, [f, wh]),
+                    "b": _order_scenario_321(0.6, 50.0, 80.0, 3000, 100.0, f, f, f, [f, wh]),
+                    "c": _order_scenario_321(0.25, 20.0, 200.0, 3000, 100.0, f, f, f, [f, wh])}))}
+    return doc
+
+
+@case
+def case_appliance_order_tokens_state_annual_facts_and_no_installation_order():
+    """Issue #321, review 3 finding 4 and review 4 finding 2: annual savings
+    and a payback crossover do not say which appliance to install first. The
+    tokens say the order is not determined at every share and state which
+    step costs less and saves more per year."""
+    name = "all_electric_endgame.json"
+    undetermined = ("not determined at any illustrated share, because the record lacks "
+                    f"{_MISSING_WORDS_321}. The comparisons here use repeated whole-year "
+                    "figures.")
+    got = _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: _order_doc_321()})
+    assert got == (
+        "On the furnace's standalone install-cost basis, the two standalone paybacks are equal "
+        f"at a 30.5% water-heater share. {_ORDER_CROSSOVER_321} The installation order is "
+        f"{undetermined} At the illustrated 90% share, the water heater costs less to install "
+        "and saves more per year. At the illustrated 60% and 25% shares, the water heater "
+        "costs less to install and the furnace saves more per year. The actual share is not "
+        "verified."), got
+    over_ac = _renders_or_refuses_321("ELECTRIFICATION_ORDER_OVER_AC", {name: _order_doc_321()})
+    assert over_ac == (
+        "If an AC replacement is already due, the furnace costs its $3,000 extra over that "
+        "replacement, with a 30.0-year payback on that cost. On that basis, the furnace's "
+        "payback is shorter than the water heater's standalone payback at every share "
+        f"searched, the 100% share included, so the two do not cross. {_ORDER_NOT_AN_ORDER_321} "
+        f"The installation order is also {undetermined} At the illustrated 90% share, the "
+        "furnace costs less to install and the water heater saves more per year. At the "
+        "illustrated 60% and 25% shares, the furnace costs less to install and saves more per "
+        "year."), over_ac
+    sequence = _renders_or_refuses_321("ELECTRIFICATION_SEQUENCE", {name: _order_doc_321()})
+    assert sequence == (
+        "the preferred installation order is not determined, because the record lacks "
+        f"{_MISSING_WORDS_321}. By standalone simple payback the water heater ranks ahead of "
+        "the furnace, on an unverified water-heater-share assumption; that is an annual "
+        "comparison. On that ranking, the two standalone paybacks are equal at a 30.5% "
+        f"water-heater share. {_ORDER_CROSSOVER_321}"), sequence
+    for text in (got, over_ac, sequence):
+        for claim in ("reverses", "goes first", "order holds", "The record supports",
+                      "water-heater-first", "furnace-first"):
+            assert claim not in text, f"an installation order is asserted: {claim!r}"
+    refused = 0
+
+    def standalone(change, token="ELECTRIFICATION_ORDER_STANDALONE"):
+        doc = _order_doc_321()
+        change(doc["sequencing_and_paybacks"]["share_robustness"])
+        return _renders_or_refuses_321(token, {name: doc})
+    wh, f = "water_heater", "furnace"
+    for why, change in {
+            "a crossover said to establish the order":
+                lambda r: r.update(crossover_establishes_installation_order=True),
+            "an unlabeled crossover": lambda r: r.pop("crossover_kind"),
+            "a crossover share above 1": lambda r: r.update(crossover_water_heater_share=1.2),
+            # THE REVERSED ORDER ARRAY (review 4 finding 11): 33.3 years against
+            # 140.0, and a ranking that lists the furnace first.
+            "a ranking array reversed against its paybacks":
+                lambda r: r["named_scenarios"]["a"].update(standalone_payback_ranking=[f, wh]),
+            # 4,000 against 14,000, labeled as the furnace costing less.
+            "a lower-cost label its install costs contradict":
+                lambda r: r["named_scenarios"]["a"].update(lower_install_cost_step=f),
+            # 50.00 against 100.00, labeled as the water heater saving more.
+            "a larger-saving label its savings contradict":
+                lambda r: r["named_scenarios"]["b"].update(larger_annual_net_saving_step=wh),
+            "a dominance flag its figures contradict":
+                lambda r: r["named_scenarios"]["b"].update(
+                    annual_dominance="holds",
+                    step_with_lower_cost_and_larger_annual_saving=wh),
+            # FINITE AGAINST NULL: a positive saving beside a null payback, and
+            # a payback beside a saving that is not positive.
+            "a null payback beside a positive saving":
+                lambda r: r["named_scenarios"]["c"].update(water_heater_payback_years=None),
+            "a payback beside a saving that is not positive":
+                lambda r: r["named_scenarios"]["c"].update(
+                    water_heater_annual_net_savings_usd=-20.0),
+            # 4,000 / 20.00 is 200.0 years, not 20.0.
+            "a payback its install cost and saving do not give":
+                lambda r: r["named_scenarios"]["c"].update(water_heater_payback_years=20.0),
+            "an installation order at one share":
+                lambda r: r["named_scenarios"]["a"].update(installation_order=[wh, f]),
+            "an installation order for the basis":
+                lambda r: r.update(installation_order=[wh, f]),
+            # The 25% share's paybacks (200.0 against 140.0) put the crossing
+            # above 25%; a crossing at 10% contradicts them.
+            "a crossing on the wrong side of an illustrated share":
+                lambda r: r.update(crossover_water_heater_share=0.10),
+            "no scenarios": lambda r: r.update(named_scenarios={})}.items():
+        assert standalone(change) is None, f"rendered over {why}"
+        refused += 1
+    # A NULL CROSSOVER SHARE UNDER EACH OUTCOME (review 4 finding 11). On the
+    # standalone basis the paybacks cross, so a null share is wrong whatever
+    # outcome it is filed under: none of the five reads as another.
+    for outcome in ("crossing_at_share", "no_crossing_water_heater_shorter_at_every_share",
+                    "no_crossing_furnace_shorter_at_every_share", "endpoint_tie",
+                    "no_finite_payback", "unknown", None):
+        assert standalone(lambda r: r.update(crossover_outcome=outcome,
+                                             crossover_water_heater_share=None)) is None, (
+            f"a null crossover share rendered as {outcome!r} on a basis whose paybacks cross")
+        refused += 1
+    assert standalone(lambda r: r.pop("crossover_water_heater_share")) is None, (
+        "a missing crossover share rendered")
+    # On the over-AC basis the furnace is shorter at every share: that
+    # outcome renders with its null share, and the other four are refused.
+    for outcome in ("crossing_at_share", "no_crossing_water_heater_shorter_at_every_share",
+                    "endpoint_tie", "no_finite_payback"):
+        doc = _order_doc_321()
+        doc["sequencing_and_paybacks"]["share_robustness"]["marginal_basis"].update(
+            crossover_outcome=outcome)
+        assert _renders_or_refuses_321("ELECTRIFICATION_ORDER_OVER_AC", {name: doc}) is None, (
+            f"the over-AC basis rendered {outcome!r} with a null share")
+        refused += 1
+    refused += 1
+
+    # EACH OTHER OUTCOME, ON FIGURES THAT SUPPORT IT.
+    def with_furnace(saving, years, outcome, share=None, none_for=(), scenarios=None):
+        """The standalone basis with another furnace saving and payback."""
+        doc = _order_doc_321()
+        seq = doc["sequencing_and_paybacks"]
+        step = seq["sequenced_step_paybacks"]["annual_comparison"]["steps"][f]
+        step.update(standalone_annual_net_savings_usd=saving, standalone_payback_years=years)
+        rob = seq["share_robustness"]
+        rob.update(crossover_outcome=outcome, crossover_water_heater_share=share,
+                   crossover_no_finite_payback_for=list(none_for))
+        if scenarios is not None:
+            rob["named_scenarios"] = scenarios
+        return doc
+
+    # The furnace saves 10.00: 14,000 / 10.00 = 1,400.0 years, longer than the
+    # water heater's payback at all three shares. It saves less at each.
+    always = with_furnace(10.0, 1400.0, "no_crossing_water_heater_shorter_at_every_share",
+                          scenarios={
+        "a": _order_scenario_321(0.9, 120.0, 33.3, 14000, 10.0, wh, wh, wh, [wh, f]),
+        "b": _order_scenario_321(0.6, 50.0, 80.0, 14000, 10.0, wh, wh, wh, [wh, f]),
+        "c": _order_scenario_321(0.25, 20.0, 200.0, 14000, 10.0, wh, wh, wh, [wh, f])})
+    got = _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: always})
+    assert got == (
+        "On the furnace's standalone install-cost basis, the water heater's standalone "
+        "payback is shorter than the furnace's payback at every share searched, so the two "
+        f"do not cross. {_ORDER_NOT_AN_ORDER_321} The installation order is {undetermined} At "
+        "the illustrated 90%, 60% and 25% shares, the water heater costs less to install and "
+        "saves more per year. The actual share is not verified."), got
+    # The furnace loses 5.00 a year: it has no payback, and no pair to compare.
+    none = with_furnace(-5.0, None, "no_finite_payback", none_for=["furnace"], scenarios={
+        "a": _order_scenario_321(0.9, 120.0, 33.3, 14000, -5.0, wh, wh, wh, [wh, f]),
+        "b": _order_scenario_321(0.6, 50.0, 80.0, 14000, -5.0, wh, wh, wh, [wh, f]),
+        "c": _order_scenario_321(0.25, 20.0, 200.0, 14000, -5.0, wh, wh, wh, [wh, f])})
+    got = _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: none})
+    assert got.startswith(
+        "On the furnace's standalone install-cost basis, the furnace has no positive annual "
+        "saving, so there is no pair of standalone paybacks to compare and no crossover. The "
+        "installation order is not determined at any illustrated share"), got
+    # A FINITE PAYBACK AGAINST A NULL ONE NEVER RAISES, and is never ranked the
+    # wrong way: the same record filed as a crossing, or naming no appliance.
+    for change in (dict(crossover_outcome="crossing_at_share",
+                        crossover_water_heater_share=0.5),
+                   dict(crossover_no_finite_payback_for=[]),
+                   dict(crossover_no_finite_payback_for=["water_heater_at_100pct_share"])):
+        bad = copy.deepcopy(none)
+        bad["sequencing_and_paybacks"]["share_robustness"].update(change)
+        assert _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: bad}) is None, (
+            f"a furnace with no payback rendered over {change}")
+        refused += 1
+    # A tie at the 100% end: 4,000 / 28.57 = 140.0 years, the furnace's own.
+    tie = with_furnace(100.0, 140.0, "endpoint_tie", share=1.0, scenarios={
+        "a": _order_scenario_321(1.0, 28.57, 140.0, 14000, 100.0, wh, f, None, [wh, f]),
+        "b": _order_scenario_321(0.6, 20.0, 200.0, 14000, 100.0, wh, f, None, [f, wh]),
+        "c": _order_scenario_321(0.25, 10.0, 400.0, 14000, 100.0, wh, f, None, [f, wh])})
+    tie["sequencing_and_paybacks"]["standalone_payback_ranking"] = [f, wh]
+    got = _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: tie})
+    assert got.startswith(
+        "On the furnace's standalone install-cost basis, the two standalone paybacks are equal "
+        "at the 100% end of the searched water-heater shares and do not cross inside them. "
+        f"{_ORDER_NOT_AN_ORDER_321}"), got
+    off_end = copy.deepcopy(tie)
+    off_end["sequencing_and_paybacks"]["share_robustness"]["crossover_water_heater_share"] = 0.6
+    assert _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: off_end}) is None
+    refused += 1
+
+    doc = _order_doc_321()
+    doc["sequencing_and_paybacks"]["share_robustness"]["marginal_basis"].update(
+        furnace_payback_years_basis="standalone")
+    assert _renders_or_refuses_321("ELECTRIFICATION_ORDER_OVER_AC", {name: doc}) is None
+    # ELECTRIFICATION_SEQUENCE: a ranking array reversed against its paybacks
+    # (33.3 years against 140.0), and an order the record does not hold.
+    for change in (dict(standalone_payback_ranking=[f, wh]),
+                   dict(installation_order=[wh, f])):
+        doc = _order_doc_321()
+        doc["sequencing_and_paybacks"].update(change)
+        assert _renders_or_refuses_321("ELECTRIFICATION_SEQUENCE", {name: doc}) is None, change
+        refused += 1
+    doc = _order_doc_321()
+    del doc["sequencing_and_paybacks"]["not_verified_caveat"]
+    assert _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: doc}) is None
+    # No gas: both order tokens answer in a sentence.
+    stub = {"applicable": False, "reason": "household.has_gas is false"}
+    for token in ("ELECTRIFICATION_ORDER_STANDALONE", "ELECTRIFICATION_ORDER_OVER_AC"):
+        assert _renders_or_refuses_321(token, {name: stub}) == (
+            "The conversion order is not applicable to this household — "
+            "household.has_gas is false.")
+    # Missing inputs this module has no words for are counted, not paraphrased.
+    doc = _order_doc_321()
+    doc["sequencing_and_paybacks"]["share_robustness"]["named_scenarios"]["c"][
+        "installation_order_missing_inputs"] = ["a fourth input"]
+    assert ("because the record lacks inputs the record lists as missing."
+            in _renders_or_refuses_321("ELECTRIFICATION_ORDER_STANDALONE", {name: doc}))
+    return (f"the order tokens state annual facts for five crossover outcomes, name no "
+            f"installation order and refuse {refused + 3} records their own figures contradict")
+
+
+_PROVENANCE_CASES_321 = {
+    # (ai_assisted, independent, adversarial, reworked): the whole statement
+    (True, True, True, True): (
+        "the analysis, report, and supporting documents were produced with AI assistance "
+        "under the owner's direction. The data, methods, and conclusions went through "
+        "independent and adversarial review, and the analysis was re-worked to incorporate "
+        "the findings."),
+    (True, True, True, False): (
+        "the analysis, report, and supporting documents were produced with AI assistance "
+        "under the owner's direction. The data, methods, and conclusions went through "
+        "independent and adversarial review. The analysis has not been re-worked to "
+        "incorporate the findings."),
+    (True, True, False, True): (
+        "the analysis, report, and supporting documents were produced with AI assistance "
+        "under the owner's direction. The data, methods, and conclusions went through "
+        "independent review; no adversarial review has been performed. The analysis was "
+        "re-worked to incorporate the findings."),
+    (True, False, True, False): (
+        "the analysis, report, and supporting documents were produced with AI assistance "
+        "under the owner's direction. The data, methods, and conclusions went through "
+        "adversarial review; no independent review has been performed. The analysis has not "
+        "been re-worked to incorporate the findings."),
+    (True, False, False, False): (
+        "the analysis, report, and supporting documents were produced with AI assistance "
+        "under the owner's direction. No independent or adversarial review of this report "
+        "has been performed."),
+    (False, False, False, False): (
+        "the analysis, report, and supporting documents were produced under the owner's "
+        "direction, without AI assistance. No independent or adversarial review of this "
+        "report has been performed."),
+}
+_TOOL_NAME_321 = re.compile(r"codex|claude|gpt-|fable|cowork|astra|anthropic|openai", re.I)
+
+
+@contextlib.contextmanager
+def _provenance_321(block):
+    """private/household.yaml with `block` as its provenance answers."""
+    real = rt.hh._cache
+    base = dict(rt.hh._load())
+    base["provenance"] = block
+    rt.hh._cache = base
+    try:
+        yield
+    finally:
+        rt.hh._cache = real
+
+
+@case
+def case_provenance_statement_is_built_from_what_happened_and_names_no_tool():
+    """Issue #321 (owner decision): one neutral statement, with a review or a
+    re-work clause only where the household's answer is true."""
+    _require_household()
+    fields = ("ai_assisted", "independent_review_performed", "adversarial_review_performed",
+              "reworked_after_review")
+    scope = ("ai_assisted_in_part", "review_covered_part_only")
+    assert rt._PROVENANCE_FIELDS == fields and rt._PROVENANCE_SCOPE_FIELDS == scope
+    assert rt.TOKENS["PROVENANCE_STATEMENT"]["sources"] == [
+        f"private/household.yaml:provenance.{f}" for f in fields + scope]
+    for answers, want in _PROVENANCE_CASES_321.items():
+        with _provenance_321(dict(zip(fields, answers))):
+            got = rt.resolve_token("PROVENANCE_STATEMENT")
+        assert got == want, (answers, got)
+        assert not _TOOL_NAME_321.search(got), got
+        _ai, independent, adversarial, reworked = answers
+        # A clause appears only when its answer is true.
+        assert ("went through independent" in got) == independent, (answers, got)
+        assert ("adversarial review," in got or "went through adversarial" in got
+                or "independent and adversarial review." in got) == adversarial, (answers, got)
+        assert ("was re-worked to incorporate" in got) == reworked, (answers, got)
+        if not (independent or adversarial):
+            assert "went through" not in got and "No independent or adversarial review" in got
+    refused = 0
+
+    def refuses(block):
+        with _provenance_321(block):
+            try:
+                rendered = rt.resolve_token("PROVENANCE_STATEMENT")
+            except SystemExit as e:
+                assert "PROVENANCE_STATEMENT" in str(e), e
+                return True
+        raise AssertionError(f"PROVENANCE_STATEMENT rendered {rendered!r} from {block!r}")
+    # A re-work with no review to re-work after: every combination.
+    for ai in (True, False):
+        assert refuses(dict(zip(fields, (ai, False, False, True))))
+        refused += 1
+    # Anything that is not a YAML boolean, at each field. "true" is a string,
+    # a name is the earlier schema's answer, and null is not an answer.
+    good = dict(zip(fields, (True, True, True, True)))
+    for field in fields:
+        for bad in ("REPLACE ME", "true", "false", "yes", None, 1, 0, ["true"],
+                    {"answer": True}, "Stand-In Reviewer (v0)"):
+            assert refuses(dict(good, **{field: bad})), (field, bad)
+            refused += 1
+        missing = dict(good)
+        del missing[field]
+        assert refuses(missing), f"rendered with provenance.{field} absent"
+        refused += 1
+    # A NARROWER TRUTH GETS A NARROWER SENTENCE (review 4 finding 13). The four
+    # questions ask about the whole scope; the two optional answers say that
+    # only part of it is true.
+    def renders(block):
+        with _provenance_321(block):
+            return rt.resolve_token("PROVENANCE_STATEMENT")
+    none = dict(zip(fields, (False, False, False, False)))
+    assert renders(dict(none, ai_assisted_in_part=True)) == (
+        "parts of the analysis, report, and supporting documents were produced with AI "
+        "assistance under the owner's direction. No independent or adversarial review of "
+        "this report has been performed.")
+    assert renders(dict(good, review_covered_part_only=True)) == (
+        "the analysis, report, and supporting documents were produced with AI assistance "
+        "under the owner's direction. Part of the data, methods, and conclusions went "
+        "through independent and adversarial review, and the analysis was re-worked to "
+        "incorporate the findings.")
+    assert renders(dict(zip(fields, (False, False, True, False)), ai_assisted_in_part=True,
+                        review_covered_part_only=True)) == (
+        "parts of the analysis, report, and supporting documents were produced with AI "
+        "assistance under the owner's direction. Part of the data, methods, and conclusions "
+        "went through adversarial review; no independent review has been performed. The "
+        "analysis has not been re-worked to incorporate the findings.")
+    # An explicit false is the same as an absent key: the full-scope sentence.
+    for answers, want in _PROVENANCE_CASES_321.items():
+        block = dict(zip(fields, answers), ai_assisted_in_part=False,
+                     review_covered_part_only=False)
+        assert renders(block) == want, answers
+    # "All three" beside "only some", and a part-scope review with no review.
+    assert refuses(dict(good, ai_assisted_in_part=True))
+    assert refuses(dict(none, review_covered_part_only=True))
+    refused += 2
+    for field in scope:
+        for bad in ("REPLACE ME", "true", None, 1, ["true"]):
+            assert refuses(dict(good, **{field: bad})), (field, bad)
+            refused += 1
+    # The earlier schema's three names are not answers.
+    assert refuses({"generation_tool": "A Generator", "review_tool_independent": "A Reviewer",
+                    "review_tool_adversarial": "Another Reviewer"})
+    for retired in ("GENERATION_TOOL", "REVIEW_TOOL_1", "REVIEW_TOOL_2"):
+        assert retired not in rt.TOKENS, f"{retired} still renders a tool name"
+    template = rt.TEMPLATE.read_text()
+    assert template.count("<b>How this report was produced:</b> {{PROVENANCE_STATEMENT}}</p>") == 1
+    live_markup = re.sub(r"<!--.*?-->", "", template, flags=re.S)
+    assert not re.search(r"codex|gpt-|fable|cowork|astra|anthropic|openai|claude(?!\.md)",
+                         live_markup, re.I), "the template credits a tool in live markup"
+    # This household's page carries its own statement, as rendered.
+    page = (rt.ROOT / "index.html").read_text()
+    own = _htmllib.escape(rt.resolve_token("PROVENANCE_STATEMENT"))
+    assert f"<b>How this report was produced:</b> {own}</p>" in page, (
+        "index.html does not carry this household's provenance statement")
+    assert not _TOOL_NAME_321.search(page), "index.html names a tool, vendor or model"
+    return (f"{len(_PROVENANCE_CASES_321)} answer sets render their own statement with no tool "
+            f"name, and {refused + 1} false, malformed or unanswered blocks are refused")
+
+
+@case
+def case_the_shipped_provenance_placeholders_stop_the_render():
+    """A reproduction that copies household.example.yaml and forgets the
+    provenance block must not publish a statement. The placeholders are READ
+    OFF the example file, so changing that file without keeping them refused
+    fails this case."""
+    _require_household()
+    import yaml
+    node = yaml.safe_load((rt.ROOT / "household.example.yaml").read_text())
+    shipped = node["provenance"]
+    assert sorted(shipped) == sorted(rt._PROVENANCE_FIELDS + rt._PROVENANCE_SCOPE_FIELDS), (
+        sorted(shipped))
+    assert all(isinstance(v, str) and v.strip() for v in shipped.values()), (
+        "household.example.yaml no longer ships placeholder strings for the four "
+        "provenance answers; this case assumes a reproducer has to replace them")
+    with _provenance_321(dict(shipped)):
+        try:
+            rendered = rt.resolve_token("PROVENANCE_STATEMENT")
+            raise AssertionError(f"the shipped placeholders rendered {rendered!r}")
+        except SystemExit as e:
+            assert "provenance.ai_assisted" in str(e), e
+        # The bulk resolve fails by name too: an unanswered block is a
+        # mistake to fix, and no statement is published around it.
+        try:
+            rt.resolve_all()
+            raise AssertionError("resolve_all succeeded with the shipped placeholders")
+        except SystemExit as e:
+            assert "PROVENANCE_STATEMENT" in str(e), e
+    # POSITIVE CONTROL: with four booleans the bulk resolve succeeds and
+    # carries the statement, so the refusal above is about the answers.
+    with _provenance_321(dict.fromkeys(rt._PROVENANCE_FIELDS, False)):
+        out = rt.resolve_all()
+    assert out["PROVENANCE_STATEMENT"].endswith(
+        "No independent or adversarial review of this report has been performed."), (
+        out["PROVENANCE_STATEMENT"])
+    # The cheatsheet asks the same questions, as booleans, public-ok: four
+    # required and two optional.
+    sheet = (rt.ROOT / "DATA-SOURCES-CHEATSHEET.md").read_text()
+    blocks = {}
+    for field, need in ([(f, "always") for f in rt._PROVENANCE_FIELDS]
+                        + [(f, "optional") for f in rt._PROVENANCE_SCOPE_FIELDS]):
+        block = re.search(rf"```yaml\nid: provenance_{field}\n(.*?)```", sheet, re.S)
+        assert block, f"DATA-SOURCES-CHEATSHEET.md has no field block for provenance_{field}"
+        for line in ("type: bool", f"required_if: {need}", "privacy: public-ok"):
+            assert line in block.group(1), (field, line)
+        blocks[field] = block.group(1)
+    # EACH QUESTION ASKS THE SCOPE ITS CLAUSE ASSERTS (review 4 finding 13).
+    # The note says "the analysis, report, and supporting documents" and "the
+    # data, methods, and conclusions": a question that accepts any one of the
+    # three would let a true answer publish a claim about all three.
+    for field, scope_words in (
+            ("ai_assisted", "the analysis, the report AND the supporting documents all"),
+            ("independent_review_performed", "the data, the methods AND the conclusions"),
+            ("adversarial_review_performed", "the data, the methods AND the conclusions")):
+        question = re.search(r'question: "(.*?)"\n', blocks[field]).group(1)
+        assert scope_words in question, (field, question)
+        assert not re.search(r"\bor\b", question), (
+            f"provenance_{field} asks about any part of the scope: {question!r}")
+    for retired in ("provenance_generation_tool", "provenance_review_tool_independent",
+                    "provenance_review_tool_adversarial"):
+        assert retired not in sheet, f"the cheatsheet still asks for {retired}"
+    return ("the shipped placeholders stop the token and the bulk resolve by name, and the "
+            "cheatsheet asks four full-scope boolean questions and two optional part-scope ones")
+
+
+# ---------------------------------------------------------------------------
+# Issue #321, review 4: the payback over every schedule case, gas use by
+# period kind, the stretch saving, and three sentences about the free change.
+# ---------------------------------------------------------------------------
+_SCHEDULE_CASES_321 = {
+    # Avoided gas is 500.00 on every case. Over an AC replacement the furnace
+    # costs 3,000; alone it costs 12,000. The useful life is 15 years.
+    #
+    #   COP  schedule   electricity   net       3,000 / net     12,000 / net
+    #   3.5  uniform    400.00        100.00    30.0            120.0
+    #   3.5  off_peak   250.00        250.00    12.0  (within)   48.0
+    #   3.5  on_peak    600.00       -100.00    none            none
+    #   4.2  uniform    350.00        150.00    20.0             80.0
+    #   4.2  off_peak   300.00        200.00    15.0  (within)   60.0
+    #   4.2  on_peak    520.00        -20.00    none            none
+    #   2.8  uniform    480.00         20.00   150.0            600.0
+    #   2.8  off_peak   380.00        120.00    25.0            100.0
+    #   2.8  on_peak    700.00       -200.00    none            none
+    #
+    # 15.0 years is exactly the useful life, and counts as within it.
+    # (electricity, net, over-AC years, over-AC within, standalone years, over-AC NPVs)
+    ("central_3.5", "uniform"): (400.0, 100.0, 30.0, False, 120.0, (-1900, -2000)),
+    ("central_3.5", "off_peak"): (250.0, 250.0, 12.0, True, 48.0, (-200, -400)),
+    ("central_3.5", "on_peak"): (600.0, -100.0, None, False, None, None),
+    ("high_4.2", "uniform"): (350.0, 150.0, 20.0, False, 80.0, (-1300, -1400)),
+    ("high_4.2", "off_peak"): (300.0, 200.0, 15.0, True, 60.0, (50, -100)),
+    ("high_4.2", "on_peak"): (520.0, -20.0, None, False, None, None),
+    ("low_2.8", "uniform"): (480.0, 20.0, 150.0, False, 600.0, (-2800, -2850)),
+    ("low_2.8", "off_peak"): (380.0, 120.0, 25.0, False, 100.0, (-1500, -1600)),
+    ("low_2.8", "on_peak"): (700.0, -200.0, None, False, None, None),
+}
+
+
+def _schedule_doc_321():
+    """heat_pump_conversion.json's schedule-case blocks, typed from the table
+    above. The summary names the shortest cases by hand: over an AC
+    replacement COP 3.5 super-off-peak (12.0) and uniform COP 4.2 (20.0);
+    alone, COP 3.5 super-off-peak (48.0) and uniform COP 4.2 (80.0)."""
+    def node(years, within, npv):
+        out = {"payback_years": years, "status": "payback" if years is not None else "no_payback",
+               "within_useful_life": within}
+        if npv is not None:
+            out["npv"] = {"4pct": npv[0], "5pct": npv[1]}
+        return out
+    cases = {}
+    for (cop, schedule), (electric, net, ac, within, alone, npv) in _SCHEDULE_CASES_321.items():
+        cases.setdefault(cop, {})[schedule] = {
+            "annual_gas_savings_usd": 500.0, "annual_electric_cost_increase_usd": electric,
+            "annual_net_savings_usd": net,
+            "marginal_over_ac_replacement": node(ac, within, npv),
+            "standalone": node(alone, False, (-9000, -9100) if alone is not None else None)}
+    none = [{"cop": cop, "schedule": "on_peak"} for cop in ("central_3.5", "high_4.2", "low_2.8")]
+    summary = {
+        "marginal_over_ac_replacement": {
+            "install_cost_usd": 3000, "useful_life_years": 15, "cases_published": 9,
+            "cases_with_no_payback": list(none),
+            "cases_within_useful_life": [{"cop": "central_3.5", "schedule": "off_peak"},
+                                         {"cop": "high_4.2", "schedule": "off_peak"}],
+            "status": "payback", "cop": "central_3.5", "schedule": "off_peak",
+            "payback_years": 12.0, "within_useful_life": True,
+            "shortest_uniform_schedule": {"cop": "high_4.2", "payback_years": 20.0,
+                                          "within_useful_life": False}},
+        "standalone": {
+            "install_cost_usd": 12000, "useful_life_years": 15, "cases_published": 9,
+            "cases_with_no_payback": list(none), "cases_within_useful_life": [],
+            "status": "payback", "cop": "central_3.5", "schedule": "off_peak",
+            "payback_years": 48.0, "within_useful_life": False,
+            "shortest_uniform_schedule": {"cop": "high_4.2", "payback_years": 80.0,
+                                          "within_useful_life": False}}}
+    return {"applicable": True, "npv_horizon_years": 15, "discount_rates": [0.04, 0.05],
+            "payback_by_schedule_case": cases,
+            "shortest_payback_over_all_published_cases": summary}
+
+
+@case
+def case_the_shortest_payback_sentence_is_derived_from_every_schedule_case():
+    """Issue #321, review 4 finding 1. "Even the shortest payback exceeds 15
+    years" was true of the uniform schedule only. The statement gives the
+    uniform result and the cases inside the useful life separately, and each
+    net present value under the schedule it was computed on."""
+    name, token = "heat_pump_conversion.json", "HP_SCHEDULE_PAYBACK_STATEMENT"
+    got = _renders_or_refuses_321(token, {name: _schedule_doc_321()})
+    assert got == (
+        "Simple payback depends on the heating schedule. On the $3,000 extra cost over an AC "
+        "replacement, the shortest uniform-schedule payback is 20.0 years, at COP 4.2, longer "
+        "than the study's 15-year useful life. Of the 9 published schedule cases, 2 repay "
+        "that cost within 15 years: the super-off-peak schedule at COP 3.5 (12.0 years) and "
+        "4.2 (15.0 years). With no positive saving, 3 have no payback: the on-peak schedule at "
+        "COP 3.5, 4.2 and 2.8. On the $12,000 standalone cost, the shortest uniform-schedule "
+        "payback is 80.0 years, at COP 4.2, longer than the study's 15-year useful life. No "
+        "published schedule case repays that cost within 15 years; the shortest payback is "
+        "48.0 years, on the super-off-peak schedule at COP 3.5. The household's actual "
+        "heating schedule is not determined."), got
+    npv = _renders_or_refuses_321("HP_NPV_STATEMENT", {name: _schedule_doc_321()})
+    # One within-life case has a positive figure (+50), so the sentence makes
+    # no claim about their sign.
+    assert npv == (
+        "Over the study's 15-year useful life, the uniform-schedule net present value of the "
+        "$3,000 extra cost over an AC replacement is negative at every COP. At 4% and 5% "
+        "discount rates it is −$1,900 and −$2,000 at COP 3.5, −$1,300 and −$1,400 at COP 4.2 "
+        "and −$2,800 and −$2,850 at COP 2.8. The 2 cases that repay within 15 years on simple "
+        "payback have these net present values at those rates: −$200 and −$400 for the "
+        "super-off-peak schedule at COP 3.5 and +$50 and −$100 for the super-off-peak "
+        "schedule at COP 4.2."), npv
+    refused = 0
+
+    def changed(mutate, which=token):
+        doc = _schedule_doc_321()
+        mutate(doc)
+        return _renders_or_refuses_321(which, {name: doc})
+
+    cases = "payback_by_schedule_case"
+    summary = "shortest_payback_over_all_published_cases"
+    over_ac = "marginal_over_ac_replacement"
+    for why, mutate in {
+            # THE WITHIN-LIFE CLAIM AGAINST ITS OPERANDS: 3,000 / 250.00 is 12.0
+            # years, inside 15; 3,000 / 100.00 is 30.0, outside.
+            "a within-life flag turned off beside a 12.0-year payback":
+                lambda d: d[cases]["central_3.5"]["off_peak"][over_ac].update(
+                    within_useful_life=False),
+            "a within-life flag turned on beside a 30.0-year payback":
+                lambda d: d[cases]["central_3.5"]["uniform"][over_ac].update(
+                    within_useful_life=True),
+            # THE REVIEW'S DEFECT: the summary names the uniform case as the
+            # shortest of all nine.
+            "a summary that calls the uniform case the shortest":
+                lambda d: d[summary][over_ac].update(
+                    cop="high_4.2", schedule="uniform", payback_years=20.0,
+                    within_useful_life=False),
+            "a summary that lists no within-life case":
+                lambda d: d[summary][over_ac].update(cases_within_useful_life=[]),
+            "a summary that omits a case with no payback":
+                lambda d: d[summary][over_ac]["cases_with_no_payback"].pop(),
+            "a summary that counts eight cases":
+                lambda d: d[summary][over_ac].update(cases_published=8),
+            "a uniform summary that is not the shortest uniform case":
+                lambda d: d[summary][over_ac]["shortest_uniform_schedule"].update(
+                    cop="central_3.5", payback_years=30.0),
+            # FINITE AGAINST NULL.
+            "a null payback beside a positive saving":
+                lambda d: d[cases]["low_2.8"]["off_peak"][over_ac].update(
+                    payback_years=None, status="no_payback"),
+            "a payback beside a saving that is not positive":
+                lambda d: d[cases]["high_4.2"]["on_peak"][over_ac].update(
+                    payback_years=150.0, status="payback"),
+            "a payback its install cost and saving do not give":
+                lambda d: d[cases]["low_2.8"]["uniform"][over_ac].update(payback_years=15.0),
+            "a net saving that is not gas less electricity":
+                lambda d: d[cases]["low_2.8"]["uniform"].update(annual_net_savings_usd=200.0),
+            "a useful life that differs from the horizon":
+                lambda d: d[summary][over_ac].update(useful_life_years=20),
+            "a missing schedule case": lambda d: d[cases]["low_2.8"].pop("on_peak")}.items():
+        assert changed(mutate) is None, f"{token} rendered over {why}"
+        refused += 1
+    assert changed(lambda d: d[cases]["high_4.2"]["uniform"][over_ac].pop("npv"),
+                   "HP_NPV_STATEMENT") is None, "an NPV statement rendered with a figure missing"
+    # No uniform case pays: every uniform electricity cost above the gas saving.
+    doc = _schedule_doc_321()
+    for cop in doc[cases]:
+        doc[cases][cop]["uniform"].update(annual_electric_cost_increase_usd=510.0,
+                                          annual_net_savings_usd=-10.0)
+        for basis in (over_ac, "standalone"):
+            doc[cases][cop]["uniform"][basis] = {"payback_years": None, "status": "no_payback",
+                                                 "within_useful_life": False}
+    for basis in (over_ac, "standalone"):
+        doc[summary][basis]["shortest_uniform_schedule"] = {
+            "status": "no_payback", "payback_years": None, "within_useful_life": False}
+        doc[summary][basis]["cases_with_no_payback"] += [
+            {"cop": cop, "schedule": "uniform"} for cop in doc[cases]]
+    got = _renders_or_refuses_321(token, {name: doc})
+    assert "On the $3,000 extra cost over an AC replacement, no uniform-schedule case has a " \
+        "payback." in got and "With no positive saving, 6 have no payback" in got, got
+    # No gas: a sentence, from the artifact's own reason.
+    stub = {"applicable": False, "reason": "household.has_gas is false"}
+    for which in (token, "HP_NPV_STATEMENT"):
+        assert _renders_or_refuses_321(which, {name: stub}) == (
+            "This record is not applicable to this household — household.has_gas is false.")
+    # The committed artifact, by hand: 4,098 / 314.78 = 13.02 and 4,098 /
+    # 296.33 = 13.83, both inside 15 years; 4,098 / 140.35 = 29.20 outside it.
+    if rt._json(name).get("applicable") is not False:
+        live = rt.resolve_token(token)
+        assert ("the shortest uniform-schedule payback is 29.2 years, at COP 4.2, longer than "
+                "the study's 15-year useful life. Of the 9 published schedule cases, 2 repay "
+                "that cost within 15 years: the super-off-peak schedule at COP 3.5 (13.8 "
+                "years) and 4.2 (13.0 years).") in live, live
+        assert "Even the shortest" not in live
+    return (f"the schedule statement renders the uniform result and the within-life cases "
+            f"separately and refuses {refused + 1} records the cases contradict")
+
+
+def _gas_kinds_doc_321():
+    """Four statements and six calendar months, small enough to rank by eye.
+
+    Statements: 10, 30, 20 and 5 therms; 25.00, 80.00, 55.00 and 12.50
+    dollars. Totals 65 therms and 172.50. Highest 30, second 20, lowest 5.
+    Months: two part months (2.0 and 1.0 therms) and four complete ones (8.5,
+    21.0, 30.5, 4.5). Total 67.5. Highest April, second March, lowest May."""
+    rows = [{"statement_date": d, "therms": t, "billed_usd": u}
+            for d, t, u in (("2030-02-01", 10.0, 25.0), ("2030-03-01", 30.0, 80.0),
+                            ("2030-04-01", 20.0, 55.0), ("2030-05-01", 5.0, 12.5))]
+    months = [{"month": m, "therms": t, "complete_month": c}
+              for m, t, c in (("2030-01", 2.0, False), ("2030-02", 8.5, True),
+                              ("2030-03", 21.0, True), ("2030-04", 30.5, True),
+                              ("2030-05", 4.5, True), ("2030-06", 1.0, False))]
+    doc = copy.deepcopy(rt._json("all_electric_endgame.json"))
+    doc["applicable"] = True
+    doc["gas_usage_by_period_kind"] = {
+        "statement_period_therms": {
+            "statements": rows, "annual_therms": 65.0, "annual_billed_usd": 172.5,
+            "agrees_with_gas_bill_summary_csv": True,
+            "highest": rows[1], "second_highest": rows[2], "lowest": rows[3]},
+        "calendar_month_meter_therms": {
+            "months": months, "total_therms": 67.5, "complete_months": 4,
+            "partial_months": ["2030-01", "2030-06"],
+            "highest_complete_month": months[3], "second_highest_complete_month": months[2],
+            "lowest_complete_month": months[4]}}
+    return doc
+
+
+@case
+def case_gas_use_is_stated_by_statement_period_and_by_calendar_month_separately():
+    """Issue #321, review 4 finding 16: a calendar-month meter total is not a
+    bill, and statement dollars belong with statement therms."""
+    name, token = "all_electric_endgame.json", "GAS_USAGE_BY_PERIOD_KIND"
+    got = _renders_or_refuses_321(token, {name: _gas_kinds_doc_321()})
+    assert got == (
+        "The 4 statements in the annual gas baseline bill 65 therms and $172.50. A statement "
+        "period is the printed service period, which differs from a calendar month. The "
+        "lowest statement period bills 5 therms ($12.50); the two highest bill 30 therms "
+        "($80.00) and 20 therms ($55.00). Summed by calendar month, the daily meter readings "
+        "total 67.5 therms, including 2 partial months. Across the 4 complete months they run "
+        "from 4.5 therms in May 2030 to 30.5 in April 2030 and 21.0 in March 2030. Statement "
+        "dollars belong with statement therms."), got
+    refused = 0
+    kinds = "gas_usage_by_period_kind"
+    st, cal = "statement_period_therms", "calendar_month_meter_therms"
+    for why, mutate in {
+            "a highest statement that is not the highest":
+                lambda d: d[kinds][st].update(highest=d[kinds][st]["statements"][0]),
+            "an annual total the statements do not add up to":
+                lambda d: d[kinds][st].update(annual_therms=70.0),
+            "a billed total the statements do not add up to":
+                lambda d: d[kinds][st].update(annual_billed_usd=180.0),
+            "statements that disagree with the bill summary":
+                lambda d: d[kinds][st].update(agrees_with_gas_bill_summary_csv=False),
+            "a part month ranked as the lowest month":
+                lambda d: d[kinds][cal].update(
+                    lowest_complete_month=d[kinds][cal]["months"][5]),
+            "a meter total the months do not add up to":
+                lambda d: d[kinds][cal].update(total_therms=70.0),
+            "a wrong count of complete months":
+                lambda d: d[kinds][cal].update(complete_months=6),
+            "no calendar months": lambda d: d[kinds].pop(cal)}.items():
+        doc = _gas_kinds_doc_321()
+        mutate(doc)
+        assert _renders_or_refuses_321(token, {name: doc}) is None, f"rendered over {why}"
+        refused += 1
+    stub = {"applicable": False, "reason": "household.has_gas is false"}
+    assert _renders_or_refuses_321(token, {name: stub}) == (
+        "This record is not applicable to this household — household.has_gas is false.")
+    return f"gas use renders under two period labels and refuses {refused} inconsistent records"
+
+
+@case
+def case_the_stretch_saving_is_the_difference_between_two_rebilled_years():
+    """1,300.95 - 1,000.40 = 300.55, printed as $301. The figure used to be
+    typed into the page."""
+    token = "HOUSE_SHIFT_STRETCH_SAVING"
+    doc = copy.deepcopy(rt._json("behavior_rebuild.json"))
+    doc["scenarios"]["a"] = {"saved": 1000.40}
+    doc["scenarios"]["c"] = {"saved": 1300.95}
+    assert _renders_or_refuses_321(token, {"behavior_rebuild.json": doc}) == "$301"
+    # A house-load shift that costs money keeps its sign: 990.00 - 1,000.40.
+    doc["scenarios"]["c"] = {"saved": 990.0}
+    assert _renders_or_refuses_321(token, {"behavior_rebuild.json": doc}) == "-$10"
+    doc["scenarios"]["c"] = {"saved": None}
+    assert _renders_or_refuses_321(token, {"behavior_rebuild.json": doc}) is None
+    # No EV: there is no EV shift for the house-load shift to add to.
+    doc["scenarios"]["a"] = {"not_applicable": True, "reason": "household.has_ev is false"}
+    assert _renders_or_refuses_321(token, {"behavior_rebuild.json": doc}) == (
+        "not applicable to this household — household.has_ev is false")
+    assert "{{HOUSE_SHIFT_STRETCH_SAVING}}" in rt.TEMPLATE.read_text()
+    # The committed artifact, by hand: 1,701.42 - 1,222.26 = 479.16.
+    live = rt._json("behavior_rebuild.json")["scenarios"]
+    if not live["a"].get("not_applicable"):
+        assert (live["a"]["saved"], live["c"]["saved"]) == (1222.26, 1701.42), live
+        assert rt.resolve_token(token) == "$479"
+    return "the stretch saving renders c less a, keeps its sign and has a no-EV answer"
+
+
+def _high_power_doc_321(detected, stays):
+    """behavior_rebuild.json whose two off-peak bands each import
+    detected + stays kWh at or above a 3 kW threshold."""
+    doc = copy.deepcopy(rt._json("behavior_rebuild.json"))
+    band = {"import_kwh": detected + stays, "detected_ev_kwh": detected,
+            "import_kwh_not_moved_by_scenario_a": stays}
+    doc["high_power_intervals"] = {"threshold_kw": 3.0, "by_band": {
+        "on_peak": dict(band), "off_peak_9pm_to_midnight": dict(band),
+        "off_peak_other_hours": dict(band),
+        "super_off_peak": {"import_kwh": 50.0, "detected_ev_kwh": 40.0,
+                           "import_kwh_not_moved_by_scenario_a": 50.0}}}
+    return doc
+
+
+@case
+def case_the_free_change_sentences_follow_what_the_record_says_it_moves():
+    """Issue #321, review 4 finding 9. The page said the free change moves the
+    excluded high-power load; the record says it moves the detected EV
+    charging and leaves the rest. And the band of off-peak hours outside 9pm
+    to midnight does not show that charging ran past 6am."""
+    name = "behavior_rebuild.json"
+    lead = "The battery model withholds service from intervals that import at 3 kW or more " \
+           "outside on-peak."
+    tail = (" The supporting calculation gives the quantities. The battery controls need to "
+            "preserve this exclusion; otherwise the purchase estimate needs a new simulation.")
+    expected = {
+        (100.0, 60.0): ("The free schedule change moves only the part of that off-peak load "
+                        "the session detector assigns to EV charging; the rest stays in place."),
+        (100.0, 0.0): ("The session detector assigns all of that off-peak load to EV charging, "
+                       "which the free schedule change moves."),
+        (0.0, 60.0): ("The session detector assigns none of that off-peak load to EV charging, "
+                      "so the free schedule change leaves it in place."),
+    }
+    for (detected, stays), sentence in expected.items():
+        got = _renders_or_refuses_321("HIGH_POWER_CONTROL_SUMMARY",
+                                      {name: _high_power_doc_321(detected, stays)})
+        assert got == f"{lead} {sentence}{tail}", (detected, stays, got)
+    # 100 detected and 60 left do not add up to an import of 200.
+    bad = _high_power_doc_321(100.0, 60.0)
+    bad["high_power_intervals"]["by_band"]["off_peak_other_hours"]["import_kwh"] = 200.0
+    assert _renders_or_refuses_321("HIGH_POWER_CONTROL_SUMMARY", {name: bad}) is None
+    # The other off-peak band.
+    doc = copy.deepcopy(rt._json(name))
+    doc["ev_shift_band_split"] = {
+        "a": {"source_kwh_by_band": {"off_peak_other_hours": 123.4}},
+        "band_definitions": {"off_peak_other_hours": "every other off-peak interval: "
+                                                      "weekday mornings and afternoons"},
+        "dollar_attribution": {"per_band_dollar_share": "not_determined"}}
+    got = _renders_or_refuses_321("EV_OFFPEAK_OTHER_BAND", {name: doc})
+    assert got == (
+        "The detector finds 123.4 kWh of EV charging in off-peak hours other than 9pm to "
+        "midnight. That band covers weekday mornings and afternoons. It combines morning and "
+        "afternoon hours, so it does not establish how much charging ran past 6am. The dollar "
+        "share of this band is not determined."), got
+    for claim in ("spills", "past 6am it pays", "Finish charging"):
+        assert claim not in got, f"the band sentence makes a schedule claim: {claim!r}"
+    refused = 1
+    for change in ({"dollar_attribution": {"per_band_dollar_share": "53%"}},
+                   {"band_definitions": {}},
+                   {"a": {"source_kwh_by_band": {"off_peak_other_hours": None}}}):
+        bad = copy.deepcopy(doc)
+        bad["ev_shift_band_split"].update(change)
+        assert _renders_or_refuses_321("EV_OFFPEAK_OTHER_BAND", {name: bad}) is None, change
+        refused += 1
+    # No EV: each sentence is the artifact's own stub, and names no vehicle.
+    no_ev = copy.deepcopy(rt._json(name))
+    stub = {"not_applicable": True, "reason": "household.has_ev is false"}
+    no_ev["ev_shift_band_split"] = dict(stub)
+    no_ev["high_power_intervals"] = dict(stub)
+    for token in ("EV_OFFPEAK_OTHER_BAND", "HIGH_POWER_CONTROL_SUMMARY"):
+        assert _renders_or_refuses_321(token, {name: no_ev}) == (
+            "This record is not applicable to this household — household.has_ev is false.")
+    # Section 5's lead names charging only where the free change moves it.
+    packages = copy.deepcopy(rt._json("package_results.json"))
+    packages["packages"]["LOW"]["free_fix_scenario"] = "a"
+    assert _renders_or_refuses_321("S5_FREE_CHANGE_LEAD", {"package_results.json": packages}) == (
+        "The free schedule change addresses mistimed charging before either storage purchase.")
+    packages["packages"]["LOW"]["free_fix_scenario"] = "c"
+    house = copy.deepcopy(rt._json(name))
+    house["detection"] = dict(stub)
+    assert _renders_or_refuses_321(
+        "S5_FREE_CHANGE_LEAD", {"package_results.json": packages, name: house}) == (
+        "The free schedule change moves flexible house load before either storage purchase.")
+    packages["packages"]["LOW"]["free_fix_scenario"] = "z"
+    assert _renders_or_refuses_321("S5_FREE_CHANGE_LEAD",
+                                   {"package_results.json": packages}) is None
+    template = rt.TEMPLATE.read_text()
+    assert "{{S5_FREE_CHANGE_LEAD}}" in template and "addresses mistimed charging" not in template, (
+        "section 5's lead names EV charging in fixed markup")
+    return (f"the control summary renders three states, the band sentence refuses {refused} "
+            "records, and the section 5 lead has a no-EV rendering")
 
 
 if __name__ == "__main__":

@@ -428,6 +428,10 @@ def case_libraries_import_cleanly():
 # committed data/ directory. These MUST execute in CI, against synthetic inputs
 # when the private export is absent.
 CI_RUNNABLE = {
+    # package_results.py also reads the committed data/service_headroom.json (the
+    # battery's interconnection verdict) and fails closed without it. That file's
+    # own generator, service_headroom.py, is in NEEDS_PRIVATE_ARCHIVE below, so in
+    # CI package_results.py runs against the committed copy.
     "behavior_rebuild.py", "battery_dispatch_policies.py", "package_results.py",
     "report_data.py", "analyze.py", "analyze_norelief.py",
     "carbon_fullyear.py", "tou_audit.py",
@@ -461,10 +465,17 @@ CI_RUNNABLE = {
     # recomputes its own CURRENT-structure figures fresh (no sibling artifact
     # read at all, unlike perfect_foresight_dispatch.py's optional cross-check)
     "tou_structure_stress.py",
-    # reads only the committed data/extra_results.json (a documented, dated
-    # historical constant stands in for what would otherwise need a private-
-    # data-requiring import -- see the module's own docstring), so it runs
-    # anywhere too (same shape as tou_spread.py above)
+    # reads only committed data/ artifacts, so it runs anywhere too (same shape
+    # as tou_spread.py above): its own data/extra_results.json (a documented,
+    # dated historical constant stands in for what would otherwise need a
+    # private-data-requiring import -- see the module's own docstring),
+    # data/battery_dispatch_policies.json (the escalation basis sentence) and
+    # data/behavior_rebuild.json (the detector figures in its provenance
+    # block). It fails closed without the last two, so it belongs after
+    # behavior_rebuild.py and battery_dispatch_policies.py in a full refresh.
+    # Its six copied-through keys are archived records (provenance.keys.<key>
+    # .kind == "archived_record"): a byte-identical regeneration of those is a
+    # pass-through, not a reproduction.
     "extra_results.py",
 }
 # Generators that additionally need raw private inputs which have no synthetic
@@ -1707,8 +1718,8 @@ def _literal_bool(cond):
     """A YAML bool, or a bare/`${{ }}`-wrapped "true"/"false" string (any
     internal whitespace around the braces) parsed to the same bool. Returns
     None for anything else -- an expression this checker cannot and should
-    not try to evaluate (issue #102 review, Codex pass 3: the exact-string
-    forms "${{ true }}"/"${{ false }}" missed whitespace variants like
+    not try to evaluate (issue #102: the exact-string
+    forms "${{ true }}"/"${{ false }}" miss whitespace variants like
     "${{true}}")."""
     if isinstance(cond, bool):
         return cond
@@ -1747,7 +1758,7 @@ def _ci_wired_test_files(workflow_src):
     there fails CI".)
 
     DELIBERATELY NOT HANDLED, to keep this a syntactic check rather than a
-    GitHub Actions expression evaluator (issue #102 review, Codex pass 2):
+    GitHub Actions expression evaluator (issue #102):
     `if: failure()`/other status-check functions, a job skipped because a
     dependency named in `needs:` was itself disabled, matrix/environment
     conditions that only sometimes evaluate false, and jobs invoked via a

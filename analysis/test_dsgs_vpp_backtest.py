@@ -710,7 +710,7 @@ def case_build_calendar_writes_a_valid_csv_with_the_udc_caveat_comment():
 
 @case
 def case_build_calendar_fails_closed_on_rate_drift():
-    """Regression for a third Codex review round: an updated raw workbook whose
+    """Regression: an updated raw workbook whose
     derived $/kW-month rate no longer matches the hardcoded MONTHLY_RATE_USD_PER_KW
     used to be only a printed NOTICE -- the CSV would still be published successfully,
     and every subsequent normal run would silently combine a fresh event calendar
@@ -747,7 +747,7 @@ def case_build_calendar_fails_closed_on_rate_drift():
 
 @case
 def case_main_preserves_committed_per_aggregation_sensitivity_without_the_archive():
-    """Regression for a third Codex review round: on a checkout without the private
+    """Regression: on a checkout without the private
     raw CEC archive (the NORMAL case for CI and any fresh clone, since this script
     is CI_RUNNABLE), an earlier version of main() overwrote the committed
     per_aggregation_sensitivity field with a "NOT COMPUTED" placeholder string on
@@ -801,11 +801,10 @@ def case_main_preserves_committed_per_aggregation_sensitivity_without_the_archiv
 
 @case
 def case_per_aggregation_prestaged_range_is_computed_from_each_aggregations_own_calendar():
-    """Codex adversarial review, issue #53 -- the core fix, verified WITHOUT any
-    private data at all (Codex `review` pass 1 caught a prior draft of this case
-    that still called br.load() for `d`, so despite monkeypatching
-    build_per_aggregation_calendars() it still SkipCase'd via _require_archive() in
-    any real public checkout and never actually exercised this logic in CI). Both
+    """Issue #53 -- the core fix, verified WITHOUT any
+    private data at all (a case that calls br.load() for `d` still SkipCases
+    via _require_archive() in any real public checkout, despite monkeypatching
+    build_per_aggregation_calendars(), and never exercises this logic in CI). Both
     the calendars AND the dispatch frame `d` are now fully synthetic: two
     single-aggregation calendars with different event dates over a synthetic
     _synthetic_window() frame spanning both dates, and build_per_aggregation_calendars
@@ -853,7 +852,7 @@ def case_per_aggregation_prestaged_range_is_computed_from_each_aggregations_own_
 
 @case
 def case_preserved_per_aggregation_dict_predating_prestaging_is_flagged_not_silent():
-    """Codex adversarial review, issue #53: per_aggregation_sensitivity() now also
+    """Issue #53: per_aggregation_sensitivity() now also
     computes a prestaged_net_usd_min/max range, but a PRESERVED dict (this
     archive-less path) can only carry whatever was last computed WITH the archive.
     If that predates issue #53 (no prestaged_net_usd_min key), silently presenting
@@ -983,7 +982,7 @@ def case_prestaged_sensitivity_is_additive_and_internally_consistent():
 
 @case
 def case_prestaged_delta_note_wording_follows_the_actual_computed_sign():
-    """Codex review, issue #53: an earlier version of delta_vs_reactive's generated
+    """Issue #53: an earlier version of delta_vs_reactive's generated
     note hardcoded a "rises"/"worth a REAL amount" narrative regardless of the actual
     computed net-revenue delta -- wrong whenever pre-staging nets WORSE than reactive
     (a real possibility: it always gives up ordinary arbitrage before the event hour,
@@ -1014,7 +1013,7 @@ def case_prestaged_delta_note_wording_follows_the_actual_computed_sign():
 
 @case
 def case_prestaged_descriptions_never_assert_an_unproven_dollar_bound():
-    """Codex adversarial review, issue #53, third pass: TWO separate earlier
+    """Issue #53: TWO separate earlier
     versions of this artifact's own generated text called the union-calendar
     prestaged net revenue figure an "upper bound"/"over-stated upper bound"
     on foresight benefit -- an unproven claim (pre-staging's net revenue
@@ -1070,7 +1069,7 @@ def case_prestaging_leaves_committed_reactive_figures_untouched():
 
 @case
 def case_partial_calendar_month_contributes_zero_revenue():
-    """Regression for issue #10's Codex review Finding 2: July 2025 has event hours on
+    """Regression for issue #10: July 2025 has event hours on
     BOTH sides of the measured-window boundary (2025-07-22 pre-window, 2025-07-29..31
     in-window) -- confirmed directly against the committed calendar. DSGS's own Monthly
     DC is an LMP-weighted average over ALL of a month's event hours; pricing only the
@@ -1180,9 +1179,10 @@ def case_2026_enrollment_eligibility_finding_is_stated_plainly():
     assert "October 2025" in finding and "2026" in finding
     assert "AGGREGATOR" in finding.upper()
     assert "NOT DETERMINED" in finding
-    assert "retracted" in finding.lower(), (
-        "the corrected finding must explicitly retract the earlier household-level "
-        "misreading, not just quietly replace it")
+    assert "does NOT support" in finding and "could not join at all" in finding, (
+        "the finding must state that the source does not support the "
+        "household-level reading")
+    assert "household-level" in finding
     return "the 2026-eligibility finding correctly scopes the restriction to aggregators and lands on not-determined"
 
 
@@ -1297,7 +1297,7 @@ def case_per_aggregation_sensitivity_reports_a_real_range_not_the_union():
     assert len(pas["per_aggregation"]) == pas["n_aggregations"]
     assert pas["net_usd_min"] <= pas["net_usd_max"]
     assert 0 <= pas["miss_rate_min"] <= pas["miss_rate_max"] <= 1
-    # issue #53, Codex adversarial review: the prestaged sensitivity's own
+    # Issue #53: the prestaged sensitivity's own
     # per-aggregation range must exist too, and be internally sane, exactly
     # like the reactive range above -- this is the realizable counterpart to
     # the union-calendar prestaged_sensitivity headline elsewhere in the
@@ -1649,6 +1649,101 @@ def case_committed_artifact_carries_the_dispatch_provenance():
 
 
 # ---------------------------------------------------------------------------
+@case
+def case_grandfathering_finding_is_conditional_and_separates_four_cases():
+    """The NEM statement is conditional. The program-terms search supports one
+    narrow sentence about enrollment; it does not support an assurance, and it
+    does not support a rule that an addition forfeits legacy treatment. The
+    string must keep enrollment, added generation, a separately interconnected
+    system and storage-only additions apart, and must leave undetermined what
+    data/marginal_capacity_value.json's verdict_check leaves undetermined."""
+    import re as _re
+    texts = {"generator constant": vb.GRANDFATHERING_INTERACTION_FINDING}
+    if vb.RESULTS_JSON.exists():
+        texts["committed artifact"] = json.loads(
+            vb.RESULTS_JSON.read_text())["grandfathering_interaction_finding"]
+    required = (
+        "found no provision that establishes an effect on NEM status",
+        "not an assurance",
+        "(a) PROGRAM ENROLLMENT", "(b) ADDED GENERATION",
+        "(c) A SEPARATELY INTERCONNECTED SYSTEM", "(d) STORAGE-ONLY ADDITIONS",
+        "Special Condition 9(b), sheet 27", "Condition 9(d), sheet 28",
+        "SGIP exception",
+        "remaining expansion headroom is not determined",
+        "tariff treatment is not determined",
+        "research/sb868-portable-solar-storage.md section 4",
+        "VNEM",
+    )
+    # An unconditional rule in either direction is unsupported.
+    banned = _re.compile(
+        r"triggers? forfeiture|forfeiture[^.]{0,80}\bis\s+triggered|"
+        r"is\s+triggered\s+by\s+ADDING|"
+        r"enrollment (?:alone )?(?:does not|doesn't|cannot|will not) "
+        r"(?:change|affect)|"
+        r"(?:does not|do not|don't|cannot) affect (?:NEM|grandfathering)|"
+        r"has no (?:grandfathering )?effect", _re.I)
+    for where, text in texts.items():
+        flat = " ".join(text.split())
+        for phrase in required:
+            assert phrase in flat, f"{where}: missing {phrase!r}"
+        hit = banned.search(flat)
+        assert not hit, f"{where}: unconditional NEM claim {hit.group(0)!r}"
+    # The two undetermined items must match the rooftop study's own record.
+    mcv_path = vb.DATA / "marginal_capacity_value.json"
+    if mcv_path.exists():
+        check = json.loads(mcv_path.read_text())["verdict_check"]
+        assert check["remaining_expansion_headroom"] == "not_determined", check
+        assert check["loss_of_existing_tariff_treatment_if_exceeded"] == \
+            "not_determined", check
+    # The banned pattern must catch the two unconditional forms it exists for.
+    for bad in ("forfeiture is triggered by ADDING generating/storage equipment",
+                "DSGS enrollment alone does not change NEM 2.0 grandfathering",
+                "storage additions don't affect NEM grandfathering"):
+        assert banned.search(bad), f"guard misses {bad!r}"
+    return (f"{len(texts)} text(s) carry the conditional four-case statement and "
+            "no unconditional forfeiture or no-effect claim")
+
+
+@case
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/dsgs_vpp_backtest.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "dsgs_vpp_backtest.json" for p in (here, *here.parents)
+                 if (p / "data" / "dsgs_vpp_backtest.json").exists()), None)
+    assert path is not None, "data/dsgs_vpp_backtest.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
+
+
 def main():
     listed = [fn.__name__ for fn in CASES]
     assert len(listed) == len(set(listed)), \

@@ -889,8 +889,8 @@ def build():
             "reason": (
                 "This study fits delivery rates from data/bill_tou_detail.csv. "
                 "On CCA dates, that file's generation table is SDG&E's bundled "
-                "comparison, off the actual CEA charge by -6.8% to +104.3% "
-                f"(issue #3). The provider changed on {CCA_START.isoformat()}; "
+                "comparison, off the actual CEA charge by -6.8% to +104.3%. The provider"
+                f" changed on {CCA_START.isoformat()}; "
                 f"{cca_days} of {corpus_days} corpus days "
                 f"({corpus_first.isoformat()}..{corpus_last.isoformat()}) "
                 "use that comparison. The project's separately extracted charged "

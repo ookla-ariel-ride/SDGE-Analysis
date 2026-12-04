@@ -242,8 +242,161 @@ def case_post_behavior_marginal_is_the_house_shift_when_the_household_has_no_ev(
             f"artifact's own pre/post marginal ratio ({G / G_POST:.3f})")
 
 
-CASES = [case_extended_findings_end_to_end_on_a_synthetic_house,
-         case_post_behavior_marginal_is_the_house_shift_when_the_household_has_no_ev]
+_ROUTED_PROBE = """
+import json, sys
+sys.path.insert(0, {tmp!r})
+import numpy as np
+import behavior_rebuild as br
+from battery_dispatch_policies import (run_batt, free_fix_shift, billed,
+                                       CHARGE_KW, PUBLISHED_POLICY)
+d = br.load()
+imp0 = d.Consumption.values.astype(float)
+gen0 = d.Generation.values.astype(float)
+load, moved, scenario = free_fix_shift(d, imp0)
+# written out here, not read from the generator's source function
+added = np.clip(load - imp0, 0.0, None)
+met = np.minimum(added, gen0)
+
+def marginal(imp, exp):
+    i2, e2, _, _ = run_batt(d, imp, exp, 13.5, PUBLISHED_POLICY, charge_kw=CHARGE_KW)
+    return float(billed(d, imp, exp) - billed(d, i2, e2))
+
+print(json.dumps({{"routed": marginal(load - met, gen0 - met),
+                   "paired": marginal(load, gen0),
+                   "met_by_export": float(met.sum()), "scenario": scenario}}))
+"""
+
+
+def _add_small_overnight_export(usage_csv):
+    """Give every 15-minute interval from 12:00 AM to 5:45 AM a recorded export
+    of 0.05 kWh. The free fix places the load it moves in those hours, so the
+    load lands in intervals that carry export: the added load meets 0.05 kWh
+    of it and the rest is import. Returns the number of rows changed."""
+    out, n = [], 0
+    for line in usage_csv.read_text().splitlines():
+        cells = line.split(",")
+        if (len(cells) == 7 and cells[2].endswith(' AM"')
+                and cells[2].strip('"').split(":")[0] in ("12", "1", "2", "3", "4", "5")):
+            imp = float(cells[4].strip('"'))
+            cells[5] = '"0.0500"'
+            cells[6] = f'"{imp - 0.05:.4f}"'
+            line = ",".join(cells)
+            n += 1
+        out.append(line)
+    usage_csv.write_text("\n".join(out) + "\n")
+    return n
+
+
+def case_post_behavior_marginal_reads_both_channels_where_shifted_load_meets_export():
+    """extended_findings.py's post-behavior battery marginal is the battery on
+    BOTH meter channels after the free fix: load the fix adds to an interval is
+    met by the export recorded there first.
+
+    The fixture gives every overnight interval a 0.05 kWh recorded export, so
+    the shifted EV charging lands on export. A probe routes the channels with
+    its own arithmetic and computes the marginal on the routed pair and on the
+    PAIRED reading (shifted load as import beside the recorded export). The two
+    differ by more than the script's own $1.50 tie-out. The dispatch artifact
+    carries the routed figure, so the script exits 0 only when its marginal is
+    the routed one; the post_behavior lever's payback ratio is then checked
+    against the routed marginal and shown not to fit the paired one."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = pathlib.Path(td)
+        TSR._build_throwaway_root(tmp, synthetic=True)
+        (tmp / "private" / "household.yaml").write_text(EXTRA_HOUSEHOLD)
+        changed = _add_small_overnight_export(tmp / "usage.csv")
+        assert changed > 8000, ("the fixture edit did not reach the overnight "
+                                "intervals", changed)
+        raw = tmp / "private" / "1-raw-data"
+        raw.mkdir(parents=True, exist_ok=True)
+        _write_flat_sam(raw / "enphase_sam8760_2025.csv", SAM_2025_KWH)
+        _write_flat_sam(raw / "enphase_sam8760_2026.csv", SAM_2026_KWH)
+
+        r0 = subprocess.run([sys.executable, "battery_dispatch_policies.py"], cwd=tmp,
+                            capture_output=True, text=True, timeout=600)
+        assert r0.returncode == 0, f"battery_dispatch_policies.py failed: {r0.stderr[-2000:]}"
+        shutil.copy(tmp / "battery_dispatch_policies.json",
+                    tmp / "data" / "battery_dispatch_policies.json")
+        bdp = json.loads((tmp / "battery_dispatch_policies.json").read_text())
+
+        rp = subprocess.run([sys.executable, "-c", _ROUTED_PROBE.format(tmp=str(tmp))],
+                            cwd=tmp, capture_output=True, text=True, timeout=600)
+        assert rp.returncode == 0, f"routed probe failed: {rp.stderr[-2000:]}"
+        ref = json.loads(rp.stdout)
+
+        r = subprocess.run([sys.executable, "extended_findings.py"], cwd=tmp,
+                           capture_output=True, text=True, timeout=600)
+        assert r.returncode == 0, (
+            "extended_findings.py failed where shifted load meets export: "
+            f"{r.stderr[-2000:]}")
+        out = json.loads((tmp / "data" / "extended_results.json").read_text())
+
+    assert ref["scenario"] == "a", ref
+    assert ref["met_by_export"] > 1.0, (
+        "no shifted load met recorded export, so the two readings are the "
+        "same series", ref)
+    artifact_marginal = float(bdp["post_behavior"]["mid"]["battery_marginal"])
+    assert abs(artifact_marginal - ref["routed"]) <= 0.5, (
+        "the dispatch artifact's post-behavior marginal is not the routed "
+        "figure", artifact_marginal, ref)
+    # the script's own tie-out accepts a marginal within $1.50 of the artifact;
+    # the paired reading is further away than that, so exit 0 excludes it
+    assert abs(ref["paired"] - artifact_marginal) > 1.5 + 0.5, (
+        "the paired marginal is inside the script's own tie-out, so exit 0 "
+        "does not show which reading it used", ref, artifact_marginal)
+    G = float(bdp["pw3"][bdp["published_policy"]]["save"])
+    lo, hi = out["tornado_battery"]["levers"]["post_behavior"]["payback_range_yr"]
+    assert abs((hi / lo) - (G / ref["routed"])) < 0.03, (lo, hi, G, ref)
+    return ("with a 0.05 kWh export in every overnight interval, "
+            f"{ref['met_by_export']:.1f} kWh of shifted charging meets recorded "
+            f"export; the routed marginal (${ref['routed']:.2f}) and the paired "
+            f"reading (${ref['paired']:.2f}) differ by more than the script's "
+            "$1.50 tie-out, and the script exits 0 against the routed figure")
+
+
+def case_artifact_strings_carry_no_process_narrative():
+    """Every key and string in data/extended_results.json states a current fact. None refers
+    to an issue, a pull request, a review, an acceptance criterion, an earlier
+    version of the work, or a named LLM tool."""
+    import csv as _csv
+    import json as _json
+    import re as _re
+    from pathlib import Path as _Path
+    here = _Path(__file__).resolve().parent
+    path = next((p / "data" / "extended_results.json" for p in (here, *here.parents)
+                 if (p / "data" / "extended_results.json").exists()), None)
+    assert path is not None, "data/extended_results.json not found above this test file"
+    narrative = _re.compile(
+        r"issues? #\d|\bPR #\d|\bcodex\b|\bclaude\b|\bgpt\b|adversarial review|"
+        r"review (?:pass|round|finding|nitpick)|earlier (?:version|draft)|"
+        r"\bretracted\b|this issue's|\bAC\d\b", _re.I)
+
+    def strings(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from strings(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from strings(value)
+        elif isinstance(node, str):
+            yield node
+
+    if path.suffix == ".csv":
+        with path.open(newline="") as fh:
+            texts = [cell for row in _csv.reader(fh) for cell in row]
+    else:
+        texts = list(strings(_json.loads(path.read_text())))
+    hits = sorted({m.group(0) + " :: " + t[:80] for t in texts
+                   for m in [narrative.search(t)] if m})
+    assert not hits, f"process narrative or tool credit in {path.name}: {hits[:5]}"
+    return f"{len(texts)} keys and strings in {path.name} carry no process narrative"
+
+
+CASES = [case_artifact_strings_carry_no_process_narrative,
+         case_extended_findings_end_to_end_on_a_synthetic_house,
+         case_post_behavior_marginal_is_the_house_shift_when_the_household_has_no_ev,
+         case_post_behavior_marginal_reads_both_channels_where_shifted_load_meets_export]
 
 
 def main():

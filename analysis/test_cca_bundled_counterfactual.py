@@ -192,7 +192,7 @@ def case_reconciliation_disagrees_by_well_over_20pct_and_does_not_average():
 
 @case
 def case_reconciliation_does_not_overclaim_full_vintage_attribution():
-    """Codex review (issue #11), defect 1: an earlier version of this text asserted, as a
+    """Issue #11: an earlier version of this text asserted, as a
     flat unqualified fact, "The gap is a rate-vintage effect, not a disagreement about the
     provider comparison." That overclaimed a causal attribution the script never actually
     proved -- the $177.09 vintage-effect figure is computed exclusively from Direction A's
@@ -268,7 +268,7 @@ def case_recommendation_headline_is_direction_a_not_an_average():
 
 @case
 def case_direction_a_confidence_is_modeled_not_measured():
-    """Regression guard (issue #11, second Codex review, confirmed). Direction A combines
+    """Regression guard (issue #11). Direction A combines
     this household's own MEASURED per-cell kWh with SDG&E's own real, same-date PRINTED
     bundled-generation comparison rate -- both inputs are genuine bill-sourced figures -- but
     multiplying them produces a COMPUTED dollar total for a bundled arrangement the household
@@ -305,7 +305,7 @@ def case_direction_a_confidence_is_modeled_not_measured():
     assert rec["headline_basis"] != "direction_a (measured)"
     assert "modeled" in rec["headline_basis"].lower()
     # This case's job is the CONFIDENCE LABEL, not the dollar figures -- a later, separate
-    # fix (the mixed-sign-cell fix, issue #11 second Codex review) legitimately changed the
+    # fix (the mixed-sign-cell fix, issue #11) legitimately changed the
     # headline number, so asserting a fixed literal here would go stale every time a real
     # computational fix lands, for a reason unrelated to labeling. Checked for internal
     # consistency (the annualization is still derived correctly from delta_usd/days) instead
@@ -319,7 +319,7 @@ def case_direction_a_confidence_is_modeled_not_measured():
 
 
 # ---------------------------------------------------------------------------
-# (a2) Codex review (issue #11) regression cases -- defect 1 (excluded net-export scope)
+# (a2) Issue #11 regression cases -- defect 1 (excluded net-export scope)
 # and defect 2 (segment-level bundled-comparison pricing)
 # ---------------------------------------------------------------------------
 @case
@@ -450,7 +450,7 @@ def case_segment_level_pricing_fixes_the_real_mid_period_rate_change_period():
 
 
 # ---------------------------------------------------------------------------
-# (a2b) Second Codex review (issue #11) -- the mixed-sign-segment defect: a (period,
+# (a2b) Issue #11 -- the mixed-sign-segment defect: a (period,
 # season, TOU) cell whose printed generation-comparison segments carry BOTH signs must
 # never be summed into one blended dollar/rate, whichever way its own period-total kWh
 # happens to net.
@@ -470,7 +470,7 @@ _MIXED_SIGN_CELLS = [
 
 @case
 def case_mixed_sign_cells_are_found_directly_in_the_raw_corpus():
-    """Reproduces the second Codex review's own verification method: scans every
+    """An independent verification method: scans every
     generation-section row of data/bill_tou_detail.csv directly (not through direction_a's
     disposition logic) and confirms there are EXACTLY 4 (statement, period, season, TOU)
     cells whose segments carry both signs, and that they are the three original cells plus the September 2026 cell -- not a hardcoded count, an independent re-derivation of it."""
@@ -537,8 +537,8 @@ def case_no_priced_cell_ever_has_mixed_sign_segments():
 
 
 @case
-def case_the_codex_named_period_no_longer_produces_a_blended_effective_rate():
-    """The specific cell the second Codex review named (3/28/26 - 4/28/26, winter/off_peak):
+def case_the_named_mixed_sign_period_no_longer_produces_a_blended_effective_rate():
+    """One specific mixed-sign cell (3/28/26 - 4/28/26, winter/off_peak):
     its segments are [-9.0 kWh @ $0.00000 (export, deferred), +27.0 kWh @ $0.14337 (real
     import rate)]. The OLD code priced this as one blended cell: kwh=18 (the period-total),
     bundled_comparison_usd=$3.87 (correct in isolation, since the $0 export segment
@@ -550,7 +550,7 @@ def case_the_codex_named_period_no_longer_produces_a_blended_effective_rate():
     period, season, tou = "3/28/26 - 4/28/26", "winter", "off_peak"
     priced_hit = [r for r in a["priced_detail"]
                   if r["period"] == period and r["season"] == season and r["tou_period"] == tou]
-    assert not priced_hit, f"the Codex-named cell must not be priced: {priced_hit}"
+    assert not priced_hit, f"the named mixed-sign cell must not be priced: {priced_hit}"
     mixed_hit = [r for r in a["excluded_mixed_sign_detail"]
                  if r["period"] == period and r["season"] == season and r["tou_period"] == tou]
     assert len(mixed_hit) == 1, mixed_hit
@@ -572,7 +572,7 @@ def case_the_codex_named_period_no_longer_produces_a_blended_effective_rate():
 
 @case
 def case_bundled_generation_cells_has_no_mixed_sign_cells_today():
-    """Direction B / bundled_generation_cells() sweep (second Codex review, issue #11):
+    """Direction B / bundled_generation_cells() sweep (issue #11):
     the real 7-period bundled-era corpus must not trip the new mixed-sign guard --
     confirms the guard is dormant today (0 mixed-sign bundled cells), matching the
     function's own docstring claim, re-verified here rather than assumed."""
@@ -632,7 +632,7 @@ def case_bundled_generation_cells_fails_closed_on_a_synthetic_mixed_sign_cell():
 
 
 # ---------------------------------------------------------------------------
-# (a3) Codex review (issue #11) regression cases -- defect 2 (a period or cell silently
+# (a3) Issue #11 regression cases -- defect 2 (a period or cell silently
 # missing from the CCA/bundled cell mapping must fail closed, never price as zero rows)
 # ---------------------------------------------------------------------------
 @case
@@ -959,6 +959,150 @@ def case_full_artifact_regenerates_byte_identically():
         regenerated = path.read_bytes()
     assert regenerated == committed, "data/cca_bundled_counterfactual.json is not reproducible"
     return "data/cca_bundled_counterfactual.json regenerates byte-identically"
+
+
+# ---------------------------------------------------------------------------
+# (d) corpus counts, dates and season composition in generated strings are
+#     derived from the period universe -- paper fixtures, no real corpus
+# ---------------------------------------------------------------------------
+import datetime as _dt  # noqa: E402
+import re as _re        # noqa: E402
+
+NARRATIVE = _re.compile(
+    r"Codex|Claude|CLAUDE\.md|\bissue #?\d+|\(#\d+\)|adversarial|\breview(?:s|ed|er)?\b|"
+    r"\b(?:first|second|third|fourth) pass\b|\bPhase \d|"
+    r"\bearlier (?:version|estimate|draft)|\b[Ll]egacy field\b|\bnow measures\b|"
+    r"\bsupersed|\bpreviously\b|\boriginally\b|\bcorrected\b|\bcorrection\b|shortcut")
+
+
+def _strings(node, path=""):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield f"{path}.{k}", k
+            yield from _strings(v, f"{path}.{k}")
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _strings(v, f"{path}[{i}]")
+    elif isinstance(node, str):
+        yield path, node
+
+
+def _p(a, b, stmt="2000-01-01"):
+    a, b = _dt.date(*a), _dt.date(*b)
+    return {"statement_date": stmt, "period": "x", "start": a, "end": b,
+            "days": (b - a).days + 1}
+
+
+@case
+def case_sample_calendar_counts_seasons_by_whole_calendar_months():
+    """Paper, with the tariff's June-October summer.
+    (1) May 20 - Jul 10 2023: only June is wholly covered -> one summer (2023),
+        no winter (12 May days are not a whole month); no day in Jan-Apr or Aug-Dec.
+    (2) Nov 1 2022 - May 31 2023: all seven winter months whole -> one winter,
+        the one starting 2022, NOT partial; no summer; no day in Jun-Oct.
+    (3) May 25 - Dec 26 2024: Jun-Oct whole -> summer 2024; November whole ->
+        the winter starting 2024, partial (December is cut at the 26th, Jan-May
+        absent); the 7 May days do not make a second winter; Jan-Apr missing.
+    (4) Dec 27 2024 - Sep 25 2026: winters starting 2024 and 2025, summers 2025
+        and 2026; every calendar month has a day."""
+    c1 = CX.sample_calendar([_p((2023, 5, 20), (2023, 7, 10))])
+    assert c1["summers"] == [2023] and c1["winters"] == [], c1
+    assert c1["missing_months"] == [1, 2, 3, 4, 8, 9, 10, 11, 12], c1
+    assert c1["days"] == 12 + 30 + 10
+    c2 = CX.sample_calendar([_p((2022, 11, 1), (2023, 5, 31))])
+    assert c2["summers"] == [] and c2["winters"] == [2022], c2
+    assert c2["partial"][("winter", 2022)] is False
+    assert CX._month_runs(c2["missing_months"]) == "Jun-Oct"
+    c3 = CX.sample_calendar([_p((2024, 5, 25), (2024, 8, 26)), _p((2024, 8, 27), (2024, 12, 26))])
+    assert c3["summers"] == [2024] and c3["winters"] == [2024], c3
+    assert c3["partial"][("winter", 2024)] is True and c3["partial"][("summer", 2024)] is False
+    assert CX._seasons_phrase(c3, ", ") == "one summer, a partial winter"
+    assert CX._seasons_phrase(c3, " and ") == "one summer and a partial winter"
+    assert CX._month_runs(c3["missing_months"]) == "Jan-Apr"
+    assert CX._month_span(c3) == "May-Dec 2024"
+    assert c3["days"] == 216
+    c4 = CX.sample_calendar([_p((2024, 12, 27), (2026, 9, 25))])
+    assert c4["summers"] == [2025, 2026] and c4["winters"] == [2024, 2025], c4
+    assert CX._seasons_phrase(c4, " and ") == "two summers and two winters"
+    assert c4["missing_months"] == [] and c4["days"] == 638
+    assert CX._month_span(c4) == "Dec 2024-Sep 2026"
+    assert CX._month_runs([1, 2, 3, 4, 7]) == "Jan-Apr, Jul"
+    return ("four paper samples: whole-month season counts, the partial flag, missing-month "
+            "runs and month spans all match")
+
+
+@case
+def case_corpus_counts_in_strings_follow_the_period_universe():
+    """A 3 + 2 period universe must be described as 5 periods, with ITS switch
+    date and ITS statement range -- never the 29 / 12/27/24 of today's corpus."""
+    fake = {"CCA": [_p((2031, 3, 5), (2031, 4, 4), "2031-04-08"),
+                    _p((2031, 4, 5), (2031, 5, 4), "2031-05-08"),
+                    _p((2031, 5, 5), (2031, 6, 4), "2031-06-08")],
+            "bundled": [_p((2031, 1, 5), (2031, 2, 4), "2031-02-08"),
+                        _p((2031, 2, 5), (2031, 3, 4), "2031-03-08")]}
+    keep = CX.periods_by_provider
+    CX.periods_by_provider = lambda: fake
+    try:
+        facts = CX.corpus_facts()
+    finally:
+        CX.periods_by_provider = keep
+    assert facts["n_periods_total"] == 5, facts
+    assert facts["cca_switch_mdy"] == "3/5/31", facts
+    assert (facts["bundled_first_statement"], facts["bundled_last_statement"]) == (
+        "2031-02-08", "2031-03-08")
+    # Today's corpus, counted independently of the generator: the CSV's own rows.
+    with open(CX.DATA / "bill_periods_electric.csv", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert CX.corpus_facts()["n_periods_total"] == len(rows)
+    # No typed total-period count survives in the generator's source.
+    assert "all 29 periods" not in pathlib.Path(CX.__file__).read_text()
+    return f"a 3 + 2 fixture reads as 5 periods switching 3/5/31; today's CSV has {len(rows)} rows"
+
+
+@case
+def case_committed_strings_quote_the_derived_corpus_and_no_process_narrative():
+    doc = json.loads((CX.DATA / "cca_bundled_counterfactual.json").read_text())
+    with open(CX.DATA / "bill_periods_electric.csv", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    n_cca = sum(r["generation_provider"] == "CCA" for r in rows)
+    need = doc["pcia_and_franchise_fee"]["franchise_fee"][
+        "does_franchise_fee_need_its_own_provider_term"]
+    assert f"for all {len(rows)} periods" in need, need
+    assert f"all {n_cca} CCA periods" in doc["cca_product_adders_over_the_whole_corpus"]["note"]
+    # Every summer on-peak bundled generation rate rate_vintages.csv evidences
+    # directly appears, in order, in the reconciliation text.
+    with open(CX.DATA / "rate_vintages.csv", newline="") as fh:
+        direct = [r for r in csv.DictReader(fh)
+                  if r["section"].startswith("generation") and r["season"] == "summer"
+                  and r["tou_period"] == "on_peak" and r["evidence"] == "direct"]
+    rates = []
+    for r in sorted(direct, key=lambda r: r["vintage_start"]):
+        v = r["rate_per_kwh"] or r["comparison_rate_per_kwh"]
+        if v not in rates:
+            rates.append(v)
+    assert " -> ".join(rates) in doc["reconciliation"]["explanation_if_disagreeing"], rates
+    hits = [(p, NARRATIVE.search(s).group(0)) for p, s in _strings(doc) if NARRATIVE.search(s)]
+    assert not hits, hits
+    assert NARRATIVE.search("the CLAUDE.md-suggested shortcut") and NARRATIVE.search("(issue #11 Phase 1)")
+    typed = [p for p, s in _strings(doc) if _re.search(r"189_93|phase_1", s)]
+    assert not typed, typed
+    return (f"{len(rows)} periods, {n_cca} CCA periods and {len(rates)} summer on-peak rates "
+            "are quoted as the data has them; no key or string narrates process")
+
+
+@case
+def case_vintage_to_provider_comparison_is_worded_from_the_numbers():
+    """299.53 vs 16.69 is more than double; 30 vs 20 is larger but not double;
+    10 vs 20 would misstate the order and must stop the run."""
+    assert CX._times_phrase(299.53, 16.69) == "more than double"
+    assert CX._times_phrase(30.0, 20.0) == "larger than"
+    for big, small in ((10.0, 20.0), (5.0, 0.0)):
+        try:
+            CX._times_phrase(big, small)
+        except SystemExit:
+            continue
+        raise AssertionError(f"_times_phrase accepted {big} vs {small}")
+    return "double, larger-than and refused cases behave as the arithmetic says"
 
 
 def main():

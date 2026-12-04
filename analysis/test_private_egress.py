@@ -673,6 +673,21 @@ MOVERS = {
         guard="analysis/test_dry_run.py::"
               "case_the_sandbox_is_outside_the_repo_and_holds_no_path_back_into_private"),
 
+    ("analysis/privacy_tiers.py", "index_items"): Mover(
+        moves="no file content: the newline-separated list of git INDEX PATH NAMES "
+              "it asks `git cat-file --batch` for. The paths are tracked or staged "
+              "files, which are public by definition; the blobs come back on "
+              "stdout into memory and are never written",
+        destination="tempfile.TemporaryFile() with no dir=: an anonymous, "
+                    "already-unlinked file under TMPDIR, closed before return",
+        unguarded="the request list is a file because a pipe on both stdin and "
+                  "stdout deadlocked the commit gate on a large staged batch. "
+                  "Nothing private is in it: a path name of a tracked file is "
+                  "published by the repository itself, and private/ paths are "
+                  "excluded by staged_items before this function is called. No "
+                  "guard asserts the destination, because there is no household "
+                  "value to keep inside private/."),
+
     ("analysis/llm_providers.py", "_gitleaks_scan"): Mover(
         moves="the assembled outbound request body -- private-DERIVED text, not a "
               "raw file, written to a real temp file because gitleaks's "
@@ -808,6 +823,7 @@ MOVERS_FLOOR = frozenset({
     ("analysis/dry_run.py", "Sandbox._copy_private"),
     ("analysis/dry_run.py", "Sandbox._copy_cwd_fixtures"),
     ("analysis/dry_run.py", "Sandbox.build"),
+    ("analysis/privacy_tiers.py", "index_items"),
     ("analysis/llm_providers.py", "_gitleaks_scan"),
     ("analysis/llm_providers.py", "_dry_run_dir"),
     ("analysis/llm_providers.py", "preflight"),

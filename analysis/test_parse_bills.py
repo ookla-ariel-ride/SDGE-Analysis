@@ -1728,7 +1728,7 @@ def case_gas_energy_charge_multi_segment_and_detail_schema(tmp):
 
 
 def case_other_fees_multi_segment_therm_weighted_blend(tmp):
-    """Codex review, issue #98, pass 1: Public Purpose Programs and the State
+    """Issue #98: Public Purpose Programs and the State
     Regulatory Fee are a further flat, untiered $/therm charge omitted from the
     first draft of this fix entirely -- baseline_rate + nonbaseline_rate +
     energy_rate alone do not reproduce total_gas_service. Unlike Gas Service/Gas

@@ -9,8 +9,9 @@ machinery (the segment/tier pricing helpers, applied here to the NON-heating flo
 the heating slice), and reads the already-committed `service_headroom.json` cases for the
 panel-headroom check rather than re-deriving the gross-load envelope.
 
-AC1 -- fixed vs volumetric gas charges. Two real bill PDFs were read directly (a 9-therm
-summer statement, a 61-therm winter statement) and every line item on both is either a
+AC1 -- fixed vs volumetric gas charges. Two real bill PDFs were read directly (one low-usage,
+one high-usage; `fixed_charge_evidence()` checks their typed therms against the parsed bills
+and derives where each ranks in the corpus) and every line item on both is either a
 $/therm rate or a percentage of one -- see FIXED_CHARGE_EVIDENCE below. A regression of all
 parsed billed periods' own (therms, billed_amount) pairs (build()'s own `fixed_charge_
 regression`) puts a real dollar figure on the "near-zero" claim already in index.html rather
@@ -57,42 +58,36 @@ meter. `third_end_use_gap` sizes only the POSSIBILITY (an external, uncited-to-t
 conversion (if one turns out to be needed) as a follow-up issue, out of this issue's own scope
 box either way.
 
-AC3/AC4 -- water heater costing, real-interval electric rebilling. The floor's own gas savings
-are priced by `floor_savings_by_period()`, a sibling of `heat_pump_conversion.gas_savings_by_
-period()` built by REUSING that module's own segment-tier-pricing helpers
-(`_flat_segment_cost`, `_segment_day_ranges`, `_segment_real_or_proxy_therms`,
-`_other_fees_day_ranges`, `_segment_heat_from_days`, `load_gas_detail`, and --
-post-adversarial-review -- `_gas_service_segment_tier_cost` ITSELF, called directly rather
-than reimplemented) rather than reimplementing them. The dollar savings from removing any
-quantity of gas usage is a WHOLE-BILL delta, `bill(T) - bill(T-X)`, which is always exactly
-the cost of the TOP X therms of the ORIGINAL total under a convex (tiered, non-decreasing
-marginal rate) schedule -- true regardless of which appliance the removed X therms are
-conceptually attributed to. So the water heater's OWN removal (X = the floor, with heating
-staying behind) is marginal/top-of-ladder to THIS removal, exactly mirroring how heating's
-own removal (furnace conversion, floor staying behind) is marginal/top-of-ladder to heat_pump_
-conversion.py's own computation -- the SAME function, `_gas_service_segment_tier_cost()`,
-correctly prices both, called with whichever quantity is being removed in its own
-`heating_therms` argument. (A first version of this module got this backwards, pricing the
-floor at the tier ladder's cheap end on the reasoning that "always-on usage occupies the cheap
-tier first" -- a real, confirmed bug, caught by adversarial review with a concrete
-counterexample and fixed; see the fuller account at `_floor_segment_total_therms`'s own
-docstring, just above `floor_savings_by_period()`.) Restricted to the same pinned-12-real-
-bill window `heat_pump_conversion.py`'s own $416.25/yr already resolves to (see that module's
-own gas.csv coverage window), so the two figures are on the same annual basis.
+AC3/AC4 -- water heater costing, real-interval electric rebilling. Every gas saving here is
+the difference between two DIRECTLY PRICED STATES of the fixed annual window's gas bill, all on
+one series of segment totals (`heat_pump_conversion.SEGMENT_TOTAL_SERIES`: each state's
+period read -- the billed therms less the therms that state removes -- prorated to its rate
+segments by days, which is how the statements themselves bill a split period): the bill as billed, with the water heater's floor removed, with the
+furnace's heating removed, and with both removed (`gas_removal_states()`, pricing each state
+with `heat_pump_conversion.period_gas_charges()`). The saving from removing any quantity X is a
+WHOLE-BILL delta, `bill(T) - bill(T-X)`, which under a convex (tiered) schedule is the cost of
+the TOP X therms of the original total, whichever appliance they are attributed to.
 
-Therms do not double-count between the two conversions even when both are considered:
-heating's own day-level capacity cap already reserves the floor's share of every real day
-BEFORE computing heating capacity (`heat_pump_conversion._capacity_capped_days`: `capacity =
-real_day_therms - floor_per_day`), so floor-day + heating-day <= real-day-therms by
-construction. DOLLARS are a different matter once BOTH conversions are considered together
-(`sequencing_and_paybacks.complete_transition_payback`): each conversion's own gas savings is
-computed as if it ALONE were being removed from the SAME original total (the correct basis for
-"marginal economics per step," which is what AC3 itself asks for), and summing two
-independently-computed marginal savings OVERSTATES the TRUE joint removal savings whenever
-both reach into the same segment's nonbaseline tier, because the shared top-of-ladder region
-gets priced twice. `complete_transition_payback` quantifies and discloses this gap explicitly
-(`tier_interaction_overstatement_usd`) rather than silently presenting the summed figure as
-exact -- see that field's own note for the real-data magnitude.
+  - an appliance alone = as billed - that appliance removed (`floor_savings_by_period()` for
+    the water heater; `data/heat_pump_conversion.json` for the furnace, checked to the cent
+    against the furnace-removed state here);
+  - both = as billed - both removed;
+  - the final step of a sequence = first appliance removed - both removed.
+
+The two standalone savings sum to more than the joint saving, because both reach into the same
+top of the tier ladder. `tier_interaction_overstatement()` reports that gap; it is a
+difference between states, never an overlap estimated on a second basis. Three checks stop the
+generator: therm conservation per statement, a flat-rate re-pricing in which rate-segment
+boundaries cannot matter, and the joint saving re-derived as sequenced marginal slices
+(`_marginal_slice_saving()`).
+
+Therms come from ONE feasible allocation of each statement's billed therms
+(`heat_pump_conversion.ALLOCATION_RULE`): the floor first, of which the water heater is a
+stated share; then heating, capped day by day (`heat_pump_conversion._capacity_capped_days`)
+and then at the billed therms the floor leaves; then the rest. No state removes more gas than
+a statement billed, and the replacement electricity of each appliance is built from the same
+therms its gas state removes (`therm_allocation`). Restricted to the fixed annual window of
+`parse_bills.SUMMARY_STATEMENTS_GAS`, the window the furnace figure resolves to.
 
 The electric side needs one joint rebill of the combined added-load series.
 `joint_electric_cost_scenario()` sums the series from the same furnace and water-heater
@@ -128,13 +123,20 @@ a citable primary source is marked not_determined rather than guessed, per CLAUD
 
 AC7 -- two paybacks. AC1's own finding (a genuinely $0 fixed charge on this rate) makes the
 issue's own "credit the fixed-charge release only to the final step" rule trivial to satisfy:
-crediting $0 to whichever step is last changes nothing, so sequencing here is chosen on
-cost-effectiveness (whichever step's own marginal economics are better goes first) rather than
-on a fixed-charge-driven order. `final_step_alone_payback` reports the identical figure with
-and without the (zero) credit explicitly, rather than silently dropping that half of the
-requirement because it no longer bites. `complete_transition_payback`'s own combined savings
-correct TWO interactions (Codex adversarial review, issue #20 rounds 1 and 2, both a direct
-consequence of the Finding-1 pricing fix): summing each step's own INDEPENDENTLY-computed
+crediting $0 to whichever step is last changes nothing, so the fixed charge gives no reason to
+sequence one way or the other. The preferred INSTALLATION ORDER is not determined: every saving
+here is a repeated whole-year figure, and which appliance is ahead between two installations
+depends on their dates (the furnace saves in the heating months, the water heater all year),
+which are not inputs. The annual facts are published as annual comparisons
+(`standalone_payback_ranking`, `annual_comparison()`). `final_step_alone_payback` reports each
+step's figure with and without the (zero) credit explicitly, for both steps, at its STANDALONE
+saving, labeled `savings_basis: standalone`. `sequenced_step_paybacks` prices each step
+in sequence, for both sequences symmetrically: the first step at its standalone saving, the final step at its
+INCREMENTAL saving (joint saving minus the first step's), so the two add back to the joint
+result. The final step carries the whole interaction. `complete_transition_payback`'s own combined savings
+correct TWO interactions (issue #20, both a direct
+consequence of pricing floor removal at the top of the tier ladder): summing each
+step's own INDEPENDENTLY-computed
 marginal GAS savings overstates the true joint savings whenever both reach into the same
 period's nonbaseline tier, since that shared marginal region gets priced twice (`tier_
 interaction_overstatement()`); summing each step's own INDEPENDENTLY-rebilled ELECTRIC cost
@@ -201,9 +203,8 @@ FIXED_CHARGE_EVIDENCE = [
             "Fee: each a flat $/therm rate on every therm (page 2-3 of the "
             "PDF)",
         ],
-        "note": "a low-usage statement from the fixed annual window -- "
-                "its printed line items contain no flat minimum or "
-                "fixed charge",
+        "finding": "its printed line items contain no flat minimum or "
+                   "fixed charge",
     },
     {
         "pdf": "private/1-raw-data/gas-bills/sdge_gas_2025-12-30.pdf",
@@ -219,10 +220,59 @@ FIXED_CHARGE_EVIDENCE = [
             "Public Purpose Programs: 61 therms @ $.115410 = $7.04",
             "State Regulatory Fee: 61 therms @ $.002500 = $0.15",
         ],
-        "note": "the highest-usage statement in the corpus -- every "
-                "component is volumetric here too",
+        "finding": "every component is volumetric here too",
     },
 ]
+
+
+def fixed_charge_evidence():
+    """FIXED_CHARGE_EVIDENCE with each statement's usage rank DERIVED from
+    data/bill_periods_gas.csv, never typed. The typed period, therms and
+    total charges of each entry were read off the PDF; they are checked
+    against the parsed row for the same statement and fail closed on any
+    difference, so a transcription slip cannot reach the artifact. The note
+    then states where the statement's therms rank in the whole parsed corpus
+    and in the fixed annual window, as computed."""
+    periods = pd.read_csv(HPC.GAS_PERIODS_CSV)
+    window = set(PB.SUMMARY_STATEMENTS_GAS)
+    in_window = periods[periods["statement_date"].isin(window)]
+
+    def rank(frame, therms):
+        """1 = the highest-usage statement of `frame`."""
+        return int((frame["therms"] > therms).sum()) + 1
+
+    out = []
+    for entry in FIXED_CHARGE_EVIDENCE:
+        rows = periods[periods["statement_date"] == entry["statement_date"]]
+        if len(rows) != 1:
+            raise SystemExit(
+                f"all_electric_endgame.py: fixed-charge evidence statement "
+                f"{entry['statement_date']} has {len(rows)} rows in "
+                "bill_periods_gas.csv, not exactly one")
+        row = rows.iloc[0]
+        typed = (entry["period"], entry["therms"], entry["total_charges_usd"])
+        parsed = (row["period"], float(row["therms"]), float(row["billed_amount"]))
+        if typed != parsed:
+            raise SystemExit(
+                f"all_electric_endgame.py: fixed-charge evidence for "
+                f"{entry['statement_date']} is typed as {typed} but "
+                f"bill_periods_gas.csv has {parsed}")
+        therms = float(row["therms"])
+        corpus_rank = rank(periods, therms)
+        note = (f"a {therms:g}-therm statement, usage rank {corpus_rank} of "
+                f"{len(periods)} parsed statements (1 is the highest; the "
+                f"corpus runs from {periods['therms'].min():g} to "
+                f"{periods['therms'].max():g} therms)")
+        if entry["statement_date"] in window:
+            note += (f" and rank {rank(in_window, therms)} of the "
+                     f"{len(in_window)} in the fixed annual window "
+                     f"({in_window['therms'].min():g} to "
+                     f"{in_window['therms'].max():g} therms)")
+        fields = {k: v for k, v in entry.items() if k != "finding"}
+        out.append({**fields, "note": f"{note} -- {entry['finding']}",
+                    "usage_rank_in_corpus": corpus_rank,
+                    "corpus_statements": int(len(periods))})
+    return out
 
 
 def fixed_charge_regression():
@@ -298,7 +348,7 @@ def cooking_fuel_evidence():
     # "answered_but_not_interpreted" is a real third state distinct from
     # both "not determined" and any claim of resolution -- see
     # third_end_use_gap below, which must not collapse this state into
-    # "resolved" either (Codex adversarial review, issue #20).
+    # "resolved" either (issue #20).
     return {
         "appliance_fuels_field_present": appliance_fuels is not None,
         "verdict": ("answered_but_not_interpreted" if appliance_fuels is not None
@@ -331,7 +381,7 @@ DRYER_THERMS_PER_MONTH_RANGE = (3.2, 9.0)
 
 # A second national, uncited-to-this-household benchmark, same "estimated"
 # tier and same evidentiary standard as DRYER_THERMS_PER_MONTH_RANGE above
-# (Finding 2, Codex adversarial review, issue #20 round 2): typical gas
+# (issue #20): typical gas
 # range/cooktop annual usage, used ONLY to size water_heater_share_
 # sensitivity()'s own benchmark_incompatibility_check below, never to
 # assert this household
@@ -372,15 +422,14 @@ def third_end_use_gap(floor_therms_yr, cooking_fuel):
     # third gas end use DOES remain, the opposite of resolved-in-the-
     # favorable-direction. Mere presence must never be reported as
     # "resolved"; only a human reading the field's own recorded text can
-    # settle this (Codex adversarial review, issue #20 -- a prior version of
-    # this branch said "resolved" from presence alone, which would have
-    # silently declared the gap closed on a household whose own answer said
-    # cooking runs on gas).
+    # settle this (issue #20 -- reporting "resolved" from presence alone
+    # would silently declare the gap closed on a household whose own answer
+    # says cooking runs on gas).
     field_answered = cooking_fuel["appliance_fuels_field_present"]
     return {
         "gap": ("NOT DETERMINED whether a third gas end use (cooking, and/or "
                 "a clothes dryer) remains unconverted after the water-heater "
-                "and furnace steps this issue's own body names -- "
+                "and furnace steps priced here -- "
                 "household.appliance_fuels, the one public-ok source for "
                 "this household's own fuel mix, was never answered. If "
                 "either is gas, the meter cannot actually be removed after "
@@ -397,6 +446,14 @@ def third_end_use_gap(floor_therms_yr, cooking_fuel):
         "possible_cooking_pct_of_floor_range": [round(100 * lo_c_yr / floor_therms_yr, 1),
                                                 round(100 * hi_c_yr / floor_therms_yr, 1)],
         "possible_cooking_basis": COOKING_THERMS_YR_BASIS,
+        "pct_of_floor_denominator_therms_yr": floor_therms_yr,
+        "pct_of_floor_denominator": (
+            "the HDD regression's annual non-heating floor "
+            "(non_heating_floor_therms_yr). The share scenarios in "
+            "water_heater_conversion.water_heater_share_sensitivity do not use "
+            "these percentages: each subtracts the benchmark's therms from the "
+            "floor therms the statements hold "
+            "(water_heater_conversion.floor_therms_annual)"),
         "basis": ("external benchmark (HomeGuide/SlashPlan-class contractor "
                   "and DOE-adjacent usage guides, 2026), not measured for "
                   "this household and not evidence a dryer exists here -- "
@@ -414,9 +471,7 @@ def third_end_use_gap(floor_therms_yr, cooking_fuel):
                            "before treating either conversion as sufficient "
                            "to remove the gas meter; a fully costed "
                            "gas-to-electric dryer conversion, if one turns "
-                           "out to be needed, is out of this issue's own "
-                           "scope box and is a good candidate for a "
-                           "follow-up issue."),
+                           "out to be needed, is not part of this study."),
         "not_priced_here": True,
     }
 
@@ -454,7 +509,7 @@ def gas_end_use_enumeration(iso):
     annual total (trivially exact: a regression's floor + slope explain
     100% of what it fits) and, newly, the fixed annual gas BILLS'
     own printed therms (a second, independent meter reading -- the monthly
-    statement read, not the 15-minute-resolution daily export)."""
+    statement read, not the export of one total per day)."""
     total = iso["annual_total_therms"]
     heating = iso["hdd_regression"]["heating_therms_yr"]
     floor = iso["hdd_regression"]["floor_therms_yr"]
@@ -523,12 +578,16 @@ def gas_end_use_enumeration(iso):
 # AC3/AC4 -- water-heater conversion: floor gas savings + real-interval
 # electric rebilling.
 # ---------------------------------------------------------------------------
-def _floor_capped_days(period_start, period_end, floor_per_day, period_total_therms):
-    """One (day, floor_therms) pair per real calendar day of the period --
-    the constant floor_per_day allocated to EVERY real day, capped at that
+def _floor_capped_days(period_start, period_end, floor_per_day, period_total_therms,
+                       water_heater_share=1.0):
+    """One (day, therms) pair per real calendar day of the period: the
+    constant floor_per_day allocated to EVERY real day, capped at that
     PERIOD's own real billed total divided evenly across its own days (a
     period plainly cannot have more floor gas attributed to it than it
-    billed in total).
+    billed in total), times `water_heater_share`, the part of that placed
+    floor the water heater is taken to be. The share applies to the floor the
+    statement can hold, so the water heater and the floor's other uses always
+    add up to the placed floor (HPC.ALLOCATION_RULE).
 
     This deliberately does NOT mirror heating's own _capacity_capped_days(),
     which caps against real DAILY data, because gas.csv's own daily
@@ -544,8 +603,9 @@ def _floor_capped_days(period_start, period_end, floor_per_day, period_total_the
     regression total). The PERIOD-level real billed total has no such
     noise -- it is the actual meter read the statement was billed on -- and
     still catches the real physical constraint a day-level cap was really
-    protecting: the lowest-usage summer statement in this corpus (2025-07-30,
-    9 real billed therms over 32 days) bills LESS in total than the annual-
+    protecting: the lowest-usage statement of the fixed annual window
+    (2025-07-30, 9 billed therms over 32 days; fixed_charge_evidence()
+    derives that rank from the bill CSV) bills LESS in total than the annual-
     average floor_per_day times its own day count would imply (10.5 vs 9),
     since the regression's floor is a year-round AVERAGE and this
     household's real non-heating usage is not perfectly flat month to
@@ -554,13 +614,12 @@ def _floor_capped_days(period_start, period_end, floor_per_day, period_total_the
     unreachable, while still trusting the smoothed annual constant over any
     single day's read."""
     period_days = (period_end - period_start).days + 1
-    day_floor = min(floor_per_day, period_total_therms / period_days)
+    day_floor = min(floor_per_day, period_total_therms / period_days) * water_heater_share
     return [(period_start + dt.timedelta(days=i), day_floor)
             for i in range(period_days)]
 
 
-# --- Corrected per Codex adversarial review (round 1 of issue #20's own
-# review loop): floor removal must be priced at the TOP of each Gas Service
+# --- Issue #20: floor removal must be priced at the TOP of each Gas Service
 # segment's tier ladder, not the bottom. ---
 #
 # The dollar SAVINGS from removing any quantity X of usage from a bill is
@@ -591,87 +650,43 @@ def _floor_capped_days(period_start, period_end, floor_per_day, period_total_the
 # exactly by test_all_electric_endgame.py's own
 # case_priced_at_top_of_ladder_matches_reviewers_hand_worked_example.
 #
-# Fixed by reusing heat_pump_conversion._gas_service_segment_tier_cost()
-# directly, passing floor_therms as ITS `heating_therms` argument (the
-# marginal/top-of-ladder role) -- not reimplementing a parallel function,
-# since the correct arithmetic already exists and this is exactly the
-# reuse heat_pump_conversion.py's own docstring warned against for the
-# WRONG reason (it assumed the floor's role was fixed as "bottom," when in
-# fact which end-use is marginal depends on which one is being removed).
+# The saving is therefore priced as exactly that whole-bill delta: two states
+# of the period priced by heat_pump_conversion.period_gas_charges(), as billed
+# and with the floor removed, on one series of segment totals. The marginal-
+# slice form of the same saving (_priced_at_top_of_ladder(), below) is kept as
+# the independent check.
 
 
-def _floor_segment_total_therms(seg_start, seg_end, period_therms, period_days, floor_s, context):
-    """Segment total therms (t_s), the `total_therms` argument _gas_service_
-    segment_tier_cost() needs to place the floor's own removal on the
-    correct rung of the ladder. Always day-proportion (gas_daily=None):
-    heat_pump_conversion._segment_real_or_proxy_therms()'s own real-daily-
-    data path fails closed whenever the quantity being priced (its `heat_s`
-    argument) is nonzero and gas.csv doesn't cover every day of the segment
-    -- true for heating only outside gas.csv's own coverage window (HDD is
-    exactly zero there by construction), but the floor is NEVER exactly
-    zero on any real day, so that same fail-closed path would fire on the
-    one trailing period whose early days precede gas.csv's coverage start
-    (2025-07-30's own period begins 2025-06-27, 28 days before gas.csv
-    starts). Day-proportion is the same estimate heat_pump_conversion.py's
-    own JUDGMENT CALL paragraph already uses for baseline_allowance (no
-    better alternative exists for a tariff ENTITLEMENT either), reused here
-    for the segment total rather than inventing a second convention."""
-    return HPC._segment_real_or_proxy_therms(
-        seg_start, seg_end, period_therms, period_days, gas_daily=None,
-        heat_s=floor_s, context=context)
-
-
-# heat_pump_conversion._gas_service_segment_tier_cost()'s own 1e-6 fail-
-# closed tolerance is appropriate for HEATING, whose own total_therms/
-# heating_therms inputs are capacity-capped against REAL per-day meter
-# data (_capacity_capped_days, gas_daily) -- genuinely tight. The floor's
-# own total_therms (_floor_segment_total_therms, above) and baseline_
-# allowance are BOTH day-proportion ESTIMATES with no real-daily
-# counterpart (see that function's own docstring), so noise at this scale
-# is expected, not a sign of a real problem, and 1e-6 fires on it
-# constantly. Checked on this household's real corpus, restricted to the
-# trailing-12-statement window this tolerance actually gets exercised
-# against (floor_savings_by_period()'s own default n_trailing=12, the SAME
-# window every caller of _priced_at_top_of_ladder() uses): the largest real
-# overflow is 0.46875 therms, on the 2025-10-29 period's Gas Service
-# segment 0 (day-proportion segment total ~2.19 therms against a
-# ~1.72-therm allowance share) -- 93.75% of this 0.5-therm tolerance, a
-# genuinely thin margin (0.03 therms of headroom), not a comfortable one.
-# Widening the tolerance further to buy back margin would weaken the
-# fail-closed check's own ability to catch a real methodology problem, and
-# this repo's own evidentiary standard (CLAUDE.md section 0) does not
-# support inventing a new number with no real-corpus grounding either --
-# 0.5 is kept, one occurrence at 93.75% of it is treated as a real but
-# isolated data point worth flagging honestly, not evidence the tolerance
-# itself is wrong. If a FUTURE billing-period update pushes a real overflow
-# past 0.5, this check is designed to fire, and that data point (not this
-# comment) is the thing to re-examine first.
-FLOOR_ESTIMATION_TOLERANCE_THERMS = 0.5
+# The half-therm bound HPC._gas_service_charge() applies to a segment that
+# prints no nonbaseline rate, under the name this module's marginal-slice
+# wrapper has always used. One value, owned by heat_pump_conversion.py.
+FLOOR_ESTIMATION_TOLERANCE_THERMS = HPC.SEGMENT_ALLOCATION_TOLERANCE_THERMS
 
 
 def _priced_at_top_of_ladder(total_therms, marginal_therms, baseline_allowance,
                              baseline_rate, nonbaseline_rate, context):
-    """Thin tolerance wrapper around heat_pump_conversion._gas_service_
-    segment_tier_cost(), REUSED not reimplemented (Codex adversarial
-    review, issue #20 round 1): prices `marginal_therms` (the floor, being
-    removed by this conversion) at the TOP of the segment's tier ladder,
-    exactly like heating's own removal in heat_pump_conversion.py.
+    """The MARGINAL-SLICE form of a Gas Service saving: the price of the top
+    `marginal_therms` of a segment holding `total_therms`, which equals
+    charge(total) - charge(total - marginal) on a two-tier ladder. A thin
+    wrapper around heat_pump_conversion._gas_service_segment_tier_cost().
 
-    The only added logic: when the segment's own real bill never printed a
-    nonbaseline_rate at all (it never crossed into that tier), and the
-    day-proportion estimates above would place a SMALL amount of
-    marginal_therms there anyway (within FLOOR_ESTIMATION_TOLERANCE_THERMS
-    -- estimation noise, not a real crossing the bill itself contradicts),
-    the bill's own evidence wins and the full marginal_therms prices at the
-    baseline rate. A LARGE apparent overflow still reaches HPC's own
-    function unchanged, which fails closed on it exactly as it does for
-    heating."""
+    Published savings are differences between directly priced states
+    (HPC.period_gas_charges()). This function is the independent second
+    statement of the same saving that gas_removal_states() checks those
+    differences against.
+
+    The only added logic: when the segment's bill printed no
+    nonbaseline_rate (it never crossed into that tier) and the day-count
+    shares would place at most FLOOR_ESTIMATION_TOLERANCE_THERMS of
+    marginal_therms there, the bill's evidence wins and the full
+    marginal_therms prices at the baseline rate. A larger apparent overflow
+    reaches HPC's function unchanged, which fails closed on it."""
     if nonbaseline_rate is None or pd.isna(nonbaseline_rate):
         non_marginal = max(0.0, total_therms - marginal_therms)
         baseline_ceiling = min(baseline_allowance, total_therms)
         overlap_baseline = min(max(0.0, baseline_ceiling - non_marginal), marginal_therms)
         overflow = marginal_therms - overlap_baseline
-        if overflow <= FLOOR_ESTIMATION_TOLERANCE_THERMS:
+        if overflow <= FLOOR_ESTIMATION_TOLERANCE_THERMS + 1e-9:
             return marginal_therms * baseline_rate
     return HPC._gas_service_segment_tier_cost(
         total_therms=total_therms, heating_therms=marginal_therms,
@@ -679,102 +694,73 @@ def _priced_at_top_of_ladder(total_therms, marginal_therms, baseline_allowance,
         nonbaseline_rate=nonbaseline_rate, context=context)
 
 
-def floor_savings_by_period(iso, n_trailing=12, water_heater_share=1.0):
-    """Sibling of heat_pump_conversion.gas_savings_by_period(), reusing that
-    module's own segment-day-range and flat-rate-segment helpers, priced for
-    the non-heating FLOOR instead of the heating slice.
-
-    Restricted to the final `n_trailing` statements WITHIN the parser's pinned
-    SUMMARY_STATEMENTS_GAS scope, never the newest statements in the archive.
-    This is the SAME fixed annual window used for the gas figures (it
-    independently reproduces the existing $922.34/yr all-in total exactly -- see gas_end_use_
-    enumeration's own bill cross-check) and the SAME window heat_pump_
-    conversion.py's own $416.25/yr heating figure resolves to (every one of
-    its OWN full-corpus loop's contributions outside this window is exactly
-    zero: the daily allocation and capacity caps leave no removable heating
-    there). floor_savings_by_
-    period() has no gas.csv dependency at all (_floor_capped_days() is a
-    pure day-proportion allocation against each period's own real BILLED
-    total, never the noisy daily export -- see its own docstring), so unlike
-    heating this window is a genuinely free choice, made to match the SAME
-    window rather than one gas.csv's own coverage constrains -- keeping
-    every "annual" figure in this script's own output on one common, real,
-    calendar-year basis.
-
-    `water_heater_share` (Codex adversarial review, issue #20 round 1,
-    Finding 2): the floor's own composition beyond "at least the water
-    heater" is NOT DETERMINED (gas_end_use_enumeration, cooking_fuel_
-    evidence) -- water_heater_share < 1.0 re-runs this SAME tier-pricing
-    machinery against a SCALED floor_per_day, so the water_heater_share_
-    sensitivity section in build()'s own output is a real re-pricing, not a
-    linear dollar-scaling of the 100%-floor figure (tiered rates are not
-    exactly linear in therms, so a dollar-scaling would itself be a small
-    additional approximation on top of an already-uncertain share
-    assumption -- avoided here since the real re-price costs little)."""
+def _trailing_gas_periods(n_trailing):
+    """annual_gas_periods() with parsed dates, oldest first."""
     trailing = annual_gas_periods(n_trailing)
     trailing["statement_date"] = pd.to_datetime(trailing["statement_date"]).dt.date
     trailing[["period_start", "period_end"]] = trailing["period"].str.split(
         " - ", expand=True).apply(lambda c: pd.to_datetime(c, format="%b %d, %Y").dt.date)
-    trailing = trailing.sort_values("period_start").reset_index(drop=True)
+    return trailing.sort_values("period_start").reset_index(drop=True)
 
+
+def _period_state(row, gas_detail, rate_override):
+    """(context, positional arguments of HPC.period_gas_charges() up to the
+    segments) for one statement row, with `rate_override` applied to the four
+    rate columns only."""
+    context = f"{row['statement_date']} [{row['period']}]"
+    detail = gas_detail.get(str(row["statement_date"]))
+    if not detail or not all(ct in detail for ct in
+                             ("gas_service", "gas_energy", "other_fees")):
+        raise SystemExit(
+            f"all_electric_endgame.py: {context} is missing one or more "
+            f"of gas_service/gas_energy/other_fees in bill_gas_detail.csv")
+    return context, (
+        row["period_start"], row["period_end"], row["therms"],
+        row["baseline_allowance_therms"],
+        HPC._apply_rate_override(detail["gas_service"], rate_override,
+                                 ("baseline_rate", "nonbaseline_rate")),
+        HPC._apply_rate_override(detail["gas_energy"], rate_override, ("energy_rate",)),
+        HPC._apply_rate_override(detail["other_fees"], rate_override, ("other_fees_rate",)))
+
+
+def floor_savings_by_period(iso, n_trailing=12, water_heater_share=1.0, rate_override=None):
+    """Sibling of heat_pump_conversion.gas_savings_by_period(), priced for the
+    non-heating FLOOR instead of the heating slice: each statement's saving is
+    the difference between two directly priced states of that period on
+    HPC.SEGMENT_TOTAL_SERIES -- as billed, and with the floor therms removed
+    (HPC.period_gas_charges(), the same function the furnace figure uses).
+
+    Restricted to the final `n_trailing` statements WITHIN the parser's pinned
+    SUMMARY_STATEMENTS_GAS scope, never the newest statements in the archive.
+    This is the same fixed annual window as the other gas figures and the one
+    heat_pump_conversion.py's heating figure resolves to (its full-corpus
+    loop contributes nothing outside this window; gas_removal_states() checks
+    that to the cent). floor_savings_by_period() has no gas.csv dependency:
+    _floor_capped_days() allocates against each period's BILLED total.
+
+    `water_heater_share`: the floor's composition beyond "at least the water
+    heater" is NOT DETERMINED (gas_end_use_enumeration, cooking_fuel_
+    evidence). A share below 1.0 re-runs this same pricing against that share
+    of each statement's placed floor, so water_heater_share_sensitivity is a
+    real re-pricing, not a linear dollar-scaling of the 100%-floor figure.
+
+    `rate_override` (issue #321): None prices each segment at its own printed
+    rates (the published basis). A dict of the four gas rates re-prices the
+    SAME floor therms at that one set of rates -- see
+    heat_pump_conversion.matched_gas_rate_basis()."""
+    trailing = _trailing_gas_periods(n_trailing)
     gas_detail = HPC.load_gas_detail()
-    floor_per_day = iso["floor_therms_per_day"] * water_heater_share
+    floor_per_day = iso["floor_therms_per_day"]
 
     rows = []
     total_savings, total_floor_therms = 0.0, 0.0
     for _, row in trailing.iterrows():
-        start, end = row["period_start"], row["period_end"]
-        context = f"{row['statement_date']} [{row['period']}]"
-        detail = gas_detail.get(str(row["statement_date"]))
-        if not detail or not all(ct in detail for ct in
-                                 ("gas_service", "gas_energy", "other_fees")):
-            raise SystemExit(
-                f"all_electric_endgame.py: {context} is missing one or more "
-                f"of gas_service/gas_energy/other_fees in bill_gas_detail.csv")
-        gs_segs, ge_segs, of_segs = (detail["gas_service"], detail["gas_energy"],
-                                     detail["other_fees"])
-        gs_ranges = HPC._segment_day_ranges(
-            start, end, [s["segment_days"] for s in gs_segs], f"{context} gas_service")
-        ge_ranges = HPC._segment_day_ranges(
-            start, end, [s["segment_days"] for s in ge_segs], f"{context} gas_energy")
-
-        capped_days = _floor_capped_days(start, end, floor_per_day, row["therms"])
+        context, state = _period_state(row, gas_detail, rate_override)
+        capped_days = _floor_capped_days(
+            row["period_start"], row["period_end"], floor_per_day, row["therms"],
+            water_heater_share)
         floor_therms_period = sum(f for _, f in capped_days)
-
-        gs_shares = HPC._segment_heat_from_days(gs_ranges, capped_days)
-        ge_shares = HPC._segment_heat_from_days(ge_ranges, capped_days)
-
-        period_days = (end - start).days + 1
-        gs_cost = 0.0
-        for (seg_start, seg_end), floor_s, seg in zip(gs_ranges, gs_shares, gs_segs):
-            seg_days = (seg_end - seg_start).days + 1
-            a_s = row["baseline_allowance_therms"] * seg_days / period_days
-            seg_context = f"{context} gas_service segment {seg['segment']}"
-            t_s = _floor_segment_total_therms(
-                seg_start, seg_end, row["therms"], period_days, floor_s, seg_context)
-            # floor_s is the quantity being REMOVED (the water heater
-            # converts), so it takes the marginal/top-of-ladder role --
-            # exactly as heat_pump_conversion.py uses its own
-            # `heating_therms` argument for heating's own removal. See this
-            # module's own top-of-file note and _priced_at_top_of_ladder's
-            # own docstring.
-            gs_cost += _priced_at_top_of_ladder(
-                total_therms=t_s, marginal_therms=floor_s, baseline_allowance=a_s,
-                baseline_rate=seg["baseline_rate"], nonbaseline_rate=seg["nonbaseline_rate"],
-                context=seg_context)
-
-        ge_cost = sum(HPC._flat_segment_cost(floor_s, seg["energy_rate"])
-                     for floor_s, seg in zip(ge_shares, ge_segs))
-
-        of_ranges = HPC._other_fees_day_ranges(gs_ranges, ge_ranges, of_segs, context)
-        if of_ranges is None:
-            of_cost = HPC._flat_segment_cost(floor_therms_period, of_segs[0]["other_fees_rate"])
-        else:
-            of_shares = HPC._segment_heat_from_days(of_ranges, capped_days)
-            of_cost = sum(HPC._flat_segment_cost(floor_s, seg["other_fees_rate"])
-                         for floor_s, seg in zip(of_shares, of_segs))
-
-        savings = gs_cost + ge_cost + of_cost
+        savings = HPC.period_gas_saving(state, [], capped_days, context)
         total_savings += savings
         total_floor_therms += floor_therms_period
         rows.append({
@@ -846,14 +832,159 @@ WH_INCENTIVE_NOTE = ("SGIP (the CPUC program covering heat-pump water "
                      "list, re-cited not re-verified")
 
 
-def build_wh_load_series(d, ann_wh_kwh):
+ELECTRIC_SCHEDULE_RULE = (
+    "each statement day's allocated water-heater therms are converted to "
+    "electricity on that same date, except a statement day outside the "
+    "electric window: its therms are placed on the electric-window day with "
+    "the same calendar month and day, a modeled placement on a different "
+    "date. The gas statements and the electric interval year do not cover "
+    "the same days. This block counts both groups: days_on_the_same_date "
+    "and therms_on_the_same_date keep their date; "
+    "days_on_the_same_calendar_date_of_the_electric_window and "
+    "therms_on_the_same_calendar_date_of_the_electric_window are the modeled "
+    "placement, from statement_days_outside_the_electric_window to "
+    "placed_on_electric_days. Each statement's replacement electricity is "
+    "built from the therms its gas state removes")
+
+
+def water_heater_statement_days(iso, n_trailing=12, water_heater_share=1.0):
+    """[(statement_date, [(day, therms), ...]), ...]: the water heater's
+    allocated therms on every day of every statement in the fixed annual
+    window, from _floor_capped_days() with the arguments
+    floor_savings_by_period() and gas_removal_states() give it. These are the
+    therms the water-heater-removed gas state takes off each statement."""
+    trailing = _trailing_gas_periods(n_trailing)
+    floor_per_day = iso["floor_therms_per_day"]
+    return [(str(row["statement_date"]),
+             _floor_capped_days(row["period_start"], row["period_end"], floor_per_day,
+                                row["therms"], water_heater_share))
+            for _, row in trailing.iterrows()]
+
+
+def water_heater_electric_schedule(d, statement_days):
+    """Carries each statement's water-heater therms into the electric window
+    (ELECTRIC_SCHEDULE_RULE; CLAUDE.md section 1b: energy is moved to actual
+    destination intervals, not spread as an annual lump).
+
+    `statement_days` is water_heater_statement_days()'s output. A statement
+    day inside the electric window keeps its date. A day outside it goes to
+    the window's day with the same calendar month and day (29 February to
+    28 February when the window has no 29 February). The generator stops when
+    a day has no such destination.
+
+    Returns {"therms_by_electric_day": {date: therms},
+             "by_statement": [{"statement_date", "therms", "statement_days",
+                               "days_on_the_same_date",
+                               "days_on_the_same_calendar_date_of_the_electric_window",
+                               "therms_on_the_same_date",
+                               "therms_on_the_same_calendar_date_of_the_electric_window",
+                               "moved": [(statement day, electric day)],
+                               "placements": [(electric day, therms)]}]}.
+    Therms are unrounded; the placements of all statements sum to
+    therms_by_electric_day."""
+    electric_days = sorted(set(d["dt"].dt.date))
+    if not electric_days:
+        raise SystemExit("all_electric_endgame.py: d has no dates to place "
+                         "the water heater's load into")
+    in_window = set(electric_days)
+    by_month_day = {}
+    for day in electric_days:
+        by_month_day.setdefault((day.month, day.day), day)
+    therms_by_electric_day = dict.fromkeys(electric_days, 0.0)
+    by_statement = []
+    for statement_date, days in statement_days:
+        placements, same_date, same_calendar_date = [], 0, 0
+        same_date_therms, moved_therms, moved = 0.0, 0.0, []
+        for day, therms in days:
+            if day in in_window:
+                target = day
+                same_date += 1
+                same_date_therms += therms
+            else:
+                target = by_month_day.get((day.month, day.day))
+                if target is None and (day.month, day.day) == (2, 29):
+                    target = by_month_day.get((2, 28))
+                if target is None:
+                    raise SystemExit(
+                        f"all_electric_endgame.py: statement {statement_date} day "
+                        f"{day} has no day with the same calendar date in the "
+                        f"electric window ({electric_days[0]} to {electric_days[-1]}), "
+                        "so its water-heater therms cannot be converted to "
+                        "electricity on a real interval")
+                same_calendar_date += 1
+                moved_therms += therms
+                moved.append((day, target))
+            therms_by_electric_day[target] += therms
+            placements.append((target, therms))
+        by_statement.append({
+            "statement_date": statement_date,
+            "therms": sum(t for _, t in days),
+            "statement_days": len(days),
+            "days_on_the_same_date": same_date,
+            "days_on_the_same_calendar_date_of_the_electric_window": same_calendar_date,
+            "therms_on_the_same_date": same_date_therms,
+            "therms_on_the_same_calendar_date_of_the_electric_window": moved_therms,
+            "moved": moved,
+            "placements": placements,
+        })
+    return {"therms_by_electric_day": therms_by_electric_day, "by_statement": by_statement}
+
+
+def furnace_statement_schedule(iso, n_trailing=12):
+    """The furnace's allocated heating therms per statement day, in the shape
+    water_heater_electric_schedule() returns, from
+    HPC.allocated_heating_days() with the arguments gas_removal_states() gives
+    it. heat_pump_conversion.build_hp_load_series() converts each day's
+    heating on that same date and nowhere else, so every placement keeps its
+    date: a statement day the electric window does not cover converts nothing,
+    and statement_therms_comparison() then reports the shortfall."""
+    by_day, by_statement = {}, []
+    for _, row in _trailing_gas_periods(n_trailing).iterrows():
+        context = f"{row['statement_date']} [{row['period']}]"
+        heat_days, _ = HPC.allocated_heating_days(
+            row["period_start"], row["period_end"], float(row["therms"]), iso, context)
+        for day, therms in heat_days:
+            by_day[day] = by_day.get(day, 0.0) + therms
+        by_statement.append({"statement_date": str(row["statement_date"]),
+                             "therms": sum(t for _, t in heat_days),
+                             "statement_days": len(heat_days),
+                             "placements": list(heat_days)})
+    return {"therms_by_electric_day": by_day, "by_statement": by_statement}
+
+
+def statement_electric_therms(d, series, schedule, kwh_per_therm):
+    """Per statement, the therms an added-load `series` actually converts:
+    the kWh the series holds on the electric days the statement's therms were
+    placed on, divided by `kwh_per_therm`. Read back from the SERIES that is
+    re-billed, not from the schedule it was built from, so it is evidence of
+    what the electric side prices. An electric day shared by two statement
+    days is split between them in proportion to their therms."""
+    day_kwh = series.groupby(d["dt"].dt.date).sum()
+    day_therms = schedule["therms_by_electric_day"]
+    out = []
+    for statement in schedule["by_statement"]:
+        kwh = sum(float(day_kwh.get(day, 0.0)) * therms / day_therms[day]
+                  for day, therms in statement["placements"] if day_therms[day] > 0)
+        out.append({"statement_date": statement["statement_date"],
+                    "electric_load_kwh": kwh,
+                    "electric_load_therms": kwh / kwh_per_therm})
+    return out
+
+
+def build_wh_load_series(d, ann_wh_kwh, day_therms=None):
     """Three added-Consumption Series (index-aligned to d), one per
     distribution scenario, mirroring heat_pump_conversion.build_hp_load_
     series's own solar-netting/interval-placement pattern but with a
-    DIFFERENT day-weighting: the water heater's own load runs at a roughly
-    constant daily rate (unlike HDD-driven heating), so each real calendar
-    day `d` covers gets an EQUAL share of ann_wh_kwh, not an HDD-weighted
-    one.
+    DIFFERENT day-weighting.
+
+    `day_therms` ({date: therms}, water_heater_electric_schedule()'s
+    therms_by_electric_day) gives each day the share of ann_wh_kwh its
+    allocated water-heater therms are of the year's: the statement allocation
+    the gas side removes, carried into the electric window. Only the
+    proportions are used, so a schedule built at a 100% share serves every
+    share. Without it each real calendar day `d` covers gets an EQUAL share
+    of ann_wh_kwh (a constant daily rate with no statement allocation
+    behind it); build() always supplies it.
 
       uniform         -- spread evenly across every interval of each day.
       super_off_peak  -- concentrated in each day's own super-off-peak
@@ -872,7 +1003,7 @@ def build_wh_load_series(d, ann_wh_kwh):
                  for its own sop-targeting `off_peak` scenario), not for a
                  daytime/solar-timer story -- a real, corrected mismatch
                  between this scenario's own code and index.html's earlier
-                 "midday" prose (Codex review pass, issue #20 round 3).
+                 "midday" prose (issue #20).
       on_peak -- concentrated in each day's own on-peak intervals -- the
                  illustrative high-cost lean, the water-heater-side bracket
                  partner to `super_off_peak`.
@@ -886,12 +1017,27 @@ def build_wh_load_series(d, ann_wh_kwh):
     if n_days == 0:
         raise SystemExit("all_electric_endgame.py: d has no dates to place "
                          "the water heater's load into")
-    kwh_per_day = ann_wh_kwh / n_days
+    if day_therms is None:
+        day_kwh = dict.fromkeys(unique_dates, ann_wh_kwh / n_days)
+    else:
+        outside = sorted(set(day_therms) - set(unique_dates))
+        total_therms = sum(day_therms.values())
+        if outside or total_therms <= 0 or min(day_therms.values()) < 0:
+            raise SystemExit(
+                "all_electric_endgame.py: the water heater's day schedule must "
+                "hold non-negative therms, some of them positive, on days of the "
+                f"electric window only (total {total_therms:g} therms; "
+                f"{len(outside)} days outside the window)")
+        day_kwh = {day: ann_wh_kwh * day_therms.get(day, 0.0) / total_therms
+                   for day in unique_dates}
     out = {"uniform": pd.Series(0.0, index=d.index),
            "super_off_peak": pd.Series(0.0, index=d.index),
            "on_peak": pd.Series(0.0, index=d.index)}
     fallback_days = {"super_off_peak": 0, "on_peak": 0}
     for day in unique_dates:
+        kwh_per_day = day_kwh[day]
+        if kwh_per_day == 0:
+            continue
         mask = dates == day
         n = int(mask.sum())
         out["uniform"].loc[mask] += kwh_per_day / n
@@ -914,13 +1060,17 @@ def build_wh_load_series(d, ann_wh_kwh):
     return out, fallback_days
 
 
-def wh_electric_cost_scenarios(d, floor_therms_yr):
+def wh_electric_cost_scenarios(d, floor_therms_yr, day_therms=None, billed_series=None):
     """{uef_key: {dist_key: annual electric cost increase usd}}, same
     solar-absorb-first-then-grid-import netting and rates.bill_nem()
     re-billing pattern as heat_pump_conversion.electric_cost_scenarios --
     reused verbatim in structure, not reimplemented independently, since
     CLAUDE.md section 1b's requirement (real intervals, solar absorbed
-    first, whole year re-billed) is identical for any added load."""
+    first, whole year re-billed) is identical for any added load.
+
+    `billed_series`, when a dict, receives {(uef_key, dist_key): series}: the
+    added-load series each re-bill priced, for a caller that checks what was
+    billed rather than a series it builds again."""
     base_bill = R.bill_nem(d, imp="Consumption", exp="Generation")
     out = {}
     for uef_key, uef in HPWH_UEF_SCENARIOS.items():
@@ -931,15 +1081,15 @@ def wh_electric_cost_scenarios(d, floor_therms_yr):
             # water_heater_share=0.0 call site -- see the module-level
             # comment above water_heater_share_sensitivity()), but the
             # named shares here are COMPUTED from external benchmarks
-            # (dryer_pct_of_floor_range etc.), not constants, so a future
-            # benchmark update reaching 100% of the floor could reintroduce
-            # a zero share without this function's own signature changing.
+            # (water_heater_share_scenarios()), not constants, so a
+            # benchmark reaching the whole allocated floor would otherwise
+            # arrive here as a zero load.
             raise SystemExit(
                 f"all_electric_endgame.py: wh_electric_cost_scenarios got "
                 f"floor_therms_yr={floor_therms_yr:g}, giving a "
                 f"non-positive ann_wh_kwh for {uef_key} -- refusing to "
                 "price a zero-or-negative water-heating load")
-        added, fallback_days = build_wh_load_series(d, ann_wh_kwh)
+        added, fallback_days = build_wh_load_series(d, ann_wh_kwh, day_therms)
         scen = {}
         for dist_key, series in added.items():
             total_added = float(series.sum())
@@ -957,6 +1107,8 @@ def wh_electric_cost_scenarios(d, floor_therms_yr):
             assert abs(float(absorbed.sum() + remainder.sum()) - total_added) < 0.01, (
                 uef_key, dist_key, "solar-netting step lost or duplicated energy")
             new_bill = R.bill_nem(f, imp="Consumption", exp="Generation")
+            if billed_series is not None:
+                billed_series[(uef_key, dist_key)] = series
             scen[dist_key] = {
                 "added_kwh": round(total_added),
                 "solar_absorbed_kwh": round(float(absorbed.sum())),
@@ -967,11 +1119,11 @@ def wh_electric_cost_scenarios(d, floor_therms_yr):
     return out, round(base_bill, 2)
 
 
-def joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh):
+def joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh, wh_day_therms=None,
+                                 billed_series=None):
     """The COMBINED furnace + water-heater added-load series, netted against
     solar and re-billed ONCE -- the correct joint electric-cost delta for
-    `sequencing_and_paybacks`'s own complete-transition scenario (Finding 1,
-    Codex adversarial review, issue #20 round 2).
+    `sequencing_and_paybacks`'s own complete-transition scenario (issue #20).
 
     Independently billed loads can count the same physical export absorption twice.
     That physical overlap does not alone imply a dollar gap: billing remains additive
@@ -993,10 +1145,16 @@ def joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh):
     check, already made CUMULATIVELY for the furnace heat pump and the
     water heater by `service_headroom_check()` (AC5, whose own docstring
     opens "cumulative headroom for furnace heat pump + water heater"); this
-    function does not duplicate, weaken, or bypass that check."""
+    function does not duplicate, weaken, or bypass that check.
+
+    `billed_series`, when a dict, receives the two series whose sum this
+    function re-bills, under "furnace" and "water_heater"."""
     furnace_added, ann_heat_kwh, _ = HPC.build_hp_load_series(d, furnace_iso, furnace_cop)
-    wh_added, _ = build_wh_load_series(d, ann_wh_kwh)
+    wh_added, _ = build_wh_load_series(d, ann_wh_kwh, wh_day_therms)
     combined = furnace_added["uniform"] + wh_added["uniform"]
+    if billed_series is not None:
+        billed_series["furnace"] = furnace_added["uniform"]
+        billed_series["water_heater"] = wh_added["uniform"]
     total_added = float(combined.sum())
     expected = ann_heat_kwh + ann_wh_kwh
     if expected > 0 and abs(total_added - expected) / expected > 0.001:
@@ -1031,8 +1189,7 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
     """How much `complete_transition_payback`'s naive combined savings
     OVERSTATES the true combined savings by summing two INDEPENDENTLY
     rebilled electric-cost increases rather than rebilling the combined
-    added-load series once (Finding 1, Codex adversarial review, issue #20
-    round 2 -- the ELECTRIC-side counterpart to `tier_interaction_
+    added-load series once (issue #20 -- the ELECTRIC-side counterpart to `tier_interaction_
     overstatement()`'s gas-side correction; same CLAUDE.md section 9
     requirement, "one pipeline per package figure").
 
@@ -1063,8 +1220,7 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
     }
 
 
-# Codex adversarial review, issue #20 round 1, Finding 2 (and round 2, which
-# found the round-1 fix still overclaimed): the pure computation above
+# Issue #20: the pure computation above
 # prices the WHOLE non-heating floor as if it were 100% water heater, even
 # though gas_end_use_enumeration's own cooking_fuel_evidence says that
 # composition is NOT DETERMINED. CLAUDE.md section 0 forbids treating an
@@ -1072,21 +1228,22 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
 # propagates that uncertainty through as explicit scenarios instead of
 # hiding it behind one number. 1.0 is the pure computation, kept because it
 # is the mechanically correct answer to "if the whole floor is water
-# heater"; the next two apply third_end_use_gap's OWN possible-dryer-
-# share-of-floor benchmark (27.7-78.8%), inverted (a household with no
+# heater"; the next two take third_end_use_gap's OWN possible-dryer therms
+# (38 and 108 therms/yr) off the ALLOCATED floor, the therms the statements
+# hold, so each row prices the dryer quantity it names (a household with no
 # dryer needs no such adjustment at all, hence 1.0 remains a real, live
 # possibility, not a straw-man ceiling).
 #
-# Round 2 (Codex adversarial review, Finding 2): index.html's own cooking_
+# Round 2: index.html's own cooking_
 # fuel_evidence section already says gas COOKING might ALSO share this same
 # floor, unresolved by the same missing household.appliance_fuels answer --
 # if cooking is gas, the true water-heater share could sit below the
-# round-1 "low" scenario (21.2%), so calling those three a bound overstated
+# high-dryer scenario, so calling those three a bound overstated
 # the evidence. COOKING_THERMS_YR_RANGE (same evidentiary tier as the dryer
 # benchmark) sizes cooking's own possible claim on the floor the same way
 # the dryer benchmark already sizes the dryer's.
 #
-# Round 4 (Codex `review` pass, issue #20, Finding 1): round 2 published the
+# Round 4 (issue #20): round 2 published the
 # dryer-and-cooking-high-ends-combined RESIDUAL as a fourth live "scenario"
 # (residual_if_dryer_and_cooking_both_present_at_benchmark_high), complete
 # with its own $0.00/yr floor_savings/net_savings and a "no payback" table
@@ -1116,8 +1273,65 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
 # floor value with no evidentiary basis just as much as it forbids an
 # impossible zero -- no source pins what the true minimum water-heater
 # share actually is, so any such number would itself be a guess).
-def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
-                                   cooking_pct_of_floor_range, headline_uef):
+DRYER_SCENARIO_KEYS = ("if_dryer_present_at_benchmark_low",
+                       "if_dryer_present_at_benchmark_high")
+FULL_FLOOR_SCENARIO_KEY = "100pct_full_floor"
+
+
+def allocated_floor_therms(iso, n_trailing=12):
+    """The UNROUNDED non-heating floor therms the fixed annual window's
+    statements hold: _floor_capped_days() at a 100% share, summed over the
+    statements floor_savings_by_period() and gas_removal_states() price.
+
+    This is the quantity every share of the floor is a share OF. The HDD
+    regression's annual floor (iso["hdd_regression"]["floor_therms_yr"]) is
+    larger wherever a statement billed less than the regression's daily floor
+    times its days, so a share of the regression floor is a different number
+    of therms from the same share of this one."""
+    trailing = _trailing_gas_periods(n_trailing)
+    floor_per_day = iso["floor_therms_per_day"]
+    return sum(
+        sum(f for _, f in _floor_capped_days(
+            row["period_start"], row["period_end"], floor_per_day, row["therms"]))
+        for _, row in trailing.iterrows())
+
+
+def water_heater_share_leaving(allocated_floor_therms_yr, other_use_therms_yr):
+    """The water heater's share of the allocated floor once
+    `other_use_therms_yr` of it belong to another appliance:
+    (allocated - other) / allocated, unrounded, so that share times the
+    allocated floor is exactly the allocated floor less the named therms.
+
+    Stops the generator when the named therms leave nothing: this household
+    runs a gas water heater, so a zero or negative remainder is not a case to
+    price."""
+    remaining = allocated_floor_therms_yr - other_use_therms_yr
+    if other_use_therms_yr < 0 or remaining <= 0:
+        raise SystemExit(
+            f"all_electric_endgame.py: {other_use_therms_yr:g} therms/yr of another "
+            f"gas use leave {remaining:.2f} of the {allocated_floor_therms_yr:.2f} "
+            "allocated floor therms for the water heater -- refusing to price a "
+            "zero-or-negative water-heating load")
+    return remaining / allocated_floor_therms_yr
+
+
+def water_heater_share_scenarios(iso, dryer_therms_yr_range):
+    """{scenario key: {"water_heater_share" (unrounded), "dryer_therms_yr"}} for
+    the three named scenarios. Each dryer scenario prices the dryer quantity
+    it names: the benchmark's therms come off the allocated floor
+    (allocated_floor_therms()), never a percentage of another quantity."""
+    lo_dryer, hi_dryer = dryer_therms_yr_range
+    allocated = allocated_floor_therms(iso)
+    out = {FULL_FLOOR_SCENARIO_KEY: {"water_heater_share": 1.0, "dryer_therms_yr": 0.0}}
+    for key, dryer in zip(DRYER_SCENARIO_KEYS, (lo_dryer, hi_dryer)):
+        out[key] = {"water_heater_share": water_heater_share_leaving(allocated, dryer),
+                    "dryer_therms_yr": float(dryer)}
+    return out
+
+
+def water_heater_share_sensitivity(iso, d, dryer_therms_yr_range,
+                                   cooking_therms_yr_range, headline_uef,
+                                   regression_floor_therms_yr, wh_day_therms=None):
     """AC3/AC4, Finding 2: floor_savings_annual_usd, electric cost, net
     savings and payback at explicit water-heater-share assumptions, each a
     REAL re-price (floor_savings_by_period + wh_electric_cost_scenarios
@@ -1128,26 +1342,41 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
     output to the scenarios that matter rather than a full UEF x
     distribution x share cross product no reader asked for.
 
-    Reports exactly THREE live scenarios (100%, 72.3%, 21.2%), plus a
-    separate, non-scenario `benchmark_incompatibility_check` -- see the
-    module-level comment immediately above this function (Finding 1, Codex
-    `review` pass, issue #20 round 4) for why a fourth "0%-share" scenario
-    is not published as a live payback outcome."""
-    lo_dryer_pct, hi_dryer_pct = dryer_pct_of_floor_range
-    lo_cooking_pct, hi_cooking_pct = cooking_pct_of_floor_range
-    shares = {
-        "100pct_full_floor": 1.0,
-        "72pct_if_dryer_present_at_benchmark_low": round(1 - lo_dryer_pct / 100, 3),
-        "21pct_if_dryer_present_at_benchmark_high": round(1 - hi_dryer_pct / 100, 3),
-    }
+    Reports exactly THREE live scenarios (the whole allocated floor, and the
+    allocated floor less the dryer benchmark's low-end and high-end therms),
+    plus a separate, non-scenario `benchmark_incompatibility_check` -- see the
+    module-level comment immediately above this function (issue #20) for why a fourth
+    "0%-share" scenario
+    is not published as a live payback outcome.
+
+    Each dryer scenario removes the therms it names from the ALLOCATED floor
+    (water_heater_share_scenarios()), so `floor_therms_annual` is the
+    allocated floor less `dryer_therms_yr`. `regression_floor_therms_yr` is
+    used only to state the benchmarks as percentages of the regression's
+    floor in benchmark_incompatibility_check; no priced quantity uses it.
+    `wh_day_therms` is the electric-window schedule of the water heater's
+    statement therms (water_heater_electric_schedule()); every share scales
+    it in proportion."""
+    lo_dryer, hi_dryer = dryer_therms_yr_range
+    lo_cooking, hi_cooking = cooking_therms_yr_range
+    allocated = allocated_floor_therms(iso)
+    share_scenarios = water_heater_share_scenarios(iso, dryer_therms_yr_range)
     scenarios = {}
-    for key, share in shares.items():
+    for key, scenario in share_scenarios.items():
+        share = scenario["water_heater_share"]
         rows, savings_usd, therms_annual = floor_savings_by_period(iso, water_heater_share=share)
-        electric, _ = wh_electric_cost_scenarios(d, therms_annual)
+        if abs(therms_annual - (allocated - scenario["dryer_therms_yr"])) > 0.005 + 1e-9:
+            raise SystemExit(
+                f"all_electric_endgame.py: scenario {key} prices {therms_annual} "
+                f"water-heater therms, not the {allocated:.2f} allocated floor "
+                f"therms less the {scenario['dryer_therms_yr']:g} dryer therms it names")
+        electric, _ = wh_electric_cost_scenarios(d, therms_annual, wh_day_therms)
         electric_increase = electric[headline_uef]["uniform"]["electric_cost_increase_usd"]
         net_savings = round(savings_usd - electric_increase, 2)
         scenarios[key] = {
-            "water_heater_share": share,
+            "water_heater_share": round(share, 4),
+            "allocated_floor_therms_yr": round(allocated, 2),
+            "dryer_therms_yr": scenario["dryer_therms_yr"],
             "floor_therms_annual": therms_annual,
             "floor_savings_annual_usd": savings_usd,
             "electric_cost_increase_usd": electric_increase,
@@ -1162,10 +1391,21 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
             },
         }
 
+    hi_dryer_pct = round(100 * hi_dryer / regression_floor_therms_yr, 1)
+    hi_cooking_pct = round(100 * hi_cooking / regression_floor_therms_yr, 1)
     combined_hi_pct = round(hi_dryer_pct + hi_cooking_pct, 1)
-    residual_share = round(max(0.0, 1 - combined_hi_pct / 100), 3)
+    combined_hi_therms = hi_dryer + hi_cooking
+    # The share the two high ends would leave the water heater, on the floor
+    # the scenarios price.
+    residual_share = round(max(0.0, 1 - combined_hi_therms / allocated), 3)
     incompatible = residual_share <= 0.0
     benchmark_incompatibility_check = {
+        "dryer_benchmark_high_therms_yr": float(hi_dryer),
+        "cooking_benchmark_high_therms_yr": float(hi_cooking),
+        "combined_therms_yr": float(combined_hi_therms),
+        "allocated_floor_therms_yr": round(allocated, 2),
+        "regression_floor_therms_yr": regression_floor_therms_yr,
+        "pct_of_floor_denominator": "regression_floor_therms_yr",
         "dryer_benchmark_high_pct_of_floor": hi_dryer_pct,
         "cooking_benchmark_high_pct_of_floor": hi_cooking_pct,
         "combined_pct_of_floor": combined_hi_pct,
@@ -1173,14 +1413,15 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
         "verdict": "implausible_for_this_household" if incompatible else "not_triggered",
         "not_a_scenario": True,
         "note": ((
-            f"the dryer benchmark's own high end ({hi_dryer_pct}% of the "
-            f"floor) plus the cooking benchmark's own high end "
-            f"({hi_cooking_pct}% of the floor) together claim "
-            f"{combined_hi_pct}% of the floor -- "
-            f"{round(combined_hi_pct - 100, 1)} percentage points over "
-            "100%, i.e. more gas than the floor actually contains. This "
-            "household is KNOWN to have a gas water heater today (this "
-            "issue's own body; gas_end_use_enumeration's own "
+            f"the dryer benchmark's own high end ({hi_dryer:g} therms/yr) plus "
+            f"the cooking benchmark's own high end ({hi_cooking:g} therms/yr) "
+            f"together claim {combined_hi_therms:g} therms/yr, more than the "
+            f"{allocated:.2f} floor therms the statements hold and more than "
+            f"the regression's {regression_floor_therms_yr:g}-therm floor "
+            f"({hi_dryer_pct}% plus {hi_cooking_pct}% = {combined_hi_pct}% of "
+            "the regression floor). This "
+            "household is KNOWN to have a gas water heater today (the premise this "
+            "study prices; gas_end_use_enumeration's own "
             "non_heating_floor.floor_composition: 'at minimum the water "
             "heater'), so a scenario claiming the water heater's own share "
             "is exactly zero would assert something already known false, "
@@ -1193,10 +1434,10 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
             "payback scenario: no floor_savings/electric_cost/net_savings/"
             "payback is computed or published for it."
         ) if incompatible else (
-            f"the dryer benchmark's own high end ({hi_dryer_pct}% of the "
-            f"floor) plus the cooking benchmark's own high end "
-            f"({hi_cooking_pct}% of the floor) together claim "
-            f"{combined_hi_pct}% of the floor -- under 100%, so the two "
+            f"the dryer benchmark's own high end ({hi_dryer:g} therms/yr) plus "
+            f"the cooking benchmark's own high end ({hi_cooking:g} therms/yr) "
+            f"together claim {combined_hi_therms:g} therms/yr, less than the "
+            f"{allocated:.2f} floor therms the statements hold, so the two "
             "high-end benchmarks are not mutually incompatible on this "
             "household's own numbers and no incompatibility is flagged."
         )),
@@ -1213,7 +1454,13 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
                   "the 100pct scenario is the mechanically pure computation "
                   "(and remains live if this household has neither a gas "
                   "dryer nor gas cooking); the other two apply only the "
-                  "dryer benchmark, at its low and high end. A THIRD "
+                  "dryer benchmark, at its low and high end: each subtracts "
+                  "the benchmark's therms (dryer_therms_yr) from the "
+                  "allocated floor (allocated_floor_therms_yr, the floor "
+                  "therms the statements hold), so floor_therms_annual is "
+                  "what that dryer leaves the water heater and "
+                  "water_heater_share is their ratio. Every statement keeps "
+                  "that share of the floor it holds. A THIRD "
                   "external benchmark (typical gas cooking, "
                   "COOKING_THERMS_YR_RANGE) is not folded into a fourth "
                   "scenario here -- see benchmark_incompatibility_check "
@@ -1228,15 +1475,15 @@ def water_heater_share_sensitivity(iso, d, dryer_pct_of_floor_range,
                   "cooking load, or another unlisted gas end use, cannot be "
                   "ruled out from these benchmarks), or could be the full "
                   "100pct if this household has neither. Report the range "
-                  "as illustrative, not as a settled bracket, per CLAUDE.md "
-                  "section 0."),
+                  "as illustrative, not as a settled bracket."),
         "headline_uef": headline_uef,
         "scenarios": scenarios,
         "benchmark_incompatibility_check": benchmark_incompatibility_check,
     }
 
 
-def _wh_net_savings_at_share(iso, d, share, headline_uef, base_bill=None, unit_uniform_series=None):
+def _wh_net_savings_at_share(iso, d, share, headline_uef, base_bill=None, unit_uniform_series=None,
+                             wh_day_therms=None):
     """The water heater's real-repriced annual net savings ($) at an
     ARBITRARY water_heater_share, restricted to the (headline_uef, uniform)
     basis this script's own headline figures already use -- a leaner
@@ -1253,9 +1500,12 @@ def _wh_net_savings_at_share(iso, d, share, headline_uef, base_bill=None, unit_u
     every trial.
 
     `unit_uniform_series` is an optional PRECOMPUTED build_wh_load_series()
-    "uniform" series for ann_wh_kwh=1.0. build_wh_load_series()'s own
+    "uniform" series for ann_wh_kwh=1.0 (built with the same `wh_day_therms`
+    schedule, when there is one). build_wh_load_series()'s own
     uniform allocation has no share-dependent branching at all (every
-    interval gets exactly `(1.0 / n_days) / n`, a pure per-day constant)
+    interval gets its day's fixed fraction of the year, divided by the day's
+    interval count; a share scales every statement's therms alike, so the
+    fractions do not move)
     -- so it is EXACTLY linear in ann_wh_kwh, and `unit_series *
     ann_wh_kwh` reproduces build_wh_load_series(d, ann_wh_kwh)["uniform"]
     exactly, not an approximation. build_wh_load_series() itself walks
@@ -1271,7 +1521,7 @@ def _wh_net_savings_at_share(iso, d, share, headline_uef, base_bill=None, unit_u
         base_bill = R.bill_nem(d, imp="Consumption", exp="Generation")
     ann_wh_kwh = therms_annual * HPC.KWH_PER_THERM * GAS_WH_UEF / HPWH_UEF_SCENARIOS[headline_uef]
     if unit_uniform_series is None:
-        added, _ = build_wh_load_series(d, 1.0)
+        added, _ = build_wh_load_series(d, 1.0, wh_day_therms)
         unit_uniform_series = added["uniform"]
     series = unit_uniform_series * ann_wh_kwh
     absorbed = pd.concat([d["Generation"], series], axis=1).min(axis=1)
@@ -1285,25 +1535,51 @@ def _wh_net_savings_at_share(iso, d, share, headline_uef, base_bill=None, unit_u
     return round(savings_usd - (new_bill - base_bill), 2)
 
 
+CROSSOVER_KIND = "standalone_payback_crossover"
+# Every outcome of comparing the two standalone paybacks across the searched
+# water-heater shares. "No crossing" always says which appliance is shorter,
+# and a payback that does not exist is its own outcome: none of them is a
+# bare null that a reader could take for another.
+CROSSOVER_CROSSING = "crossing_at_share"
+CROSSOVER_WATER_HEATER_ALWAYS = "no_crossing_water_heater_shorter_at_every_share"
+CROSSOVER_FURNACE_ALWAYS = "no_crossing_furnace_shorter_at_every_share"
+CROSSOVER_ENDPOINT_TIE = "endpoint_tie"
+CROSSOVER_NO_FINITE_PAYBACK = "no_finite_payback"
+CROSSOVER_OUTCOMES = (CROSSOVER_CROSSING, CROSSOVER_WATER_HEATER_ALWAYS,
+                      CROSSOVER_FURNACE_ALWAYS, CROSSOVER_ENDPOINT_TIE,
+                      CROSSOVER_NO_FINITE_PAYBACK)
+CROSSOVER_SEARCH_FLOOR_SHARE = 1e-4
+
+
 def _crossover_water_heater_share(iso, d, headline_uef, target_payback_years, base_bill=None,
                                   install_usd=None, unit_uniform_series=None):
-    """Bisects water_heater_share in (roughly 0, 1] for the share at which
-    the water heater's own central-install payback first reaches
-    `target_payback_years` (the furnace's own standalone payback) -- the
-    numeric crossover sequencing_share_robustness() below reports (Finding
-    2, Codex `review` pass, issue #20 round 4). Reuses HPC.payback_and_
-    npv() and _wh_net_savings_at_share() above at each trial share, not a
-    second re-pricing implementation.
+    """Compares the water heater's central-install standalone payback with
+    `target_payback_years` (the furnace's standalone payback) across
+    water_heater_share in [CROSSOVER_SEARCH_FLOOR_SHARE, 1] and returns
+    {"outcome", "share", ...}. `outcome` is one of CROSSOVER_OUTCOMES:
 
-    Net savings is empirically monotonically INCREASING in water_heater_
-    share on this household's real data (checked at the three named
-    scenarios water_heater_share_sensitivity() reports: 21.2%/72.3%/100%
-    give $32.32/$101.80/$136.27), so payback years is monotonically
-    DECREASING in share and a bisection search is valid here; that
-    monotonicity is a property of this real run, not proven algebraically
-    for an arbitrary gas tariff, so the search brackets itself (checking
-    payback(lo) is worse than target and payback(hi) is at least as good)
-    rather than assuming the bracket blindly."""
+      crossing_at_share   -- the two paybacks are equal at `share`, found by
+                             bisection; below it the furnace is shorter
+      no_crossing_water_heater_shorter_at_every_share
+      no_crossing_furnace_shorter_at_every_share
+      endpoint_tie        -- the paybacks are equal at an end of the interval
+                             (`share` says which) and do not cross inside it
+      no_finite_payback   -- the furnace, or the water heater at the 100%
+                             share, has no positive saving, so there is no
+                             pair of paybacks to compare;
+                             `no_finite_payback_for` names which
+
+    `share` is null for every outcome but a crossing and an endpoint tie.
+    Paybacks are compared at the one-decimal precision they are published at.
+
+    Net savings is empirically monotonically INCREASING in water_heater_share
+    on this household's real data, so payback years is monotonically
+    DECREASING in share and a bisection is valid; that is a property of this
+    real run, not proven for an arbitrary gas tariff, so the search checks
+    both ends before bisecting and stops the generator if the ends contradict
+    it (the water heater shorter at the low end but not at the high end).
+    Reuses HPC.payback_and_npv() and _wh_net_savings_at_share() at each trial
+    share."""
     install_usd = WH_INSTALL_COST_CENTRAL_USD if install_usd is None else install_usd
     if base_bill is None:
         base_bill = R.bill_nem(d, imp="Consumption", exp="Generation")
@@ -1317,24 +1593,31 @@ def _crossover_water_heater_share(iso, d, headline_uef, target_payback_years, ba
         return HPC.payback_and_npv(
             net, install_usd, HPC.DISCOUNT_RATES, HPC.NPV_HORIZON_YEARS)["payback_years"]
 
-    lo, hi = 1e-4, 1.0
-    pb_lo, pb_hi = payback_at(lo), payback_at(hi)
-    # pb_hi is None means the water heater NEVER pays back at all at 100%
-    # share (HPC.payback_and_npv() returns payback_years=None when net
-    # savings are <= 0, not a large finite number) -- that is just as much
-    # "never beats the target" as a finite pb_hi >= target_payback_years, so
-    # both must return None here. A version that checked only `pb_hi is not
-    # None and pb_hi >= target_payback_years` silently skipped the None case
-    # (a False `and` short-circuit), fell through to the bisection below
-    # with pb_mid also None at every trial (mid never reaches hi=1.0 in the
-    # 40 bisection iterations), which drove `lo` UP toward the pinned
-    # hi=1.0 every iteration -- falsely reporting the MAXIMUM possible
-    # crossover share (round(hi, 4) == 1.0) as if the water heater "wins"
-    # at 100% share, when it never wins at all.
-    if pb_hi is None or pb_hi >= target_payback_years:
-        return None  # the water heater never beats the target even at 100% share
+    lo, hi = CROSSOVER_SEARCH_FLOOR_SHARE, 1.0
+
+    def result(outcome, share=None, **extra):
+        return {"outcome": outcome, "share": share, "searched_shares": [lo, hi], **extra}
+
+    pb_hi = payback_at(hi)
+    if target_payback_years is None or pb_hi is None:
+        missing = ([] if target_payback_years is not None else ["furnace"]) + (
+            [] if pb_hi is not None else ["water_heater_at_100pct_share"])
+        return result(CROSSOVER_NO_FINITE_PAYBACK, no_finite_payback_for=missing)
+    pb_lo = payback_at(lo)
+    if pb_hi > target_payback_years:
+        if pb_lo is not None and pb_lo < target_payback_years:
+            raise SystemExit(
+                "all_electric_endgame.py: the water heater's standalone payback is "
+                f"shorter than the furnace's at a {lo:g} share ({pb_lo} yr) but longer "
+                f"at 100% ({pb_hi} yr against {target_payback_years} yr) -- payback is "
+                "not decreasing in the share, so a bisection cannot locate a crossing")
+        return result(CROSSOVER_FURNACE_ALWAYS)
+    if pb_hi == target_payback_years:
+        return result(CROSSOVER_ENDPOINT_TIE, share=hi)
     if pb_lo is not None and pb_lo < target_payback_years:
-        return round(lo, 4)  # crossover at or below the search floor
+        return result(CROSSOVER_WATER_HEATER_ALWAYS)
+    if pb_lo is not None and pb_lo == target_payback_years:
+        return result(CROSSOVER_ENDPOINT_TIE, share=lo)
     for _ in range(40):
         mid = (lo + hi) / 2
         pb_mid = payback_at(mid)
@@ -1344,175 +1627,196 @@ def _crossover_water_heater_share(iso, d, headline_uef, target_payback_years, ba
             hi = mid
         if hi - lo < 1e-4:
             break
-    return round(hi, 4)
+    return {"outcome": CROSSOVER_CROSSING, "share": round(hi, 4),
+            "searched_shares": [CROSSOVER_SEARCH_FLOOR_SHARE, 1.0]}
+
+
+def _crossover_note(crossover, target_furnace_payback_years, basis_label):
+    """One sentence set per CROSSOVER_OUTCOMES member; none names an
+    installation order."""
+    tail = (" It ranks two standalone paybacks and does not establish which "
+            "appliance should be installed first.")
+    outcome = crossover["outcome"]
+    if outcome == CROSSOVER_NO_FINITE_PAYBACK:
+        return ("no standalone payback comparison: "
+                + " and ".join(crossover["no_finite_payback_for"]).replace("_", " ")
+                + " has no positive annual saving on this basis, so no finite "
+                "payback exists to compare and no crossover is defined.")
+    furnace = f"{target_furnace_payback_years:g}-year {basis_label} simple payback"
+    if outcome == CROSSOVER_CROSSING:
+        return ("a standalone payback crossover: the water_heater_share at which "
+                "the water heater's standalone central-install simple payback "
+                f"equals the furnace's {furnace}, found by bisection on the same "
+                "real-interval gas/electric re-pricing the named scenarios use. "
+                "Below it the furnace has the shorter standalone payback." + tail)
+    if outcome == CROSSOVER_WATER_HEATER_ALWAYS:
+        return ("no standalone payback crossover in the searched shares: the water "
+                "heater's standalone central-install simple payback is shorter "
+                f"than the furnace's {furnace} at every share searched." + tail)
+    if outcome == CROSSOVER_FURNACE_ALWAYS:
+        return ("no standalone payback crossover in the searched shares: the "
+                f"furnace's {furnace} is shorter than the water heater's "
+                "standalone central-install simple payback at every share "
+                "searched, the 100% share included." + tail)
+    if outcome == CROSSOVER_ENDPOINT_TIE:
+        return ("the two standalone simple paybacks are equal, at one-decimal "
+                f"precision, at the {crossover['share']:g} end of the searched "
+                f"shares (the furnace's {furnace}) and do not cross inside them."
+                + tail)
+    raise SystemExit(f"all_electric_endgame.py: unknown crossover outcome {outcome!r}")
+
+
+def _name_or_tie(a_name, a_value, b_name, b_value, larger):
+    """Which of two steps has the larger (or smaller) value, or "tie"."""
+    if a_value == b_value:
+        return "tie"
+    return a_name if (a_value > b_value) == larger else b_name
 
 
 def _share_robustness_on_basis(iso, d, headline_uef, wh_share_scenarios, furnace_install_usd,
                                furnace_annual_net_savings_usd, target_furnace_payback_years,
-                               tier_interaction, electric_interaction, base_bill,
-                               unit_uniform_series, basis_label):
-    """The named-scenario order check plus the crossover bisection, run
-    against ONE furnace payback figure (`target_furnace_payback_years`) --
-    factored out of sequencing_share_robustness() so the SAME check can run
-    twice, once per install-cost basis (Finding 4, code-reviewer, issue #20
-    round 6). See sequencing_share_robustness()'s own docstring for why
-    reusing sequencing_and_paybacks() itself for the order probe is
-    correct and why complete_transition_payback is deliberately not
-    surfaced from it."""
+                               base_bill, unit_uniform_series, basis_label):
+    """One furnace install-cost basis: at each named water-heater share, the
+    two steps' annual figures (install cost, annual net saving, standalone
+    simple payback), which step ranks first on each, and the outcome of
+    comparing the two STANDALONE paybacks across shares.
+
+    `furnace_install_usd` is the install cost that belongs to
+    `target_furnace_payback_years` (the standalone cost for the standalone
+    basis, the marginal-over-AC cost for the marginal basis), so the annual
+    comparison uses the same cost the payback was computed from.
+
+    Nothing here is an installation order. Every figure is a repeated
+    whole-year figure; which appliance to install first also depends on
+    ORDER_MISSING_INPUTS, at every share, the 100% share included."""
+    furnace = {"install_usd": furnace_install_usd,
+               "annual_net_savings_usd": furnace_annual_net_savings_usd}
     named = {}
-    all_robust = True
+    same_ranking = True
+    inf = float("inf")
+    furnace_pb = (target_furnace_payback_years
+                  if target_furnace_payback_years is not None else inf)
     for key, share in wh_share_scenarios.items():
         net = _wh_net_savings_at_share(iso, d, share, headline_uef, base_bill=base_bill,
                                        unit_uniform_series=unit_uniform_series)
         pb = HPC.payback_and_npv(net, WH_INSTALL_COST_CENTRAL_USD, HPC.DISCOUNT_RATES,
                                  HPC.NPV_HORIZON_YEARS)["payback_years"]
-        probe = sequencing_and_paybacks(
-            fixed_charge_verdict_is_zero=True, wh_install_usd=WH_INSTALL_COST_CENTRAL_USD,
-            wh_annual_net_savings_usd=net, wh_payback_years=pb,
-            furnace_install_usd=furnace_install_usd,
-            furnace_annual_net_savings_usd=furnace_annual_net_savings_usd,
-            furnace_payback_years=target_furnace_payback_years,
-            tier_interaction=tier_interaction, electric_interaction=electric_interaction)
+        water_heater = {"install_usd": WH_INSTALL_COST_CENTRAL_USD,
+                        "annual_net_savings_usd": net}
+        wh_pb = pb if pb is not None else inf
+        if wh_pb == inf and furnace_pb == inf:
+            ranking = CROSSOVER_NO_FINITE_PAYBACK   # neither step has a payback to rank
+        else:
+            # shorter standalone payback listed first; a tie lists the water
+            # heater first
+            ranking = (["water_heater", "furnace"] if wh_pb <= furnace_pb
+                       else ["furnace", "water_heater"])
         named[key] = {
-            "water_heater_share": share,
+            "water_heater_share": round(share, 4),
             "water_heater_annual_net_savings_usd": net,
             "water_heater_payback_years": pb,
-            "order": probe["order"],
-            "last_step": probe["last_step"],
+            "water_heater_install_usd": WH_INSTALL_COST_CENTRAL_USD,
+            "furnace_annual_net_savings_usd": furnace_annual_net_savings_usd,
+            "furnace_install_usd": furnace_install_usd,
+            "standalone_payback_ranking": ranking,
+            **annual_comparison({"water_heater": water_heater, "furnace": furnace}),
         }
-        if probe["order"] != ["water_heater", "furnace"]:
-            all_robust = False
+        same_ranking = same_ranking and ranking == ["water_heater", "furnace"]
 
-    crossover_share = _crossover_water_heater_share(
+    crossover = _crossover_water_heater_share(
         iso, d, headline_uef, target_furnace_payback_years, base_bill=base_bill,
         unit_uniform_series=unit_uniform_series)
 
     return {
         "furnace_payback_years_basis": basis_label,
         "furnace_payback_years": target_furnace_payback_years,
+        "furnace_install_usd": furnace_install_usd,
         "named_scenarios": named,
-        "robust_across_named_scenarios": all_robust,
-        "crossover_water_heater_share": crossover_share,
-        "crossover_note": ((
-            "the water_heater_share below which the water heater's own "
-            "central-install payback would exceed the furnace's own "
-            f"{target_furnace_payback_years:g}-year {basis_label} payback, "
-            "reversing the published order, found by bisection on the SAME "
-            "real-interval gas/electric re-pricing this section's own "
-            "named scenarios use (not a linear extrapolation)"
-        ) if crossover_share is not None else (
-            "no crossover found in (0, 1] -- on this household's real "
-            "data the water heater sequences first at every possible "
-            "share, however low, against this basis's own furnace payback"
-        )),
+        "standalone_payback_ranking_same_across_named_scenarios": same_ranking,
+        "installation_order": ORDER_NOT_DETERMINED,
+        "installation_order_missing_inputs": list(ORDER_MISSING_INPUTS),
+        "crossover_kind": CROSSOVER_KIND,
+        "crossover_establishes_installation_order": False,
+        "crossover_outcome": crossover["outcome"],
+        "crossover_water_heater_share": crossover["share"],
+        "crossover_searched_shares": crossover["searched_shares"],
+        "crossover_no_finite_payback_for": crossover.get("no_finite_payback_for", []),
+        "crossover_note": _crossover_note(crossover, target_furnace_payback_years, basis_label),
     }
 
 
 def sequencing_share_robustness(iso, d, headline_uef, wh_share_scenarios, furnace_install_usd,
                                 furnace_annual_net_savings_usd, furnace_payback_years,
-                                tier_interaction, electric_interaction,
-                                furnace_payback_years_marginal=None):
-    """Finding 2 (Codex `review` pass, issue #20 round 4): whether the
-    published sequencing order (water heater first, furnace last --
-    sequencing_and_paybacks()'s own `order`/`last_step`) is ROBUST across
-    the water-heater-share uncertainty water_heater_share_sensitivity()
-    already establishes, or would REVERSE at a lower, still-plausible
-    share. sequencing_and_paybacks()'s own headline order is computed from
-    ONLY the 100%-water-heater-share scenario, but that share is NOT
-    VERIFIED (its own not_verified_caveat) and the true share could sit
-    below every illustrative scenario shown.
+                                furnace_payback_years_marginal=None,
+                                furnace_install_usd_marginal=None, wh_day_therms=None):
+    """The two steps' annual comparison at each water-heater-share scenario
+    water_heater_share_sensitivity() reports, and where their standalone
+    paybacks cross. The headline figures are computed at the 100% share,
+    which is not verified; the true share could sit below every scenario
+    shown.
 
-    `furnace_payback_years` is the furnace's own STANDALONE-install-cost
-    basis (matching `combined_install`'s own basis in sequencing_and_
-    paybacks() -- CLAUDE.md section 2's "one basis per projection"
-    principle: complete_transition_payback's own combined_install actually
-    IS wh_install_usd + furnace_install_usd, the standalone figure, so this
-    is the basis-consistent robustness check for that published figure).
-    Reuses sequencing_and_paybacks() ITSELF for the order check at each
-    named share scenario, rather than a second sort implementation: its
-    `order`/`last_step` fields are computed from install_usd/
-    payback_years alone, BEFORE either interaction correction is applied
-    (see its own source -- the sort happens first, the tier/electric
-    corrections are applied only afterward to complete_transition_
-    payback's own combined savings) -- so calling it with a DIFFERENT
-    share's own marginal wh_payback_years, holding the SAME (100%-share-
-    basis) tier_interaction/electric_interaction dicts, still yields a
-    correct order/last_step. This function deliberately does NOT surface
-    that probe call's own complete_transition_payback: pairing a
-    non-headline share's own marginal savings with an interaction
-    correction computed on the headline share would be a real, mismatched
-    composite figure, not a second one this function publishes. The
-    marginal-basis probe below (`furnace_payback_years_marginal`) carries
-    a SECOND, related mismatch for the same reason: it always passes the
-    STANDALONE `furnace_install_usd`, never a marginal install figure, so
-    that probe's own internal (unsurfaced) combined-install/combined-
-    payback fields would be doubly incoherent -- mismatched share AND
-    mismatched install basis -- if anyone ever extended this function to
-    publish them. `order`/`last_step` are unaffected (they depend on
-    `payback_years` alone, never on `furnace_install_usd`), so today's
-    published `marginal_basis` output is correct; this is a hazard for a
-    future extension, not a live defect.
+    Two facts are published per share, and neither is an installation order:
 
-    `furnace_payback_years_marginal` (Finding 4, code-reviewer, issue #20
-    round 6): sequencing_and_paybacks()'s combined_install always uses the
-    furnace's own STANDALONE install cost, so the robustness check above is
-    ONLY verified on that basis. `data/heat_pump_conversion.json` and this
-    report's own furnace section ALSO publish a MARGINAL-over-AC-
-    replacement basis (a homeowner already due for an AC replacement pays
-    only the marginal cost of upgrading that replacement to a heat pump),
-    which this report elsewhere calls the more realistic basis for that
-    situation -- and on this household's real data the published order does
-    NOT survive on that basis at the lowest illustrative share (the water
-    heater's own 130.0-year payback at 21.2% share loses to a 48.6-year
-    marginal-basis furnace, reversing the order at a scenario this report
-    explicitly illustrates). When provided, this runs the SAME check a
-    second time against that basis and returns it separately as
-    `marginal_basis`, rather than silently leaving the published "robust
-    across every illustrative share" claim unqualified about which
-    install-cost basis it was actually checked against."""
+      1. Which step has the shorter standalone simple payback.
+         `crossover_outcome` says whether that ranking flips across shares
+         and `crossover_water_heater_share` where.
+      2. Which step costs less to install and which saves more per year
+         (annual_comparison()).
+
+    The preferred installation order is "not_determined" at every share on
+    both cost bases. An annual saving is a whole-year total: the furnace earns
+    its saving in the heating months and the water heater all year, so over
+    the interval between two installations either can be ahead, whatever the
+    annual totals say. Settling it needs ORDER_MISSING_INPUTS.
+
+    Each basis compares one furnace payback with the install cost it was
+    computed from: the standalone cost by default (the basis of
+    combined_install, CLAUDE.md section 2), and, when
+    `furnace_payback_years_marginal` and `furnace_install_usd_marginal` are
+    given, the marginal-over-AC-replacement cost as `marginal_basis`. No
+    combined saving is computed at a non-headline share."""
     base_bill = R.bill_nem(d, imp="Consumption", exp="Generation")
-    # Computed ONCE and reused for every trial share below (named scenarios
-    # plus the crossover bisection's own dozens of trials, on BOTH bases
-    # when a marginal basis is supplied) -- see _wh_net_savings_at_share()'s
-    # own docstring for why this is exact, not an approximation, and why it
-    # matters for runtime.
-    unit_uniform_series = build_wh_load_series(d, 1.0)[0]["uniform"]
+    # Computed ONCE and reused for every trial share below -- see
+    # _wh_net_savings_at_share()'s docstring for why this is exact.
+    unit_uniform_series = build_wh_load_series(d, 1.0, wh_day_therms)[0]["uniform"]
 
     standalone = _share_robustness_on_basis(
         iso, d, headline_uef, wh_share_scenarios, furnace_install_usd,
-        furnace_annual_net_savings_usd, furnace_payback_years, tier_interaction,
-        electric_interaction, base_bill, unit_uniform_series, "standalone")
+        furnace_annual_net_savings_usd, furnace_payback_years,
+        base_bill, unit_uniform_series, "standalone")
 
     marginal = None
-    if furnace_payback_years_marginal is not None:
+    if furnace_payback_years_marginal is not None or furnace_install_usd_marginal is not None:
+        if furnace_install_usd_marginal is None:
+            raise SystemExit(
+                "all_electric_endgame.py: sequencing_share_robustness() needs "
+                "the furnace's marginal-over-AC install cost to test the "
+                "marginal basis; a payback without the cost it was computed "
+                "from cannot be compared")
         marginal = _share_robustness_on_basis(
-            iso, d, headline_uef, wh_share_scenarios, furnace_install_usd,
-            furnace_annual_net_savings_usd, furnace_payback_years_marginal, tier_interaction,
-            electric_interaction, base_bill, unit_uniform_series, "marginal_over_ac_replacement")
+            iso, d, headline_uef, wh_share_scenarios, furnace_install_usd_marginal,
+            furnace_annual_net_savings_usd, furnace_payback_years_marginal,
+            base_bill, unit_uniform_series, "marginal_over_ac_replacement")
 
     out = {
-        "basis": ("checks whether the headline sequencing order (water "
-                  "heater first, furnace last, computed on the "
-                  "100%-water-heater-share basis) survives the SAME share "
-                  "uncertainty water_heater_share_sensitivity() already "
-                  "establishes -- the true share is not verified and could "
-                  "sit below every scenario shown there. Checked against "
-                  "the furnace's own STANDALONE install-cost basis (matching "
-                  "combined_install's own basis above, CLAUDE.md section 2) "
-                  "by default" + (
-                      "; a SECOND check against the furnace's own "
-                      "marginal-over-AC-replacement install-cost basis is "
-                      "also reported below (marginal_basis) -- that basis "
-                      "is NOT the one combined_install actually uses, so "
-                      "marginal_basis is a diagnostic on a different "
-                      "hypothetical, not a second combined-savings figure"
+        "basis": ("at each water-heater share scenario: the two steps' install "
+                  "costs, annual net savings and standalone simple paybacks, "
+                  "and which step ranks first on each. These are repeated "
+                  "whole-year comparisons; the preferred installation order is "
+                  "not determined at any share. The true share is "
+                  "not verified and could sit below every scenario shown. "
+                  "Compared against the furnace's STANDALONE install cost (the basis "
+                  "of combined_install)" + (
+                      "; marginal_basis repeats the comparison against the "
+                      "furnace's marginal-over-AC-replacement install cost, a "
+                      "different hypothetical and not a second combined-"
+                      "savings figure"
                       if marginal is not None else
-                      " -- no marginal-over-AC-replacement check was run "
-                      "for this build")),
-        "named_scenarios": standalone["named_scenarios"],
-        "robust_across_named_scenarios": standalone["robust_across_named_scenarios"],
-        "crossover_water_heater_share": standalone["crossover_water_heater_share"],
-        "crossover_note": standalone["crossover_note"],
+                      "; no marginal-over-AC-replacement comparison was run for "
+                      "this build")),
+        **{k: v for k, v in standalone.items()
+           if k not in ("furnace_payback_years_basis", "furnace_payback_years",
+                        "furnace_install_usd")},
         "marginal_basis": marginal,
     }
     return out
@@ -1608,8 +1912,7 @@ def service_headroom_check():
                   "capacity is measured from; it says nothing about the "
                   "incoming heat pump's own equipment ampacity (MCA), "
                   "which this check never subtracts because no specific "
-                  "heat-pump model is selected anywhere in this issue's "
-                  "own furnace analysis (heat_pump_conversion.py prices a "
+                  "heat-pump model is selected anywhere in the furnace analysis (heat_pump_conversion.py prices a "
                   "COP bracket, not one nameplate unit). The water "
                   "heater's own new 30 A/240 V circuit, whose code load IS "
                   "fixed and known, is checked against the SAME panel-wide "
@@ -1640,12 +1943,11 @@ def service_headroom_check():
             "The furnace conversion frees no space of its own (it reuses "
             "the A/C's existing circuit), so it does not relieve this "
             "blocker either. Resolving it (a subpanel, tandem-breaker "
-            "consolidation, or removing another circuit) is outside this "
-            "issue's own scope box." if physical_fit == "fail" else
+            "consolidation, or removing another circuit) is not analyzed here." if physical_fit == "fail" else
             "no physical-space blocker found"),
         "known_gap": ("TWO gaps, not one. (1) service_headroom.json's own "
                       "cases are built from a SUMMER coincident-peak "
-                      "measurement window (issue #6's own gross-load "
+                      "measurement window (service_headroom.py's gross-load "
                       "reconstruction); a water heater and a space-heating "
                       "heat pump both draw the most in WINTER, a season "
                       "the underlying measurement window does not cover -- "
@@ -1653,8 +1955,7 @@ def service_headroom_check():
                       "conversion.py's own module docstring names for the "
                       "furnace's added load. This check inherits that gap "
                       "rather than resolving it. (2) No specific furnace "
-                      "heat-pump model has been selected anywhere in this "
-                      "issue's own analysis -- heat_pump_conversion.py "
+                      "heat-pump model has been selected anywhere in this analysis -- heat_pump_conversion.py "
                       "prices a COP bracket (COP_SCENARIOS: 2.8/3.5/4.2), "
                       "not one nameplate unit -- so spare_after_water_"
                       "heater_a is a CEILING on the largest heat-pump MCA "
@@ -1743,8 +2044,7 @@ METER_REMOVAL_RESEARCH = {
                    "bringing a capped gas line back into service, per "
                    "general industry practice, not an SDG&E-specific "
                    "citation).",
-        "confidence": "not determined -- flagged explicitly per CLAUDE.md "
-                      "section 0 rather than guessed",
+        "confidence": "not determined -- stated as such rather than guessed",
         "what_would_settle_it": ("SDG&E's own current Gas Rules tariff book "
                                  "(Rule 11 and Schedule SE), or a direct "
                                  "call to SDG&E's tariff line "
@@ -1755,208 +2055,565 @@ METER_REMOVAL_RESEARCH = {
 }
 
 
-def tier_interaction_overstatement(iso, n_trailing=12):
-    """How much `complete_transition_payback` overstates the TRUE combined
-    gas savings by summing two INDEPENDENTLY-computed marginal-removal
-    figures, rather than computing one JOINT removal (CLAUDE.md section 9:
-    "one pipeline per package figure... never by adding numbers from
-    different models"). A direct, quantified consequence of the Finding-1
-    fix (Codex adversarial review, issue #20 round 1): under a convex
-    (tiered) rate, `[bill(T)-bill(T-F)] + [bill(T)-bill(T-H)]` (this
-    script's own floor savings plus heat_pump_conversion.json's own
-    heating savings, EACH computed as if it alone were removed from the
-    period's original total T) is >= `bill(T) - bill(T-F-H)` (the true
-    joint savings from removing both), because the shared top-of-ladder
-    (nonbaseline) region gets priced twice whenever both F and H reach
-    into it. Equality holds only when the period never reaches the
-    nonbaseline tier at all, or when one of F/H is zero.
+GAS_STATES = ("as_billed", "water_heater_removed", "furnace_removed", "both_removed")
+GAS_CHARGE_TYPES = ("gas_service", "gas_energy", "other_fees")
+# One dollar a therm on every charge and both tiers: three dollars a therm
+# whatever the segments are. Used only by gas_removal_states()'s flat-rate
+# check.
+FLAT_CHECK_RATES = {"baseline_rate": 1.0, "nonbaseline_rate": 1.0,
+                    "energy_rate": 1.0, "other_fees_rate": 1.0}
+FLAT_CHECK_USD_PER_THERM = 3.0
 
-    SEGMENT-level basis (Codex `review` pass, issue #20 round 4, Finding 3
-    -- a real methodology bug, not a style choice). A first version of this
-    function computed at the PERIOD level (bill_periods_gas.csv's own
-    period-blended baseline_rate/nonbaseline_rate/baseline_allowance_
-    therms columns), even though BOTH figures it corrects --
-    floor_savings_by_period() in this file and heat_pump_conversion.
-    gas_savings_by_period() -- price at SEGMENT level (issue #109: each
-    Gas Service segment's own rate, split at every mid-cycle rate change
-    within a billing period). This household's real gas corpus has NINE
-    periods with a real mid-cycle Gas Service rate change (bill_gas_
-    detail.csv, e.g. 2025-01-29: 5 days at $1.56901/$1.87417, 27 days at
-    $1.61980/$1.91783 -- two genuinely different, real billed rates inside
-    ONE statement), so a single period-blended rate is not the same basis
-    the two figures being corrected actually used whenever a period like
-    that falls in the trailing window -- subtracting a coarse, wrong-basis
-    correction from two segment-level figures does not produce a
-    rigorously true joint figure. Fixed by computing the SAME F-vs-H
-    interaction this function has always computed, but per Gas Service
-    SEGMENT (reusing floor_savings_by_period()'s own `_floor_capped_days()`
-    and heat_pump_conversion.gas_savings_by_period()'s own
-    `_capacity_capped_days()` for the day-level floor/heating allocation,
-    and `_segment_day_ranges()` / `_segment_heat_from_days()` /
-    `_segment_real_or_proxy_therms()` -- ALL reused directly from
-    heat_pump_conversion.py, not reimplemented, exactly the same helpers
-    floor_savings_by_period() and gas_savings_by_period() themselves call)
-    -- then summed across segments, instead of computing once per period
-    against a blended rate.
 
-    Restricted to the final `n_trailing` statements in the fixed annual
-    scope, the SAME window floor_savings_by_period() resolves to, so this
-    diagnostic covers exactly the periods the headline combined-savings
-    figure actually uses. Gas Energy Charge and other_fees are flat
-    (linear) rates with no tier interaction regardless of granularity, so
-    this covers the Gas Service component only, which is where the whole
-    effect lives (unchanged from the period-level version)."""
-    trailing = annual_gas_periods(n_trailing)
-    trailing["statement_date"] = pd.to_datetime(trailing["statement_date"]).dt.date
-    trailing[["period_start", "period_end"]] = trailing["period"].str.split(
-        " - ", expand=True).apply(lambda c: pd.to_datetime(c, format="%b %d, %Y").dt.date)
-    trailing = trailing.sort_values("period_start").reset_index(drop=True)
+def _marginal_slice_saving(state, already_removed_days, removed_days, context):
+    """The gas saving from removing `removed_days` from a period that has
+    `already_removed_days` removed already, stated as MARGINAL SLICES: the
+    period's read before the removal and the therms taken off it are each
+    prorated to the rate segments by days, and each segment's slice is priced
+    from the top of what the segment holds, by _priced_at_top_of_ladder() (Gas
+    Service) and HPC._flat_segment_cost() (the two flat charges). It prices a
+    slice where HPC.period_gas_charges() prices two whole states, and writes
+    the day-count share out itself, so agreement between the two checks the
+    tier arithmetic. It uses the same proration; the checks that do not are
+    gas_removal_states()'s flat-rate and therm-conservation checks."""
+    start, end, therms, allowance, gs_segs, ge_segs, of_segs = state
+    period_days = (end - start).days + 1
+    gs_ranges = HPC._segment_day_ranges(
+        start, end, [x["segment_days"] for x in gs_segs], f"{context} gas_service")
+    ge_ranges = HPC._segment_day_ranges(
+        start, end, [x["segment_days"] for x in ge_segs], f"{context} gas_energy")
+    of_ranges = HPC._other_fees_day_ranges(
+        gs_ranges, ge_ranges, of_segs, context, therms) or [(start, end)]
+    read = max(0.0, therms - sum(t for _, t in already_removed_days))
+    taken_total = min(sum(t for _, t in removed_days), read)
+    total = 0.0
+    for charge_type, ranges, segs in (("gas_service", gs_ranges, gs_segs),
+                                      ("gas_energy", ge_ranges, ge_segs),
+                                      ("other_fees", of_ranges, of_segs)):
+        for (seg_start, seg_end), seg in zip(ranges, segs):
+            share = ((seg_end - seg_start).days + 1) / period_days
+            held, taken = read * share, taken_total * share
+            if charge_type == "gas_service":
+                total += _priced_at_top_of_ladder(
+                    total_therms=held, marginal_therms=taken,
+                    baseline_allowance=allowance * share,
+                    baseline_rate=seg["baseline_rate"],
+                    nonbaseline_rate=seg["nonbaseline_rate"],
+                    context=f"{context} gas_service segment {seg['segment']}")
+            else:
+                rate = seg["energy_rate" if charge_type == "gas_energy" else "other_fees_rate"]
+                total += HPC._flat_segment_cost(taken, rate)
+    return total
 
+
+def gas_removal_states(iso, n_trailing=12, rate_override=None, water_heater_share=1.0):
+    """The fixed annual window's gas bill in FOUR directly priced states, all
+    on HPC.SEGMENT_TOTAL_SERIES: as billed, water heater removed, furnace
+    removed, both removed.
+
+    Every gas saving in this artifact is a difference between two of these
+    states, each priced by HPC.period_gas_charges():
+        an appliance alone     = as billed - that appliance removed
+        both                   = as billed - both removed
+        the final step         = first appliance removed - both removed
+    Each state's period read is the billed therms less the therms removed,
+    and every per-therm charge prorates that read by days
+    (HPC.COUNTERFACTUAL_READ_RULE). Under a convex (tiered) rate the two
+    standalone savings sum to at least the joint saving; that gap is
+    `interaction_usd`.
+
+    The removed therms come from ONE feasible allocation of each statement's
+    billed therms (HPC.ALLOCATION_RULE): the floor first, of which the water
+    heater is `water_heater_share`; then heating, in what the floor leaves
+    (HPC.allocated_heating_days()); then the rest. No state can remove more
+    than a statement billed; the generator stops if one does. The same
+    allocated therms drive the replacement electricity.
+
+    Three checks, each failing closed:
+      therm conservation  -- per statement, water heater + other floor uses +
+                             furnace + rest = billed, and each state's read is
+                             the billed therms less what that state removes;
+      flat-rate check     -- the four states re-priced at one dollar a therm on
+                             every charge must cost three dollars times the
+                             state's therms. With one rate the segment
+                             boundaries cannot matter, so this does not repeat
+                             the proration it checks;
+      marginal-slice check -- the joint saving re-derived as two sequenced
+                             marginal slices in each order
+                             (_marginal_slice_saving()); checks the tier
+                             arithmetic.
+    `as_billed_vs_printed_usd` compares the as-billed state with the
+    statements' printed charges; the difference is the statement's whole-therm
+    rounding of each segment, which the unrounded series does not reproduce.
+
+    `rate_override` re-prices the same therms at one set of gas rates."""
+    trailing = _trailing_gas_periods(n_trailing)
     gas_detail = HPC.load_gas_detail()
-    hdd_by_day = iso["hdd_by_day"]
-    total_hdd = iso["total_hdd"]
-    ann_heat = iso["annual_heating_therms"]
-    floor_per_day = iso["floor_therms_per_day"]
-    gas_daily = iso.get("gas_daily")
+    floor_full = iso["floor_therms_per_day"]
 
-    total_independent_sum, total_joint, rows = 0.0, 0.0, []
+    totals = {name: dict.fromkeys(GAS_CHARGE_TYPES, 0.0) for name in GAS_STATES}
+    state_therms = dict.fromkeys(GAS_STATES, 0.0)
+    flat_usd = dict.fromkeys(GAS_STATES, 0.0)
+    placed = dict.fromkeys(("billed", "water_heater", "other_floor_uses", "furnace", "rest",
+                            "furnace_clipped_to_billed"), 0.0)
+    slices = {"water_heater_first": 0.0, "furnace_first": 0.0}
+    rows = []
     for _, row in trailing.iterrows():
-        start, end = row["period_start"], row["period_end"]
-        context = f"{row['statement_date']} [{row['period']}]"
-        therms = row["therms"]
-        period_days = (end - start).days + 1
-
-        detail = gas_detail.get(str(row["statement_date"]))
-        if not detail or "gas_service" not in detail:
+        context, state = _period_state(row, gas_detail, rate_override)
+        _, flat_state = _period_state(row, gas_detail, FLAT_CHECK_RATES)
+        start, end, therms = row["period_start"], row["period_end"], float(row["therms"])
+        floor_days = _floor_capped_days(start, end, floor_full, therms, water_heater_share)
+        # Heating is placed after the WHOLE floor, whatever share of the floor
+        # the water heater is, exactly as heat_pump_conversion.py places it.
+        heat_days, allocation = HPC.allocated_heating_days(start, end, therms, iso, context)
+        if [d for d, _ in floor_days] != [d for d, _ in heat_days]:
             raise SystemExit(
-                f"all_electric_endgame.py: tier_interaction_overstatement "
-                f"needs gas_service segment detail for {context} in "
-                "bill_gas_detail.csv -- run parse_bills.py first")
-        gs_segs = detail["gas_service"]
-        gs_ranges = HPC._segment_day_ranges(
-            start, end, [s["segment_days"] for s in gs_segs], f"{context} gas_service")
+                f"all_electric_endgame.py: {context} floor and heating "
+                "allocations do not cover the same days")
+        water_heater = sum(f for _, f in floor_days)
+        furnace = sum(h for _, h in heat_days)
+        other_floor = allocation["floor_therms"] - water_heater
+        rest = therms - water_heater - other_floor - furnace
+        if min(water_heater, other_floor, furnace, rest) < -1e-9:
+            raise SystemExit(
+                f"all_electric_endgame.py: {context} allocates more therms than "
+                f"the statement's {therms:g} billed (water heater "
+                f"{water_heater:.4f}, other floor uses {other_floor:.4f}, furnace "
+                f"{furnace:.4f}, rest {rest:.4f})")
+        removed = {
+            "as_billed": [],
+            "water_heater_removed": floor_days,
+            "furnace_removed": heat_days,
+            "both_removed": [(d, f + h) for (d, f), (_, h) in zip(floor_days, heat_days)],
+        }
+        expected_read = {"as_billed": therms, "water_heater_removed": therms - water_heater,
+                         "furnace_removed": therms - furnace,
+                         "both_removed": therms - water_heater - furnace}
+        charges = {name: HPC.period_gas_charges(*state, removed[name], context)
+                   for name in GAS_STATES}
+        if any(sum(charges[name]["gas_service_unpriced_therms"]) > 1e-6
+               for name in GAS_STATES):
+            raise SystemExit(
+                f"all_electric_endgame.py: {context} holds Gas Service therms "
+                "above a segment's allowance share with no printed "
+                "nonbaseline_rate in bill_gas_detail.csv, so a state total "
+                "cannot be priced -- baseline_allowance_therms or the rate "
+                "extraction disagrees with the bill.")
+        for name in GAS_STATES:
+            if (charges[name]["removed_beyond_billed_therms"] > 1e-9
+                    or abs(charges[name]["period_read_therms"] - expected_read[name]) > 1e-9):
+                raise SystemExit(
+                    f"all_electric_endgame.py: {context} state {name} reads "
+                    f"{charges[name]['period_read_therms']:.4f} therms, not the "
+                    f"{expected_read[name]:.4f} its allocation leaves -- a state "
+                    "removed therms the statement did not bill")
+            for charge_type in GAS_CHARGE_TYPES:
+                totals[name][charge_type] += charges[name][f"{charge_type}_usd"]
+            state_therms[name] += expected_read[name]
+            flat_usd[name] += HPC.period_gas_charges(
+                *flat_state, removed[name], context)["total_usd"]
+        for key, value in (("billed", therms), ("water_heater", water_heater),
+                           ("other_floor_uses", other_floor), ("furnace", furnace),
+                           ("rest", rest),
+                           ("furnace_clipped_to_billed", allocation["heating_clipped_therms"])):
+            placed[key] += value
+        slices["water_heater_first"] += (
+            _marginal_slice_saving(state, [], floor_days, context)
+            + _marginal_slice_saving(state, floor_days, heat_days, context))
+        slices["furnace_first"] += (
+            _marginal_slice_saving(state, [], heat_days, context)
+            + _marginal_slice_saving(state, heat_days, floor_days, context))
+        billed = charges["as_billed"]["total_usd"]
+        rows.append({
+            "statement_date": str(row["statement_date"]),
+            "billed_therms": therms,
+            "water_heater_therms": round(water_heater, 2),
+            "other_floor_uses_therms": round(other_floor, 2),
+            "furnace_therms": round(furnace, 2),
+            "rest_therms": round(max(0.0, rest), 2),
+            "furnace_therms_clipped_to_billed": round(allocation["heating_clipped_therms"], 2),
+            "as_billed_usd": round(billed, 2),
+            "water_heater_alone_saving_usd": round(
+                billed - charges["water_heater_removed"]["total_usd"], 2),
+            "furnace_alone_saving_usd": round(
+                billed - charges["furnace_removed"]["total_usd"], 2),
+            "both_saving_usd": round(billed - charges["both_removed"]["total_usd"], 2),
+        })
 
-        # The SAME two day-level allocations floor_savings_by_period() and
-        # heat_pump_conversion.gas_savings_by_period() each already compute
-        # for their own headline figures -- not reimplemented, just run
-        # side by side here so both can be projected onto the SAME Gas
-        # Service segment boundaries below.
-        floor_capped_days = _floor_capped_days(start, end, floor_per_day, therms)
-        heating_capable_per_day = max(0.0, therms / period_days - floor_per_day)
-        heat_capped_days = HPC._capacity_capped_days(
-            start, end, hdd_by_day, total_hdd, ann_heat, heating_capable_per_day,
-            floor_per_day, gas_daily, context)
-
-        gs_floor_shares = HPC._segment_heat_from_days(gs_ranges, floor_capped_days)
-        gs_heat_shares = HPC._segment_heat_from_days(gs_ranges, heat_capped_days)
-
-        for (seg_start, seg_end), F_s, H_s, seg in zip(
-                gs_ranges, gs_floor_shares, gs_heat_shares, gs_segs):
-            if F_s <= 0.0 and H_s <= 0.0:
-                continue  # nothing removed in this segment -- no interaction possible
-            seg_days = (seg_end - seg_start).days + 1
-            a_s = row["baseline_allowance_therms"] * seg_days / period_days
-            seg_context = f"{context} gas_service segment {seg['segment']}"
-            # t_s: gas_daily=None (day-proportion), NOT the real iso
-            # gas_daily, even though heat_capped_days above used it. This
-            # mirrors _floor_segment_total_therms()'s own established
-            # convention (see that function's docstring): heat_pump_
-            # conversion.gas_savings_by_period() can safely pass real
-            # gas_daily for t_s because H_s > 0 there only on days gas.csv
-            # is KNOWN to cover (_capacity_capped_days() already fails
-            # closed otherwise) -- but F_s is NEVER exactly zero on any
-            # real day, so F_s + H_s > 0 gives no such guarantee here, and
-            # the real-daily path would fail closed on this household's own
-            # trailing period whose early days (2025-06-27 on) precede
-            # gas.csv's coverage start (2025-07-25). This is the SAME
-            # supplementary-diagnostic precision tradeoff the retired
-            # period-level version already made (it used bill_periods_
-            # gas.csv's own values with no gas_daily at all); only the
-            # SEGMENT granularity is new here, not full real-daily t_s.
-            t_s = HPC._segment_real_or_proxy_therms(
-                seg_start, seg_end, therms, period_days, None, F_s + H_s,
-                context=seg_context)
-            br = seg["baseline_rate"]
-            nbr = seg["nonbaseline_rate"]
-            # Priced by _priced_at_top_of_ladder() ITSELF (Codex silent-
-            # failure-hunter, issue #20 round 6), not a second, locally
-            # reimplemented bill(t) closure: a prior version of this
-            # function built its own tiny bill(t) helper that fell back to
-            # baseline_rate whenever nonbaseline_rate was missing, with NO
-            # tolerance check and no fail-closed guard at all -- unlike
-            # every other place in this module (and heat_pump_conversion.
-            # _gas_service_segment_tier_cost() itself) that prices a missing
-            # nonbaseline_rate. _priced_at_top_of_ladder() already IS
-            # `bill(T) - bill(T-X)` for the top-of-ladder removal of X
-            # therms (see its own docstring and the reviewer's hand-worked
-            # test), so reusing it here directly gives this function the
-            # SAME tolerance-then-fail-closed treatment for free, rather
-            # than duplicating that logic a second time. marginal_therms is
-            # clamped to `t_s` (matching the retired bill()'s own
-            # max(0.0, t_s - X) clamp at the zero-remaining-therms end) so a
-            # rare estimation-noise case where F_s, H_s, or F_s+H_s slightly
-            # exceeds this segment's own day-proportion t_s still prices as
-            # "remove everything", not an out-of-range marginal quantity.
-            savings_f = _priced_at_top_of_ladder(
-                total_therms=t_s, marginal_therms=min(F_s, t_s), baseline_allowance=a_s,
-                baseline_rate=br, nonbaseline_rate=nbr, context=f"{seg_context} (F)")
-            savings_h = _priced_at_top_of_ladder(
-                total_therms=t_s, marginal_therms=min(H_s, t_s), baseline_allowance=a_s,
-                baseline_rate=br, nonbaseline_rate=nbr, context=f"{seg_context} (H)")
-            savings_joint = _priced_at_top_of_ladder(
-                total_therms=t_s, marginal_therms=min(F_s + H_s, t_s), baseline_allowance=a_s,
-                baseline_rate=br, nonbaseline_rate=nbr, context=f"{seg_context} (F+H)")
-            independent_sum = savings_f + savings_h
-            total_independent_sum += independent_sum
-            total_joint += savings_joint
-            gap = round(independent_sum - savings_joint, 2)
-            if abs(gap) > 0.005:
-                rows.append({"statement_date": str(row["statement_date"]),
-                            "segment": int(seg["segment"]), "overstatement_usd": gap})
-    overstatement = round(total_independent_sum - total_joint, 2)
+    bill = {name: sum(totals[name].values()) for name in GAS_STATES}
+    saving = {"water_heater_alone": bill["as_billed"] - bill["water_heater_removed"],
+              "furnace_alone": bill["as_billed"] - bill["furnace_removed"],
+              "both": bill["as_billed"] - bill["both_removed"]}
+    for order, value in slices.items():
+        if abs(value - saving["both"]) > 0.005:
+            raise SystemExit(
+                f"all_electric_endgame.py: the joint gas saving is "
+                f"{saving['both']:.4f} as the difference between two priced "
+                f"states but {value:.4f} as two sequenced marginal slices "
+                f"({order}) -- the two derivations disagree")
+    for name in GAS_STATES:
+        expected = FLAT_CHECK_USD_PER_THERM * state_therms[name]
+        if abs(flat_usd[name] - expected) > 1e-6:
+            raise SystemExit(
+                f"all_electric_endgame.py: state {name} costs {flat_usd[name]:.6f} "
+                f"at one dollar a therm on every charge, not the {expected:.6f} "
+                f"its {state_therms[name]:.4f} therms require -- the proration "
+                "lost or invented therms")
+    if abs(placed["billed"] - placed["water_heater"] - placed["other_floor_uses"]
+           - placed["furnace"] - placed["rest"]) > 1e-6:
+        raise SystemExit(
+            "all_electric_endgame.py: the appliance allocation does not add back "
+            f"to the billed therms: {placed}")
+    interaction_by_type = {
+        charge_type: round(
+            2 * totals["as_billed"][charge_type]
+            - totals["water_heater_removed"][charge_type]
+            - totals["furnace_removed"][charge_type]
+            - (totals["as_billed"][charge_type] - totals["both_removed"][charge_type]), 2) + 0.0
+        for charge_type in GAS_CHARGE_TYPES}
+    printed = None
+    if rate_override is None:
+        printed_usd = round(float(trailing["billed_amount"].sum()), 2)
+        printed = {
+            "as_billed_state_usd": round(bill["as_billed"], 2),
+            "printed_charges_usd": printed_usd,
+            "difference_usd": round(round(bill["as_billed"], 2) - printed_usd, 2),
+            "note": ("the as-billed state priced on the unrounded day-count "
+                     "shares against the statements' printed charges "
+                     "(data/bill_periods_gas.csv billed_amount). A statement "
+                     "bills whole therms per segment; the series does not "
+                     "round, so the two differ by the price of fractions of "
+                     "a therm. Savings are differences between states on "
+                     "this one series, not against the printed total."),
+        }
     return {
-        "gas_service_independent_sum_usd": round(total_independent_sum, 2),
-        "gas_service_joint_removal_usd": round(total_joint, 2),
-        "overstatement_usd": overstatement,
-        "by_segment": rows,
-        "note": ("Gas Service (tiered) component only, SEGMENT-level basis "
-                "(Finding 3, Codex review pass, issue #20 round 4) -- see "
-                "this function's own docstring for why period-blended rates "
-                "were not the correct basis. Positive means the naive sum "
-                "overstates the true joint savings; this is structurally "
-                "guaranteed non-negative under a convex rate, per segment."),
+        "segment_total_series": HPC.SEGMENT_TOTAL_SERIES,
+        "counterfactual_read_rule": HPC.COUNTERFACTUAL_READ_RULE,
+        "allocation_rule": HPC.ALLOCATION_RULE,
+        "statements": int(len(trailing)),
+        "water_heater_share": water_heater_share,
+        "appliance_therms": {key: round(value, 2) for key, value in placed.items()},
+        "appliance_therms_rounding": APPLIANCE_THERMS_ROUNDING_NOTE,
+        "by_statement_sum_less_annual_therms": {
+            key: round(sum(r[column] for r in rows) - round(placed[key], 2), 2) + 0.0
+            for key, column in APPLIANCE_THERMS_ROW_COLUMNS.items()},
+        "state_therms": {name: round(state_therms[name], 2) for name in GAS_STATES},
+        "gas_charges_usd": {name: round(bill[name], 2) for name in GAS_STATES},
+        "gas_savings_usd": {name: round(value, 2) for name, value in saving.items()},
+        "final_step_gas_savings_usd": {
+            "furnace_after_water_heater": round(
+                bill["water_heater_removed"] - bill["both_removed"], 2),
+            "water_heater_after_furnace": round(
+                bill["furnace_removed"] - bill["both_removed"], 2),
+        },
+        "final_step_basis": ("the first appliance's removed state less the "
+                             "both-removed state: two directly priced states "
+                             "on one segment-total series"),
+        "interaction_usd": round(
+            saving["water_heater_alone"] + saving["furnace_alone"] - saving["both"], 2),
+        "interaction_by_charge_type_usd": interaction_by_type,
+        "therms_removed_beyond_billed": 0.0,
+        "therm_conservation_check": {
+            "billed_therms": round(placed["billed"], 2),
+            "placed_therms": round(placed["water_heater"] + placed["other_floor_uses"]
+                                   + placed["furnace"] + placed["rest"], 2),
+            "agrees": True,
+            "basis": ("per statement, water heater + other floor uses + furnace "
+                      "+ rest equal the billed therms, and each state's read "
+                      "equals the billed therms less the therms that state "
+                      "removes; the generator stops otherwise"),
+        },
+        "flat_rate_check": {
+            "usd_per_therm": FLAT_CHECK_USD_PER_THERM,
+            "state_charges_usd": {name: round(flat_usd[name], 2) for name in GAS_STATES},
+            "state_therms_times_rate_usd": {
+                name: round(FLAT_CHECK_USD_PER_THERM * state_therms[name], 2)
+                for name in GAS_STATES},
+            "agrees": True,
+            "basis": ("the four states re-priced at one dollar a therm on each of "
+                      "the three charges and both tiers. With one rate the rate "
+                      "segment boundaries cannot change a charge, so each state "
+                      "must cost three dollars times its therms; the generator "
+                      "stops otherwise"),
+        },
+        "marginal_slice_check": {
+            "both_removed_saving_usd": {k: round(v, 2) for k, v in slices.items()},
+            "agrees_with_state_difference": True,
+            "basis": ("the joint saving re-derived as two sequenced marginal "
+                      "slices per segment, in each order; it must match the "
+                      "difference between the as-billed and both-removed "
+                      "states to half a cent or the generator stops. It checks "
+                      "the tier arithmetic on the same proration"),
+        },
+        "as_billed_vs_printed_usd": printed,
+        "by_statement": rows,
+    }
+
+
+def tier_interaction_overstatement(iso, n_trailing=12, rate_override=None,
+                                   water_heater_share=1.0):
+    """How much the SUM of the two standalone gas savings overstates the
+    joint saving: `[bill(T)-bill(T-F)] + [bill(T)-bill(T-H)]` against
+    `bill(T) - bill(T-F-H)`, with all four bills priced as states on one
+    series by gas_removal_states(). Under a convex (tiered) rate the sum is
+    never less than the joint saving, because the shared top of the ladder
+    is priced twice; where the two removals together exceed a segment's
+    billed therms the flat charges contribute as well.
+
+    Returns `overstatement_usd` (all three charge types), its split by charge
+    type, and the full `states` record it was derived from. Restricted to the
+    final `n_trailing` statements of the fixed annual scope, the window
+    floor_savings_by_period() uses."""
+    states = gas_removal_states(iso, n_trailing, rate_override, water_heater_share)
+    return {
+        "overstatement_usd": states["interaction_usd"],
+        "overstatement_by_charge_type_usd": states["interaction_by_charge_type_usd"],
+        "states": states,
+        "note": ("the two standalone gas savings summed, less the joint "
+                 "saving, each a difference between directly priced states on "
+                 "one segment-total series. Non-negative under a convex rate."),
     }
 
 
 # ---------------------------------------------------------------------------
 # AC3/AC7 -- sequencing and the two paybacks.
 # ---------------------------------------------------------------------------
+def _cents(usd):
+    """Whole cents, so dollar comparisons never go through float subtraction."""
+    return int(round(usd * 100))
+
+
+# The preferred INSTALLATION ORDER of the two appliances is not determined by
+# anything this artifact holds. Every saving here is a repeated whole-year
+# figure. Both orders end at the same joint saving and the same combined cost;
+# they differ only between the two installations, and what each appliance
+# saves in that interval depends on WHEN the interval falls: the furnace earns
+# its saving in the heating months, the water heater all year. Between a late
+# July and a late August installation the furnace saves nothing and the water
+# heater saves a month of gas, so the water heater first is ahead over that
+# interval even where the furnace has the lower cost and the larger annual
+# saving. No installation dates are inputs, so the order stays not determined
+# at every water-heater share and on both cost bases. The annual figures are
+# published as what they are.
+ORDER_NOT_DETERMINED = "not_determined"
+ORDER_MISSING_INPUTS = [
+    "the installation dates of the two appliances (the length and season of "
+    "the interval between them)",
+    "a discount rate for that interval",
+    "the decision objective (for example least cost outstanding, or most "
+    "saving while only one step is done)",
+]
+ORDER_NOT_DETERMINED_NOTE = (
+    "the preferred installation order is not determined. The savings here are "
+    "repeated whole-year figures. Both orders end at the same joint saving and "
+    "combined cost and differ only between the two installations; what each "
+    "appliance saves in that interval depends on its dates, because the "
+    "furnace saves in the heating months and the water heater all year. The "
+    "installation dates, a discount rate and the decision objective are not "
+    "inputs of this artifact.")
+PAYBACK_RANKING_BASIS = (
+    "standalone simple payback ranking: the appliance with the shorter "
+    "standalone payback is listed first. It ranks two annual figures and is "
+    "not an installation order.")
+SEQUENCE_KIND = "illustrative"
+SEQUENCE_NOTE = (
+    "each of the two possible sequences is priced the same way and published "
+    "under by_order; neither is a chosen or preferred sequence")
+
+
+def annual_comparison(steps):
+    """The repeated-whole-year comparison of two steps, as facts about annual
+    figures. `steps` is {name: {"install_usd", "annual_net_savings_usd"}} at
+    each step's STANDALONE saving. Returns which step costs less to install,
+    which saves more per year, and whether one step does both
+    (`annual_dominance`). None of it is an installation order: see
+    ORDER_NOT_DETERMINED_NOTE."""
+    (a, x), (b, y) = steps.items()
+    lower_cost = _name_or_tie(a, x["install_usd"], b, y["install_usd"], larger=False)
+    larger_saving = _name_or_tie(a, _cents(x["annual_net_savings_usd"]),
+                                 b, _cents(y["annual_net_savings_usd"]), larger=True)
+    dominant = None
+    for first, f, other, o in ((a, x, b, y), (b, y, a, x)):
+        if (f["install_usd"] <= o["install_usd"]
+                and _cents(f["annual_net_savings_usd"]) >= _cents(o["annual_net_savings_usd"])
+                and (f["install_usd"] < o["install_usd"]
+                     or _cents(f["annual_net_savings_usd"]) > _cents(o["annual_net_savings_usd"]))):
+            dominant = first
+    return {
+        "lower_install_cost_step": lower_cost,
+        "larger_annual_net_saving_step": larger_saving,
+        "annual_dominance": "holds" if dominant else "does_not_hold",
+        "step_with_lower_cost_and_larger_annual_saving": dominant,
+        "annual_comparison_basis": (
+            "repeated whole-year figures at each step's standalone saving; a "
+            "step dominates when it costs no more and saves no less per year "
+            "than the other, and is strictly better on one of the two"),
+        "installation_order": ORDER_NOT_DETERMINED,
+        "installation_order_missing_inputs": list(ORDER_MISSING_INPUTS),
+    }
+
+
+def _sequenced_step(saving_usd, install_usd):
+    """One step's simple payback with an explicit status. A non-positive
+    saving never repays its cost: payback_years is null, status no_payback."""
+    pb = HPC.payback_and_npv(saving_usd, install_usd, HPC.DISCOUNT_RATES,
+                             HPC.NPV_HORIZON_YEARS)
+    return {"install_usd": install_usd,
+            "status": "payback" if pb["payback_years"] is not None else "no_payback",
+            **pb}
+
+
+def sequenced_step_paybacks(steps, joint_annual_net_savings_usd,
+                            interaction_overstatement_usd, fixed_charge_release_usd,
+                            rounding_slack_cents=2):
+    """Each conversion step priced IN SEQUENCE, for both possible sequences,
+    symmetrically. Neither sequence is chosen: the installation order is not
+    determined (ORDER_NOT_DETERMINED_NOTE).
+
+    In a sequence the first step converts an otherwise unconverted home, so
+    its saving is its standalone saving. The final step converts a home whose
+    other appliance is already electric, so its saving is the INCREMENTAL one:
+    joint saving minus the first step's saving. The final step therefore
+    carries the whole gas-tier and electricity interaction; its standalone
+    saving credits it with dollars the first step already claimed.
+
+    `steps` is {name: {"install_usd", "annual_net_savings_usd"}} with each
+    saving the step's STANDALONE net saving. `interaction_overstatement_usd`
+    is the sum of the tier and electricity corrections that
+    `joint_annual_net_savings_usd` already nets out.
+
+    Two identities are checked and fail closed:
+      first-step saving + final-step incremental saving = joint saving
+      final-step incremental saving
+          = its standalone saving + fixed-charge release - interaction
+    The second derives the incremental saving a different way, from the
+    corrections rather than from the joint total. The joint total is priced
+    directly (joint gas states less one joint electric rebill) while the
+    standalone savings and the two corrections are each rounded to cents on
+    their own, so the two routes may differ by rounding alone:
+    `rounding_slack_cents`, two cents by default, covers that and nothing
+    larger."""
+    names = list(steps)
+    if len(names) != 2:
+        raise SystemExit(
+            "all_electric_endgame.py: sequenced_step_paybacks() prices exactly "
+            f"two steps; got {names}")
+    joint_c = _cents(joint_annual_net_savings_usd)
+
+    def one_order(first, last):
+        first_saving = round(steps[first]["annual_net_savings_usd"], 2)
+        incremental = round((joint_c - _cents(first_saving)) / 100, 2)
+        independent = round(
+            steps[last]["annual_net_savings_usd"] + fixed_charge_release_usd
+            - interaction_overstatement_usd, 2)
+        if abs(_cents(incremental) - _cents(independent)) > rounding_slack_cents:
+            raise SystemExit(
+                f"all_electric_endgame.py: with {first} first, {last}'s incremental "
+                f"saving is {incremental} as joint minus first step but {independent} "
+                "as its standalone saving less the interaction corrections -- the "
+                "joint saving and the corrections disagree by more than rounding")
+        last_standalone = _sequenced_step(
+            round(steps[last]["annual_net_savings_usd"], 2), steps[last]["install_usd"])
+        add_back = round(first_saving + incremental, 2)
+        if abs(_cents(add_back) - joint_c) > 1:
+            raise SystemExit(
+                f"all_electric_endgame.py: with {first} first, the two step savings "
+                f"sum to {add_back}, not the joint saving "
+                f"{joint_annual_net_savings_usd}")
+        return {
+            "sequence": [first, last],
+            "sequence_kind": SEQUENCE_KIND,
+            "first_step": {
+                "step": first,
+                "savings_basis": "standalone",
+                "annual_net_savings_usd": first_saving,
+                **_sequenced_step(first_saving, steps[first]["install_usd"]),
+            },
+            "final_step": {
+                "step": last,
+                "savings_basis": "incremental",
+                "annual_incremental_net_savings_usd": incremental,
+                "standalone_annual_net_savings_usd": round(
+                    steps[last]["annual_net_savings_usd"], 2),
+                "standalone_minus_incremental_usd": round(
+                    (_cents(steps[last]["annual_net_savings_usd"])
+                     - _cents(incremental)) / 100, 2),
+                "standalone_payback_years": last_standalone["payback_years"],
+                "standalone_status": last_standalone["status"],
+                **_sequenced_step(incremental, steps[last]["install_usd"]),
+            },
+            "joint_annual_net_savings_usd": joint_annual_net_savings_usd,
+            "step_savings_sum_usd": add_back,
+            "step_savings_add_back_to_joint": True,
+        }
+
+    a, b = names
+    return {
+        "basis": ("each step priced in sequence: the first step at its "
+                  "standalone saving, the final step at its incremental "
+                  "saving (joint saving minus the first step's saving), so "
+                  "the two step savings add back to the joint saving. "
+                  "Standalone install costs for both steps. Simple payback "
+                  "is install cost divided by that step's saving; a "
+                  "non-positive saving has no payback."),
+        "sequence_kind": SEQUENCE_KIND,
+        "sequence_note": SEQUENCE_NOTE,
+        "installation_order": ORDER_NOT_DETERMINED,
+        "installation_order_missing_inputs": list(ORDER_MISSING_INPUTS),
+        "installation_order_note": ORDER_NOT_DETERMINED_NOTE,
+        "interaction_overstatement_usd": interaction_overstatement_usd,
+        "fixed_charge_release_usd": fixed_charge_release_usd,
+        "by_order": {f"{a}_then_{b}": one_order(a, b), f"{b}_then_{a}": one_order(b, a)},
+        "same_joint_saving_and_combined_install_in_both_sequences": True,
+        "annual_comparison": {
+            "steps": {name: {"install_usd": steps[name]["install_usd"],
+                             "standalone_annual_net_savings_usd": round(
+                                 steps[name]["annual_net_savings_usd"], 2),
+                             "standalone_payback_years": _sequenced_step(
+                                 round(steps[name]["annual_net_savings_usd"], 2),
+                                 steps[name]["install_usd"])["payback_years"]}
+                      for name in names},
+            **annual_comparison(steps),
+        },
+    }
+
+
 def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
                             wh_annual_net_savings_usd, wh_payback_years,
                             furnace_install_usd, furnace_annual_net_savings_usd,
                             furnace_payback_years, tier_interaction,
-                            electric_interaction):
-    """AC3 (sequencing) + AC7 (two paybacks), reusing heat_pump_conversion.
-    payback_and_npv() directly for both the combined-transition and the
-    final-step-alone figures rather than reimplementing payback math.
+                            electric_interaction, joint_annual_net_savings_usd=None):
+    """The combined-transition payback and each step's payback as the final
+    step, reusing heat_pump_conversion.payback_and_npv() for every figure.
 
     `tier_interaction` (tier_interaction_overstatement()'s own return
     value) corrects `complete_transition_payback`'s own combined savings
     for the tier-ladder interaction CLAUDE.md section 9 warns composite
     figures must not carry silently: summing the water heater's and the
     furnace's own INDEPENDENTLY-computed marginal GAS savings (each
-    correct on its own -- see this module's top-of-file note -- for "this
-    step alone") overstates the TRUE savings from doing both, since both
-    reach into the same periods' nonbaseline tier.
+    correct on its own for "this step alone") overstates the TRUE savings
+    from doing both, since both reach into the same periods' nonbaseline
+    tier.
 
     `electric_interaction` (electric_interaction_overstatement()'s own
-    return value, Finding 1, Codex adversarial review, issue #20 round 2)
-    corrects the SAME combined savings for the mirror-image problem on the
-    ELECTRIC side: summing the water heater's and the furnace's own
-    INDEPENDENTLY-rebilled electric-cost increases can UNDERSTATE the true
-    combined electric cost when the added loads cross a monthly-energy or
-    physical interval NBC zero boundary. Physical overlap alone is insufficient. Both corrections are applied here,
-    never left as a footnote next to an uncorrected headline number."""
+    return value) corrects the SAME combined savings for the mirror-image
+    problem on the ELECTRIC side: summing the water heater's and the
+    furnace's own INDEPENDENTLY-rebilled electric-cost increases can
+    UNDERSTATE the true combined electric cost when the added loads cross a
+    monthly-energy or physical interval NBC zero boundary. Physical overlap
+    alone is insufficient. Both corrections are applied here, never left as a
+    footnote next to an uncorrected headline number.
+
+    `joint_annual_net_savings_usd` is the DIRECTLY priced joint result: the
+    both-removed gas state's saving less the one joint electric rebill. When
+    given it IS the combined saving, and the standalone sum less the two
+    corrections becomes the cross-check sequenced_step_paybacks() runs. When
+    None the combined saving is that sum less the corrections.
+
+    `standalone_payback_ranking` lists the two steps by standalone simple
+    payback. It is not an installation order: `installation_order` is
+    "not_determined" (ORDER_NOT_DETERMINED_NOTE), and both sequences are
+    published symmetrically."""
     fixed_charge_release_usd = 0.0 if fixed_charge_verdict_is_zero else None
     if fixed_charge_release_usd is None:
         raise SystemExit(
@@ -1965,11 +2622,6 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
             "need this function's own credit-only-to-the-last-step logic "
             "rewritten, not silently defaulted")
 
-    # basis: whichever step's OWN marginal economics are better goes first
-    # (cost-effectiveness), since AC1's own $0 finding makes the issue's own
-    # "credit the release to the last step" rule trivial either way -- see
-    # this function's own final_step_alone_payback below, which reports
-    # that triviality explicitly rather than eliding it.
     steps = [
         {"name": "water_heater", "install_usd": wh_install_usd,
          "annual_net_savings_usd": wh_annual_net_savings_usd,
@@ -1982,68 +2634,101 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
     def _pb_sort_key(s):
         return (s["payback_years"] if s["payback_years"] is not None else float("inf"))
 
-    ordered = sorted(steps, key=_pb_sort_key)
-    order_names = [s["name"] for s in ordered]
-    last_step = ordered[-1]
+    # shorter standalone payback first; a tie keeps the water heater first
+    ranking = ([s["name"] for s in sorted(steps, key=_pb_sort_key)]
+               if any(s["payback_years"] is not None for s in steps)
+               else CROSSOVER_NO_FINITE_PAYBACK)
 
     combined_install = wh_install_usd + furnace_install_usd
     naive_combined_annual_net_savings = (wh_annual_net_savings_usd
                                          + furnace_annual_net_savings_usd
                                          + fixed_charge_release_usd)
-    combined_annual_net_savings = round(
+    corrected_sum = round(
         naive_combined_annual_net_savings
         - tier_interaction["overstatement_usd"]
         - electric_interaction["overstatement_usd"], 2)
+    combined_annual_net_savings = (corrected_sum if joint_annual_net_savings_usd is None
+                                   else round(joint_annual_net_savings_usd, 2))
     complete_transition = HPC.payback_and_npv(
         combined_annual_net_savings, combined_install, HPC.DISCOUNT_RATES,
         HPC.NPV_HORIZON_YEARS)
 
-    final_step_with_credit = HPC.payback_and_npv(
-        last_step["annual_net_savings_usd"] + fixed_charge_release_usd,
-        last_step["install_usd"], HPC.DISCOUNT_RATES, HPC.NPV_HORIZON_YEARS)
-    final_step_without_credit = HPC.payback_and_npv(
-        last_step["annual_net_savings_usd"],
-        last_step["install_usd"], HPC.DISCOUNT_RATES, HPC.NPV_HORIZON_YEARS)
+    # Each step as the final step at its STANDALONE saving, with and without
+    # the fixed-charge release. Sequenced, a final step earns only what the
+    # joint result adds to the first step; that is sequenced_step_paybacks.
+    by_final_step = {}
+    for s in steps:
+        with_credit = HPC.payback_and_npv(
+            s["annual_net_savings_usd"] + fixed_charge_release_usd,
+            s["install_usd"], HPC.DISCOUNT_RATES, HPC.NPV_HORIZON_YEARS)
+        without_credit = HPC.payback_and_npv(
+            s["annual_net_savings_usd"],
+            s["install_usd"], HPC.DISCOUNT_RATES, HPC.NPV_HORIZON_YEARS)
+        by_final_step[s["name"]] = {
+            "step": s["name"],
+            "install_usd": s["install_usd"],
+            "with_fixed_charge_credit": with_credit,
+            "without_fixed_charge_credit": without_credit,
+            "identical_because_credit_is_zero": bool(
+                with_credit["payback_years"] == without_credit["payback_years"]),
+        }
+
+    sequenced = sequenced_step_paybacks(
+        {s["name"]: {"install_usd": s["install_usd"],
+                     "annual_net_savings_usd": s["annual_net_savings_usd"]} for s in steps},
+        combined_annual_net_savings,
+        round(tier_interaction["overstatement_usd"]
+              + electric_interaction["overstatement_usd"], 2),
+        fixed_charge_release_usd)
 
     return {
-        "basis": ("cost-effectiveness: whichever step's own marginal "
-                  "payback is shorter goes first. AC1's own finding (a "
-                  "genuinely $0 fixed gas charge on this rate) makes the "
-                  "issue's own 'credit the meter-release value only to the "
-                  "final step' rule trivially satisfied either way -- "
+        "standalone_payback_ranking": ranking,
+        "standalone_payback_ranking_basis": PAYBACK_RANKING_BASIS,
+        "installation_order": ORDER_NOT_DETERMINED,
+        "installation_order_missing_inputs": list(ORDER_MISSING_INPUTS),
+        "installation_order_note": ORDER_NOT_DETERMINED_NOTE,
+        "basis": ("`standalone_payback_ranking` lists the two steps by "
+                  "standalone simple payback, shorter first; it is an annual "
+                  "comparison and `installation_order` is not determined. "
+                  "fixed_charge_check's "
+                  "finding (a genuinely $0 fixed gas charge on this rate) makes the "
+                  "rule 'credit the meter-release value only to the final step' "
+                  "trivially satisfied either way -- "
                   "crediting $0 to whichever step is last changes nothing, "
                   "so there is no fixed-charge-driven reason to sequence "
                   "one way over the other, unlike a rate WITH a real "
-                  "per-meter charge would produce. This order is derived "
+                  "per-meter charge would produce. The ranking is derived "
                   "from the 100%-water-heater-share basis alone -- see "
-                  "this section's own share_robustness (added separately, "
-                  "in build()) for whether it survives the water-heater-"
-                  "share uncertainty water_heater_share_sensitivity "
-                  "establishes."),
-        "order": order_names,
-        "last_step": last_step["name"],
+                  "this section's own share_robustness for the same annual "
+                  "comparison across the water-heater-share scenarios "
+                  "water_heater_share_sensitivity establishes."),
         "fixed_charge_release_usd": fixed_charge_release_usd,
         "complete_transition_payback": {
             "combined_install_usd": combined_install,
             "combined_annual_net_savings_usd": combined_annual_net_savings,
+            "combined_savings_basis": (
+                "directly priced: the both-removed gas state's saving less one "
+                "joint electric rebill" if joint_annual_net_savings_usd is not None
+                else "the standalone sum less the two interaction corrections"),
+            "standalone_sum_less_corrections_usd": corrected_sum,
             "naive_summed_annual_net_savings_usd": round(naive_combined_annual_net_savings, 2),
             "tier_interaction_overstatement_usd": tier_interaction["overstatement_usd"],
             "tier_interaction_note": (
-                "combined_annual_net_savings_usd is the naive sum of each "
-                "step's own independently-computed marginal GAS savings, "
-                "minus BOTH the tier_interaction_overstatement_usd "
-                "correction (this field) AND the electric_interaction_"
-                "overstatement_usd correction (below) -- see tier_"
-                "interaction_overstatement() and electric_interaction_"
-                "overstatement() (CLAUDE.md section 9: composite figures "
-                "must not silently add numbers from two separate models). "
-                "naive_summed_annual_net_savings_usd is kept alongside for "
-                "transparency, not used in the payback below."),
+                "the two standalone GAS savings summed, less the joint gas "
+                "saving, each a difference between directly priced states on "
+                "one segment-total series (gas_removal_states()). Every "
+                "state prorates its own period read, so the gap comes from "
+                "the Gas Service tier ladder alone: both standalone savings "
+                "take the same nonbaseline therms off the top. "
+                "combined_annual_net_savings_usd is priced directly; "
+                "naive_summed_annual_net_savings_usd less this correction "
+                "and electric_interaction_overstatement_usd is the "
+                "cross-check, standalone_sum_less_corrections_usd (composite figures must not silently add numbers "
+                "from two separate models)."),
             "electric_interaction_overstatement_usd": electric_interaction["overstatement_usd"],
             "electric_interaction_note": (
                 "combined_annual_net_savings_usd also subtracts this "
-                "correction -- see electric_interaction_overstatement() "
-                "(Finding 1, Codex adversarial review, issue #20 round 2): "
+                "correction -- see electric_interaction_overstatement(): "
                 "summing each step's own independently-rebilled electric-"
                 "cost increase can understate the joint cost across monthly-energy "
                 "or physical interval NBC zero boundaries. Physical overlap "
@@ -2051,19 +2736,21 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
             **complete_transition,
         },
         "final_step_alone_payback": {
-            "step": last_step["name"],
-            "install_usd": last_step["install_usd"],
-            "with_fixed_charge_credit": final_step_with_credit,
-            "without_fixed_charge_credit": final_step_without_credit,
-            "identical_because_credit_is_zero": (
-                final_step_with_credit["payback_years"] == final_step_without_credit["payback_years"]),
-            "note": ("reported both ways per the issue's own AC7 text, "
-                     "making the 'only the last step gets it' framing "
+            "savings_basis": "standalone",
+            "savings_basis_note": (
+                "each step's STANDALONE payback, as if it were the only "
+                "conversion, published for both steps because neither is "
+                "established as the final one. It is not the payback of a "
+                "step taken after the other; that sequenced figure is "
+                "sequenced_step_paybacks.by_order[...].final_step"),
+            "by_final_step": by_final_step,
+            "note": ("reported both ways, making the 'only the last step gets it' framing "
                      "checkable -- with fixed_charge_release_usd=0.0 "
-                     "(AC1's own finding) the two are numerically "
+                     "(fixed_charge_check's finding) the two are numerically "
                      "identical, which is the correct, checkable outcome "
                      "of that rule on THIS rate, not a shortcut around it"),
         },
+        "sequenced_step_paybacks": sequenced,
         "third_end_use_caveat": ("neither payback above represents a "
                                  "CONFIRMED gas-meter removal: see "
                                  "third_end_use_gap -- whether a third gas "
@@ -2073,10 +2760,10 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
                                  "determined, so the meter cannot be "
                                  "confirmed removable yet even once both "
                                  "pay for themselves"),
-        "not_verified_caveat": ("the water-heater half of both paybacks "
-                                "above (complete_transition_payback and, "
-                                "when the water heater is the last step, "
-                                "final_step_alone_payback) is built on the "
+        "not_verified_caveat": ("the water-heater half of the paybacks "
+                                "above (complete_transition_payback and the "
+                                "water heater's own final_step_alone_payback "
+                                "entry) is built on the "
                                 "PURE 100%-water-heater assumption, NOT "
                                 "VERIFIED against this household's own "
                                 "actual fuel mix -- see water_heater_"
@@ -2089,44 +2776,486 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
 
 
 # ---------------------------------------------------------------------------
+# Issue #321 finding 10 -- the same transition with BOTH fuels on one vintage.
+# ---------------------------------------------------------------------------
+def check_states_match_standalone_figures(states, water_heater_gas_savings_usd,
+                                          furnace_gas_savings_usd, label):
+    """Fail closed unless the directly priced gas states reproduce the two
+    STANDALONE gas savings they sit beside, to the cent: the water heater's
+    from floor_savings_by_period() and the furnace's from
+    data/heat_pump_conversion.json. A difference means the three figures are
+    not on one segment-total series (or the furnace artifact is stale), and a
+    final step computed from them would mix bases -- the defect this check
+    exists to make impossible to publish."""
+    got = states["gas_savings_usd"]
+    for step, state_value, standalone in (
+            ("water heater", got["water_heater_alone"], water_heater_gas_savings_usd),
+            ("furnace", got["furnace_alone"], furnace_gas_savings_usd)):
+        if _cents(state_value) != _cents(standalone):
+            raise SystemExit(
+                f"all_electric_endgame.py: {label}: the {step}'s gas saving is "
+                f"{state_value} as a difference between priced states but "
+                f"{standalone} as published standalone -- the two are not on "
+                "one segment-total series; run heat_pump_conversion.py first "
+                "(issue #321)")
+
+
+def _sign_change(matched_net, published_net):
+    """True when a net saving is positive on one basis and not on the other."""
+    return bool((matched_net > 0) != (published_net > 0))
+
+
+def matched_june2026_basis(iso, hpc_data, wh_headline, furnace_install_usd,
+                           electric_interaction, published_floor_therms, published_sequencing,
+                           joint_electric_increase_usd=None):
+    """Re-prices the gas side of BOTH steps at the one June 2026 set of gas
+    rates heat_pump_conversion.matched_gas_rate_basis() reads from
+    data/bill_gas_detail.csv, leaving every electric figure as published (the
+    electric re-bills already use the frozen June 2026 tariff). Therms, periods
+    and tier positions are the published ones; only the gas price vintage
+    changes. The furnace half is cited from data/heat_pump_conversion.json's
+    own payback_matched_june2026_basis, exactly as the published furnace half
+    is cited from its `payback`, after checking that artifact used the same
+    rates this script reads now.
+
+    The joint result is priced directly, as on the published basis: the
+    both-removed gas state at the matched rates (gas_removal_states()) less
+    `joint_electric_increase_usd`, the one joint electric rebill. The
+    matched block carries its OWN standalone payback ranking and both
+    sequences' figures (`sequenced_step_paybacks.by_order`); nothing in it is
+    taken from the published basis. Its installation order is not determined
+    either.
+
+    Returns {"price_basis": label object, "result": figures}. The published
+    keys elsewhere in the artifact are not touched."""
+    name = HPC.MATCHED_BASIS_NAME
+    matched = HPC.matched_gas_rate_basis()
+    hpc_basis = hpc_data.get("price_basis", {}).get(name)
+    if not hpc_basis or hpc_basis.get("status") != matched["status"]:
+        raise SystemExit(
+            "all_electric_endgame.py: data/heat_pump_conversion.json's "
+            f"{name} status is {(hpc_basis or {}).get('status')!r} but "
+            f"bill_gas_detail.csv gives {matched['status']!r} now -- the "
+            "artifact is stale; run heat_pump_conversion.py first (issue #321)")
+    if matched["status"] != HPC.MATCHED_STATUS_AVAILABLE:
+        # The furnace artifact carries no matched figures, so there is no
+        # one-vintage joint result to build. Mirror its status and reason.
+        block = HPC.matched_basis_status_block(matched["status"], matched["reason"])
+        return {"price_basis": {**block,
+                                "gas_statement_selection": matched["statement_selection"]},
+                "result": {"status": block["status"], "reason": block["reason"]}}
+    rates = matched["rates_usd_per_therm"]
+    if (hpc_basis.get("gas_rates_usd_per_therm") != rates
+            or hpc_basis.get("gas_statement_selection") != matched["statement_selection"]
+            or f"payback_{name}" not in hpc_data):
+        raise SystemExit(
+            "all_electric_endgame.py: data/heat_pump_conversion.json carries no "
+            f"{name} result at the gas rates bill_gas_detail.csv gives now -- "
+            "the artifact is stale; run heat_pump_conversion.py first (issue #321)")
+    furnace = hpc_data[f"payback_{name}"]["central_3.5"]
+
+    _, floor_savings_matched, floor_therms_matched = floor_savings_by_period(
+        iso, rate_override=rates)
+    if floor_therms_matched != published_floor_therms:
+        raise SystemExit(
+            "all_electric_endgame.py: the matched-basis run attributed different "
+            "floor therms than the published run -- a rate override must change "
+            "prices only, never quantities (issue #321)")
+    wh_electric = wh_headline["annual_electric_cost_increase_usd"]
+    wh_net = round(floor_savings_matched - wh_electric, 2)
+    wh_payback = HPC.payback_and_npv(
+        wh_net, WH_INSTALL_COST_CENTRAL_USD, HPC.DISCOUNT_RATES, HPC.NPV_HORIZON_YEARS)
+
+    tier = tier_interaction_overstatement(iso, rate_override=rates)
+    states = tier["states"]
+    check_states_match_standalone_figures(
+        states, floor_savings_matched, furnace["annual_gas_savings_usd"],
+        f"the {name} figures")
+    joint_net = (None if joint_electric_increase_usd is None else round(
+        states["gas_savings_usd"]["both"] - joint_electric_increase_usd, 2))
+    seq = sequencing_and_paybacks(
+        fixed_charge_verdict_is_zero=True,
+        wh_install_usd=WH_INSTALL_COST_CENTRAL_USD,
+        wh_annual_net_savings_usd=wh_net,
+        wh_payback_years=wh_payback["payback_years"],
+        furnace_install_usd=furnace_install_usd,
+        furnace_annual_net_savings_usd=furnace["annual_net_savings_usd"],
+        furnace_payback_years=furnace["standalone"]["payback_years"],
+        tier_interaction=tier,
+        electric_interaction=electric_interaction,
+        joint_annual_net_savings_usd=joint_net)
+    complete = seq["complete_transition_payback"]
+    pub_complete = published_sequencing["complete_transition_payback"]
+    pub_wh_net = wh_headline["annual_net_savings_usd"]
+
+    price_basis = {
+        "status": HPC.MATCHED_STATUS_AVAILABLE,
+        "keys": [name],
+        "electricity": HPC.ELECTRICITY_PRICE_BASIS,
+        "gas": hpc_basis["gas"].replace(
+            "heating therms", "water-heater floor and heating therms"),
+        "quantity_basis": HPC.MATCHED_QUANTITY_BASIS,
+        "gas_statement_selection": matched["statement_selection"],
+        "gas_rates_usd_per_therm": rates,
+        "gas_rate_source": "data/bill_gas_detail.csv",
+        "gas_rate_source_rows": matched["source_rows"],
+        "single_rate_vintage": True,
+        "limitation": hpc_basis["limitation"],
+    }
+    result = {
+        "status": HPC.MATCHED_STATUS_AVAILABLE,
+        "scope": ("headline scenario only: water heater at the headline UEF, "
+                  "central install cost and 100% water-heater share; furnace at "
+                  "central COP 3.5, standalone install cost. The share "
+                  "sensitivity, share robustness and reconciliation sections "
+                  "are published-basis only."),
+        "water_heater": {
+            "annual_gas_savings_usd": floor_savings_matched,
+            "annual_electric_cost_increase_usd": wh_electric,
+            "annual_net_savings_usd": wh_net,
+            "central_install": wh_payback,
+            "published_basis_annual_net_savings_usd": pub_wh_net,
+            "net_savings_change_vs_published_basis_usd": round(wh_net - pub_wh_net, 2),
+            "net_savings_sign_changes_vs_published_basis": _sign_change(wh_net, pub_wh_net),
+        },
+        "furnace_central_cop_3_5": {
+            "source": f"data/heat_pump_conversion.json payback_{name} (reused directly)",
+            "savings_basis": "standalone",
+            **furnace,
+        },
+        "sequenced_step_paybacks": seq["sequenced_step_paybacks"],
+        "gas_states": states,
+        "tier_interaction_overstatement_usd": tier["overstatement_usd"],
+        "electric_interaction_overstatement_usd": electric_interaction["overstatement_usd"],
+        "standalone_payback_ranking": seq["standalone_payback_ranking"],
+        "standalone_payback_ranking_basis": seq["standalone_payback_ranking_basis"],
+        "standalone_payback_ranking_changes_vs_published_basis": (
+            seq["standalone_payback_ranking"]
+            != published_sequencing["standalone_payback_ranking"]),
+        "installation_order": seq["installation_order"],
+        "installation_order_missing_inputs": seq["installation_order_missing_inputs"],
+        "installation_order_note": seq["installation_order_note"],
+        "final_step_alone_payback": seq["final_step_alone_payback"],
+        "complete_transition_payback": {
+            "combined_install_usd": complete["combined_install_usd"],
+            "naive_summed_annual_net_savings_usd": complete["naive_summed_annual_net_savings_usd"],
+            "combined_annual_net_savings_usd": complete["combined_annual_net_savings_usd"],
+            "combined_savings_basis": complete["combined_savings_basis"],
+            "standalone_sum_less_corrections_usd": complete["standalone_sum_less_corrections_usd"],
+            "payback_years": complete["payback_years"],
+            **({"npv": complete["npv"]} if "npv" in complete else {"note": complete["note"]}),
+            "published_basis_combined_annual_net_savings_usd":
+                pub_complete["combined_annual_net_savings_usd"],
+            "published_basis_payback_years": pub_complete["payback_years"],
+            "net_savings_change_vs_published_basis_usd": round(
+                complete["combined_annual_net_savings_usd"]
+                - pub_complete["combined_annual_net_savings_usd"], 2),
+            "net_savings_sign_changes_vs_published_basis": _sign_change(
+                complete["combined_annual_net_savings_usd"],
+                pub_complete["combined_annual_net_savings_usd"]),
+        },
+    }
+    return {"price_basis": price_basis, "result": result}
+
+
+# ---------------------------------------------------------------------------
 # build() / main()
 # ---------------------------------------------------------------------------
-def reconcile_unattributed_usd(trailing12_billed_usd, floor_savings_usd,
-                               heating_savings_usd, tier_overstatement_usd):
-    """The reconciliation.unattributed_heating_signal.unattributed_usd
-    figure, factored out of build() into its own pure, directly-testable
-    function (test-analyzer finding, issue #20 round 6 -- unlike its
-    sibling corrections tier_interaction_overstatement() and electric_
-    interaction_overstatement(), this arithmetic used to be inlined
-    directly in build(), whose only guard was one archive-gated,
-    end-to-end test that silently skips in CI when the private archive is
-    absent).
+RESIDUAL_LABEL = (
+    "residual between the statements' printed charges and the modeled joint "
+    "gas saving")
+RESIDUAL_NOT_VALUE_NOTE = (
+    "this residual is what the statements charged less what the model removes "
+    "when both appliances convert. It is the gas the both-removed state still "
+    "bills (the floor's other uses and the therms the allocation places with "
+    "neither appliance) plus the difference between the printed charges and "
+    "the modeled as-billed state. It is not the value of the regression's "
+    "heating therms that the allocation does not place; no dollar value is "
+    "determined for those therms "
+    "(reconciliation.regression_heating_therms_not_allocated)")
 
-    Naively summing floor_savings_usd and heating_savings_usd (each an
-    INDEPENDENTLY-computed marginal gas saving, exactly as tier_
-    interaction_overstatement()'s own docstring describes) and subtracting
-    that sum from the trailing-12 billed total double-subtracts the same
-    tier-interaction gap complete_transition_payback already corrects for:
-    both marginal figures reach into the SAME nonbaseline-tier dollars
-    whenever both apply. Adding tier_overstatement_usd back before
-    subtracting from the billed total turns the naive (double-subtracted)
-    residual into the correct one: billed total minus the TRUE joint gas
-    savings from removing both the floor and the heating slice together,
-    not minus the sum of two independently-priced marginal removals."""
-    return round(
-        trailing12_billed_usd - floor_savings_usd - heating_savings_usd
-        + tier_overstatement_usd, 2)
+# The two artifacts round the same allocation at different points. Documents
+# quote the heat_pump_conversion.json basis, which the furnace's replacement
+# electricity is also built from.
+HEATING_THERMS_ROUNDING_NOTE = (
+    "allocated and clipped heating therms are quoted from "
+    "data/heat_pump_conversion.json (reconciled_heating_therms_yr and "
+    "therm_allocation.heating_therms_clipped_to_billed_yr), which sums its "
+    "statement rows after rounding each to a hundredth of a therm. "
+    "sequencing_and_paybacks.gas_states.appliance_therms rounds the unrounded "
+    "annual sums instead. Row rounding accumulates, so the two differ by "
+    "sequencing_and_paybacks.gas_states.by_statement_sum_less_annual_therms")
+APPLIANCE_THERMS_ROW_COLUMNS = {
+    "billed": "billed_therms",
+    "water_heater": "water_heater_therms",
+    "other_floor_uses": "other_floor_uses_therms",
+    "furnace": "furnace_therms",
+    "rest": "rest_therms",
+    "furnace_clipped_to_billed": "furnace_therms_clipped_to_billed",
+}
+APPLIANCE_THERMS_ROUNDING_NOTE = (
+    "each annual figure is the unrounded statement quantities summed, then "
+    "rounded to a hundredth of a therm. by_statement rounds each statement "
+    "first and the row rounding accumulates, so a column of rounded rows can "
+    "differ from its annual figure by more than a hundredth. "
+    "gas_states.by_statement_sum_less_annual_therms holds, per column, the sum of the "
+    "rounded rows less the annual figure. "
+    "data/heat_pump_conversion.json sums rounded statement rows "
+    "(reconciled_heating_therms_yr, "
+    "therm_allocation.heating_therms_clipped_to_billed_yr); quote heating "
+    "therms from that artifact")
+
+# What extended_findings.py's flat water-heater estimate assumes
+# (gas_decomposition.hpwh_kwh = floor x share x 29.3 / COP, with no gas
+# efficiency factor). check_flat_estimate_assumptions() stops the build when
+# data/extended_results.json no longer agrees with these.
+FLAT_ESTIMATE_FLOOR_SHARE = 0.8
+FLAT_ESTIMATE_GAS_EFFICIENCY = 1.0
+FLAT_ESTIMATE_HPWH_COP = 3.5
+FLAT_ESTIMATE_KWH_TOLERANCE = 2.0
+
+
+def check_flat_estimate_assumptions(gas_decomposition):
+    """Stops the build unless the flat estimate's published kWh
+    (gas_decomposition.hpwh_kwh) is what FLAT_ESTIMATE_* describe: the
+    regression floor (floor_therms_day x 365) times the floor share, times
+    29.3 kWh/therm and the gas efficiency, over the COP. The description in
+    the reconciliation is published only for an estimate it fits."""
+    try:
+        floor_therms = float(gas_decomposition["floor_therms_day"]) * 365
+        published_kwh = float(gas_decomposition["hpwh_kwh"])
+    except (KeyError, TypeError, ValueError):
+        raise SystemExit(
+            "all_electric_endgame.py: data/extended_results.json gas_decomposition "
+            "publishes hpwh_saving_yr without floor_therms_day and hpwh_kwh, so the "
+            "flat estimate's assumptions cannot be checked before describing them")
+    expected_kwh = (floor_therms * FLAT_ESTIMATE_FLOOR_SHARE * HPC.KWH_PER_THERM
+                    * FLAT_ESTIMATE_GAS_EFFICIENCY / FLAT_ESTIMATE_HPWH_COP)
+    # floor_therms_day is published to three decimals: half a unit of the last
+    # place over a year, converted, is under one kWh; hpwh_kwh is a whole kWh.
+    if abs(expected_kwh - published_kwh) > FLAT_ESTIMATE_KWH_TOLERANCE:
+        raise SystemExit(
+            "all_electric_endgame.py: data/extended_results.json gas_decomposition."
+            f"hpwh_kwh is {published_kwh:g}, not the {expected_kwh:.0f} kWh a "
+            f"{FLAT_ESTIMATE_FLOOR_SHARE:g} floor share at gas efficiency "
+            f"{FLAT_ESTIMATE_GAS_EFFICIENCY:g} and COP {FLAT_ESTIMATE_HPWH_COP:g} "
+            "gives -- the flat estimate's assumptions changed; update "
+            "FLAT_ESTIMATE_* to describe it")
+
+
+def flat_vs_interval_gap_note(allocated_floor_therms_yr, headline_uef, gap_usd):
+    """What each of the two water-heater estimates converts and at what
+    efficiency, and that nothing decomposes the difference between them."""
+    gap = ("the difference" if gap_usd is None
+           else f"the ${abs(gap_usd):.2f} difference")
+    return (
+        "the two estimates price different conversions. The flat estimate "
+        "(data/extended_results.json gas_decomposition.hpwh_saving_yr) converts "
+        f"{FLAT_ESTIMATE_FLOOR_SHARE:.0%} of the regression's non-heating floor, "
+        "treats every therm of gas input as delivered heat (gas water-heater "
+        f"efficiency {FLAT_ESTIMATE_GAS_EFFICIENCY:g}), and prices gas at one "
+        "flat rate per therm and the replacement electricity at one flat midday "
+        f"value per kWh, at a heat-pump COP of {FLAT_ESTIMATE_HPWH_COP:g}. The "
+        "interval estimate converts the whole floor the statements hold "
+        f"({allocated_floor_therms_yr:.2f} therms) at a gas water-heater "
+        f"efficiency of {GAS_WH_UEF:g} and a heat-pump UEF of "
+        f"{HPWH_UEF_SCENARIOS[headline_uef]:g}, prices gas at each statement's "
+        "printed tiered rates, and re-bills the added load on 15-minute "
+        "intervals under a uniform schedule. No matched calculation moves "
+        f"from one estimate to the other one input at a time, so {gap} is not "
+        "decomposed into floor share, efficiency, schedule and price. Within "
+        "the interval estimate alone, "
+        f"water_heater_conversion.electric_cost_by_scenario.{headline_uef} is the "
+        "schedule-only comparison: its uniform, super_off_peak and on_peak cases "
+        f"share one UEF ({HPWH_UEF_SCENARIOS[headline_uef]:g}). The table's other "
+        "UEF keys change the efficiency as well")
+
+
+STATEMENT_THERMS_CHECK_BASIS = (
+    "per statement, the therms the appliance's gas state removes against the "
+    "therms its replacement electric load converts. The electric therms are "
+    "read back from the added-load series that is re-billed: the kWh it holds "
+    "on the days the statement's therms were placed on, divided by "
+    "kwh_per_therm. The generator stops if a statement's two figures differ "
+    "by more than the rounding of the annual total they are scaled from. The "
+    "series read back are the ones the billing calls priced: for the water "
+    "heater, every UEF and schedule case of the standalone re-bill and the "
+    "joint re-bill's series; for the furnace, the joint re-bill's series. "
+    "The share scenarios and the payback crossover scale a series built from "
+    "the same schedule; those series are not read back")
+
+
+def statement_therms_comparison(step, gas_statement_therms, electric_statements,
+                                annual_therms_unrounded, annual_therms_published,
+                                gas_state_rows, gas_row_key):
+    """[{statement_date, gas_state_therms_removed, electric_load_therms,
+    electric_load_kwh, difference_therms}] for one appliance, failing closed
+    when a statement's replacement electricity is not built from the therms
+    its gas state removes.
+
+    `gas_statement_therms` is [(statement_date, unrounded therms)] from the
+    allocation; `electric_statements` is statement_electric_therms()'s
+    reading of the re-billed series. The electric load is scaled from the
+    published (hundredth-of-a-therm) annual total, so a statement may differ
+    from the unrounded allocation by its share of that rounding and no more.
+    The rounded gas figure must equal the gas state's own published row."""
+    if [s for s, _ in gas_statement_therms] != [e["statement_date"] for e in electric_statements] \
+            or [s for s, _ in gas_statement_therms] != [r["statement_date"] for r in gas_state_rows]:
+        raise SystemExit(
+            f"all_electric_endgame.py: the {step}'s gas states and replacement "
+            "electricity do not cover the same statements")
+    rows = []
+    for (statement_date, gas_therms), electric, state_row in zip(
+            gas_statement_therms, electric_statements, gas_state_rows):
+        share = gas_therms / annual_therms_unrounded if annual_therms_unrounded > 0 else 0.0
+        allowed = abs(annual_therms_published - annual_therms_unrounded) * share + 1e-6
+        difference = electric["electric_load_therms"] - gas_therms
+        if abs(difference) > allowed or round(gas_therms, 2) != state_row[gas_row_key]:
+            raise SystemExit(
+                f"all_electric_endgame.py: on the {statement_date} statement the {step}'s "
+                f"gas state removes {state_row[gas_row_key]} therms "
+                f"({gas_therms:.4f} allocated) but its replacement electric load "
+                f"converts {electric['electric_load_therms']:.4f} -- the two fuels "
+                "are not on one statement allocation")
+        rows.append({
+            "statement_date": statement_date,
+            "gas_state_therms_removed": round(gas_therms, 2),
+            "electric_load_therms": round(electric["electric_load_therms"], 2),
+            "electric_load_kwh": round(electric["electric_load_kwh"], 1),
+            "difference_therms": round(difference, 4) + 0.0,
+        })
+    return rows
+
+
+def printed_less_modeled_residual(printed_charges_usd, joint_gas_saving_usd,
+                                  as_billed_state_usd, both_removed_state_usd):
+    """The residual between the fixed annual window's PRINTED gas charges and
+    the modeled JOINT gas saving (as-billed state less both-removed state),
+    with its two components:
+
+        printed - joint saving
+            = both-removed state charges              (gas still billed)
+            + (printed - modeled as-billed state)     (printed vs modeled)
+
+    The identity is checked to a cent and fails closed. Inputs are dollars
+    rounded to cents; comparisons are in whole cents."""
+    residual_c = _cents(printed_charges_usd) - _cents(joint_gas_saving_usd)
+    still_billed_c = _cents(both_removed_state_usd)
+    printed_vs_modeled_c = _cents(printed_charges_usd) - _cents(as_billed_state_usd)
+    if abs(residual_c - still_billed_c - printed_vs_modeled_c) > 1:
+        raise SystemExit(
+            "all_electric_endgame.py: printed charges less the joint gas saving is "
+            f"{residual_c / 100:.2f} but its components sum to "
+            f"{(still_billed_c + printed_vs_modeled_c) / 100:.2f} -- the joint "
+            "saving is not the difference between the as-billed and both-removed "
+            "states")
+    return {
+        "label": RESIDUAL_LABEL,
+        "printed_charges_usd": round(printed_charges_usd, 2),
+        "modeled_joint_gas_saving_usd": round(joint_gas_saving_usd, 2),
+        "residual_usd": round(residual_c / 100, 2),
+        "components_usd": {
+            "gas_still_billed_in_the_both_removed_state": round(still_billed_c / 100, 2),
+            "printed_charges_less_modeled_as_billed_state": round(
+                printed_vs_modeled_c / 100, 2),
+        },
+        "note": RESIDUAL_NOT_VALUE_NOTE,
+    }
+
+
+def gas_usage_by_period_kind(gas_daily):
+    """Gas use under two separately labeled period kinds, because they are
+    different quantities and a sentence must not mix them:
+
+      statement_period_therms    -- what each of the fixed annual window's
+                                    statements billed (data/bill_periods_gas.csv;
+                                    cross-checked against
+                                    data/gas_bill_summary.csv), per printed
+                                    service period
+      calendar_month_meter_therms -- the daily meter readings summed by
+                                    calendar month (data/gas_monthly_therms.csv,
+                                    checked here against the daily readings)
+
+    A statement period runs from late one month to late the next, so the two
+    series differ month by month even where their annual totals agree."""
+    periods = annual_gas_periods().sort_values("statement_date")
+    statements = [{"statement_date": str(r["statement_date"]), "service_period": r["period"],
+                   "therms": float(r["therms"]), "billed_usd": float(r["billed_amount"])}
+                  for _, r in periods.iterrows()]
+    summary_path = os.path.join(DATA, "gas_bill_summary.csv")
+    summary_agrees = None
+    if os.path.exists(summary_path):
+        summary = pd.read_csv(summary_path)
+        summary_agrees = (sorted(float(t) for t in summary["therms"])
+                          == sorted(s["therms"] for s in statements))
+        if not summary_agrees:
+            raise SystemExit(
+                "all_electric_endgame.py: data/gas_bill_summary.csv and the fixed "
+                "annual statements in data/bill_periods_gas.csv list different "
+                "therms -- run parse_bills.py")
+    months_path = os.path.join(DATA, "gas_monthly_therms.csv")
+    if not os.path.exists(months_path):
+        raise SystemExit(f"all_electric_endgame.py: {months_path} not found")
+    by_month = gas_daily.groupby(lambda day: f"{day.year:04d}-{day.month:02d}")
+    measured, days_read = by_month.sum(), by_month.count()
+    months = []
+    for _, r in pd.read_csv(months_path, dtype={"month": str}).iterrows():
+        month = r["month"]
+        if month not in measured.index or abs(float(measured[month]) - float(r["therms"])) > 0.051:
+            raise SystemExit(
+                f"all_electric_endgame.py: data/gas_monthly_therms.csv lists "
+                f"{r['therms']} therms for {month}; the daily readings sum to "
+                f"{float(measured[month]) if month in measured.index else None}")
+        year, mon = int(month[:4]), int(month[5:7])
+        days_in_month = (dt.date(year + mon // 12, mon % 12 + 1, 1)
+                         - dt.date(year, mon, 1)).days
+        months.append({"month": month, "therms": float(r["therms"]),
+                       "days_with_readings": int(days_read[month]),
+                       "complete_month": bool(int(days_read[month]) == days_in_month)})
+    complete = [m for m in months if m["complete_month"]]
+
+    def extremes(rows, key):
+        ordered = sorted(rows, key=lambda x: (x["therms"], x[key]))
+        return {"lowest": ordered[0], "highest": ordered[-1],
+                "second_highest": ordered[-2] if len(ordered) > 1 else None}
+
+    return {
+        "note": ("two different period kinds: a statement period is the printed "
+                 "service period a statement billed; a calendar month is the daily "
+                 "meter readings summed by month. They are not interchangeable, "
+                 "and statement dollars belong with statement therms"),
+        "statement_period_therms": {
+            "source": "data/bill_periods_gas.csv (the fixed annual statements)",
+            "agrees_with_gas_bill_summary_csv": summary_agrees,
+            "statements": statements,
+            "annual_therms": round(sum(s["therms"] for s in statements), 1),
+            "annual_billed_usd": round(sum(s["billed_usd"] for s in statements), 2),
+            **extremes(statements, "statement_date"),
+        },
+        "calendar_month_meter_therms": {
+            "source": "data/gas_monthly_therms.csv (daily meter readings by calendar month)",
+            "months": months,
+            "complete_months": len(complete),
+            "partial_months": [m["month"] for m in months if not m["complete_month"]],
+            "total_therms": round(sum(m["therms"] for m in months), 1),
+            **({f"{k}_complete_month": v for k, v in extremes(complete, "month").items()}
+               if complete else {}),
+        },
+    }
 
 
 def build():
     if not HAS_GAS:
-        return {"applicable": False, "reason": "household.has_gas is false"}
+        return {**HPC.not_applicable_artifact(),
+                HPC.MATCHED_BASIS_NAME: {"status": HPC.MATCHED_STATUS_NOT_APPLICABLE,
+                                         "reason": HPC.NO_GAS_REASON}}
 
     d = BR.load()
     iso = HPC.isolate_heating_therms()
 
+    evidence = fixed_charge_evidence()
     fixed_charge_check = {
-        "bill_evidence": FIXED_CHARGE_EVIDENCE,
+        "bill_evidence": evidence,
         "regression": fixed_charge_regression(),
         "verdict": "confirmed -- GR-Residential has no separate fixed/customer "
                   "gas charge; every line item on both bill PDFs read directly "
@@ -2135,8 +3264,10 @@ def build():
                        "fixed floor' regression claim and a per-meter fixed "
                        "charge -- the regression is correct because there "
                        "genuinely is no such charge on this rate, confirmed "
-                       "by reading two real bill PDFs directly (a 9-therm "
-                       "summer statement and a 61-therm winter statement) "
+                       "by reading two real bill PDFs directly ("
+                       + " and ".join(f"a {e['therms']:g}-therm statement"
+                                      for e in evidence)
+                       + ") "
                        "line by line, not merely inferred from the "
                        "regression's own intercept alone"),
     }
@@ -2144,7 +3275,13 @@ def build():
     enumeration = gas_end_use_enumeration(iso)
 
     floor_rows, floor_savings_annual, floor_therms_annual = floor_savings_by_period(iso)
-    electric, base_bill = wh_electric_cost_scenarios(d, floor_therms_annual)
+    # The statement allocation the gas side removes, carried into the electric
+    # window: every water-heater load below is built on this schedule.
+    wh_schedule = water_heater_electric_schedule(d, water_heater_statement_days(iso))
+    wh_day_therms = wh_schedule["therms_by_electric_day"]
+    wh_billed = {}
+    electric, base_bill = wh_electric_cost_scenarios(d, floor_therms_annual, wh_day_therms,
+                                                     billed_series=wh_billed)
 
     wh_paybacks = {}
     for uef_key in HPWH_UEF_SCENARIOS:
@@ -2165,10 +3302,11 @@ def build():
     headline_uef = "central_3.88"
     wh_headline = wh_paybacks[headline_uef]
 
+    third_gap = enumeration["third_end_use_gap"]
     share_sensitivity = water_heater_share_sensitivity(
-        iso, d, enumeration["third_end_use_gap"]["possible_dryer_pct_of_floor_range"],
-        enumeration["third_end_use_gap"]["possible_cooking_pct_of_floor_range"],
-        headline_uef)
+        iso, d, third_gap["possible_dryer_rough_magnitude_therms_yr"],
+        third_gap["possible_cooking_rough_magnitude_therms_yr"],
+        headline_uef, enumeration["non_heating_floor_therms_yr"], wh_day_therms)
 
     hpc_path = os.path.join(DATA, "heat_pump_conversion.json")
     if not os.path.exists(hpc_path):
@@ -2187,8 +3325,12 @@ def build():
     furnace_payback_years_marginal = furnace_headline["marginal_over_ac_replacement"]["payback_years"]
 
     interaction = tier_interaction_overstatement(iso)
+    gas_states = interaction["states"]
+    check_states_match_standalone_figures(
+        gas_states, floor_savings_annual, hpc_data["gas_savings_annual_usd"],
+        "the published figures")
 
-    # Finding 1 (Codex adversarial review, issue #20 round 2): the electric
+    # Issue #20: the electric
     # side is non-additive too, exactly mirroring the gas side above. Build
     # the SAME furnace added-load basis heat_pump_conversion.json's own
     # central_3.5 headline used (its own reconciled_heating_therms_yr, not
@@ -2213,8 +3355,8 @@ def build():
     # values and genuinely needs rounding-order slack), there is no
     # legitimate source of disagreement here on matching data, so this
     # compares for exact agreement rather than borrowing that tolerance
-    # (Codex `review`, issue #127 round 2: the borrowed 0.005-per-period
-    # tolerance let a real 0.11-therm injected drift pass silently). Fails
+    # (issue #127: the borrowed 0.005-per-period
+    # tolerance lets a real 0.11-therm injected drift pass silently). Fails
     # closed (matching the missing-artifact check three lines above, not a
     # bare assert an optimized interpreter run could strip) if a private-
     # data refresh regenerates one artifact but not the other.
@@ -2233,7 +3375,7 @@ def build():
     furnace_iso = {**iso, "annual_heating_therms": day_reconciled_check,
                    "capped_heat_by_day": day_heat_therms}
     furnace_cop = HPC.COP_SCENARIOS["central_3.5"]
-    # Codex adversarial review, issue #127: the therms-total check above
+    # Issue #127: the therms-total check above
     # cannot prove the artifact's own DAY-BY-DAY shape still matches -- a
     # stale heat_pump_conversion.json regenerated from OLDER private data
     # could coincidentally reconcile to the same annual total while
@@ -2254,9 +3396,8 @@ def build():
     # the exact float-precision trap issue #119 hit and fixed on a similar
     # comparison (a one-cent gap can evaluate to 0.009999999999990905,
     # slipping a real one-cent drift PAST a naive "< 0.01" bound, the
-    # opposite failure direction from a threshold too tight -- Codex
-    # `review`, issue #127 round 2, confirmed by injecting a one-cent-stale
-    # value).
+    # opposite failure direction from a threshold too tight -- issue #127,
+    # confirmed by injecting a one-cent-stale value).
     if round(verify_furnace_electric, 2) != round(furnace_headline["annual_electric_cost_increase_usd"], 2):
         raise SystemExit(
             "all_electric_endgame.py: recomputed furnace electric cost increase "
@@ -2268,11 +3409,18 @@ def build():
             "it from the same private data before this script")
     ann_wh_kwh_headline = (floor_therms_annual * HPC.KWH_PER_THERM * GAS_WH_UEF
                            / HPWH_UEF_SCENARIOS[headline_uef])
-    joint_electric = joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh_headline)
+    joint_billed = {}
+    joint_electric = joint_electric_cost_scenario(d, furnace_iso, furnace_cop, ann_wh_kwh_headline,
+                                                  wh_day_therms, billed_series=joint_billed)
     electric_interaction = electric_interaction_overstatement(
         wh_electric_increase_usd=wh_headline["annual_electric_cost_increase_usd"],
         furnace_electric_increase_usd=furnace_headline["annual_electric_cost_increase_usd"],
         joint_electric_increase_usd=joint_electric["electric_cost_increase_usd"])
+    # The joint result, priced directly: one both-removed gas state and one
+    # joint electric rebill (CLAUDE.md section 9, one pipeline per package
+    # figure). The final step is this less the first step.
+    joint_net = round(gas_states["gas_savings_usd"]["both"]
+                      - joint_electric["electric_cost_increase_usd"], 2)
 
     sequencing = sequencing_and_paybacks(
         fixed_charge_verdict_is_zero=True,
@@ -2284,39 +3432,158 @@ def build():
         furnace_payback_years=furnace_payback_years,
         tier_interaction=interaction,
         electric_interaction=electric_interaction,
+        joint_annual_net_savings_usd=joint_net,
     )
+    sequencing["gas_states"] = gas_states
 
-    # Finding 2 (Codex `review` pass, issue #20 round 4): the sequencing
-    # order above is derived from the 100%-water-heater-share basis alone
-    # -- check whether it survives the SAME share scenarios water_heater_
-    # share_sensitivity() already reports, and find the numeric crossover
-    # share below which it would reverse.
-    share_scenario_shares = {k: v["water_heater_share"]
-                             for k, v in share_sensitivity["scenarios"].items()}
+    # The annual comparison above is made at the 100%-water-heater-share basis
+    # alone: repeat it at the SAME share scenarios water_heater_share_
+    # sensitivity() reports, and state how the two standalone paybacks compare
+    # across shares.
+    share_scenario_shares = {
+        k: v["water_heater_share"] for k, v in water_heater_share_scenarios(
+            iso, third_gap["possible_dryer_rough_magnitude_therms_yr"]).items()}
+    if list(share_scenario_shares) != list(share_sensitivity["scenarios"]):
+        raise SystemExit("all_electric_endgame.py: the share robustness and the share "
+                         "sensitivity do not cover the same scenarios")
     sequencing["share_robustness"] = sequencing_share_robustness(
         iso, d, headline_uef, share_scenario_shares,
         furnace_install_usd=furnace_install_usd,
         furnace_annual_net_savings_usd=furnace_headline["annual_net_savings_usd"],
         furnace_payback_years=furnace_payback_years,
-        tier_interaction=interaction,
-        electric_interaction=electric_interaction,
         furnace_payback_years_marginal=furnace_payback_years_marginal,
+        furnace_install_usd_marginal=hpc_data["install_cost"]["marginal_over_ac_replacement_usd"],
+        wh_day_therms=wh_day_therms,
     )
 
     headroom = service_headroom_check()
 
     ext_path = os.path.join(DATA, "extended_results.json")
     ext_data = json.load(open(ext_path)) if os.path.exists(ext_path) else {}
-    old_hpwh_saving = ext_data.get("gas_decomposition", {}).get("hpwh_saving_yr")
+    flat_decomposition = ext_data.get("gas_decomposition", {})
+    old_hpwh_saving = flat_decomposition.get("hpwh_saving_yr")
+    if old_hpwh_saving is not None:
+        check_flat_estimate_assumptions(flat_decomposition)
 
     reconciled_heating_therms = hpc_data["reconciled_heating_therms_yr"]
     raw_heating_therms = iso["hdd_regression"]["heating_therms_yr"]
-    unattributed_therms = round(raw_heating_therms - reconciled_heating_therms, 2)
+    not_allocated_therms = round(raw_heating_therms - reconciled_heating_therms, 2)
     trailing12_billed_total = round(
         annual_gas_periods()["billed_amount"].sum(), 2)
-    unattributed_usd = reconcile_unattributed_usd(
-        trailing12_billed_total, floor_savings_annual, hpc_data["gas_savings_annual_usd"],
-        interaction["overstatement_usd"])
+    residual = printed_less_modeled_residual(
+        trailing12_billed_total, gas_states["gas_savings_usd"]["both"],
+        gas_states["gas_charges_usd"]["as_billed"],
+        gas_states["gas_charges_usd"]["both_removed"])
+
+    # ONE allocation for both fuels: the therms each gas state removes must be
+    # the therms the replacement electric loads were built from.
+    appliance_therms = gas_states["appliance_therms"]
+    wh_kwh_per_therm = HPC.KWH_PER_THERM * GAS_WH_UEF / HPWH_UEF_SCENARIOS[headline_uef]
+    furnace_kwh_per_therm = HPC.KWH_PER_THERM * HPC.FURNACE_AFUE / furnace_cop
+    same_therms = {
+        "water_heater": {
+            "gas_state_therms_removed": appliance_therms["water_heater"],
+            "electric_load_therms": floor_therms_annual,
+            "kwh_per_therm": round(wh_kwh_per_therm, 4),
+            "electric_load_kwh": joint_electric["water_heater_added_kwh"],
+        },
+        "furnace": {
+            "gas_state_therms_removed": appliance_therms["furnace"],
+            "electric_load_therms": day_reconciled_check,
+            "kwh_per_therm": round(furnace_kwh_per_therm, 4),
+            "electric_load_kwh": joint_electric["furnace_added_kwh"],
+        },
+    }
+    for step, rec in same_therms.items():
+        if (abs(rec["gas_state_therms_removed"] - rec["electric_load_therms"]) > 0.011
+                or abs(rec["electric_load_therms"] * rec["kwh_per_therm"]
+                       - rec["electric_load_kwh"]) > 0.6):
+            raise SystemExit(
+                f"all_electric_endgame.py: the {step.replace('_', ' ')}'s gas states "
+                f"remove {rec['gas_state_therms_removed']} therms but its replacement "
+                f"electric load is built from {rec['electric_load_therms']} therms "
+                f"({rec['electric_load_kwh']} kWh) -- the two fuels are not on one "
+                "allocation")
+    # The same equality statement by statement, read back from the series the
+    # electric side re-bills.
+    # Every series read back here is the object a re-bill priced, handed over
+    # by the billing call itself; none is built again for the check.
+    def wh_statement_check(series, kwh_per_therm):
+        return statement_therms_comparison(
+            "water heater",
+            [(st["statement_date"], st["therms"]) for st in wh_schedule["by_statement"]],
+            statement_electric_therms(d, series, wh_schedule, kwh_per_therm),
+            allocated_floor_therms(iso), floor_therms_annual,
+            gas_states["by_statement"], "water_heater_therms")
+
+    wh_by_statement = wh_statement_check(wh_billed[(headline_uef, "uniform")], wh_kwh_per_therm)
+    for (uef_key, _dist_key), series in wh_billed.items():
+        wh_statement_check(series, HPC.KWH_PER_THERM * GAS_WH_UEF / HPWH_UEF_SCENARIOS[uef_key])
+    if wh_statement_check(joint_billed["water_heater"], wh_kwh_per_therm) != wh_by_statement:
+        raise SystemExit(
+            "all_electric_endgame.py: the joint re-bill's water-heater series does not "
+            "convert the statement therms the standalone re-bill's series converts")
+    for row, st in zip(wh_by_statement, wh_schedule["by_statement"]):
+        row["statement_days"] = st["statement_days"]
+        row["days_on_the_same_date"] = st["days_on_the_same_date"]
+        row["days_on_the_same_calendar_date_of_the_electric_window"] = st[
+            "days_on_the_same_calendar_date_of_the_electric_window"]
+    furnace_schedule = furnace_statement_schedule(iso)
+    furnace_series = joint_billed["furnace"]
+    furnace_annual = sum(st["therms"] for st in furnace_schedule["by_statement"])
+    furnace_by_statement = statement_therms_comparison(
+        "furnace",
+        [(st["statement_date"], st["therms"]) for st in furnace_schedule["by_statement"]],
+        statement_electric_therms(d, furnace_series, furnace_schedule, furnace_kwh_per_therm),
+        furnace_annual, furnace_annual,
+        gas_states["by_statement"], "furnace_therms")
+    same_therms["water_heater"]["by_statement"] = wh_by_statement
+    same_therms["furnace"]["by_statement"] = furnace_by_statement
+    for rec in same_therms.values():
+        rec["largest_statement_difference_therms"] = max(
+            abs(r["difference_therms"]) for r in rec["by_statement"])
+    electric_days = sorted(wh_day_therms)
+    wh_moved = [pair for st in wh_schedule["by_statement"] for pair in st["moved"]]
+    therm_allocation = {
+        "rule": HPC.ALLOCATION_RULE,
+        "appliance_therms_yr": appliance_therms,
+        "appliance_therms_rounding": APPLIANCE_THERMS_ROUNDING_NOTE,
+        "gas_and_electricity_use_the_same_therms": True,
+        "gas_and_electricity_use_the_same_therms_on_every_statement": True,
+        "by_appliance": same_therms,
+        "basis": ("for each appliance, the therms its gas state removes and the "
+                  "therms its replacement electric load is built from, in the "
+                  "single-appliance and joint states alike, for the year and "
+                  "for each statement; the generator stops if they differ by "
+                  "more than rounding"),
+        "by_statement_basis": STATEMENT_THERMS_CHECK_BASIS,
+        "water_heater_electric_schedule": {
+            "rule": ELECTRIC_SCHEDULE_RULE,
+            "electric_window": [str(electric_days[0]), str(electric_days[-1])],
+            "statement_days": sum(r["statement_days"] for r in wh_by_statement),
+            "days_on_the_same_date": sum(r["days_on_the_same_date"] for r in wh_by_statement),
+            "days_on_the_same_calendar_date_of_the_electric_window": sum(
+                r["days_on_the_same_calendar_date_of_the_electric_window"]
+                for r in wh_by_statement),
+            "therms_on_the_same_date": round(sum(
+                st["therms_on_the_same_date"] for st in wh_schedule["by_statement"]), 5),
+            "therms_on_the_same_calendar_date_of_the_electric_window": round(sum(
+                st["therms_on_the_same_calendar_date_of_the_electric_window"]
+                for st in wh_schedule["by_statement"]), 5),
+            "statement_days_outside_the_electric_window": (
+                [str(min(wh_moved)[0]), str(max(wh_moved)[0])] if wh_moved else []),
+            "placed_on_electric_days": (
+                [str(min(t for _, t in wh_moved)), str(max(t for _, t in wh_moved))]
+                if wh_moved else []),
+            "placement_is_modeled": True,
+            "electric_days_with_no_water_heater_load": sum(
+                1 for v in wh_day_therms.values() if v == 0),
+            "applies_to": ("every water-heater electric figure: each UEF and "
+                           "schedule case, every share scenario, the standalone "
+                           "payback crossover and the joint re-bill"),
+        },
+        "by_statement_source": "sequencing_and_paybacks.gas_states.by_statement",
+    }
 
     reconciliation = {
         "furnace_vs_heat_pump_conversion_json": {
@@ -2333,67 +3600,109 @@ def build():
             "new_estimate_net_usd_yr": wh_headline["annual_net_savings_usd"],
             "new_method": "real 15-minute intervals, solar absorbed first, "
                           "whole year re-billed with rates.bill_nem() "
-                          "(this script, CLAUDE.md section 1b)",
+                          "(this script)",
             "gap_usd": (round(wh_headline["annual_net_savings_usd"] - old_hpwh_saving, 2)
                        if old_hpwh_saving is not None else None),
-            "gap_note": "the two are expected to differ -- they price the "
-                       "SAME conversion by genuinely different methods, one "
-                       "of them (this script's) at this repo's own "
-                       "established real-interval-billing rigor and one "
-                       "(extended_findings.py's) at a flat-rate proxy",
+            "gap_note": flat_vs_interval_gap_note(
+                round(allocated_floor_therms(iso), 2), headline_uef,
+                (round(wh_headline["annual_net_savings_usd"] - old_hpwh_saving, 2)
+                 if old_hpwh_saving is not None else None)),
+            "difference_decomposed": False,
+            "old_estimate_assumptions": {
+                "floor": "the HDD regression's annual non-heating floor",
+                "floor_share_converted": FLAT_ESTIMATE_FLOOR_SHARE,
+                "gas_water_heater_efficiency": FLAT_ESTIMATE_GAS_EFFICIENCY,
+                "heat_pump_water_heater_cop": FLAT_ESTIMATE_HPWH_COP,
+                "gas_price": "one flat rate per therm",
+                "electricity_price": "one flat midday value per kWh",
+            },
+            "new_estimate_assumptions": {
+                "floor": ("the floor therms the statements hold "
+                          "(water_heater_conversion.floor_therms_annual)"),
+                "floor_share_converted": 1.0,
+                "gas_water_heater_efficiency": GAS_WH_UEF,
+                "heat_pump_water_heater_uef": HPWH_UEF_SCENARIOS[headline_uef],
+                "gas_price": "each statement's printed tiered rates",
+                "electricity_price": ("the year re-billed on 15-minute intervals, "
+                                      "uniform schedule"),
+            },
         },
-        "unattributed_heating_signal": {
-            "note": ("heat_pump_conversion.py's own module docstring already "
-                     "documents that its day-level capacity cap excludes "
-                     f"{unattributed_therms:g} therms/yr of HDD-regression "
-                     "heating signal it cannot pin to a specific real day "
-                     f"({raw_heating_therms:g} raw vs "
-                     f"{reconciled_heating_therms:g} reconciled) -- this "
-                     "script quantifies that gap in DOLLARS for the first "
-                     "time, by comparing the trailing-12-statement billed "
-                     "total against the TRUE joint gas savings from removing "
-                     "both the floor and the heating slice together, not the "
-                     "naive sum of the two steps' own independently-computed "
-                     "marginal savings"),
-            "unattributed_therms_yr": unattributed_therms,
-            "trailing_12_billed_total_usd": trailing12_billed_total,
-            "floor_savings_usd": floor_savings_annual,
-            "heating_savings_usd": hpc_data["gas_savings_annual_usd"],
-            "tier_interaction_overstatement_usd": interaction["overstatement_usd"],
-            "tier_interaction_correction_note": (
-                "unattributed_usd is trailing_12_billed_total_usd minus "
-                "floor_savings_usd minus heating_savings_usd PLUS this "
-                "tier_interaction_overstatement_usd (Finding 1, Codex review "
-                "pass, issue #20 round 3): floor_savings_usd and "
-                "heating_savings_usd are each computed as if it alone were "
-                "removed from the original bill (tier_interaction_"
-                "overstatement()'s own docstring), so naively subtracting "
-                "both from the billed total double-subtracts the shared "
-                "nonbaseline-tier dollars they both reach into -- the same "
-                "overstatement complete_transition_payback already corrects "
-                "for (sequencing_and_paybacks). Adding it back here turns "
-                "the naive, double-subtracted residual into the TRUE "
-                "unattributed gap: billed total minus the joint (not summed) "
-                "gas savings from removing both."),
-            "unattributed_usd": unattributed_usd,
-            "resolution": ("not credited to either conversion step, "
-                          "conservatively, matching heat_pump_conversion.py's "
-                          "own treatment of the underlying therms"),
+        "printed_charges_less_modeled_joint_saving": residual,
+        "regression_heating_therms_not_allocated": {
+            "regression_heating_therms_yr": raw_heating_therms,
+            "allocated_heating_therms_yr": reconciled_heating_therms,
+            "not_allocated_therms_yr": not_allocated_therms,
+            "of_which_clipped_to_billed_therms_yr": hpc_data["therm_allocation"][
+                "heating_therms_clipped_to_billed_yr"],
+            "rounding": HEATING_THERMS_ROUNDING_NOTE,
+            "usd": ORDER_NOT_DETERMINED,
+            "of_which_placed_on_no_statement_therms_yr": round(
+                not_allocated_therms - hpc_data["therm_allocation"][
+                    "heating_therms_clipped_to_billed_yr"], 2),
+            "clipped_statements": [
+                r["statement_date"] for r in hpc_data["therm_allocation"][
+                    "statements_with_clipped_heating"]],
+            "clipped_statements_source": (
+                "data/heat_pump_conversion.json "
+                "therm_allocation.statements_with_clipped_heating"),
+            "note": ("the HDD regression's annual heating estimate less the "
+                     "heating therms the allocation places on statements. It "
+                     "has two parts. of_which_placed_on_no_statement_therms_yr "
+                     "is the regression's estimate less the day-level "
+                     "capacity-capped heating: the cap holds each day's "
+                     "heating to that day's metered therms less the daily "
+                     "floor, and what it rejects reaches no statement. "
+                     "of_which_clipped_to_billed_therms_yr is capped heating "
+                     "that exceeds the billed therms its statement has left "
+                     "after the floor: it is clipped on the dated statements "
+                     "in clipped_statements, whose billed therms are all "
+                     "allocated already, so this allocation establishes no "
+                     "further avoided charge for it. Neither part is credited "
+                     "to a conversion step and no dollar value is determined "
+                     "for either; printed_charges_less_modeled_joint_saving is "
+                     "a different quantity"),
         },
     }
 
+    matched_basis = matched_june2026_basis(
+        iso, hpc_data, wh_headline, furnace_install_usd, electric_interaction,
+        floor_therms_annual, sequencing,
+        joint_electric_increase_usd=joint_electric["electric_cost_increase_usd"])
+
     out = {
         "applicable": True,
-        "basis": ("furnace figures cited directly from heat_pump_"
-                  "conversion.json (issues #1/#109), not recomputed; water-"
+        "price_basis": {
+            "published_result": {
+                "keys": ["water_heater_conversion", "furnace_conversion",
+                         "sequencing_and_paybacks", "reconciliation",
+                         "therm_allocation"],
+                "electricity": HPC.ELECTRICITY_PRICE_BASIS,
+                "gas": ("each historical gas statement's own printed rates, "
+                        "segment by segment (data/bill_gas_detail.csv): the "
+                        "water heater over the 12 statements in "
+                        "water_heater_conversion.floor_savings_by_period, the "
+                        "furnace as stated in data/heat_pump_conversion.json "
+                        "price_basis.published_result"),
+                "single_rate_vintage": False,
+                "note": ("the two fuels are priced at different vintages, so "
+                         "these net savings and paybacks are not a one-vintage "
+                         "projection"),
+            },
+            HPC.MATCHED_BASIS_NAME: matched_basis["price_basis"],
+        },
+        HPC.MATCHED_BASIS_NAME: matched_basis["result"],
+        "basis": ("furnace figures cited directly from heat_pump_conversion.json, "
+                  "not recomputed; water-"
                   "heater figures built by reusing heat_pump_conversion.py's "
                   "own segment-tier gas-pricing helpers for the non-heating "
                   "floor and its own real-interval electric-rebilling "
                   "pattern; service-headroom figures reused from "
-                  "service_headroom.json (issue #6) and its own "
+                  "service_headroom.json and its own "
                   "physical_fit() function"),
         "fixed_charge_check": fixed_charge_check,
         "gas_end_use_enumeration": enumeration,
+        "gas_usage_by_period_kind": gas_usage_by_period_kind(iso["gas_daily"]),
+        "therm_allocation": therm_allocation,
         "water_heater_conversion": {
             "floor_savings_by_period": floor_rows,
             "floor_savings_annual_usd": floor_savings_annual,
@@ -2417,8 +3726,7 @@ def build():
                 "sensitivity for the same figures propagated across "
                 "explicit, illustrative water-heater-share scenarios (NOT "
                 "a proven bound -- the true share could be lower still) "
-                "rather than asserting this one as the true answer -- "
-                "CLAUDE.md section 0 (no false precision on an unverified "
+                "rather than asserting this one as the true answer (no false precision on an unverified "
                 "input)."),
             "baseline_electric_bill_usd": base_bill,
             "electric_cost_by_scenario": electric,
@@ -2437,8 +3745,7 @@ def build():
             "water_heater_share_sensitivity": share_sensitivity,
         },
         "furnace_conversion": {
-            "source": "data/heat_pump_conversion.json (issues #1/#109, "
-                      "reused directly)",
+            "source": "data/heat_pump_conversion.json (reused directly)",
             "gas_savings_annual_usd": hpc_data["gas_savings_annual_usd"],
             "install_cost_standalone_usd": furnace_install_usd,
             "install_cost_marginal_over_ac_usd":

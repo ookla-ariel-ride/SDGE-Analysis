@@ -327,6 +327,71 @@ def case_scenario_summary_runtime_and_marginal_economics():
     assert runtime[1]['reason'] == 'constant load exceeds modeled AC output'
 
 @case
+def case_post_fix_rows_read_the_export_the_shifted_load_left():
+    """Monday 2026-06-01. The meter: 1.0 kWh imported at 18:00 (on-peak) and
+    1.0 kWh exported in each interval from 10:00 to 10:45 (super-off-peak).
+    The free fix moves the 1.0 kWh to 10:00, where it uses that interval's
+    1.0 kWh of export: after the fix the house imports nothing all day and
+    exports 1.0 kWh at 10:15, 10:30 and 10:45 (3.0 kWh; 1.0 kWh met by
+    recorded export).
+
+    A panel whose export earns no credit can then save nothing: there is no
+    import for it to displace. Its saving is $0.00. Read against the RECORDED
+    export, the same fix shows 1.0 kWh imported at 10:00 beside 1.0 kWh
+    exported, and the panel is paid for displacing an import the rooftop
+    surplus already covers."""
+    m = model()
+    d = frame(pd.date_range('2026-06-01', periods=96, freq='15min'))
+    assert d.p.to_numpy()[72] == 'on' and set(d.p.to_numpy()[40:44]) == {'sop'}
+    original = np.zeros(96); original[72] = 1.
+    exports = np.zeros(96); exports[40:44] = 1.
+    load = np.zeros(96); load[40] = 1.
+    routed_exports = exports.copy(); routed_exports[40] = 0.
+    pv = np.zeros(96); pv[40:44] = .1
+    common = {'frame': d, 'imports': original, 'exports': exports, 'pv_per_kw': pv,
+              'moved_kwh': 1., 'free_fix_scenario': 'synthetic', 'provenance': {}}
+    routed = dict(common, post_imports=load, post_routed_imports=np.zeros(96),
+                  post_routed_exports=routed_exports, shifted_kwh_met_by_recorded_export=1.)
+    paired = dict(common, post_imports=load, post_routed_imports=load,
+                  post_routed_exports=exports, shifted_kwh_met_by_recorded_export=0.)
+    out = m.build_study(routed, include_references=False)
+    rows = {r['id']: r for r in out['scenarios']}
+    assert out['baseline']['shifted_kwh_met_by_recorded_export'] == 1.
+    post = out['baseline']['post_behavior']
+    assert abs(post['total_usd'] - m._bill(d, np.zeros(96), routed_exports)['total_usd']) < 1e-12
+    # same signed interval net, so the free fix's own balance is the same either way
+    assert abs(post['total_usd'] - m._bill(d, load, exports)['total_usd']) < 1e-9
+    zero_credit = [r for r in out['scenarios'] if r['family'] == rows['pv_0.8kw_zero_credit']['family']
+                   and r['export_treatment'] == 'zero_credit' and not r['batteries']
+                   and r['behavior'] == 'post_free_fix']
+    assert zero_credit, 'no uncredited panel-only row to check'
+    for r in zero_credit:
+        assert abs(r['annual_savings_usd']) < 1e-9, (r['id'], r['annual_savings_usd'])
+        assert r['physical']['imports_kwh'] == 0, (r['id'], r['physical']['imports_kwh'])
+    double = {r['id']: r for r in m.build_study(paired, include_references=False)['scenarios']}
+    assert double['pv_0.8kw_zero_credit']['annual_savings_usd'] > 1e-4, (
+        'the paired reading no longer credits the panel, so this case cannot tell the two apart')
+    # the channel inputs fail closed
+    more = routed_exports.copy(); more[41] = 1.5             # above the meter's record
+    rejects(lambda: m.build_study(dict(routed, post_routed_exports=more), include_references=False))
+    stolen = routed_exports.copy(); stolen[41] = 0.          # export removed, import not: net changed
+    rejects(lambda: m.build_study(dict(routed, post_routed_exports=stolen,
+                                       shifted_kwh_met_by_recorded_export=2.), include_references=False))
+    # routed import beside the RECORDED export: 1.0 kWh of net energy vanishes
+    rejects(lambda: m.build_study(dict(routed, post_routed_exports=exports,
+                                       shifted_kwh_met_by_recorded_export=0.), include_references=False))
+    rejects(lambda: m.build_study(dict(routed, shifted_kwh_met_by_recorded_export=.5),
+                                  include_references=False))
+    missing = dict(routed); del missing['post_routed_exports']
+    try:
+        m.build_study(missing, include_references=False)
+    except KeyError:
+        pass
+    else:
+        raise AssertionError('a study with no post-fix export channel was built')
+
+
+@case
 def case_matrix_integrates_each_pair_and_keeps_free_behavior_out_of_hardware():
     m = model()
     assert hasattr(m, 'build_study'), 'study builder is missing'
@@ -334,6 +399,8 @@ def case_matrix_integrates_each_pair_and_keeps_free_behavior_out_of_hardware():
     imp = np.where(d.p.to_numpy() == 'on', .3, .1)
     exp = np.where((d.dt.dt.hour >= 10) & (d.dt.dt.hour < 14), .4, 0)
     inputs = {'frame': d, 'imports': imp + .01, 'post_imports': imp, 'exports': exp,
+              'post_routed_imports': imp, 'post_routed_exports': exp,
+              'shifted_kwh_met_by_recorded_export': 0.,
               'pv_per_kw': np.where(exp > 0, .1, 0), 'moved_kwh': .96,
               'free_fix_scenario': 'synthetic', 'provenance': {}}
     out = m.build_study(inputs, include_references=False)
@@ -652,6 +719,8 @@ def case_nbt_matrix_maps_every_scenario_and_marginal_to_its_behavior_baseline():
     imp = np.where(d.p.to_numpy() == 'on', .3, .1)
     exp = np.where((d.dt.dt.hour >= 10) & (d.dt.dt.hour < 14), .4, 0)
     inputs = {'frame': d, 'imports': imp+.1, 'post_imports': imp, 'exports': exp,
+              'post_routed_imports': imp, 'post_routed_exports': exp,
+              'shifted_kwh_met_by_recorded_export': 0.,
               'pv_per_kw': np.where(exp > 0, .1, 0), 'moved_kwh': 9.6, 'free_fix_scenario': 'synthetic', 'provenance': {}}
     context = m.load_nbt_context()
     snapshot = copy.deepcopy(inputs)
@@ -679,7 +748,7 @@ def case_nbt_matrix_maps_every_scenario_and_marginal_to_its_behavior_baseline():
             case_['total_lookup'][k] += .1
             case_['delivery_lookup'][k] += .1
     with patch.object(m, 'steady_dispatch', side_effect=AssertionError('tariff cases reran dispatch')):
-        reprice = m._nbt_sensitivity(d, inputs['imports'], imp, exp, out['scenarios'],
+        reprice = m._nbt_sensitivity(d, inputs['imports'], imp, exp, exp, out['scenarios'],
                                     {r['id']: t for r, t in zip(out['scenarios'], traces)},
                                     [], {}, out['marginal_comparisons'], altered)
     def unchanged(a, b):
@@ -722,7 +791,7 @@ def case_nbt_matrix_maps_every_scenario_and_marginal_to_its_behavior_baseline():
         rejects(lambda: m._nbt_marginals(bad, out['marginal_comparisons']))
     assert set(sensitivity['scenario_ranges']) == set(rows)
     pd.testing.assert_frame_equal(inputs['frame'], snapshot['frame'])
-    for key in ('imports', 'post_imports', 'exports', 'pv_per_kw'):
+    for key in ('imports', 'post_imports', 'exports', 'post_routed_imports', 'post_routed_exports', 'pv_per_kw'):
         np.testing.assert_array_equal(inputs[key], snapshot[key])
 
 

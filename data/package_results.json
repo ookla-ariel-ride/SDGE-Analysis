@@ -1,5 +1,7 @@
 {
- "basis": "integrated pipeline: behavior_rebuild.py EV shift -> battery_dispatch_policies.py price-aware dispatch -> rates.bill_nem (canonical bill-derived rates, NBC on positive physical interval net); baseline $4,901 at 6/1/2026 rates; actual 365-day billed baseline $3,282 (2025-vintage tariffs)",
+ "basis": "integrated pipeline: behavior_rebuild.py EV shift -> battery_dispatch_policies.py price-aware dispatch -> rates.bill_nem (canonical bill-derived rates, NBC on positive physical interval net); baseline $4,901 modeled for 2025-07-24 through 2026-07-23 at 6/1/2026 rates; actual 365-day billed baseline $3,282 for 2025-06-27 through 2026-06-26, a different window, billed at each period's own rates",
+ "quantity_label": "Every bill figure here (model_baseline_current_rates, projected_bill_current_rates_yr) is a modeled signed annual balance before settlement: the sum of the signed monthly balances rates.bill_nem returns at the stated rates. Every savings figure (savings_yr, savings_range, battery_alone_*_yr, marginal_vs_mid_yr and each dollar figure in a note) is a modeled change in that balance, and each payback divides a cost estimate by such a change. None is a payable bill or a payable-bill reduction: no annual true-up, credit forfeiture or minimum charge is applied, and the settled amount is not determined. `cost` figures are purchase-price estimates.",
+ "settlement_modeled": false,
  "model_baseline_current_rates": 4901,
  "packages": {
   "LOW": {
@@ -9,7 +11,7 @@
     1010,
     1701
    ],
-   "note": "EV-only 100% compliance; 80% = $1,010; +25% flexible house load = $1,701; stretch (50%) = $2,180",
+   "note": "EV-only 100% compliance; 80% = $1,010; +25% flexible house load = $1,701; stretch (50%) = $2,181",
    "free_fix_scenario": "a",
    "projected_bill_current_rates_yr": 3679
   },
@@ -21,6 +23,22 @@
    "battery_alone_payback_yr": 5.9,
    "battery_alone_payback_post_fix_yr": 6.1,
    "battery_alone_payback_evening_only_yr": 8.4,
+   "payback_load_basis": {
+    "battery_alone_payback_yr": "baseline_load_before_free_fix",
+    "battery_alone_payback_post_fix_yr": "load_after_free_fix",
+    "battery_alone_payback_evening_only_yr": "baseline_load_before_free_fix"
+   },
+   "dispatch_policy_comparison": {
+    "load_basis": "baseline_load_before_free_fix",
+    "published_policy": "value",
+    "published_policy_save_yr": 2464,
+    "evening_only_save_yr": 1718,
+    "published_policy_payback_yr": 5.9,
+    "evening_only_payback_yr": 8.4,
+    "evening_only_payback_after_free_fix_yr": null,
+    "evening_only_payback_after_free_fix_status": "not_determined",
+    "evening_only_payback_after_free_fix_reason": "battery_dispatch_policies.json publishes the evening-only policy on the baseline load only (pw3.evening); its post_behavior block carries the published policy alone. battery_dispatch_policies.py would have to run the evening-only policy on the load after the free fix to settle it"
+   },
    "projected_bill_current_rates_yr": 1302,
    "note": "single integrated run: EV shift then price-aware PW3 dispatch, re-billed end-to-end"
   },
@@ -32,5 +50,51 @@
    "note": "post-behavior (EV shift) expansion marginal $218/yr (~27-yr marginal payback on $5,900) \u2014 outage endurance is the reason to buy it"
   }
  },
- "superseded": "additive cross-model splicing (behavior + battery from different engines) replaced by the integrated pipeline; package payback framings that credit free behavior to hardware remain invalid"
+ "site_constraints": {
+  "source": "data/service_headroom.json:battery_inverter",
+  "unit": "Tesla Powerwall 3",
+  "backfeed_breaker_a": 60.0,
+  "interconnection_verdict": "FAILS as the panel stands",
+  "panel_tests": {
+   "busbar_120_percent_ampacity_leg": "fail",
+   "busbar_120_percent_position_leg": "not_determined",
+   "sum_of_breakers_rule": "fail"
+  },
+  "panel_tests_failed": [
+   "busbar_120_percent_ampacity_leg",
+   "sum_of_breakers_rule"
+  ],
+  "panel_tests_not_determined": [
+   "busbar_120_percent_position_leg"
+  ],
+  "busbar_backfeed_shortfall_a": 45.0,
+  "alternative_connections": [
+   "supply-side (line-side) tap ahead of the main disconnect, NEC 705.11",
+   "the NEC 705.12(B)(3)(3) sum-of-breakers rule, if the branch total can be brought under the busbar rating",
+   "a listed power control system limiting combined source output, NEC 705.13",
+   "a main-breaker downgrade, which trades backfeed allowance against the demand headroom computed above"
+  ],
+  "alternative_connections_note": "Routes a licensed electrician would price and evaluate. None of them is computed here, and listing one is not a recommendation for or against it.",
+  "alternative_connections_priced": false,
+  "connection_cost_usd": null,
+  "connection_cost_status": "not_determined",
+  "payback_cost_basis": "installed-price estimate from research (research/battery-research-notes.md), not a quote for a connection this panel supports",
+  "installed_payback_determined": false,
+  "installed_payback_status": "not_determined",
+  "installed_payback_reason": "the load-side breaker connection is not shown to fit this panel (interconnection verdict: FAILS as the panel stands; failed: busbar_120_percent_ampacity_leg, sum_of_breakers_rule; not determined: busbar_120_percent_position_leg), and the alternative connections listed in data/service_headroom.json are not priced in any artifact. The cost used for the paybacks is an installed-price estimate from research, not a quote for a connection this panel supports, so the installed payback is not determined until such a quote exists",
+  "load_side_connection_status": "fail",
+  "panel_supports_load_side_connection": false,
+  "connection_quote_present": false,
+  "connection_quote_status": "absent",
+  "connection_quote_source": "none: neither the intake schema (household.example.yaml, DATA-SOURCES-CHEATSHEET.md) nor any committed artifact has a field for an installer quote for a connection this panel supports. A quote would have to enter through a new intake field in private/household.yaml and be read by analysis/package_results.py",
+  "installed_payback_requires": [
+   "a load-side connection this panel supports (load_side_connection_status pass)",
+   "a quote for that connection (connection_quote_present true)"
+  ],
+  "installed_payback_blockers": [
+   "load_side_connection_failed",
+   "connection_quote_absent"
+  ]
+ },
+ "method_constraints": "package figures come from the integrated pipeline (behavior + battery in one simulation, re-billed end to end), not from additive cross-model splicing of different engines; package payback framings that credit free behavior to hardware are invalid"
 }

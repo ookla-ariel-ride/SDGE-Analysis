@@ -32,7 +32,7 @@ import household as _hh
 _HH_DIR = tempfile.TemporaryDirectory()
 _hh.PATH = pathlib.Path(_HH_DIR.name) / "household.yaml"
 _hh.PATH.write_text(
-    "household:\n  pto_date: 2019-12-01\nlocation:\n  lat: 33.0\n"
+    "household:\n  pto_date: 2019-12-01\n  has_ev: true\n  plan: EV-TOU-5\nlocation:\n  lat: 33.0\n"
     "solar:\n  install_invoice_usd: 30000\n  install_paid_date: 2019-12-01\n"
     "charger:\n  kw: 11.5\ncleaning_history: []\n"
     "gas:\n  therm_allin_usd: 2.0\n"
@@ -124,7 +124,7 @@ def case_behavior_rebuild_battery_sim_threads_a_distinct_charge_kw():
 
 @case
 def case_battery_dispatch_policies_bare_and_expansion_constants_are_correct_and_distinct():
-    """issue #40 Finding 1 (Codex adversarial review, confirmed HIGH severity):
+    """issue #40:
     an earlier version applied battery_dispatch_policies.CHARGE_KW (the
     bare-13.5kWh-unit rate, 5 kW) uniformly to BOTH the 13.5 kWh 'pw3' config
     AND the 27 kWh 'pw3x' (PW3 + Expansion) config, contradicting the
@@ -229,7 +229,7 @@ def case_battery_backup_sims_configs_pair_the_27kwh_entry_with_the_expansion_rat
     instead of a separately cited with-expansion rate. Fixed by adding
     CHARGE_KW_PW3_WITH_EXPANSION (8.0) and re-pairing the configs list. This
     checks the actual list entry, not just that both constants exist,
-    against exactly the failure mode Codex's review caught: a config that
+    against exactly this failure mode: a config that
     LOOKS fixed (a second constant exists) but still points the 27 kWh row
     at the old one."""
     bbs = _import_eager_script_module("battery_backup_sims")

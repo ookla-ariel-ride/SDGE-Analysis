@@ -133,6 +133,19 @@ def case_summer_months_are_owned_by_rates():
     return "the tariff season lives in rates.SUMMER_MONTHS, with no private month lists"
 
 
+def case_effective_date_constant_matches_the_provenance_line():
+    """The typed vintage date and the docstring's provenance line are two
+    statements of one fact. The date is read from the source text, so this
+    holds under `python -OO` too; the expected value is typed here."""
+    stated = re.findall(r"effective (\d{1,2})/(\d{1,2})/(\d{4})",
+                        (ANALYSIS / "rates.py").read_text().split('"""')[1])
+    assert len(stated) == 1, stated
+    month, day, year = (int(x) for x in stated[0])
+    assert type(R.RATES_EFFECTIVE_DATE) is dt.date, type(R.RATES_EFFECTIVE_DATE)
+    assert R.RATES_EFFECTIVE_DATE == dt.date(year, month, day) == dt.date(2026, 6, 1)
+    return "rates.RATES_EFFECTIVE_DATE is the docstring's one effective date, 2026-06-01"
+
+
 def case_interval_coverage_rejects_a_wholly_missing_day():
     """A day absent from the data never appears in a groupby, so count-based
     checks pass right over it -- the October-gap failure shape. The validator
@@ -231,6 +244,7 @@ CASES = [
     case_interval_coverage_rejects_offsetting_slot_errors,
     case_interval_coverage_accepts_dst_days_and_rejects_extras,
     case_no_analysis_module_derives_the_day_type_by_weekday_alone,
+    case_effective_date_constant_matches_the_provenance_line,
 ]
 
 
