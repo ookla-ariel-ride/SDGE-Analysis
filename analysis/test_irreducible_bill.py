@@ -1309,12 +1309,14 @@ def case_minimum_bill_annual_trigger_is_the_sum_not_any_single_month():
 
 @case
 def case_true_up_years_group_by_printed_true_up_date():
-    """Finding 2 (issue #7 fourth adversarial review), on the real corpus.
+    """On the real corpus.
     Every statement prints its own 'True-Up Date:' field, and this
     household's true-up date is 12/26 (2024, 2025) then 12/28 (2026) -- the
     true-up YEAR the printed field anchors to. parse_bills.
     SUMMARY_STATEMENTS_ELEC (Aug 2025 - Jul 2026) straddles TWO of these:
-    its first 6 periods print 12/26/2025, its last 6 print 12/28/2026. This
+    of its 13 periods the first 7 end on or before 12/26/2025 and print that
+    date (6/27-7/28, 7/29-8/26, 8/27-9/25, 9/26-9/30, 10/1-10/27,
+    10/28-11/25, 11/26-12/26), and the last 6 print 12/28/2026. This
     test proves group_periods_by_true_up_year() actually separates them
     (rather than, say, collapsing everything into one group by accident),
     and that exactly one true-up year in this corpus is a COMPLETE cycle:
@@ -1345,6 +1347,23 @@ def case_true_up_years_group_by_printed_true_up_date():
         "expected SUMMARY_STATEMENTS_ELEC to only partially cover the complete " \
         "true-up year -- if it fully contained it, the bug this fix targets " \
         "would not actually be observable on this corpus"
+    # How the audit's periods split between the two true-up years, counted
+    # from the bill rows' own printed service-end dates (data/
+    # bill_periods_electric.csv), which the true-up grouping does not read: a
+    # period ending on or before 2025-12-26 accrues to that settlement.
+    with irr.PERIODS_CSV.open(newline="") as fh:
+        audit_ends = [dt.datetime.strptime(r["period"].split(" - ")[1].strip(), "%m/%d/%y").date()
+                      for r in csv.DictReader(fh) if r["statement_date"] in window]
+    first = sum(1 for end in audit_ends if end <= dt.date(2025, 12, 26))
+    assert (first, len(audit_ends) - first) == (7, 6), (first, len(audit_ends) - first)
+    grouped = {tud: sum(1 for r in result["periods"] if r["statement_date"] in window
+                        and r["statement_date"] in g["statements"])
+               for tud, g in tuy.items()}
+    assert grouped == {"2024-12-26": 0, "2025-12-26": 7, "2026-12-28": 6}, grouped
+    # the generator's own description of the split carries the same counts
+    for fn in (irr.group_periods_by_true_up_year, irr.build_minimum_bill_provision):
+        doc_text = " ".join(fn.__doc__.split())
+        assert "first 7" in doc_text and "last 6" in doc_text and "first 6" not in doc_text, fn.__name__
     return (f"true-up years found: {sorted(tuy)}; 2025-12-26 is the one COMPLETE "
            f"cycle ({tuy['2025-12-26']['total_days']} days, "
            f"{tuy['2025-12-26']['period_count']} periods), straddled (not "
@@ -2131,6 +2150,46 @@ def case_caveat_names_the_fixed_audits_own_service_dates():
         irr.SUMMARY_STATEMENTS_ELEC = real_window
     return (f"caveat carries the audit's own service dates, {start} through {end} "
             f"({len(bounds)} periods), and never calls the audit the latest statements")
+
+
+@case
+def case_caveat_ties_the_nbc_dollars_to_interval_net_not_gross_imports():
+    """The caveat says a purchase moves non_bypassable_usd. The quantity that
+    moves it is the positive physical interval net NBC is priced on, not gross
+    imports, and the caveat's own earlier sentence says so. The published rows
+    (committed artifact):
+
+                 nbc_positive_interval_kwh   non_bypassable_usd
+      baseline          23,245.385                 488.15
+      LOW               23,178.16                  486.74
+      MID               23,053.205987              484.12
+      HIGH              23,126.768955              485.66
+
+    MID and HIGH sit below both LOW and the baseline on each column, which is
+    what the sentence states. The sentence must name that quantity and must
+    not derive the NBC dollars from gross imports."""
+    doc = json.loads(irr.OUT.read_text())
+    pk, base = doc["package_floor_fractions"], doc["baseline_floor"]
+    for column in ("nbc_positive_interval_kwh", "non_bypassable_usd"):
+        for package in ("MID", "HIGH"):
+            for reference, row in (("LOW", pk["LOW"]), ("baseline", base)):
+                assert pk[package][column] < row[column], (column, package, reference)
+    caveat = doc["caveat"]
+    assert caveat == irr.caveat_text(
+        *[dt.date.fromisoformat(v) for v in re.search(
+            r"service (\d{4}-\d\d-\d\d) through (\d{4}-\d\d-\d\d)", caveat).groups()],
+        doc["twelve_month_floor"]), "committed caveat differs from the generator's"
+    wanted = ("on this corpus MID and HIGH's own modeled positive physical interval net "
+              "(nbc_positive_interval_kwh, the kWh that non_bypassable_usd prices) comes out "
+              "LOWER than LOW's and the baseline's, and their non_bypassable_usd is lower "
+              "with it: a purchase moves this component. gross_import_kwh is published "
+              "beside it and is not the quantity NBC is priced on.")
+    assert wanted in caveat, caveat[caveat.find("on this corpus"):][:500]
+    for loose in ("gross imports (and therefore", "and therefore their non_bypassable_usd",
+                  "proving a purchase"):
+        assert loose not in caveat, loose
+    return ("MID and HIGH sit below LOW and the baseline on nbc_positive_interval_kwh and on "
+            "non_bypassable_usd; the caveat names interval net, not gross imports, as the basis")
 
 
 @case

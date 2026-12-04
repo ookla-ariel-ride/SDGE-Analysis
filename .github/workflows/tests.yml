@@ -148,6 +148,39 @@ jobs:
         run: python analysis/test_stamp_report_version.py
       - name: suite-runner guard tests (one bad case may not end a run)
         run: python analysis/test_suite_runner.py
+      # Issue #315: a tracked test suite that no runner names is a suite nobody runs.
+      # Every tracked analysis/test_*.py must be in the local coverage gate's list
+      # (analysis/coverage_runner.py SUITES) and must have its own step in this file.
+      # A deliberate exclusion goes in EXCLUDED below, with its reason, and is checked
+      # too: an excluded name must be a tracked suite that neither runner names.
+      - name: census of tracked test suites (each is in the coverage gate and in this workflow)
+        run: |
+          python - <<'PY'
+          import pathlib, re, subprocess, sys
+          sys.path.insert(0, "analysis")
+          from coverage_runner import SUITES
+          EXCLUDED = {}  # {"test_name": "why neither runner names it"}
+          listed = subprocess.run(["git", "ls-files", "analysis/test_*.py"], check=True,
+                                  capture_output=True, text=True).stdout.split()
+          tracked = {pathlib.Path(name).stem for name in listed}
+          assert len(tracked) > 30, f"git lists only {len(tracked)} tracked test suites"
+          workflow = pathlib.Path(".github/workflows/tests.yml").read_text()
+          steps = set(re.findall(r"(?m)^\s*run: python analysis/(test_\w+)\.py\s*$", workflow))
+          problems = []
+          for name in sorted(tracked - set(EXCLUDED)):
+              if name not in SUITES:
+                  problems.append(f"{name}: not in analysis/coverage_runner.py SUITES")
+              if name not in steps:
+                  problems.append(f"{name}: no `run: python analysis/{name}.py` step here")
+          for name, why in sorted(EXCLUDED.items()):
+              if name not in tracked or name in SUITES or name in steps or not why.strip():
+                  problems.append(f"{name}: a stale or unexplained exclusion")
+          if problems:
+              sys.exit("tracked test suites missing from a normal runner:\n  "
+                       + "\n  ".join(problems))
+          print(f"all {len(tracked)} tracked test suites are in the coverage gate's list "
+                f"and have a step in this workflow ({len(EXCLUDED)} excluded)")
+          PY
       - name: report TODO-block classification guard tests
         run: python analysis/test_report_blocks.py
       - name: report-token resolution guard tests

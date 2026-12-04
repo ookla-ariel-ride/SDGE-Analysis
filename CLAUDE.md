@@ -368,7 +368,7 @@ Round-three review found every one of these violated. Check them mechanically, n
 - **One rate vintage per projection:** never subtract current-rate model deltas from
   prior-year actual bills to project a future bill — that mixes tariff vintages. Project on
   one basis (the current-rate model), label it "at constant current rates," and note that the
-  historical actual was billed on older tariffs.
+  audited statement year was billed at each period's own rates.
 - **A script per headline number:** every headline figure needs a committed script that
   reproduces it (our lifetime-payback date initially had none → analysis/lifetime_payback.py).
 - **Confidence labels:** precision must match evidence density. Tag thin-evidence sections

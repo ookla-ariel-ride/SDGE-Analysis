@@ -237,8 +237,11 @@ def case_clean_impact_plus_note_states_the_true_kwh_comparison():
     """Each clean_impact_plus row's note compares the printed kWh base with the
     period's net_kwh in data/bill_periods_electric.csv. The note must say "differs
     from" only where the two values differ and "equals" where they are equal, and
-    it must carry both values. A note that claims a difference on every period is
-    false on each period where the printed base is the net kWh."""
+    it must carry both values, each under its own label: the printed base beside
+    "printed kWh base" and the period's net beside "net_kwh for this period". Two
+    values that only appear somewhere in the note pass with their labels swapped.
+    A note that claims a difference on every period is false on each period where
+    the printed base is the net kWh."""
     net = {(r["statement_date"], r["period"]): float(r["net_kwh"])
            for r in _read_csv(CX.DATA / "bill_periods_electric.csv")}
     rows = [r for r in _read_csv(CX.DATA / "cca_generation_rates.csv")
@@ -254,14 +257,20 @@ def case_clean_impact_plus_note_states_the_true_kwh_comparison():
         assert says_differs != says_equals, (key, r["note"])
         assert says_differs == (printed != period_net), (
             f"{key}: printed base {printed}, net_kwh {period_net}, note: {r['note']}")
-        assert f"({printed:.1f})" in r["note"] and f"({period_net:.1f})" in r["note"], (
-            key, r["note"])
+        assert f"printed kWh base ({printed:.1f}) " in r["note"], (key, printed, r["note"])
+        assert f"net_kwh for this period ({period_net:.1f});" in r["note"], (
+            key, period_net, r["note"])
+        assert r["note"].count("(") == 2, (key, r["note"])
         assert "does not say what quantity" in r["note"], (key, r["note"])
         differ += says_differs
         equal += says_equals
     assert differ and equal, (differ, equal)   # both branches occur in the corpus
     # the note function itself, on values no statement prints
     assert " differs from " in CX._cip_note(100.0, 101.0)
+    # printed 100.0 and net 101.0: each value sits under its own label
+    assert ("printed kWh base (100.0) differs from bill_periods_electric.csv's net_kwh "
+            "for this period (101.0);") in CX._cip_note(100.0, 101.0), CX._cip_note(100.0, 101.0)
+    assert "printed kWh base (101.0)" not in CX._cip_note(100.0, 101.0)
     assert " equals " in CX._cip_note(100.0, 100.0)
     assert " differs from " not in CX._cip_note(100.0, 100.0)
     return (f"{len(rows)} clean_impact_plus notes: {differ} state a difference and "

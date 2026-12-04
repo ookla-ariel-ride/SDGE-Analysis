@@ -194,19 +194,25 @@ unsupported figure (issue #135).
   review clause and no re-work clause.
 
 THE FACTS ARE DATA, AND THEY ARE BOOLEANS. The statement is the `PROVENANCE_STATEMENT`
-token. `analysis/report_tokens.py` builds it from four true-or-false answers in the
+token. `analysis/report_tokens.py` builds it from four required true-or-false answers in the
 `provenance` block of `private/household.yaml` (public-ok): `ai_assisted`,
 `independent_review_performed`, `adversarial_review_performed`, `reworked_after_review`.
+Two optional answers narrow a claim to part of its scope: `ai_assisted_in_part` (the note
+says "parts of the analysis, report, and supporting documents") and
+`review_covered_part_only` (the note says "Part of the data, methods, and conclusions").
+An absent optional answer counts as false, so a required answer is true only when its
+whole scope is true.
 The fields state what happened. They hold no tool name. The render fails closed: it
 refuses any answer that is not a YAML boolean (the shipped placeholder, a quoted word, a
-name, null), and it refuses `reworked_after_review: true` beside two review answers that
-are false. Anyone who reproduces this analysis states their own facts.
+name, null), and it refuses `reworked_after_review: true` or `review_covered_part_only: true`
+beside two review answers that are false, and `ai_assisted_in_part: true` beside
+`ai_assisted: true`. Anyone who reproduces this analysis states their own facts.
 
 `analysis/generate_report.py` does not read those answers. A run of that script is a new
 page, so it writes its own statement, which names no provider and no model and says that
 no independent or adversarial review of this specific run has been performed. It never
 emits review-claim text under any circumstance. Filling report-template.html by hand
-instead? Write the statement yourself from the same four facts, with the wording above.
+instead? Write the statement yourself from the same facts, with the wording above.
 
 Never drop the note. Never reword it into something that says less about how the document
 was produced, and never add a claim of what a review covered (a commit, a build stamp, the

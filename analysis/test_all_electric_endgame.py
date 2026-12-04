@@ -1097,7 +1097,31 @@ def case_crossover_stops_when_payback_is_not_decreasing_in_share():
         assert "not decreasing in the share" in str(exc), exc
     else:
         raise AssertionError("a non-monotone payback was bisected")
-    return "a payback that rises with the share stops the search"
+    # The same order check guards the outcomes that return without a
+    # bisection. Install 4200 throughout.
+    #   tie at the 100% end: net 2,100 below a 0.5 share (4200 / 2100 = 2.0 yr)
+    #     and 140 at and above it (4200 / 140 = 30.0 yr, the furnace's 30.0).
+    #     2.0 < 30.0, so the heater is shorter at the low end and only level
+    #     at the top: an "endpoint tie that does not cross inside" is false.
+    #   heater shorter at both ends: net 2,100 low (2.0 yr), 420 high
+    #     (4200 / 420 = 10.0 yr) against 30: payback rises with the share, so
+    #     the ends do not show the heater shorter at every share between them.
+    assert round(4200 / 140.0, 1) == 30.0 and round(4200 / 420.0, 1) == 10.0
+    for label, high_net in (("tie at the 100% end", 140.0), ("heater shorter at both ends", 420.0)):
+        try:
+            got = _crossover_with_net(
+                lambda share, high_net=high_net: 2100.0 if share < 0.5 else high_net, 30.0)
+        except SystemExit as exc:
+            assert "not decreasing in the share" in str(exc), exc
+        else:
+            raise AssertionError(f"{label}: a payback rising with the share returned {got}")
+    # a tie at the low end with a shorter payback at 100% is in order (30.0
+    # then 2.0), as is a level payback: neither stops
+    assert _crossover_with_net(
+        lambda share: 140.0 if share < 0.5 else 2100.0, 30.0)["outcome"] == "endpoint_tie"
+    assert _crossover_with_net(lambda share: 140.0, 30.0) == {
+        "outcome": "endpoint_tie", "share": 1.0, "searched_shares": [0.0001, 1.0]}
+    return "a payback that rises with the share stops the search, the endpoint-tie and no-crossing outcomes included"
 
 
 def _fake_share_robustness(net_by_share, **kwargs):

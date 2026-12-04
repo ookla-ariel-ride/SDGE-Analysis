@@ -191,7 +191,7 @@ alignment (the model year and the billed year must cover the same dates), the
 billed-versus-modeled generation difference (attribute it to TOU-window shape only if a
 run changes the calendar and nothing else),
 **rate vintage** (a model priced entirely at current rates can read high against a year
-billed on older tariffs), and coverage gaps. State what stays unexplained, and do not name
+billed at each period's own rates), and coverage gaps. State what stays unexplained, and do not name
 a cause the decomposition does not price. In our run the gap was $1,619.16. The priced terms
 were window dates $53.96, a billed-versus-modeled generation difference of $273.12 (it
 includes a $17.41 delivery/PCIA netting-restart component the other way; no run changed
@@ -301,7 +301,7 @@ spliced across models).
    the period's net) before trusting the netting model.
 3. **One rate vintage per projection.** Never subtract current-rate model deltas from
    prior-year actual bills. Project on one basis, label it "at constant current rates," and
-   note that historical actuals were billed on older tariffs.
+   note that the audited statement year was billed at each period's own rates.
 4. **A committed script per headline number.** If a headline figure has no script in
    `analysis/` that reproduces it, write one before shipping.
 5. **Confidence labels.** Tag sections visibly as **measured** (meters/bills/multi-source),

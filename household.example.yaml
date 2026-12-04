@@ -275,8 +275,10 @@ misc:
   miles_per_year: 12000              # odometer-derived annualized driven miles, all EVs
   supercharge_kwh_yr: 500            # DC fast-charging kWh/yr (vehicle app charge stats)
 
-provenance:                          # HOW THIS REPORT WAS PRODUCED. Four true-or-false
-                                     # answers about what happened. The report's
+provenance:                          # HOW THIS REPORT WAS PRODUCED. Four required
+                                     # true-or-false answers about what happened, and
+                                     # two optional answers that narrow a claim to part
+                                     # of its scope. The report's
                                      # methodology note is built from them and names no
                                      # tool, vendor or model. State what happened for
                                      # YOUR report, not this repo's.

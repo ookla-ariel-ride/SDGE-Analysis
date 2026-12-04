@@ -802,6 +802,11 @@ _QUALIFIER_ACCOUNTED = {
          "quote it", None),
     ("s13#8", "tou_spread.json", "delivery_spread.winter", "ci_basis"):
         ("same, for SPREAD_TREND_WINTER", None),
+    ("s13#9", "tou_spread.json", "delivery_spread.winter", "ci_basis"):
+        ("raised because {{SPREAD_WINTER_EVIDENCE}} is live in section 13's spread heading "
+         "(issue #324) and so in this block's scope; that token prints only the count of "
+         "distinct winter spread levels (n_independent), not an interval or a slope, so the "
+         "note on which fit's interval gates the verdict qualifies nothing it renders", None),
     ("s5#6", "quiet_night_floor.json", "night_floor", "selection_caveat"):
         ("NIGHT_FLOOR_SAMPLE computes this caveat's exclusion rate from quiet_nights and "
          "nights_total, and the TODO requires it be kept in view", "exclusion rate"),
@@ -1527,7 +1532,8 @@ def case_lifetime_rows_state_the_stored_precision_and_the_configured_case():
             stored["gross"] = copy.deepcopy(gross)
     settled["gross_recovery"].update(
         margin_usd_min=gross["margin_usd"], margin_usd_max=gross["margin_usd"],
-        crossing_date_earliest=gross["date"], crossing_date_latest=gross["date"])
+        crossing_date_earliest=gross["date"], crossing_date_latest=gross["date"],
+        crossing_date_spread_days=0)
     out = rows_with(settled)
     assert note + "</b>" in out and "in the configured case" not in out, out
     # A margin the stored cases do not carry, or figures the artifact no longer

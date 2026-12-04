@@ -1572,6 +1572,42 @@ def case_other_fees_borrows_gas_energy_day_ranges_when_segment_counts_match():
 
 
 @case
+def case_two_boundaries_that_fit_the_printed_fee_therms_fail_closed():
+    """60 days, 30 therms, a fee line printing 15 and 15. The Gas Energy
+    Charge splits 30/30 days: 30 x 30/60 = 15.0 and 15.0, an exact fit. Gas
+    Service splits 29/31 days: 30 x 29/60 = 14.5 and 30 x 31/60 = 15.5, each
+    half a therm from the printed 15 and so inside the whole-therm rounding
+    reach. The printed therms fit both boundaries (day 30 and day 29), so
+    they date neither: the selector must refuse, not take the first match.
+    The same quantities with ONE boundary on both charge types are dated."""
+    start = dt.date(2026, 5, 1)
+    day = lambda n: start + dt.timedelta(days=n - 1)
+    ge = [(day(1), day(30)), (day(31), day(60))]
+    gs = [(day(1), day(29)), (day(30), day(60))]
+    fee = [dict(segment=0, segment_therms=15.0, other_fees_rate=0.10),
+           dict(segment=1, segment_therms=15.0, other_fees_rate=0.20)]
+    assert hpc._fee_therms_match_day_proration(ge, fee, 30.0)
+    assert hpc._fee_therms_match_day_proration(gs, fee, 30.0)
+    for therms in (30.0, None):
+        try:
+            got = hpc._other_fees_day_ranges(gs, ge, fee, "t", therms)
+        except SystemExit as exc:
+            assert "ambiguous" in str(exc) and "more than one boundary" in str(exc), exc
+            assert "Gas Energy Charge" in str(exc) and "Gas Service" in str(exc), exc
+        else:
+            raise AssertionError(f"two fitting boundaries were resolved to {got}")
+    # one boundary shared by both charge types is not ambiguous
+    assert hpc._other_fees_day_ranges(list(ge), ge, fee, "t", 30.0) == ge
+    # one fitting candidate beside a non-fitting one is dated by the fitting one:
+    # a 20/40-day Gas Service split prorates to 10 and 20, five therms away
+    far = [(day(1), day(20)), (day(21), day(60))]
+    assert not hpc._fee_therms_match_day_proration(far, fee, 30.0)
+    assert hpc._other_fees_day_ranges(far, ge, fee, "t", 30.0) == ge
+    assert hpc._other_fees_day_ranges(gs, far, fee, "t", 30.0) == gs
+    return "15 and 15 of 30 therms fit a 30/30-day and a 29/31-day split; the fee boundary is ambiguous and refused"
+
+
+@case
 def case_equal_segment_counts_do_not_date_a_split_fee():
     """30 days, two 15-day Gas Energy Charge segments, and a fee line printing
     5 and 25 therms of the period's 30. Day-count proration of two 15-day
@@ -1712,6 +1748,7 @@ def case_schedule_case_paybacks_cover_every_case_by_hand():
     assert marginal["cases_within_useful_life"] == [
         {"cop": "a", "schedule": "off_peak", "annual_net_savings_usd": 300.0, "payback_years": 8.0}]
     assert marginal["shortest_uniform_schedule"] == {
+        "status": "payback",
         "cop": "a", "annual_net_savings_usd": 100.0, "payback_years": 24.0,
         "within_useful_life": False}, marginal
     assert [c["schedule"] for c in marginal["cases_with_no_payback"]] == ["on_peak", "on_peak"]
@@ -1722,6 +1759,14 @@ def case_schedule_case_paybacks_cover_every_case_by_hand():
     nothing = hpc.schedule_case_paybacks(50.0, {"a": electric["a"]}, costs, (0.05,), 15)
     assert nothing["shortest"]["standalone"]["status"] == "no_payback"
     assert nothing["shortest"]["standalone"]["payback_years"] is None
+    # both branches of every summary name their outcome: 50 - 300 is a loss on
+    # the uniform schedule, so the uniform summary has no payback either
+    assert nothing["shortest"]["standalone"]["shortest_uniform_schedule"] == {
+        "status": "no_payback", "payback_years": None, "within_useful_life": False}
+    for record in list(got["shortest"].values()) + list(nothing["shortest"].values()):
+        for summary in (record, record["shortest_uniform_schedule"]):
+            assert summary["status"] == (
+                "payback" if summary["payback_years"] is not None else "no_payback"), summary
     return "six schedule cases by hand: the shortest payback is the super-off-peak case (20.0 / 8.0 yr), not the uniform one (60.0 / 24.0 yr)"
 
 

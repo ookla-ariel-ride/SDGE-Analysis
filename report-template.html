@@ -236,7 +236,10 @@
   <div class="meta-row"><span class="meta-k">Version</span><span class="meta-v" id="report-version">{{REPORT_VERSION}}</span></div>
   <div class="meta-row"><span class="meta-k">Sources</span><div class="meta-v"><details id="source-inventory"><summary>Full source inventory</summary>{{DATA_SOURCES_SUMMARY}} <!-- TODO: one-line inventory of every source actually used, e.g. "utility Green Button 15-min interval data · N detailed bill PDFs · inverter-platform hourly consumption + daily production · weather/precipitation records · grid-operator CO2 + demand history · solar install invoice" --></details></div></div>
 </div>
-
+<!-- OWNERSHIP BANNER. The fixed sentence holds only where no battery is installed. Check
+     the project inventory and the owner's statement first: a model result does not establish
+     ownership. Where a battery is installed, replace the sentence with that recorded fact. -->
+<p class="small"><b>No battery is installed.</b> Every battery result below describes a possible purchase. Projections use rates effective {{RATES_EFFECTIVE_DATE}}, not a forecast of future rates.</p>
 
 <div class="dayband" aria-hidden="true">
   <!-- TARIFF DATA, not design: the segment widths and tick numbers below encode this
@@ -741,6 +744,10 @@
 </details>
 
 <details id="s7-billing"><summary>Supporting analysis: fixed charges and tariff changes</summary>
+<p class="small"><b>The audited year's fixed charge was {{FLOOR_AUDIT_FIXED_USD}}/yr, {{FLOOR_AUDIT_FIXED_PCT}}% of its {{ACTUAL_ANNUAL_BILL}} actual bill.</b> Of that amount, {{FLOOR_AUDIT_MONTHLY_FEE_USD}} is the Monthly Service Fee and {{FLOOR_AUDIT_BASE_SERVICES_USD}} is the Base Services Charge that replaced it. The Base Services Charge applies even at zero imported kWh (<code>analysis/irreducible_bill.py</code> → <code>data/irreducible_bill.json</code>). Historical NBC adds {{FLOOR_AUDIT_NBC_USD}}/yr, or {{FLOOR_AUDIT_NBC_PCT}}%. Changing generation provider cannot avoid NBC, but changed physical imports and exports can change it. See the model and reconciliation limits in <a href="#s14">§14</a>.</p>
+<p class="small">At {{RATES_EFFECTIVE_DATE}} rates, every package owes the same {{MONTHLY_COST_EXCLUDED_FIXED}}/yr fixed charge. It equals {{FLOOR_FIXED_PCT_LOW}} of <code>LOW</code>'s modeled balance before settlement, {{FLOOR_FIXED_PCT_MID}} of <code>MID</code>'s, and {{FLOOR_FIXED_PCT_HIGH}} of <code>HIGH</code>'s. Modeled NBC adds {{FLOOR_NBC_USD_LOW}} for <code>LOW</code>, {{FLOOR_NBC_USD_MID}} for <code>MID</code>, and {{FLOOR_NBC_USD_HIGH}} for <code>HIGH</code>.</p>
+<p class="small">Together these charges equal {{FLOOR_COMBINED_PCT_LOW}} / {{FLOOR_COMBINED_PCT_MID}} / {{FLOOR_COMBINED_PCT_HIGH}} of the respective package balances. Those balances precede annual settlement, so these are not shares of a payable bill. The charges do not form a second fixed floor: larger batteries or more solar can change the NBC portion.</p>
+
 <p><b>Tariff structure can change as well as prices.</b> <span class="pill y">modeled</span> The scenarios below change the TOU windows and retain {{RATES_EFFECTIVE_DATE}} prices.</p>
 <!-- TODO: mechanically render one tariff-structure stress row per scenario from tou_structure_stress.json, then the settlement diagnostic: each figure is a change in a signed balance before settlement, and each post-package balance below the annual fixed charge is named as not a payable bill. -->
 </details>
@@ -933,11 +940,14 @@
 </tbody>
 </table>
 <p class="small"><!-- TODO: base-case assumptions and the downside bracket (conservative dispatch, Monte Carlo median). State the Monte Carlo median net present value ({{MC_NPV10_MEDIAN}}) and name the inputs it varies (escalation, fade, installed price). Dispatch is fixed in that simulation: do not attribute its result to dispatch policy. --></p>
-<h3 id="spreadesc">Level escalation vs spread escalation <span class="pill g">measured · {{SPREAD_OBSERVATION_COUNT}}</span></h3>
+<h3 id="spreadesc">Level escalation vs spread escalation <span class="pill r">estimated · {{SPREAD_WINTER_EVIDENCE}}</span></h3>
 <p><!-- TODO: why the ladder above is an assumption — it grows first-year savings by an assumed annual percentage
      and applies capacity fade; it does not re-bill future charge/discharge prices. A battery earns the
      difference between charging and discharging value, so level and spread need separate checks. State the corpus behind the gap
-     (priced cells, billing periods, statements, date range) from data/tou_spread.json. --></p>
+     (priced cells, billing periods, statements, date range) from data/tou_spread.json:
+     {{SPREAD_OBSERVATION_COUNT}}. The heading's pill is "estimated", not "measured": the printed
+     rates are bill records, and a growth claim rests on the few distinct spread levels they
+     hold. --></p>
 <div class="chartbox"><canvas id="spread" height="110"></canvas></div>
 <p class="small"><!-- TODO: caption — carry {{CHART_TITLE_SPREAD}} as the derived finding; one point per rate segment, dated at the segment midpoint;
      what the dashed spans mean (pre-structural-break, excluded from the reported fit). --></p>
@@ -1011,8 +1021,8 @@
 <p class="small"><b>Environmental sources:</b> {{ENV_SOURCES_DETAIL}}</p>
 <p class="small">This is an independent analysis, not advice from any utility, provider, or manufacturer; verify current rates and prices before acting.</p>
 <!-- PROVENANCE (REPORT-REQUIREMENTS.md §11): one neutral statement. It names no tool, vendor,
-     product or model. The PROVENANCE_STATEMENT token is built from the four true-or-false answers in
-     private/household.yaml's `provenance` block and writes a review clause only when its
+     product or model. The PROVENANCE_STATEMENT token is built from the four required true-or-false answers
+     and the two optional scope answers in private/household.yaml's `provenance` block and writes a review clause only when its
      answer is true; with no review it says that none was performed. Add no name and no
      second statement beside it. analysis/generate_report.py replaces this slot with its own
      statement, which says that no review of that run has been performed. -->

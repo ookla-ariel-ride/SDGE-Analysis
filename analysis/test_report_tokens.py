@@ -501,7 +501,10 @@ def _lifetime_fixture(main, alt, established, thin, thin_usd=105, through="2026-
                 "every_case_reaches_gross_cost": all(g["reached"] for g in results),
                 "margin_usd_min": min(margins), "margin_usd_max": max(margins),
                 "crossing_date_earliest": dated[0] if dated else None,
-                "crossing_date_latest": dated[-1] if dated else None}
+                "crossing_date_latest": dated[-1] if dated else None,
+                "crossing_date_spread_days": (
+                    (dt.date.fromisoformat(dated[-1]) - dt.date.fromisoformat(dated[0])).days
+                    if dated else None)}
 
     block = dict(summary(list(main) + list(alt)), target_usd=30000, data_through=through,
                  thin_margin_days=7, thin_margin_usd=thin_usd,
@@ -725,6 +728,10 @@ def case_payback_tokens_state_an_open_gross_result_as_ranges_not_a_recovery_date
              lambda d: d["gross_recovery"].update(crossing_date_earliest="2026-02-01")),
             ("a later crossing date than any case",
              lambda d: d["gross_recovery"].update(crossing_date_latest="2026-07-22")),
+            ("a spread of crossing days the cases do not carry",
+             lambda d: d["gross_recovery"].update(crossing_date_spread_days=1)),
+            ("no spread of crossing days",
+             lambda d: d["gross_recovery"].pop("crossing_date_spread_days")),
             ("a wrong case count", lambda d: d["gross_recovery"].update(cases_compared=5)),
             ("every-case-reaches against a case that does not",
              lambda d: d["change_date_cases"]["main"][0].update(gross=_lifetime_gross(-5))),
@@ -755,10 +762,44 @@ def case_payback_tokens_state_an_open_gross_result_as_ranges_not_a_recovery_date
         except SystemExit:
             continue
         raise AssertionError(f"a lifetime artifact with {label} rendered")
+
+    # AN ESTABLISHED DATE AND ITS OWN SPREAD (issue #324). The artifact's rule
+    # allows the stored crossing days to lie within one day of each other. The
+    # lead states exact agreement only for one shared day, and an established
+    # flag beside days two apart is refused.
+    def dated(*main_days):
+        return _lifetime_fixture(
+            main=[_lifetime_gross(m, day) for m, day in zip((2990, 3000, 3010), main_days)],
+            alt=[_lifetime_gross(m, "2025-06-15") for m in (3040, 3050, 3060)],
+            established=True, thin=False)
+
+    same = _payback_case_tokens_with(dated("2025-06-15", "2025-06-15", "2025-06-15"))
+    assert same["PAYBACK_UNSETTLED_INPUTS"].startswith(
+        "The stored cases vary two inputs and agree on the recovery date. "), same
+    near = dated("2025-06-15", "2025-06-15", "2025-06-16")
+    assert near["gross_recovery"]["crossing_date_spread_days"] == 1
+    within = _payback_case_tokens_with(near)
+    assert within["PAYBACK_UNSETTLED_INPUTS"].startswith(
+        "The stored cases vary two inputs and agree on the recovery date to within one "
+        "day. "), within
+    assert "between Jun 15, 2025 and Jun 16, 2025" in within["PAYBACK_UNSETTLED_INPUTS"], within
+    apart = dated("2025-06-15", "2025-06-15", "2025-06-17")
+    assert apart["gross_recovery"]["crossing_date_spread_days"] == 2
+    try:
+        _payback_tokens_with(apart)
+    except SystemExit as e:
+        assert "more than one day" in str(e), e
+    else:
+        raise AssertionError("an established recovery date rendered beside stored crossing "
+                             "days two days apart")
+    # The same days with no date established render: the spread alone is no fault.
+    apart["gross_recovery"]["recovery_date_established"] = False
+    assert _payback_tokens_with(apart)[0]["PAYBACK_STATUS_SHORT"] == "Gross cost reached in 2025"
     return ("a gross cost every stored case reaches, with no date established, renders the "
             "ranges of margin and crossing date and the two inputs behind them; the "
-            "decision is read from the artifact, across a year boundary too, and 14 "
-            "contradictory artifacts are refused")
+            "decision is read from the artifact, across a year boundary too, and 17 "
+            "contradictory artifacts are refused; an established date states exact agreement "
+            "only for one shared crossing day")
 
 
 @case
@@ -835,9 +876,14 @@ def case_payback_tokens_state_an_unreached_gross_cost_with_its_shortfall():
         alt=[_lifetime_gross(m, "2026-03-01") for m in (2390, 2400, 2410)],
         established=False, thin=True)
     part, paid_part = _payback_tokens_with(some)
-    assert paid_part is False and part["PAYBACK_STATUS_SHORT"] == "Recovery not reached", part
+    # Four of six stored cases reach the cost, so the status is not "Recovery
+    # not reached" (issue #324): the stored cases disagree.
+    assert paid_part is False and part["PAYBACK_STATUS_SHORT"] == "Gross cost not settled", part
     assert part["PAYBACK_CARD_LABEL"].endswith(
         "in the configured case; 4 of 6 stored cases reach it"), part
+    assert part["S11_VERDICT_SHORT"] == (
+        "the model does not reach recovery of the gross solar installation cost by "
+        "Jul 23, 2026 in the configured case; 4 of 6 stored cases reach it"), part
     assert part["PAYBACK_HEADLINE"].endswith(
         "That is the configured case; 4 of 6 stored cases reach the cost."), part
     # The configured case reaches the cost and another stored case does not.
@@ -8250,34 +8296,61 @@ def case_no_verdict_prints_a_minus_inside_the_dollar_sigil():
 
 @case
 def case_s10_verdict_claims_no_unpriced_effect_when_the_artifact_excludes_nothing():
-    """An excluded net-export credit of exactly $0 means the artifact excluded
-    nothing. The sentence must then describe no excluded cells and carry no
-    caveat that rests on their existence. Whether anything IS excluded is
-    asked first, three ways.
+    """Whether anything is excluded is decided by the COUNT of excluded
+    net-export cells, not by the sum of their credits (issue #324).
+
+    Excluded cells whose CEA credits sum to exactly $0 are still excluded:
+    their bundled credit is not determined, so the caveat stays and the
+    sentence prints the zero credit beside the cell count. Only an artifact
+    with no excluded cell says that nothing was excluded. A credit with no
+    cell to carry it is a contradiction and is refused.
 
     Both signed zeros are driven (the artifact stores this figure as a
-    negative credit, so -0.0 is the value a real run would write for "no
-    exclusions"), and a non-finite one settles nothing."""
+    negative credit, so -0.0 is the value a real run would write), and a
+    non-finite credit settles nothing."""
     a = rt._json("cca_bundled_counterfactual.json")["direction_a_cca_repriced_at_bundled"]
-    live = a["excluded_net_export_cca_credit_usd"]
-    assert live != 0, f"the committed artifact already excludes nothing ({live})"
+    live, cells = a["excluded_net_export_cca_credit_usd"], a["excluded_net_export_cells"]
+    assert live != 0 and cells > 0, (
+        f"the committed artifact already excludes nothing ({live} on {cells} cells)")
+    caveat = ("The bundled credit for them is not determined, which leaves the "
+              "whole-household answer unsettled.")
     with _stub_household(_s10_household_inputs()):
         published = rt.resolve_token("S10_VERDICT")
-        assert "excluded net-export cells" in published and "whole-household answer unsettled" in published
+        assert "excluded net-export cells" in published and published.endswith(caveat)
         for label, zero in (("+0.0", 0.0), ("-0.0", -0.0), ("integer 0", 0)):
+            # A zero credit on the committed cell count: the cells exist.
             with _swapped(a, "excluded_net_export_cca_credit_usd", zero):
+                value = rt.resolve_token("S10_VERDICT")
+            assert value.endswith(
+                f"The CCA credited $0.00 on {cells} excluded net-export cells. {caveat}"), (
+                f"S10_VERDICT dropped the caveat at an excluded credit of {label} on "
+                f"{cells} excluded cells: {value}")
+            assert "No net-export credit is excluded" not in value, value
+            # The same zero credit with no excluded cell: nothing is excluded.
+            with _swapped(a, "excluded_net_export_cca_credit_usd", zero), \
+                    _swapped(a, "excluded_net_export_cells", 0):
                 value = rt.resolve_token("S10_VERDICT")
             for wrong in ("excluded net-export cells", "whole-household answer unsettled",
                           "CCA credited", "bundled credit", "a smaller", "larger",
                           "an equally large"):
                 assert wrong not in value, (
-                    f"S10_VERDICT asserts {wrong!r} at an excluded credit of {label}, "
-                    f"while its own artifact says nothing was excluded: {value}")
+                    f"S10_VERDICT asserts {wrong!r} at an excluded credit of {label} on no "
+                    f"excluded cell: {value}")
             assert "No net-export credit is excluded" in value, (
                 f"S10_VERDICT does not say plainly that nothing was excluded at {label}: "
                 f"{value}")
             assert len(value.split()) <= len(published.split()), (
                 f"the no-exclusion branch runs longer than the published one: {value}")
+        # A credit that no cell carries, and a cell count that is not a count.
+        for label, count in (("no cell", 0), ("a non-finite count", float("nan")),
+                             ("a count that is not a number", "14")):
+            with _swapped(a, "excluded_net_export_cells", count):
+                try:
+                    value = rt.resolve_token("S10_VERDICT")
+                    raise AssertionError(
+                        f"S10_VERDICT rendered the committed credit beside {label}: {value}")
+                except SystemExit as e:
+                    assert "S10_VERDICT" in str(e), e
         for bad in (float("nan"), float("inf")):
             with _swapped(a, "excluded_net_export_cca_credit_usd", bad):
                 try:
@@ -8288,9 +8361,9 @@ def case_s10_verdict_claims_no_unpriced_effect_when_the_artifact_excludes_nothin
                     assert "S10_VERDICT" in str(e), e
         assert rt.resolve_token("S10_VERDICT") == published, (
             "the substituted excluded credit leaked out of this case")
-    return ("S10_VERDICT states that nothing was excluded at an excluded net-export "
-            "credit of exactly zero (+0.0, -0.0 and 0), instead of sizing an effect the "
-            "artifact does not report")
+    return ("S10_VERDICT decides by the excluded-cell count: a zero credit (+0.0, -0.0 and "
+            f"0) on {cells} excluded cells keeps the caveat, no excluded cell states that "
+            "nothing was excluded, and a credit with no cell is refused")
 
 
 @case
@@ -13360,7 +13433,7 @@ def case_the_poison_harness_does_not_claim_findings_it_does_not_close():
 #     A short repeated number is not flagged, and neither is a figure repeated
 #     in a DIFFERENT CONTAINER. The live example of the latter is the lifetime
 #     table, which prints the first year's value in both the annual and the
-#     cumulative cell (report-template.html:891) -- and be precise about WHICH
+#     cumulative cell (report-template.html:898) -- and be precise about WHICH
 #     rule spares it, because there are two and only one of them is load-
 #     bearing. Today's FIRST_YEAR_VALUE happens to be 7 characters, one under
 #     _SEAM_MIN_ECHO, so the length floor would exclude it anyway; that is an
@@ -13709,7 +13782,7 @@ _SEAM_INLINE_TAGS = frozenset((
 # or list items are not one run of text however few characters of markup the
 # author put between them, so the echo rule does not compare ACROSS one at all
 # -- not "at a distance", not at all. That is what spares the lifetime table's
-# cumulative column (report-template.html:891, which prints FIRST_YEAR_VALUE in
+# cumulative column (report-template.html:898, which prints FIRST_YEAR_VALUE in
 # both the annual and the cumulative cell) no matter how long that value grows,
 # and it does so without a second threshold to tune.
 #
@@ -13879,7 +13952,7 @@ _SEAM_CLASSES = ("doubled-sigil", "missing-unit", "echoed-phrase")
 #
 # ONE STATED LIMIT: a marker cannot separate two occurrences of the SAME token
 # on the SAME line. Several template lines print a token twice -- the lifetime
-# table's row (report-template.html:891, FIRST_YEAR_VALUE in both the annual
+# table's row (report-template.html:898, FIRST_YEAR_VALUE in both the annual
 # and the cumulative cell) is the one this file has reason to name elsewhere --
 # and none of them is allowlisted, so an entry for one would excuse both.
 # Line numbers are the next granularity down and they do not help here either.
@@ -16496,14 +16569,14 @@ def case_the_lifetime_tables_cumulative_cell_is_not_an_echo():
     clear the floor, and a case that passed only because of the floor fails.
 
     The line number is pinned too. Three contextual comments in this file name
-    report-template.html:891 as this row. Keep those citations synchronized
+    report-template.html:898 as this row. Keep those citations synchronized
     when template edits move it."""
     text = rt.TEMPLATE.read_text()
     row = _seam_template_line("FIRST_YEAR_VALUE", text)
     lineno = text.splitlines().index(row) + 1
-    assert lineno == 891, (
+    assert lineno == 898, (
         f"the lifetime table's repeated-value row is report-template.html:{lineno}, "
-        "not 891. Update the three contextual comments that name that line -- "
+        "not 898. Update the three contextual comments that name that line -- "
         "the class 3 explanation, container-boundary policy, and allowlist "
         "limitation -- in the same edit, which is what this assertion exists to force")
     assert row.count("{{FIRST_YEAR_VALUE}}") == 2, (

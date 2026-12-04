@@ -30,6 +30,11 @@ HOW A FIGURE IS ACCOUNTED FOR, in this order:
               derived         artifact leaves and an operator; RECOMPUTED here.
               other_artifact  a leaf of another tracked file; read here.
               constant        a literal in a tracked file; searched for here.
+                              With `fraction=True` the file holds a percent
+                              figure as a fraction (0.025 for 2.5%).
+              floor           a stated lower bound ("$1,000+ savings"); the
+                              expression is RECOMPUTED here and must be at
+                              least the figure.
               lineage         history text, not a claim about the current
                               artifact; carries its reason.
               private_only    recomputable only from the private archive;
@@ -43,7 +48,12 @@ The suite fails on: a mapped heading that no longer exists; an unmatched figure
 with no ALLOW entry; an ALLOW entry whose figure no longer needs it; a derived
 entry whose recomputation disagrees; an other_artifact or constant entry whose
 file no longer carries the value; a pin whose fragment is missing or whose
-figure differs from its artifact key.
+figure differs from its artifact key; a floor entry whose recomputed value is
+below the figure.
+
+A derived expression may hold a literal, K("100"), beside its leaves: a unit
+conversion or a count the sentence itself states ("two years apart"). A literal
+never replaces a leaf: an expression needs two leaves, or one leaf and a literal.
 
 Public inputs only: TECHNICAL.md, data/ and analysis/ as tracked.
 """
@@ -80,6 +90,11 @@ def CALL(name, *files):
     return ("call", name, tuple(files))
 
 
+def K(literal):
+    """A literal operand of an expression: K("100"), K("0.02")."""
+    return ("k", str(literal))
+
+
 OPS = ("sum", "diff", "product", "ratio", "pct")
 LEAVES = ("json", "csv")
 
@@ -87,7 +102,7 @@ LEAVES = ("json", "csv")
 def leaves(expr):
     if expr[0] in LEAVES:
         return [expr]
-    if expr[0] == "call":
+    if expr[0] in ("call", "k"):
         return []
     return [leaf for part in expr[1:] for leaf in leaves(part)]
 
@@ -143,6 +158,8 @@ class Tree:
             return self.number(expr)
         if kind == "call":
             return CALLS[expr[1]](self)
+        if kind == "k":
+            return Decimal(expr[1])
         parts = [self.evaluate(part) for part in expr[1:]]
         if kind == "sum":
             return sum(parts, Decimal(0))
@@ -168,7 +185,10 @@ class Tree:
                 if rel.endswith(".json"):
                     _numbers(json.loads(self.text(rel)), numbers)
                 else:
-                    _numbers(self.text(rel), numbers)
+                    # Cell by cell: across a whole line the thousands-separator
+                    # rule would join "2026,72.0" into one number.
+                    for row in csv.reader(self.text(rel).splitlines()):
+                        _numbers(row, numbers)
             self._pools[artifacts] = (numbers, {})
         return self._pools[artifacts]
 
@@ -224,32 +244,154 @@ def _import_rates_outside_super_off_peak(tree):
             for season in ("S", "W") for period in ("on", "off")]
 
 
-def _largest_absolute_cross_check_residual(tree):
-    """The largest |netted_energy_cross_check_diff_usd| over every period row of
-    data/irreducible_bill.json, recomputed from the rows and not read from the
-    artifact's own worst_residual_period summary. The sentence that states it also
-    says which period the artifact names and how many periods tie it, so those are
-    checked against the rows here: the named period must hold the largest value, be
-    the earliest that does, and exactly two later periods must equal it."""
+def _cross_check_rows(tree):
+    """(period rows in statement order, largest |netted_energy_cross_check_diff_usd|,
+    the rows that hold it). Recomputed from the rows of data/irreducible_bill.json,
+    not read from the artifact's own worst_residual_period or period_count."""
     import json
     doc = json.loads(tree.text("data/irreducible_bill.json"))
     rows = sorted(doc["periods"], key=lambda r: r["statement_date"])
-    worst = max(abs(Decimal(repr(r["netted_energy_cross_check_diff_usd"]))) for r in rows)
-    ties = [r for r in rows
-            if abs(Decimal(repr(r["netted_energy_cross_check_diff_usd"]))) == worst]
+    assert rows, "data/irreducible_bill.json has no period rows"
+    sizes = [abs(Decimal(repr(r["netted_energy_cross_check_diff_usd"]))) for r in rows]
+    worst = max(sizes)
+    ties = [r for r, size in zip(rows, sizes) if size == worst]
+    # The artifact's own summary must name the earliest row at the largest size, or
+    # the sentence's "which the artifact names" is false whatever the prose says.
     named = doc["worst_residual_period"]
-    assert ties[0]["period"] == named["period"] == "9/26/24 - 10/25/24", (
+    assert (named["period"], named["statement_date"]) == (
+        ties[0]["period"], ties[0]["statement_date"]), (
         f"the earliest period at the largest residual is {ties[0]['period']!r} and the "
-        f"artifact names {named['period']!r}; {DOC} names 9/26/24 - 10/25/24")
-    assert len(ties) == 3, (
-        f"{len(ties)} periods hold the largest residual; {DOC} says the same absolute "
-        "size occurs twice more after the named period")
-    assert len(rows) == 31, f"{len(rows)} period rows; {DOC} says 31 periods"
-    return worst
+        f"artifact names {named['period']!r}")
+    assert doc["period_count"] == len(rows), (
+        f"period_count is {doc['period_count']} and the artifact holds {len(rows)} rows")
+    return rows, worst, ties
+
+
+def _largest_absolute_cross_check_residual(tree):
+    """The largest |netted_energy_cross_check_diff_usd| over every period row."""
+    return _cross_check_rows(tree)[1]
+
+
+def _cross_check_period_count(tree):
+    """The number of period rows, as the prose prints it ("31")."""
+    return str(len(_cross_check_rows(tree)[0]))
+
+
+def _cross_check_named_period(tree):
+    """The service dates of the earliest row at the largest residual, as the prose
+    prints them: the artifact's "9/26/24 - 10/25/24" with an en dash."""
+    return _cross_check_rows(tree)[2][0]["period"].replace(" - ", " – ")
+
+
+_TIMES = {1: "once", 2: "twice", 3: "three times", 4: "four times", 5: "five times"}
+
+
+def _cross_check_later_ties(tree):
+    """How often the largest residual occurs again after the named period, in the
+    words the prose uses ("twice"). The named period is the earliest row at that
+    size, so every other row at that size is later."""
+    later = len(_cross_check_rows(tree)[2]) - 1
+    assert later in _TIMES, (
+        f"{later} later periods hold the largest residual; {DOC} states a count this "
+        "check has no word for (it also has no word for none)")
+    return _TIMES[later]
+
+
+def _cca_period_provider_deltas(tree):
+    """Direction A's provider delta per priced period: the sum of
+    provider_delta_usd over that period's priced cells in
+    data/cca_bundled_counterfactual.json."""
+    import json
+    rows = json.loads(tree.text("data/cca_bundled_counterfactual.json"))[
+        "direction_a_cca_repriced_at_bundled"]["priced_detail"]
+    totals = {}
+    for row in rows:
+        key = (row["statement_date"], row["period"])
+        totals[key] = totals.get(key, Decimal(0)) + Decimal(repr(row["provider_delta_usd"]))
+    return totals
+
+
+def _cca_cheaper_period_delta(tree, pick):
+    cheaper = [v for v in _cca_period_provider_deltas(tree).values() if v < 0]
+    assert cheaper, "no priced period has a negative provider delta"
+    return pick(cheaper)
+
+
+def _four_config_cost_slope(tree):
+    """Least-squares $/kWh slope over the four priced battery configs: the two
+    anchors of the published fit and the two it excludes."""
+    import json
+    model = json.loads(tree.text("data/battery_sizing_curve.json"))["cost_model"]
+    points = [(Decimal(repr(c["kwh"])), Decimal(repr(c["cost_usd"])))
+              for c in model["anchors"] + model["excluded_from_fit"]]
+    assert len(points) == 4, f"{len(points)} priced configs, expected four"
+    mean_x = sum(x for x, _ in points) / 4
+    mean_y = sum(y for _, y in points) / 4
+    return (sum((x - mean_x) * (y - mean_y) for x, y in points)
+            / sum((x - mean_x) ** 2 for x, _ in points))
+
+
+def _threeway_full_year_spread_pct(tree):
+    """PVOutput's full-year total over the Enphase meter's, as a percent excess,
+    from the daily rows of data/threeway_production_validation.csv."""
+    rows = list(csv.DictReader(tree.text(
+        "data/threeway_production_validation.csv").splitlines()))
+    assert all(r["pvoutput"] and r["enphase_meter"] for r in rows), "a day lacks a source"
+    pvoutput = sum(Decimal(r["pvoutput"]) for r in rows)
+    enphase = sum(Decimal(r["enphase_meter"]) for r in rows)
+    return (pvoutput - enphase) / enphase * 100
+
+
+def _smallest_cross_checked_battery_saving(tree):
+    """The smallest of the four battery_dispatch_policies.json savings the sizing
+    curve is cross-checked against."""
+    import json
+    doc = json.loads(tree.text("data/battery_dispatch_policies.json"))
+    return min(Decimal(repr(v)) for v in (
+        doc["pw3"]["value"]["save"], doc["pw3x"]["value"]["save"],
+        doc["post_behavior"]["mid"]["battery_marginal"],
+        doc["post_behavior"]["high"]["battery_marginal"]))
+
+
+def _gas_window_therms(tree):
+    """The sum of the monthly rows of data/gas_monthly_therms.csv."""
+    rows = list(csv.DictReader(tree.text("data/gas_monthly_therms.csv").splitlines()))
+    assert rows, "data/gas_monthly_therms.csv has no rows"
+    return sum(Decimal(r["therms"]) for r in rows)
+
+
+def _hour_weighted_all_in_rate(tree):
+    """rates.allin averaged over the 35,040 fifteen-minute stamps of the analysis
+    year, each assigned its season and its period by rates.period_at. The window
+    start comes from the committed model window, not from this file."""
+    import datetime as dt
+    import json
+    import rates as R
+    start = dt.datetime.fromisoformat(json.loads(tree.text(
+        "data/portable_solar_storage.json"))["provenance"]["window_start"])
+    total = Decimal(0)
+    for step in range(35040):
+        stamp = start + dt.timedelta(minutes=15 * step)
+        season = "S" if stamp.month in R.SUMMER_MONTHS else "W"
+        total += Decimal(repr(R.allin(season, R.period_at(stamp))))
+    return total / 35040
 
 
 CALLS = {
+    "hour_weighted_all_in_rate": _hour_weighted_all_in_rate,
+    "phantom_kwh_at_the_all_in_rate":
+        lambda tree: _hour_weighted_all_in_rate(tree) * Decimal(repr(json.loads(
+            tree.text("data/deep_results.json"))["phantom"]["annual_kwh"])),
+    "gas_window_therms": _gas_window_therms,
+    "least_negative_cca_period_delta": lambda tree: _cca_cheaper_period_delta(tree, max),
+    "most_negative_cca_period_delta": lambda tree: _cca_cheaper_period_delta(tree, min),
+    "four_config_cost_slope": _four_config_cost_slope,
+    "threeway_full_year_spread_pct": _threeway_full_year_spread_pct,
+    "smallest_cross_checked_battery_saving": _smallest_cross_checked_battery_saving,
     "largest_absolute_cross_check_residual": _largest_absolute_cross_check_residual,
+    "cross_check_period_count": _cross_check_period_count,
+    "cross_check_named_period": _cross_check_named_period,
+    "cross_check_later_ties": _cross_check_later_ties,
     "fixture_boundary_gap": _fixture_boundary_gap,
     "lowest_import_cents_outside_super_off_peak":
         lambda tree: min(_import_rates_outside_super_off_peak(tree)),
@@ -375,7 +517,7 @@ def figures(body):
             if unit == "":
                 kind, a_text, b_text = "usd", m.group("a"), "$" + m.group("b")
             else:
-                kind = _UNIT_KIND[unit.strip(" -")]
+                kind = _UNIT_KIND[unit.strip(" -\n\t")]
                 a_text, b_text = m.group("a") + unit, m.group("b") + unit
             out.append(_figure(a_text, kind, m.group("a"), *m.span("a")))
             if m.groupdict().get("mid"):
@@ -401,24 +543,51 @@ def S(sid, start, artifacts, stop=None, marker=False):
             "artifacts": tuple(f"data/{name}" for name in artifacts)}
 
 
-SECTIONS = [
+# Sections that state no figure today. They are mapped with no artifact, so a
+# figure added to one of them fails until it has an entry.
+_NO_FIGURES = ("2.1", "2.2", "2.3", "2.6", "3.30", "5.1", "5.2", "11.1", "11.4", "11.6")
+
+SECTIONS = [S(_sid, f"### {_sid} ", []) for _sid in _NO_FIGURES] + [
     S("3.4-package", "**The committed `data/package_results.json` was regenerated**",
       ["package_results.json"], marker=True),
+    S("2.4", "### 2.4 ", ["pvoutput_yearly_2020-2025.csv"]),
+    S("2.5", "### 2.5 ", ["gas_monthly_therms.csv"]),
+    S("2.7", "### 2.7 ", ["gas_bill_summary.csv"]),
+    S("3.0", "### 3.0 ", []),
+    S("3.1", "### 3.1 ", ["plan_results.csv"]),
+    S("3.2", "### 3.2 ", ["plan_results.csv"]),
+    S("3.3", "### 3.3 ", ["battery_sim.json", "backup_endurance.json"]),
+    S("3.5", "### 3.5 ", ["deep_results.json"]),
+    S("3.6", "### 3.6 ", ["behavior_rebuild.json"]),
+    S("3.7", "### 3.7 ", ["extra_results.json", "report_data.json", "weather_results.json",
+                          "threeway_production_validation.csv"]),
     S("3.8", "### 3.8 ", ["behavior_rebuild.json"]),
+    S("3.9", "### 3.9 ", ["soiling_results.json"]),
+    S("3.10", "### 3.10 ", ["carbon_results.json"]),
     S("3.11-lifetime", "**Lifetime payback.**", ["lifetime_payback.json"],
       stop="**`data/extra_results.json` keys**", marker=True),
     S("3.12", "### 3.12 ", ["lifetime_payback.json"]),
+    S("3.12b", "### 3.12b ", ["plan_results.csv"]),
+    S("3.12c", "### 3.12c ", ["extra_results.json", "wall_charger_daily.csv"]),
     S("3.13", "### 3.13 ", ["battery_dispatch_policies.json"]),
     S("3.14", "### 3.14 ", ["extended_results.json"]),
     S("3.15", "### 3.15 ", ["carbon_fullyear_results.json"]),
+    S("3.16", "### 3.16 ", ["battery_plan_matrix.json"]),
     S("3.17", "### 3.17 ", ["carbon_dispatch_tradeoff.json"]),
     S("3.18", "### 3.18 ", ["nem3_grandfathering.json"]),
     S("3.19", "### 3.19 ", ["dsgs_vpp_backtest.json", "dsgs_event_calendar_2025.csv"]),
     S("3.20", "### 3.20 ", ["cca_generation_rates.csv"]),
+    S("3.21", "### 3.21 ", ["cca_bundled_counterfactual.json"]),
+    S("3.22", "### 3.22 ", ["battery_sizing_curve.json"]),
+    S("3.23", "### 3.23 ", ["perfect_foresight_dispatch.json"]),
+    S("3.24", "### 3.24 ", ["tou_structure_stress.json"]),
+    S("3.25", "### 3.25 ", ["uncertainty_results.json"]),
+    S("3.26", "### 3.26 ", ["gross_import_decomposition.json"]),
     S("3.27", "### 3.27 ", ["reprice_by_vintage.json"]),
     S("3.29", "### 3.29 ", ["all_electric_endgame.json", "heat_pump_conversion.json"]),
     S("3.31", "### 3.31 ", ["marginal_capacity_value.json"]),
     S("3.32", "### 3.32 ", ["portable_solar_storage.json"]),
+    S("3.32a", "### 3.32a ", ["portable_equipment.json"]),
     S("3.33", "### 3.33 ", ["service_voltage.json"]),
     S("12-cross-check", "**The independent cross-check.**", ["irreducible_bill.json"],
       stop="**Two parsing gaps found while building this.**", marker=True),
@@ -471,7 +640,7 @@ def coverage(text):
 # ----------------------------------------------------------------------------
 # The allow-list: every figure that is not a leaf of its section's artifacts.
 # ----------------------------------------------------------------------------
-KINDS = ("derived", "other_artifact", "constant", "lineage", "private_only")
+KINDS = ("derived", "floor", "other_artifact", "constant", "lineage", "private_only")
 ALLOW = {}
 
 
@@ -492,6 +661,13 @@ PVO = "data/pvoutput_daily.csv"
 CDT = "data/carbon_dispatch_tradeoff.json"
 NEM3 = "data/nem3_grandfathering.json"
 MCV = "data/marginal_capacity_value.json"
+BPM = "data/battery_plan_matrix.json"
+BD = "data/bill_decomposition.json"
+CCA_CF = "data/cca_bundled_counterfactual.json"
+BSC = "data/battery_sizing_curve.json"
+TSS = "data/tou_structure_stress.json"
+UR = "data/uncertainty_results.json"
+GID = "data/gross_import_decomposition.json"
 
 _HIGH_POWER = (BR, "high_power_intervals", "by_band")
 _OFFPEAK_HIGH_POWER = ("sum",
@@ -654,6 +830,296 @@ allow("3.31", "$0.14", "derived",
       expr=("diff", J(MCV, "clipping", "scaled_ceiling", "bill_delta_usd_yr"),
             J(MCV, "clipping", "fixed_ceiling", "bill_delta_usd_yr")))
 
+# 2.5 gas_monthly_therms; 3.0 and 3.1: constants of the plan model
+allow("2.5", "342.6 therms", "derived",
+      expr=CALL("gas_window_therms", "data/gas_monthly_therms.csv"))
+allow("3.0", "0.5 kWh", "constant", file="analysis/tou_audit.py",
+      text="ROUNDING_PER_BUCKET = 0.5 ")
+for _sid, _file in (("3.0", "analysis/analyze_norelief.py"), ("3.1", "analysis/analyze.py")):
+    allow(_sid, "130%", "constant", file=_file,
+          text="BASELINE_CREDIT = -0.10663  # $/kWh up to 130% baseline")
+    allow(_sid, "9.2 kWh", "constant", file=_file, text='BASELINE = {"S":9.0,"W":9.2}\n')
+for _fig in ("100 kWh", "40 kWh"):
+    allow("3.1", _fig, "constant", file="analysis/test_analyze_plans.py",
+          text="i_kwh, e_kwh, r, n = 100.0, 40.0, 0.86814, 0.02099\n")
+
+# 3.2 plan_results: the utility tool's figures are an external capture, held in
+# research/sdge-plan-comparison-capture.md; each percent is recomputed from the
+# model's plan_results.csv row and the captured figure.
+_CAPTURE = "research/sdge-plan-comparison-capture.md"
+allow("3.2", "−$0.03871", "constant", file="analysis/analyze_norelief.py",
+      text="CEA_RELIEF = -0.03871 ")
+allow("3.2", "+$0.001", "other_artifact", ref=J(RV, "notes", "cip_adder_usd_explanation"))
+_TOOL_GAP = {}
+for _plan, _tool, _model, _pct in (("EV-TOU-5", "4,519.65", "4,575.58", "+1.24%"),
+                                   ("EV-TOU-2", "5,464.92", "5,536.82", "+1.32%"),
+                                   ("TOU-DR1", "6,373.78", "6,465.87", "+1.44%"),
+                                   ("TOU-DR2", "6,621.44", "6,720.42", "+1.49%")):
+    allow("3.2", f"${_tool}", "constant", file=_CAPTURE,
+          text=f"| {_plan} | ${_tool} | ${_model} | {_pct} |")
+    _captured = K(_tool.replace(",", ""))
+    _TOOL_GAP[_plan] = ("pct", ("diff", C("data/plan_results.csv", "total", plan=_plan,
+                                          provider="SDGE"), _captured), _captured)
+    allow("3.2", _pct, "derived", expr=_TOOL_GAP[_plan])
+allow("3.2", "1.2%", "derived", expr=_TOOL_GAP["EV-TOU-5"])
+allow("3.2", "1.5%", "derived", expr=_TOOL_GAP["TOU-DR2"])
+
+# 3.5 deep_results
+_DEEP = "analysis/deep_analyses.py"
+_RATE_FILES = ("analysis/rates.py", "data/portable_solar_storage.json")
+allow("3.5", "$1.16", "constant", file=_DEEP,
+      text="r=rates(U,C)+np.where(d.event & adder_on_events,1.16,0)")
+allow("3.5", "$1,787", "lineage",
+      reason="value of a field that issue #172 deleted from the artifact; the "
+             "passage records why it was deleted")
+allow("3.5", "$0.37527", "derived", expr=CALL("hour_weighted_all_in_rate", *_RATE_FILES))
+allow("3.5", "$3,353", "derived",
+      expr=CALL("phantom_kwh_at_the_all_in_rate", "data/deep_results.json", *_RATE_FILES))
+allow("3.5", "1.2%", "other_artifact",
+      ref=J("data/quiet_night_floor.json", "pricing", "reconciliation", "gap_pct"))
+allow("3.5", "−$102", "private_only",
+      reason="change in wasted_vs_perfect per kW of assumed base with the "
+             "session set held fixed; needs the interval export, which is not tracked")
+for _fig in ("$3,009", "$1,795", "$1,214"):
+    allow("3.5", _fig, "lineage",
+          reason="session costs at the 0.4 kW base the passage says was "
+                 "replaced by the measured base; the artifact holds the new values")
+allow("3.5", "$1,222", "other_artifact", ref=J(BR, "scenarios", "a", "saved"))
+allow("3.5", "$1,742", "other_artifact",
+      ref=J("data/extended_results.json", "electrification_dividend",
+            "home_ev_cost_if_all_sop"))
+allow("3.5", "20 kWh", "constant", file=_DEEP, text="away=nonev_dl[nonev_dl<max(thresh,20)]")
+allow("3.5", "2.5%", "constant", file=_DEEP, fraction=True,
+      text="fade=rng.uniform(0.005,0.025,N)")
+# "U($12,500, $17,000)": the scan reads the first bound with its comma.
+# The two bounds are searched for apart: read as one text, "12500,17000" is one
+# number with a thousands separator.
+allow("3.5", "$12,500,", "constant", file=_DEEP, text="price=rng.uniform(12500,")
+allow("3.5", "$17,000", "constant", file=_DEEP, text=",17000,N)      # installed cost")
+allow("3.5", "$2,378", "other_artifact",
+      ref=J(BDP, "post_behavior", "mid", "battery_marginal"))
+allow("3.5", "$2,464", "other_artifact", ref=J(BDP, "pw3", "value", "save"))
+allow("3.5", "$1,347", "lineage",
+      reason="a hardcoded saving the passage says went stale and was replaced "
+             "by a read of the artifact")
+for _fig, _state in (("5.9 yr", "current_behavior"), ("6.1 yr", "post_behavior")):
+    allow("3.5", _fig, "other_artifact",
+          ref=J(BSC, _state, "shipping_products_on_curve", 0, "payback_years"))
+
+# 3.6 billing_model_nem, 3.7 in-session artifacts, 3.12b rates
+allow("3.6", "+$208", "lineage",
+      reason="size of the NBC correction when it was made; the passage calls "
+             "it a historical correction and the engine has since changed basis")
+for _fig in ("$4,093", "$4,559", "$2,969", "$2,951"):
+    allow("3.7", _fig, "private_only",
+          reason="canonical and legacy costs on the superseded export, which "
+                 "the passage places under private/; not tracked")
+_CONSERVATION = ("data/service_headroom.json", "gross_reconstruction", "conservation")
+_METER_RECORD = (MCV, "production_profile", "reconciliation_enphase_meter_record")
+allow("3.7", "0.160 kWh", "other_artifact",
+      ref=J(*_CONSERVATION, "against", "enphase_meter", "mae_kwh_per_day"))
+allow("3.7", "0.789 kWh", "other_artifact",
+      ref=J(*_CONSERVATION, "against", "pvoutput", "mae_kwh_per_day"))
+allow("3.7", "2.05%", "derived",
+      expr=CALL("threeway_full_year_spread_pct", "data/threeway_production_validation.csv"))
+allow("3.7", "16,839.4 kWh", "other_artifact",
+      ref=J(GID, "production", "trailing_year_total_pvoutput_kwh"))
+allow("3.7", "16,501.9 kWh", "other_artifact", ref=J(*_METER_RECORD, "meter_record_kwh_all_days"))
+allow("3.7", "16,459.2 kWh", "other_artifact", ref=J(*_METER_RECORD, "derived_kwh_non_dst_days"))
+allow("3.12b", "$4,901.38", "other_artifact", ref=J(BR, "baseline", "model_bill"))
+
+# 3.9 soiling_results, 3.10 carbon_results, 3.12c extra_results
+allow("3.9", "$0.3011", "other_artifact", ref=J(LP, "blended_new_tou"))
+allow("3.10", "$1,222.26", "other_artifact", ref=J(BR, "scenarios", "a", "saved"))
+allow("3.12c", "6.6%", "derived",
+      expr=("pct", J(BR, "detection", "ev_kwh_onpeak"), J(BR, "detection", "ev_kwh_total")))
+
+# 3.16 battery_plan_matrix
+_PLAN_ROW = C("data/plan_results.csv", "total", plan="EV-TOU-5", provider="CEA")
+allow("3.16", "$4,901.38", "other_artifact", ref=J(BR, "baseline", "model_bill"))
+allow("3.16", "$4,881.73", "other_artifact", ref=_PLAN_ROW)
+allow("3.16", "$19.65", "derived", expr=("diff", J(BR, "baseline", "model_bill"), _PLAN_ROW))
+allow("3.16", "$31", "derived",
+      expr=("diff", J(BPM, "mid_package_on_plans", "plans", "EV-TOU-5", "package_save"),
+            J(BDP, "post_behavior", "mid", "combined_save")))
+allow("3.16", "$0.50", "constant", file="analysis/report_tokens.py",
+      text="abs(c / 100 - d) > 0.5 + 1e-9:")
+allow("3.16", "$2.01", "constant", file="analysis/test_report_consistency.py",
+      text="past the $2.01 two of the generator's own $1.00 ")
+allow("3.16", "$1.00", "constant", file="analysis/battery_plan_matrix.py",
+      text="assert abs(no_b - ref[plan]) < 1.0, \\\n")
+
+# 3.21 cca_bundled_counterfactual: the single-statement comparison that
+# bill_decomposition.json publishes, and the range of the CCA-cheaper periods.
+_PROVIDER = (BD, "decomposition", "aggregate", "provider_comparison")
+_COMMON = (*_PROVIDER, "energy_only_on_the_common_cells")
+_WHOLE = (*_PROVIDER, "whole_period_arrangement")
+allow("3.21", "$170.59", "other_artifact", ref=J(*_COMMON, "cea_charged_supply_usd"))
+allow("3.21", "$180.46", "other_artifact", ref=J(*_COMMON, "sdge_bundled_same_date_usd"))
+allow("3.21", "−$9.87", "other_artifact", ref=J(*_COMMON, "difference_usd"))
+allow("3.21", "$197.97", "other_artifact", ref=J(*_WHOLE, "cca_side", "total_usd"))
+allow("3.21", "+$17.51", "other_artifact", ref=J(*_WHOLE, "difference_usd"))
+allow("3.21", "−$1.36", "derived",
+      expr=CALL("least_negative_cca_period_delta", CCA_CF))
+allow("3.21", "−$27.87", "derived",
+      expr=CALL("most_negative_cca_period_delta", CCA_CF))
+
+# 3.22 battery_sizing_curve
+_CURVE = (BSC, "current_behavior")
+_ELASTICITY = J(*_CURVE, "sensitivity", "energy_elasticity")
+allow("3.22", "90%", "lineage",
+      reason="year-end state of charge of the single-pass run the passage says "
+             "was replaced; the artifact stores the converged boundary only")
+allow("3.22", "0.01 kWh", "constant", file="analysis/battery_sizing_curve.py",
+      text="STEADY_STATE_TOL_KWH = 0.01\n")
+allow("3.22", "$2,464.25", "other_artifact",
+      ref=J(UR, "calibration", "pre_nominal_single_pass"))
+allow("3.22", "$512.80", "derived", expr=CALL("four_config_cost_slope", BSC))
+allow("3.22", "$43.70", "derived",
+      expr=("ratio", J(BSC, "cost_model", "slope_usd_per_kwh"),
+            J(*_CURVE, "knee", "threshold_years")))
+for _fig, _upper, _lower in (("3.5 kWh", 2, 1), ("1.5 kWh", 3, 2)):
+    allow("3.22", _fig, "derived",
+          expr=("diff", J(BSC, "energy_grid_kwh", _upper), J(BSC, "energy_grid_kwh", _lower)))
+allow("3.22", "0.1%", "derived",
+      expr=("pct", ("diff", J(*_CURVE, "sensitivity",
+                               "energy_elasticity_charge_held_fixed_diagnostic"),
+                    _ELASTICITY), _ELASTICITY))
+allow("3.22", "$2,933", "other_artifact", ref=J(BDP, "pw3x", "value", "save"))
+allow("3.22", "$1.91", "derived",
+      expr=("diff", J(BDP, "pw3x", "value", "save"),
+            J(*_CURVE, "energy_sweep_at_11.5kw", 6, "save_usd")))
+allow("3.22", "$1,000", "floor",
+      expr=CALL("smallest_cross_checked_battery_saving", BDP))
+
+# 3.23 perfect_foresight_dispatch
+_PFD_PUBLISHED = J(PFD, "published_comparison", "published_save_usd")
+allow("3.23", "90%", "derived", expr=("product", J(PFD, "eta"), J(PFD, "eta"), K("100")))
+for _fig in ("64.4%", "$3,829.61", "$2,329", "$1,283", "7,922 kWh"):
+    allow("3.23", _fig, "lineage",
+          reason="result of the signed-net formulation the passage says was "
+                 "replaced, against the greedy saving of that time")
+for _fig in ("$2,546.24", "$217.24", "9.3%"):
+    allow("3.23", _fig, "lineage",
+          reason="first gross-flow result, before issue #40 split the charge "
+                 "and discharge power; the passage points to the current figures")
+for _fig in ("$2,545.39", "$217.39"):
+    allow("3.23", _fig, "lineage",
+          reason="result after issue #40 and before issue #240 changed the "
+                 "published policy; the passage points to the current figures")
+for _fig in ("$1,711.13", "$1,711.28", "$0.15", "$617.87", "$617.72"):
+    allow("3.23", _fig, "lineage",
+          reason="day-ahead result before and after the combined power cap was "
+                 "added, at the symmetric power of that time")
+allow("3.23", "0.23%", "lineage",
+      reason="size of the day-ahead change when issue #40 set the 5 kW charge "
+             "rate; the artifact stores the result at that rate only")
+allow("3.23", "$2,328", "lineage",
+      reason="a published saving of an earlier era the sentence says the "
+             "current published_save_usd does not equal")
+allow("3.23", "$2,327", "other_artifact", ref=J(BDP, "pw3", "greedy", "save"))
+allow("3.23", "$0.000001", "constant", file="analysis/perfect_foresight_dispatch.py",
+      text="more than the unrounded $0.000001 numerical tolerance")
+allow("3.23", "$5.9", "derived",
+      # "$5.9 × 10^-12": the printed mantissa.
+      expr=("product", J(PFD, "verification", "agreement_usd"), K("1e12")))
+allow("3.23", "$289.60", "other_artifact",
+      ref=J(TSS, "current_balance_diagnostics", "annual_fixed_charge_usd"))
+allow("3.23", "$0.79343", "constant", file="analysis/rates.py", text="BSC = 0.79343")
+allow("3.23", "6.3%", "private_only",
+      reason="share of 15-minute intervals with both import and export; needs "
+             "the interval export, which is not tracked")
+allow("3.23", "2.875 kWh", "derived", expr=("ratio", J(PFD, "power_kw"), K("4")))
+allow("3.23", "96.9%", "derived",
+      expr=("pct", _PFD_PUBLISHED, J(PFD, "perfect_foresight_save_usd")))
+allow("3.23", "4,710 kWh", "other_artifact", ref=J(BDP, "pw3", "value", "kwh_served"))
+allow("3.23", "+100 kWh", "constant", file="analysis/test_perfect_foresight_dispatch.py",
+      text='soc_boundary=("fixed", 2.5), bucket_offsets=[100.0])')
+allow("3.23", "$50", "constant", file="analysis/test_perfect_foresight_dispatch.py",
+      text="100*0.5=50 (the whole slice now prices at the energy rate)")
+
+# 3.24 tou_structure_stress
+_SINGLE_PASS_MID = J(UR, "calibration", "mid_nominal_single_pass")
+allow("3.24", "15 year", "lineage",
+      reason="the horizon issue #14 names as its premise; no run in this "
+             "section uses a 15-year horizon")
+allow("3.24", "$2,377.50", "other_artifact", ref=_SINGLE_PASS_MID)
+allow("3.24", "$0.80", "derived",
+      expr=("diff", J(TSS, "current_figures_usd", "battery_marginal_save"),
+            _SINGLE_PASS_MID))
+for _fig in ("6.054 kWh", "6.056 kWh"):
+    allow("3.24", _fig, "lineage",
+          reason="boundary drift of the single-pass run, measured before the "
+                 "steady-state iteration the passage describes replaced it")
+allow("3.24", "0.01 kWh", "constant", file="analysis/tou_structure_stress.py",
+      text="STEADY_STATE_TOL_KWH = 0.01\n")
+for _fig in ("731.8 kWh", "6,508 kWh", "459 kWh"):
+    allow("3.24", _fig, "private_only",
+          reason="import or export summed over one clock window of the "
+                 "measured year; needs the interval export, which is not tracked")
+
+# 3.25 uncertainty_results
+_LOSS_B = J(UR, "calibration", "lossB")
+_SURPLUS_POINT = (UR, "calibration", "mid_pre_slope_unaveraging_fix", "soil_surplus_point_mid")
+_SURPLUS_GAP = ("diff", J(*_SURPLUS_POINT, "old_averaged_slope_prediction"),
+                J(*_SURPLUS_POINT, "real"))
+_RECONSTRUCTED = J(UR, "calibration", "production_reconstruction", "gross_production_kwh")
+_METER_DERIVED = J(MCV, "production_profile", "reconciliation_enphase_meter_record",
+                   "derived_kwh_non_dst_days")
+allow("3.25", "13,100 kWh", "other_artifact", ref=J(BR, "detection", "ev_kwh_expected"))
+for _fig, _slope in (("0.55%", "soil_slope_loss_pre"), ("1.04%", "soil_slope_surplus_mid"),
+                     ("0.73%", "soil_slope_loss_mid")):
+    allow("3.25", _fig, "derived",
+          expr=("product", J(UR, "calibration", _slope), _LOSS_B, K("100")))
+allow("3.25", "29,866 kWh", "private_only",
+      reason="annual sum of the raw SAM 8760 hourly column; the SAM export is "
+             "not tracked")
+allow("3.25", "16,459.2 kWh", "other_artifact", ref=_METER_DERIVED)
+allow("3.25", "0.4%", "derived",
+      expr=("pct", ("diff", _RECONSTRUCTED, _METER_DERIVED), _METER_DERIVED))
+allow("3.25", "70.5 kWh", "other_artifact",
+      ref=J(BDP, "post_behavior_channels", "kwh_met_by_recorded_export"))
+for _fig in ("5.8 yr", "5.1 yr", "$7,474", "$7,510", "$4,318", "$4,359"):
+    allow("3.25", _fig, "lineage",
+          reason="Monte Carlo output at the resolution of issue #60; the passage "
+                 "calls these historical effect sizes")
+for _fig in ("0.0761 yr", "$7,496", "$4,357", "0.0789 yr"):
+    allow("3.25", _fig, "lineage",
+          reason="tornado swing and NPV at the resolution of issues #89 and "
+                 "#107; the passage calls them recorded historical figures")
+allow("3.25", "+0.28%", "constant", file="analysis/uncertainty_propagation.py",
+      text="2M-draw simulation, a +0.28% mean bias across the Monte Carlo's own")
+allow("3.25", "$2.18", "derived", expr=_SURPLUS_GAP)
+allow("3.25", "0.09%", "derived", expr=("pct", _SURPLUS_GAP, J(*_SURPLUS_POINT, "real")))
+for _fig, _end in (("$12.5", "low"), ("$17", "high")):
+    # "$12.5-17k": the bounds are printed in thousands of dollars.
+    allow("3.25", _fig, "derived",
+          expr=("ratio", J(UR, "inputs", "install_cost", _end), K("1000")))
+allow("3.25", "7.45%", "other_artifact",
+      ref=J("data/tou_spread.json", "delivery_cell_escalation", "winter_off_peak",
+            "escalation_pct_yr"))
+
+# 3.26 gross_import_decomposition
+_TRUTH = (GID, "bill_ground_truth")
+_PERIOD_PRODUCTION = J(GID, "production", "period_2026_measured_pvoutput_kwh")
+allow("3.26", "2.05%", "derived",
+      expr=CALL("threeway_full_year_spread_pct", "data/threeway_production_validation.csv"))
+allow("3.26", "145 kWh", "derived",
+      expr=("diff", J(*_TRUTH, "observed_delta_net_kwh"),
+            J(*_TRUTH, "observed_delta_gross_kwh")))
+for _fig in ("0.86%", "23.8%"):
+    allow("3.26", _fig, "lineage",
+          reason="decomposition error of the design the passage says was "
+                 "replaced; the artifact stores the redesigned result")
+allow("3.26", "2.4%", "derived",
+      expr=("product", ("diff", J(GID, "decomposition", "production_scale_2024_over_2026"),
+                        K("1")), K("100")))
+# "the naive 1.3-1.8%/yr degradation rate applied to this window": the rate, two
+# years apart, on the 2026 period's measured production.
+for _fig, _rate in (("45 kWh", "cagr_pct_per_yr"), ("60 kWh", "ols_pct_per_yr")):
+    allow("3.26", _fig, "derived",
+          expr=("product", J(GID, "degradation", _rate), K("0.02"), _PERIOD_PRODUCTION))
+
 
 # ----------------------------------------------------------------------------
 # Pins. Each binds the figure captured by one sentence fragment to one artifact
@@ -776,6 +1242,14 @@ def _fragment(pattern):
 # ----------------------------------------------------------------------------
 # The check. Returns [(problem id, message)] and the tally.
 # ----------------------------------------------------------------------------
+def _literals(expr):
+    if expr[0] == "k":
+        return [expr]
+    if expr[0] in LEAVES or expr[0] == "call":
+        return []
+    return [k for part in expr[1:] for k in _literals(part)]
+
+
 def _figure_parts(figure_text):
     found = figures(figure_text)
     assert len(found) == 1, f"{figure_text!r} is not one figure"
@@ -791,6 +1265,10 @@ def _check_entry(tree, section, figure, entry):
         got = tree.evaluate(entry["expr"])
         if not rounds_to(got, value, decimals, sign=sign):
             return f"recomputes to {got:.6f}, which does not round to {figure}"
+    elif kind == "floor":
+        got = tree.evaluate(entry["expr"])
+        if got < value:
+            return f"recomputes to {got:.6f}, which is below the stated floor {figure}"
     elif kind == "other_artifact":
         ref = entry["ref"]
         leaf = tree.leaf(ref)
@@ -803,7 +1281,9 @@ def _check_entry(tree, section, figure, entry):
             return f"{entry['file']} no longer contains {entry['text']!r}"
         literals = set()
         _numbers(entry["text"], literals)
-        if not any(rounds_to(n, value, decimals, sign=sign) for n in literals):
+        # `fraction=True`: the file holds a percent figure as a fraction (0.025).
+        scale = 100 if entry.get("fraction") else 1
+        if not any(rounds_to(n * scale, value, decimals, sign=sign) for n in literals):
             return f"the searched text {entry['text']!r} does not state {figure}"
     return None
 
@@ -873,7 +1353,8 @@ def check(tree=None, sections=None):
                 continue
             try:
                 if p["text"] is not None:
-                    expected = tree.leaf(p["text"])
+                    expected = (CALLS[p["text"][1]](tree) if p["text"][0] == "call"
+                                else tree.leaf(p["text"]))
                     ok = hits[0] == expected
                 else:
                     parts = _figure_parts(hits[0])
@@ -913,6 +1394,12 @@ def case_every_mapped_section_exists_and_coverage_is_stated():
             assert (ROOT / rel).is_file(), f"section {sec['id']}: {rel} is missing"
     ids = [s["id"] for s in SECTIONS]
     assert len(ids) == len(set(ids)), "duplicate section id"
+    for sid in _NO_FIGURES:
+        sec = next(s for s in SECTIONS if s["id"] == sid)
+        found = figures(section_body(text, sec)[1])
+        assert not found and not sec["artifacts"], (
+            f"section {sid} is listed as stating no figure and states "
+            f"{[f.text for f in found]}; give it its artifact in SECTIONS")
     whole, part, rest = coverage(text)
     return (f"{len(SECTIONS)} mapped ranges found once each: {whole} '### ' sections "
             f"mapped whole, {part} mapped in part, {len(rest)} '### ' sections not "
@@ -937,7 +1424,7 @@ def case_every_allow_entry_and_pin_is_well_formed():
         _figure_parts(figure)
         kind = entry["kind"]
         assert kind in KINDS, f"{where}: unknown kind {kind!r}"
-        if kind == "derived":
+        if kind in ("derived", "floor"):
             expr = entry["expr"]
             assert expr[0] in OPS + ("call",), f"{where}: {expr[0]!r} is not an operator"
             if expr[0] == "call":
@@ -945,11 +1432,16 @@ def case_every_allow_entry_and_pin_is_well_formed():
                 for rel in expr[2]:
                     assert (ROOT / rel).is_file(), f"{where}: {rel} is missing"
             else:
-                assert len(leaves(expr)) >= 2, f"{where}: a derived figure needs two or more leaves"
+                n_leaves = len(leaves(expr))
+                assert n_leaves >= 2 or (n_leaves == 1 and _literals(expr)), (
+                    f"{where}: a derived figure needs two or more leaves, or one "
+                    f"leaf and a literal")
         elif kind == "other_artifact":
             assert entry["ref"][0] in LEAVES, f"{where}: ref is not a leaf"
         elif kind == "constant":
             assert entry["file"] and len(entry["text"]) >= 8, f"{where}: needs a file and a specific text"
+            assert not entry.get("fraction") or _figure_parts(figure).kind == "pct", (
+                f"{where}: only a percent figure can be held as a fraction")
         else:
             assert len(entry.get("reason", "")) >= 20, f"{where}: needs a reason"
     for p in PINS:
@@ -1005,6 +1497,7 @@ def case_both_bounds_of_a_range_and_the_sign_are_extracted():
                                                 ("$-53.96", "-")],
         "starts at -0.75 kWh and −2.58 kWh": [("-0.75 kWh", "-"), ("−2.58 kWh", "-")],
         "on 2026-07-23 years and issue #119-127 kWh": [],
+        "sits inside the ~45-60\nkWh expected": [("45 kWh", None), ("60 kWh", None)],
     }
     for text, want in expected.items():
         got = [(f.text, f.sign) for f in figures(text)]
@@ -1088,6 +1581,17 @@ pin("irreducible-named-residual", "12-cross-check", r"\((−\$[\d.]+) on the 9/2
     expr=J(_IB, "worst_residual_period", "cross_check_diff_usd"))
 pin("irreducible-tolerance", "12-cross-check", r"agree to within \*\*(\$[\d.]+)\*\*",
     expr=J(_IB, "reconciliation_tolerance_usd"))
+# The count of periods, the named period's service dates and the count of later
+# ties are read from the sentence and compared with the period rows.
+pin("irreducible-period-count", "12-cross-check",
+    r"on every one of the (\d+) periods; the worst observed",
+    text=CALL("cross_check_period_count", _IB))
+pin("irreducible-named-period", "12-cross-check",
+    r"−\$[\d.]+ on the (\d+/\d+/\d+ – \d+/\d+/\d+) period, which the artifact names",
+    text=CALL("cross_check_named_period", _IB))
+pin("irreducible-later-ties", "12-cross-check",
+    r"the same absolute size occurs (once|twice|\w+ times) more, later\)",
+    text=CALL("cross_check_later_ties", _IB))
 
 
 def case_every_pin_reports_a_changed_figure():
@@ -1097,14 +1601,126 @@ def case_every_pin_reports_a_changed_figure():
         first, body = section_body(text, sec)
         m = _fragment(p["fragment"]).search(body)
         figure = m.group(1)
-        digit = max(i for i, ch in enumerate(figure) if ch.isdigit())
-        changed = figure[:digit] + str((int(figure[digit]) + 1) % 10) + figure[digit + 1:]
+        if any(ch.isdigit() for ch in figure):
+            digit = max(i for i, ch in enumerate(figure) if ch.isdigit())
+            changed = figure[:digit] + str((int(figure[digit]) + 1) % 10) + figure[digit + 1:]
+        else:
+            # A count stated in words: the next count the fragment also accepts.
+            changed = {"once": "twice", "twice": "once"}[figure]
         new_body = body[:m.start(1)] + changed + body[m.end(1):]
         assert text.count(body) == 1
         problems, _ = check(Tree(doc=text.replace(body, new_body)), {sec["id"]})
         assert f"pin:{p['id']}" in _ids(problems), (
             f"pin {p['id']}: {figure} -> {changed} was not reported")
     return f"all {len(PINS)} pins report their figure when its last digit changes"
+
+
+def case_the_cross_check_counts_and_dates_follow_the_period_rows():
+    """Each of the three facts the cross-check sentence states beside its residual
+    fails its pin when the period rows change and the prose does not."""
+    import json as _json
+    base = _json.loads(Tree().text(_IB))
+    rows = sorted(base["periods"], key=lambda r: r["statement_date"])
+    worst = max(abs(r["netted_energy_cross_check_diff_usd"]) for r in rows)
+    tied = [r for r in rows if abs(r["netted_energy_cross_check_diff_usd"]) == worst]
+    assert len(tied) >= 2 and worst > 0, "the committed rows no longer hold a tie to change"
+
+    def run(change):
+        doc = _json.loads(Tree().text(_IB))
+        change(doc)
+        return _ids(check(Tree(files={_IB: _json.dumps(doc)}), {"12-cross-check"})[0])
+
+    def drop_an_untied_row(doc):
+        untied = [r for r in doc["periods"]
+                  if abs(r["netted_energy_cross_check_diff_usd"]) != worst]
+        doc["periods"].remove(max(untied, key=lambda r: r["statement_date"]))
+        doc["period_count"] -= 1
+
+    def clear_a_later_tie(doc):
+        for r in doc["periods"]:
+            if r["statement_date"] == tied[-1]["statement_date"]:
+                r["netted_energy_cross_check_diff_usd"] = 0.0
+
+    def move_the_named_period(doc):
+        # The earliest tied row loses its residual, so the next tied row is the
+        # earliest, and the artifact's own summary follows it.
+        for r in doc["periods"]:
+            if r["statement_date"] == tied[0]["statement_date"]:
+                r["netted_energy_cross_check_diff_usd"] = 0.0
+        doc["worst_residual_period"] = {
+            "cross_check_diff_usd": tied[1]["netted_energy_cross_check_diff_usd"],
+            "period": tied[1]["period"], "statement_date": tied[1]["statement_date"]}
+
+    def summary_names_a_later_tie(doc):
+        doc["worst_residual_period"]["period"] = tied[1]["period"]
+        doc["worst_residual_period"]["statement_date"] = tied[1]["statement_date"]
+
+    got = run(drop_an_untied_row)
+    assert "pin:irreducible-period-count" in got, got
+    assert "pin:irreducible-later-ties" not in got, got
+    got = run(clear_a_later_tie)
+    assert "pin:irreducible-later-ties" in got, got
+    assert "pin:irreducible-period-count" not in got, got
+    got = run(move_the_named_period)
+    assert {"pin:irreducible-named-period", "pin:irreducible-later-ties"} <= got, got
+    got = run(summary_names_a_later_tie)
+    assert {"pin:irreducible-named-period", "pin:irreducible-worst-residual"} <= got, got
+    # The prose side: each stated fact changed alone.
+    for old, new, pid in (
+            ("on every one of the 31 periods", "on every one of the 30 periods",
+             "irreducible-period-count"),
+            ("on the 9/26/24 – 10/25/24 period", "on the 8/27/24 – 9/25/24 period",
+             "irreducible-named-period"),
+            ("occurs twice more, later", "occurs once more, later",
+             "irreducible-later-ties")):
+        got = _ids(check(_mutated(old, new), {"12-cross-check"})[0])
+        assert f"pin:{pid}" in got, (old, got)
+    return ("the cross-check sentence's period count, named service dates and count of "
+            "later ties are read from the prose: a dropped row, a cleared tie, a moved "
+            "worst period, a summary that names a later tie, and each of the three "
+            "prose values changed alone all fail")
+
+
+def case_a_floor_and_a_literal_operand_are_checked():
+    """A stated floor fails when the recomputed value falls below it or the prose
+    raises it past the value; a literal operand is recomputed with its leaf."""
+    import json as _json
+    assert ALLOW[("3.22", "$1,000")]["kind"] == "floor"
+    doc = _json.loads(Tree().text(BDP))
+    doc["post_behavior"]["mid"]["battery_marginal"] = 999
+    problems, _ = check(Tree(files={BDP: _json.dumps(doc)}), {"3.22"})
+    assert "floor:3.22:$1,000" in _ids(problems), _report(problems)
+    smallest = _smallest_cross_checked_battery_saving(Tree())
+    raised = f"${int(smallest) + 1:,}"
+    problems, _ = check(_mutated("$1.91 against $1,000+ savings",
+                                 f"$1.91 against {raised}+ savings"), {"3.22"})
+    assert {f"unmatched:3.22:{raised}", "stale-allow:3.22:$1,000"} <= _ids(problems), (
+        _report(problems))
+    got = _check_entry(Tree(), "3.22", raised, ALLOW[("3.22", "$1,000")])
+    assert got and "below the stated floor" in got, got
+    # A literal operand: the leaf beside it still decides the figure.
+    entry = ALLOW[("3.23", "2.875 kWh")]
+    assert _literals(entry["expr"]) == [K("4")] and len(leaves(entry["expr"])) == 1
+    ref = leaves(entry["expr"])[0]
+    problems, _ = check(Tree(values={ref: Decimal("10")}), {"3.23"})
+    assert "derived:3.23:2.875 kWh" in _ids(problems), _report(problems)
+    # A percent held as a fraction: only the fraction x 100 states the figure.
+    entry = ALLOW[("3.5", "2.5%")]
+    assert entry["fraction"] and _check_entry(Tree(), "3.5", "2.5%", entry) is None
+    assert _check_entry(Tree(), "3.5", "0.025%", entry), "the unscaled literal matched"
+    assert _check_entry(Tree(), "3.5", "2.6%", entry), "a different percent matched"
+    source = Tree().text(entry["file"])
+    assert source.count("uniform(0.005,0.025,N)") == 1
+    moved = Tree(files={entry["file"]: source.replace("uniform(0.005,0.025,N)",
+                                                      "uniform(0.005,0.035,N)")})
+    problems, _ = check(moved, {"3.5"})
+    assert "constant:3.5:2.5%" in _ids(problems), _report(problems)
+    lone = ("product", K("2"), K("3"))
+    assert not leaves(lone), "an expression of literals alone has no leaf"
+    return (f"the $1,000 floor fails when the smallest compared saving is $999 and "
+            f"when the prose raises it to {raised}; a figure derived from one leaf "
+            f"and a literal fails when the leaf changes; a percent held as a "
+            f"fraction fails when the source's fraction changes")
 
 
 def case_a_removed_figure_reports_its_stale_allow_entry():
@@ -1196,6 +1812,8 @@ CASES = [
     case_a_stale_range_bound_and_a_stale_cents_figure_are_reported,
     case_a_flipped_sign_is_reported,
     case_every_pin_reports_a_changed_figure,
+    case_the_cross_check_counts_and_dates_follow_the_period_rows,
+    case_a_floor_and_a_literal_operand_are_checked,
     case_a_removed_figure_reports_its_stale_allow_entry,
     case_a_changed_input_fails_its_derived_or_carried_figure,
     case_a_constant_its_file_no_longer_states_is_reported,

@@ -26,8 +26,7 @@ diagnostic bill_decomposition.py's module docstring documents at length: on a CC
 is SDG&E's bundled-generation (EECC) comparison, printed for reference, not a tariff charged,
 and it is the only place a same-date bundled rate exists for a CCA-billed date).
 
-CONFIDENCE LABEL, AND WHY IT CHANGED (issue #11). An earlier version of
-this script labeled Direction A MEASURED. That overstated it: both multiplicands here are
+CONFIDENCE LABEL: MODELED, NOT MEASURED. Both multiplicands here are
 real, bill-printed figures -- the household's own MEASURED kWh, and SDG&E's own real,
 same-date PRINTED bundled-generation comparison rate -- but the dollar TOTAL this function
 produces by multiplying them was never actually billed to anyone. It is this script's own
@@ -35,22 +34,20 @@ reconstruction of a bundled arrangement the household never had on this date, fo
 was actually billed by CEA. CLAUDE.md section 9's confidence tiers distinguish an observed
 fact (a meter reading, an actual bill line -- the MEASURED tier) from a validated computation
 on real, current-for-that-date inputs (the MODELED tier); this is the latter, not the former,
-however real its inputs are. The label is now MODELED, carrying the qualifier "same-date bill
+however real its inputs are. The label is MODELED, carrying the qualifier "same-date bill
 rates" everywhere it is reported (this module's own confidence_detail field, index.html's
 pills, TECHNICAL.md), because it is a materially stronger MODELED figure than one built from a
 rate table with no date-specific verification (contrast index.html's whole-year,
 one-current-rate reading, labeled plain "modeled -- current rates, whole year"): every input
 here is the real bill-printed number for the actual date being priced, nothing is scaled or
-extrapolated across dates. This was purely a labeling correction, not a computation change --
-the dollar figures at the time were untouched by it (a separate, later fix DID change the
-computation; see MIXED-SIGN CELLS below).
+extrapolated across dates.
 
 A priced cell is repriced at SEGMENT level (data/bill_tou_detail.csv's own segment/segment_days
 columns), never at one representative date's rate applied to the whole period: a period whose
 printed bundled comparison table itself changed mid-cycle (a rate revision landed inside a
 billing cycle -- e.g. 1/28/25-2/26/25, four days at the old winter rate and 26 at the new one)
 prints two segments at two different $/kWh, and both are priced at their own rate rather than
-collapsed to one (issue #11: a single-representative-date approach
+collapsed to one (a single-representative-date approach
 overstates the bundled comparison by $1.63 across four affected periods).
 
 THIS FIGURE'S SCOPE IS NARROWER THAN "was switching to the CCA a win" -- it is the answer for
@@ -71,15 +68,14 @@ A (period, season, TOU) cell's kWh in cca_generation_rates.csv is a PERIOD-TOTAL
 figure, but the underlying printed generation-comparison segments in bill_tou_detail.csv can
 carry BOTH signs within that same period -- part of the period net-exported (SDG&E prints its
 $0.00000/deferred-to-the-true-up sentinel), part net-imported (SDG&E prints a real per-kWh
-comparison rate) -- even though the two sub-stretches net down to one signed total. An earlier
-version of this script's segment-level pricing (added to fix the mid-cycle-rate-change defect
-described above) summed a cell's segments' kWh and dollars together to price it whenever the
-PERIOD-TOTAL happened to be positive, without checking whether the segments themselves agreed
-in sign. Where they did not, the resulting per-cell "effective rate" (bundled_comparison_usd /
-bundled_comparison_kwh) blended a real, same-date printed rate together with a $0 sentinel for
+comparison rate) -- even though the two sub-stretches net down to one signed total. A cell's
+segments are therefore checked for agreement in sign before they are priced; a positive
+PERIOD-TOTAL does not establish it. Summing mixed-sign segments' kWh and dollars would give a
+per-cell "effective rate" (bundled_comparison_usd /
+bundled_comparison_kwh) that blends a real, same-date printed rate with a $0 sentinel for
 energy no bundled comparison exists for at all -- a rate no tariff SDG&E ever printed. Checked
-directly against every generation-section row in data/bill_tou_detail.csv (not assumed, not
-special-cased to the one cell a review first flagged): exactly 4 (period, season, TOU) cells in
+directly against every generation-section row in data/bill_tou_detail.csv (not assumed, and
+not limited to one known cell): exactly 4 (period, season, TOU) cells in
 the whole CCA corpus carry mixed-sign segments. Two have positive whole-period
 kWh and two have negative whole-period kWh. All 4 are detected before ANY disposition decision, by
 checking the raw segments for mixed sign (see `_mixed_sign()`) regardless of which way the
@@ -201,7 +197,7 @@ the signs it computed, and refuses the cases it has no sentences for:
   * a ratio between the vintage effect and the provider effect ("more than double", "larger
     than") is published only when both are positive. With a zero or negative provider effect
     the text states both signed amounts and that they have opposite signs (or that one is
-    zero), and it no longer calls vintage the most plausible dominant driver: it says the
+    zero), and it does not call vintage the most plausible dominant driver: it says the
     vintage effect is positive and acts in the gap's direction, and that its share of the
     gap is not established;
   * it fails closed when the vintage effect is not positive, when Direction B is not above

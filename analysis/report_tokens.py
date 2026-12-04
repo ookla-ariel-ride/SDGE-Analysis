@@ -2487,6 +2487,28 @@ def _spread_observation_count(ctx):
 _tok("SPREAD_OBSERVATION_COUNT", kind="derived", get=_spread_observation_count,
      sources=["data/tou_spread.json:inputs", "data/bill_tou_detail.csv"])
 
+
+def _spread_winter_evidence(ctx):
+    """What the section 13 spread heading's "estimated" pill counts: the
+    distinct winter spread levels the growth fit rests on. A season with too
+    few paired observations for a fit carries no level count (tou_spread's
+    degenerate exit writes only `n`), and the pill then counts those."""
+    winter = _json("tou_spread.json")["delivery_spread"].get("winter")
+    if not isinstance(winter, dict):
+        raise SystemExit("report_tokens: SPREAD_WINTER_EVIDENCE has no winter season in "
+                         "data/tou_spread.json:delivery_spread to count")
+    key, unit = (("n_independent", "distinct winter spread level")
+                 if winter.get("n_independent") is not None
+                 else ("n", "paired winter observation"))
+    count, = _quantities("SPREAD_WINTER_EVIDENCE",
+                         "how much rate history the winter spread rests on",
+                         **{key: winter.get(key)})
+    return f"{count:,.0f} {unit}{'' if count == 1 else 's'}"
+
+
+_tok("SPREAD_WINTER_EVIDENCE", kind="derived", get=_spread_winter_evidence,
+     sources=["data/tou_spread.json:delivery_spread.winter"])
+
 _tok("CARBON_SAMPLE_DESCRIPTION", kind="derived",
      get=lambda ctx: (lambda cov, covered: f"{covered} of the analysis year's "
                        f"{covered + len(cov['missing_dates'])} days")(
@@ -4738,16 +4760,24 @@ def _gross_recovery():
         refuse("states smallest_margin_is_thin against its own margins and thin_margin_usd")
     if not isinstance(thin_days, int) or isinstance(thin_days, bool) or thin_days < 1:
         refuse(f"states thin_margin_days {thin_days!r}")
+    # The spread of the crossing days is the artifact's own figure, and an
+    # established date needs the days to lie within one day of each other
+    # (gross_recovery.rule). Both are rebuilt here from the stored cases.
+    spread = (dates[-1] - dates[0]).days if dates else None
+    if r.get("crossing_date_spread_days") != spread:
+        refuse(f"states crossing_date_spread_days {r.get('crossing_date_spread_days')!r}; "
+               f"the stored cases' crossing days span {spread!r}")
     if r["recovery_date_established"] and (not every or len(dates) != len(flat)
-                                           or r["smallest_margin_is_thin"]):
+                                           or r["smallest_margin_is_thin"] or spread > 1):
         refuse("states an established recovery date while a stored case does not reach "
-               "the gross cost, has no dated crossing, or has a thin margin")
+               "the gross cost, has no dated crossing, has a thin margin, or crosses more "
+               "than one day from another stored case")
     if configured["main"]["gross"] != lp["crossover"].get("gross"):
         refuse("has a configured main case that differs from crossover.gross")
     if lp["data_through"] != r["data_through"]:
         refuse("ends on a different day from the production table")
     return dict(r, cases=cases, configured=configured, reaching=reaching,
-                years=years,
+                years=years, spread_days=spread,
                 earliest=earliest, latest=latest, through=through,
                 margin_min=stated[0], margin_max=stated[1], thin_usd=stated[3])
 
@@ -4832,8 +4862,12 @@ def _established_season(token):
 
 def _payback_status_short(ctx):
     state = _gross_state()
+    # "Not settled" wherever the stored cases disagree: the configured case
+    # falling short does not make the result "not reached" while another
+    # stored case reaches the cost.
     if state == "not_reached":
-        return "Recovery not reached"
+        return "Gross cost not settled" if _gross_recovery()["reaching"] else \
+            "Recovery not reached"
     if state == "split":
         return "Gross cost not settled"
     if state == "open":
@@ -4873,8 +4907,13 @@ def _s11_verdict_short(ctx):
     state, r = _gross_state(), _gross_recovery()
     if state == "not_reached":
         _, _, through = _crossover_shortfall("gross")
-        return ("the model does not reach recovery of the gross solar installation "
+        text = ("the model does not reach recovery of the gross solar installation "
                 f"cost by {through}")
+        if r["reaching"]:
+            # One case falling short is not the result while others reach it.
+            text += (f" in the configured case; {r['reaching']} of {r['cases_compared']} "
+                     "stored cases reach it")
+        return text
     if state == "split":
         return ("the model reaches the gross solar installation cost in "
                 f"{r['reaching']} of {r['cases_compared']} stored cases")
@@ -4988,9 +5027,15 @@ def _payback_unsettled_inputs(ctx):
         main_span = (f"In the main scenario, every change date from {_long_date(main_first)} "
                      f"to {_long_date(main_last)} gives each metered interval the same TOU "
                      "period, so the committed evidence cannot separate those dates")
-    lead = ("The stored cases vary two inputs and agree on the recovery date."
-            if r["recovery_date_established"]
-            else "Two inputs that the evidence does not settle set those results.")
+    # An established date allows the stored crossing days to differ by one
+    # day, so exact agreement is stated only where they are the same day.
+    if not r["recovery_date_established"]:
+        lead = "Two inputs that the evidence does not settle set those results."
+    elif r["spread_days"] == 0:
+        lead = "The stored cases vary two inputs and agree on the recovery date."
+    else:
+        lead = ("The stored cases vary two inputs and agree on the recovery date to within "
+                f"{_days_words(r['spread_days'])}.")
     return (f"{lead} The first is the tariff change date. {main_span}. There, "
             f"{_scenario_result(r, 'main')}. The second is the assumed March and April "
             f"weekday midday window. Without it, the bill audit leaves the change date open "
@@ -5022,6 +5067,45 @@ _tok("MONTHLY_COST_EXCLUDED_FIXED", kind="data_json", file="irreducible_bill.jso
      path=("baseline_floor", "strictly_irreducible_usd"), fmt="usd2")
 _tok("MONTHLY_COST_EXCLUDED_NBC", kind="data_json", file="irreducible_bill.json",
      path=("baseline_floor", "non_bypassable_usd"), fmt="usd2")
+
+# The fixed charge and the non-bypassable charges of the section 7 supporting
+# analysis (issue #324): the audited statement year, split into the Monthly
+# Service Fee and the Base Services Charge that replaced it, and each package
+# at current rates. A share stored as a fraction is printed as a percent.
+for _name, _key, _fmt in (
+        ("FLOOR_AUDIT_FIXED_USD", "strictly_irreducible_usd", "usd2"),
+        ("FLOOR_AUDIT_FIXED_PCT", "strictly_irreducible_pct_of_total", "num2"),
+        ("FLOOR_AUDIT_MONTHLY_FEE_USD", "strictly_irreducible_monthly_service_fee_usd", "usd2"),
+        ("FLOOR_AUDIT_BASE_SERVICES_USD", "strictly_irreducible_base_services_charge_usd",
+         "usd2"),
+        ("FLOOR_AUDIT_NBC_USD", "non_bypassable_usd_historical", "usd2"),
+        ("FLOOR_AUDIT_NBC_PCT", "non_bypassable_pct_of_total_historical", "num2")):
+    _tok(_name, kind="data_json", file="irreducible_bill.json",
+         path=("twelve_month_floor", _key), fmt=_fmt)
+
+
+def _package_floor_pct(package, key):
+    """One package's share of its modeled balance, stored as a fraction."""
+    value, = _figures(f"package_floor_fractions.{package}.{key}",
+                      "a charge as a share of a package's modeled balance",
+                      **{key: _json("irreducible_bill.json")["package_floor_fractions"][
+                          package][key]})
+    return value * 100
+
+
+for _package in ("LOW", "MID", "HIGH"):
+    _tok(f"FLOOR_FIXED_PCT_{_package}", kind="derived", fmt="pct1",
+         get=lambda ctx, p=_package: _package_floor_pct(
+             p, "strictly_irreducible_fraction_of_projected_bill"),
+         sources=[f"data/irreducible_bill.json:package_floor_fractions.{_package}."
+                  "strictly_irreducible_fraction_of_projected_bill"])
+    _tok(f"FLOOR_NBC_USD_{_package}", kind="data_json", file="irreducible_bill.json",
+         path=("package_floor_fractions", _package, "non_bypassable_usd"), fmt="usd2")
+    _tok(f"FLOOR_COMBINED_PCT_{_package}", kind="derived", fmt="pct1",
+         get=lambda ctx, p=_package: _package_floor_pct(
+             p, "combined_fraction_of_projected_bill"),
+         sources=[f"data/irreducible_bill.json:package_floor_fractions.{_package}."
+                  "combined_fraction_of_projected_bill"])
 
 _PAYBACK_SOURCES = ["data/lifetime_payback.json:crossover.gross",
                     "data/lifetime_payback.json:gross_recovery",
@@ -7152,23 +7236,33 @@ def _s10_verdict(ctx):
     # says the priced delta is not the full answer.
     #
     # Whether anything is excluded is its own three-state question, asked
-    # first: at an excluded credit of exactly $0 there are no excluded cells
-    # to describe, and the caveat that rests on their existence goes with it
-    # (issue #131 review round 2, finding 6).
+    # first, and the COUNT of excluded cells answers it (issue #324). The
+    # caveat rests on the existence of excluded cells, whose bundled credit is
+    # not determined. Their CEA credits can sum to exactly $0 while the cells
+    # exist, so a zero credit does not show that nothing is excluded; a credit
+    # with no cell to carry it is a contradiction and is refused.
     unpriced = abs(a["excluded_net_export_cca_credit_usd"])
     priced = abs(a["delta_usd"])
-    if not _finite(unpriced, priced):
+    n_excluded = a["excluded_net_export_cells"]
+    if not _finite(unpriced, priced, n_excluded):
         excl_state = NOT_DETERMINED
-    elif unpriced > 0:
+    elif n_excluded > 0:
         excl_state = SUPPORTED
     else:
         excl_state = SUPPORTED_OPPOSITE
+        if unpriced != 0:
+            raise SystemExit(
+                "report_tokens: S10_VERDICT reads excluded_net_export_cells "
+                f"{n_excluded!r} beside an excluded_net_export_cca_credit_usd of "
+                f"{a['excluded_net_export_cca_credit_usd']!r} in "
+                "data/cca_bundled_counterfactual.json: a credit needs a cell that carries it")
     has_unpriced = _claim(
         "S10_VERDICT", "whether any net-export credit is excluded from this comparison",
         excl_state,
         f"data/cca_bundled_counterfactual.json reports an "
         f"excluded_net_export_cca_credit_usd of "
-        f"{a['excluded_net_export_cca_credit_usd']!r} against a priced delta_usd of "
+        f"{a['excluded_net_export_cca_credit_usd']!r} on "
+        f"{a['excluded_net_export_cells']!r} excluded cells, against a priced delta_usd of "
         f"{a['delta_usd']!r}")
     if has_unpriced:
         credit = a["excluded_net_export_cca_credit_usd"]

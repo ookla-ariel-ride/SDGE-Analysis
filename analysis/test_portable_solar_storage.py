@@ -368,9 +368,37 @@ def case_post_fix_rows_read_the_export_the_shifted_load_left():
     for r in zero_credit:
         assert abs(r['annual_savings_usd']) < 1e-9, (r['id'], r['annual_savings_usd'])
         assert r['physical']['imports_kwh'] == 0, (r['id'], r['physical']['imports_kwh'])
-    double = {r['id']: r for r in m.build_study(paired, include_references=False)['scenarios']}
-    assert double['pv_0.8kw_zero_credit']['annual_savings_usd'] > 1e-4, (
-        'the paired reading no longer credits the panel, so this case cannot tell the two apart')
+    # The paired reading (the moved 1.0 kWh imported at 10:00 beside the 1.0
+    # kWh recorded export there) keeps every interval net and removes no
+    # export, so only the lower bound refuses it: added load 1.0, recorded
+    # export 1.0, lesser 1.0, absorbed 0.0. It carries the 1.0 kWh of import
+    # that an uncredited panel would be paid to displace.
+    assert float(paired['post_routed_imports'].sum()) == 1. and float(routed['post_routed_imports'].sum()) == 0.
+    under = 'less export absorbed than the lesser of the two'
+    for label, routed_imp, routed_exp, met in (
+            ('paired', load, exports, 0.),
+            # half absorbed: 0.5 imported and 0.5 exported at 10:00; lesser 1.0, absorbed 0.5
+            ('half', np.where(np.arange(96) == 40, .5, 0.),
+             np.where(np.arange(96) == 40, .5, exports), .5)):
+        try:
+            m.build_study(dict(common, post_imports=load, post_routed_imports=routed_imp,
+                               post_routed_exports=routed_exp,
+                               shifted_kwh_met_by_recorded_export=met), include_references=False)
+        except ValueError as exc:
+            assert under in str(exc), (label, exc)
+        else:
+            raise AssertionError(f'{label}: routing that absorbs less than the lesser of '
+                                 'added load and recorded export was built')
+    # where added load exceeds the recorded export, absorbing all of the export
+    # is the lesser and passes: 2.0 kWh moved to 10:00 against 1.0 kWh exported
+    # there leaves 1.0 imported and nothing exported in that interval
+    original2 = np.zeros(96); original2[72] = 2.
+    load2 = np.zeros(96); load2[40] = 2.
+    over = m.build_study(dict(common, imports=original2, moved_kwh=2., post_imports=load2,
+                              post_routed_imports=np.where(np.arange(96) == 40, 1., 0.),
+                              post_routed_exports=routed_exports,
+                              shifted_kwh_met_by_recorded_export=1.), include_references=False)
+    assert over['baseline']['shifted_kwh_met_by_recorded_export'] == 1.
     # the channel inputs fail closed
     more = routed_exports.copy(); more[41] = 1.5             # above the meter's record
     rejects(lambda: m.build_study(dict(routed, post_routed_exports=more), include_references=False))

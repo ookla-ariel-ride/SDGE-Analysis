@@ -55,21 +55,17 @@ extraction to each period's own text chunk, bounded by that period's
 "Billing Period: ... Total Days: N" anchor and its own closing
 "Total Electric Service $X" line (see _period_text_chunks()).
 
-A SECOND, UNRELATED PARSING GAP FOUND WHILE BUILDING THIS -- FIXED IN bd.py BY
-ISSUE #46, noted here for the record. bd._LINE_PATTERNS' per-kWh-rate lines
+A MINUS SIGN PRINTED BEFORE THE DOLLAR SIGN. The per-kWh-rate lines
 ("Wildfire Fund Charge NNN kWh x $RATE VALUE", "PCIA 2023 NNN kWh x $RATE
-VALUE", "Incremental Procurement Cost Adjustment NNN kWh x $RATE VALUE")
-anchored on a literal "x $", with no allowance for a minus sign PRINTED
-BEFORE the dollar sign. PCIA rates are often negative and SDG&E prints them
-exactly that way: "PCIA 2023 802 kWh x -$.03161 -25.35" (2025-03-04
-statement). bd's pattern used to fail to match that line at all, and
-bd.charge_lines() would silently return a PCIA total short by whatever that
-dropped line was worth -- discovered here because this script's independent
-cross-check (see below) came out $25.35 high on that exact statement until
-the sign was allowed for in this script's own patterns (_OWN_PATTERNS, which
-predate and are independent of bd.py's fix). Issue #46 has since fixed
-bd._LINE_PATTERNS itself to accept the sign in either position; this
-script's own patterns are kept as-is because they are also relied on for the
+VALUE", "Incremental Procurement Cost Adjustment NNN kWh x $RATE VALUE") can
+print the rate's minus sign BEFORE the dollar sign. PCIA rates are often
+negative and SDG&E prints them exactly that way: "PCIA 2023 802 kWh x
+-$.03161 -25.35" (2025-03-04 statement). A pattern anchored on a literal
+"x $" does not match that line, and the PCIA total comes out short by the
+line's value ($25.35 on that statement), which this script's independent
+cross-check (see below) exposes. Both bd._LINE_PATTERNS and this script's own
+patterns (_OWN_PATTERNS) accept the sign in either position. This script
+keeps its own patterns because they are also relied on for the
 multi-segment summing and dual-period scoping bd.charge_lines() does not
 attempt (see below).
 
@@ -130,9 +126,7 @@ through (4) and comparing to current_charges -- but because bucket (4) IS
 defined as that same subtraction, this can only ever confirm the arithmetic
 was carried out without a coding error (it cannot miss by more than _c()'s
 own cent-rounding); it is not, and structurally cannot be, a second
-independent proof that (1)-(3) were extracted from the bill correctly (a
-prior version of this docstring/artifact read as if it were -- fixed here,
-issue #7 review after the sixth pass).
+independent proof that (1)-(3) were extracted from the bill correctly.
 
 STRICTLY_IRREDUCIBLE_USD = fixed_charge, summed over
 parse_bills.SUMMARY_STATEMENTS_ELEC (this repo's fixed 12-statement bill
@@ -147,18 +141,13 @@ the modeled interval-net quantity. NBC applies to positive net consumption
 within each metered interval under NEM-ST SC 1(f). It is not avoided by
 switching generation provider. In this model it is reduced by a purchase
 that reduces positive interval net (see build_package_floor_fractions()'s docstring
-for how it is recomputed from each package's own modeled interval-net kWh -- an adversarial review of this script
-(issue #7 follow-up) found an original "held constant... conservative" claim
-was asserted, not computed, and the real direction turned out to be
-case-by-case, not one-directional; a SECOND adversarial review then found
-that fix had only made the non-bypassable term current-vintage, leaving the
-fixed-charge term historical -- see build_package_floor_fractions()'s
-docstring for that fix, which prices both terms of the per-package figures
-at the same current rate vintage as the modeled balance they are compared
-against; a THIRD adversarial review then found that even after both terms
-were vintage-consistent, the two terms were still being SUMMED into one
-"floor" and both called irreducible -- fixed here by reporting them
-separately and naming only the fixed-charge term a floor).
+for how it is recomputed from each package's own modeled interval-net kWh).
+Three rules follow. (a) The direction a package moves it is computed, never
+asserted: it is case-by-case, not one-directional. (b) Both terms of the
+per-package figures are priced at the same current rate vintage as the
+modeled balance they are compared against. (c) The two terms are reported
+separately and only the fixed-charge term is called a floor: summed, they
+would name a purchase-dependent amount irreducible.
 """
 import csv
 import datetime as dt
@@ -173,8 +162,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import bill_decomposition as bd          # noqa: E402  -- read-only use
 import rates as R                        # noqa: E402  -- read-only use
 from parse_bills import SUMMARY_STATEMENTS_ELEC  # noqa: E402 -- reused, not re-declared
-# read-only reuse for Finding 1 (issue #7 review): actually compute each
-# package's own modified gross-import kWh instead of asserting a direction.
+# read-only reuse: compute each package's own modified gross-import kWh
+# instead of asserting a direction.
 # Neither module is modified here, and neither of their own artifacts
 # (behavior_rebuild.json, battery_dispatch_policies.json) is touched --
 # compute_package_gross_imports() below only calls their pure functions.
@@ -220,7 +209,7 @@ EPS = 1e-9
 # The raw Green Button 15-min export, globbed rather than named outright
 # because the committed filename embeds the export's own date range and
 # changes on every refresh (see CLAUDE.md's own "cp ... usage.csv" command).
-# Needed only by compute_package_gross_imports() (Finding 1, issue #7 review).
+# Needed only by compute_package_gross_imports().
 RAW_INTERVAL_GLOB = "Electric_15_Minute_*.csv"
 # Compare the modeled positive interval-net NBC baseline to printed historical
 # NBC usage as a coarse magnitude check. These use different annual windows;
@@ -324,11 +313,10 @@ _SUM_ACROSS_SEGMENTS = {"wildfire_fund_charge", "pcia",
                         "incremental_procurement_cost_adjustment"}
 _FIRST_HIT_ONLY = {"applied_generation_credit_energy"}
 
-# Before issue #46, bd._LINE_PATTERNS' per-kWh-rate patterns anchored "kWh x
-# \$RATE" with no allowance for a minus sign printed BEFORE the dollar sign
-# ("kWh x -$.03161"), which PCIA prints routinely; #46 has since fixed
-# bd._LINE_PATTERNS itself to accept the sign in either position. Our own
-# patterns here are kept regardless -- and still independently allow that sign
+# PCIA routinely prints a minus sign BEFORE the dollar sign ("kWh x
+# -$.03161"), so a per-kWh-rate pattern must accept the sign in either
+# position; bd._LINE_PATTERNS does. Our own patterns here are kept as well
+# -- they allow that sign
 # on the (uncaptured) rate token while capturing only the VALUE that follows it
 # -- because this module relies on them for two things bd.charge_lines() does
 # not attempt: summing a line that reprints once per mid-cycle rate segment
@@ -513,18 +501,15 @@ def classify_periods(periods):
             "four_bucket_arithmetic_check_pass":
                 abs(four_bucket_arithmetic_diff) <= RECON_TOLERANCE_USD,
             "generation_credit_cancel_usd": cancel,
-            # Finding 1 (issue #7 SECOND adversarial review, this pass): this
-            # value used to be computed and stored but never gated on --
+            # A stored value is gated on, not only reported.
             # independent_netted_energy()'s docstring calls the CCA
-            # generation/credit pair "nets to zero by construction," but
-            # nothing ever checked that the printed pair actually DID cancel
-            # on this period. Checked here, uniformly, on EVERY period (not
-            # just CCA ones): on a bundled (non-CCA) period, cancel is
-            # hardcoded to 0.0 above (there is no credit pair to cancel
-            # there), so the check is trivially satisfied today -- but
-            # checking it uniformly, rather than carving out a CCA-only
-            # exemption, means a future change to that hardcoding would still
-            # be caught by the same gate instead of needing a new one.
+            # generation/credit pair "nets to zero by construction"; this
+            # checks that the printed pair actually DID cancel on this
+            # period. Checked uniformly, on EVERY period (not just CCA
+            # ones): on a bundled (non-CCA) period, cancel is hardcoded to
+            # 0.0 above (there is no credit pair to cancel there), so the
+            # check is trivially satisfied -- and a uniform check, with no
+            # CCA-only exemption, also covers any change to that hardcoding.
             "generation_credit_cancel_pass": abs(cancel) <= RECON_TOLERANCE_USD,
             "fixed_charge_kind": ("monthly_service_fee"
                                  if p["monthly_service_fee"] is not None
@@ -580,8 +565,7 @@ def build_floor(rows):
     applied backward. The transition falls inside this window: of the 13
     periods, the ones below list which used which.
 
-    SANITY-CHECKED, NOT bounded by, the window total (issue #7 THIRD
-    adversarial review). combined_usd_historical (fixed_charge +
+    SANITY-CHECKED, NOT bounded by, the window total. combined_usd_historical (fixed_charge +
     non_bypassable_gross) is NOT guaranteed to sit below
     total_current_charges_usd in general -- that would require netted_energy
     (the signed NEM settlement bucket) to always be non-negative, which is
@@ -608,20 +592,19 @@ def build_floor(rows):
     combined_usd_historical = _c(strictly_irreducible_usd + non_bypassable_usd_historical)
     total_current_charges_usd = _c(sum(r["current_charges_usd"] for r in window_rows))
 
-    # Sanity check on the AGGREGATE four-bucket identity (issue #7 THIRD
-    # adversarial review; this replaces a PRIOR guard here that asserted
+    # Sanity check on the AGGREGATE four-bucket identity. A guard that
     # combined_usd_historical -- fixed_charge + non_bypassable_gross ALONE,
-    # omitting netted_energy -- could never exceed total_current_charges_usd.
-    # That was false in general: netted_energy (bucket 4) is a signed NEM
+    # omitting netted_energy -- cannot exceed total_current_charges_usd is
+    # false in general: netted_energy (bucket 4) is a signed NEM
     # settlement term, and in a window where the household is a net EXPORTER
     # its export credits can make netted_energy negative enough that
     # current_charges legitimately falls BELOW fixed_charge +
     # non_bypassable_gross alone -- even though every period reconciles
     # exactly and nothing is wrong. This household is a net importer in
-    # every period of the current corpus (net_kwh > 0 throughout), so the
-    # old guard never fired here, but it would have wrongly refused to
-    # regenerate the artifact the moment a net-export window appeared. The
-    # actual invariant -- true regardless of netted_energy's sign -- is the
+    # every period of the current corpus (net_kwh > 0 throughout); such a
+    # guard would refuse to regenerate the artifact for a net-export
+    # window. The
+    # invariant that holds regardless of netted_energy's sign is the
     # same four-bucket identity classify_periods() already checks per period
     # (four_bucket_arithmetic_check_pass -- itself a TAUTOLOGY, not
     # independent verification, since netted_energy_usd is defined as this
@@ -713,16 +696,16 @@ def _raw_interval_csv():
         raise SystemExit(
             f"expected exactly one {RAW_INTERVAL_GLOB!r} file under "
             f"private/1-raw-data/ to compute package-specific gross imports "
-            f"(Finding 1, issue #7 review); found {len(hits)}: {hits}")
+            f"; found {len(hits)}: {hits}")
     return hits[0]
 
 
 def compute_package_gross_imports():
-    """Finding 1 (issue #7 adversarial review). The retired version of
-    build_package_floor_fractions() held non_bypassable_gross CONSTANT at its
-    historical dollar figure for every package, reasoning (one-directionally)
-    that a grid-charged battery can only ADD gross imports via round-trip
-    loss. That reasoning was incomplete: battery_dispatch_policies.run_batt()
+    """Each package's own modeled imports, computed rather than assumed.
+    non_bypassable_gross is NOT held constant at its historical dollar
+    figure across packages, and no direction is asserted for it. A
+    grid-charged battery adds gross imports through round-trip loss, but
+    battery_dispatch_policies.run_batt()
     charges from solar surplus FIRST (decrementing exports, not imports) and
     only tops up from the grid during super-off-peak hours when surplus falls
     short; it also DISCHARGES during high-value windows, decreasing imports.
@@ -778,11 +761,10 @@ def compute_package_gross_imports():
     and br.R.validate_interval_coverage() already fails closed on any gap, so
     this is not a guess -- it is the same day count rates.bill_nem_monthly()
     itself sums BSC over, one month at a time, when package_results.json's
-    projected_bill_current_rates_yr was built). Finding 1 (issue #7 second
-    adversarial review) uses this to price the per-package floor's fixed-
-    charge component at the SAME current-rate vintage as everything else in
-    that fraction, instead of the household's historical mixed-vintage
-    fixed-charge total."""
+    projected_bill_current_rates_yr was built). It prices the per-package
+    floor's fixed-charge component at the SAME current-rate vintage as
+    everything else in that fraction, instead of the household's historical
+    mixed-vintage fixed-charge total."""
     import behavior_rebuild as br            # noqa: E402  -- read-only use, lazy (see top-of-file note)
     import battery_dispatch_policies as bdp  # noqa: E402  -- read-only use, lazy (see top-of-file note)
 
@@ -800,11 +782,11 @@ def compute_package_gross_imports():
     # dispatch_policies.free_fix_shift() so the branch has ONE implementation in
     # the repo (issue #147). It follows the intake flag household.has_ev:
     # scenario a (the 100%-compliance EV charge reschedule) when true, scenario
-    # c (the flexible house-load shift) when false. This used to call
-    # br.shift_ev() unconditionally; on a household with no EV that moves
-    # nothing, so LOW was the bare baseline and MID/HIGH dispatched the battery
-    # on an unshifted year while package_results.json's own LOW/MID/HIGH were
-    # scenario c -- two pipelines under one set of package names.
+    # c (the flexible house-load shift) when false. br.shift_ev() is not
+    # called unconditionally: on a household with no EV it moves
+    # nothing, so LOW would be the bare baseline and MID/HIGH would dispatch
+    # the battery on an unshifted year while package_results.json's own
+    # LOW/MID/HIGH are scenario c -- two pipelines under one set of names.
     #
     # Both meter channels after the fix come from free_fix_channels(): load the
     # fix adds to an interval reduces the export recorded there before it
@@ -835,10 +817,8 @@ def compute_package_gross_imports():
     # charge_kw (issue #40): MID is the bare 13.5 kWh unit (CHARGE_KW, 5 kW);
     # HIGH is 27.0 kWh, PW3 + 1 Expansion (CHARGE_KW_WITH_EXPANSION, 8 kW) --
     # the SAME per-configuration split battery_dispatch_policies.json's own
-    # post_behavior.mid/high now use. An earlier version of this function
-    # passed no charge_kw at all, silently defaulting to the OLD symmetric
-    # 11.5 kW charge behavior for both -- missed entirely by issue #40's
-    # original consumer audit.
+    # post_behavior.mid/high use. charge_kw is always passed: run_batt()'s
+    # default is a symmetric 11.5 kW charge for both configurations.
     mid_imp, mid_exp, mid_served, _ = bdp.run_batt(d, imp_sh, exp_sh, 13.5,
                                              bdp.PUBLISHED_POLICY,
                                              charge_kw=bdp.CHARGE_KW)
@@ -1030,8 +1010,8 @@ def build_package_floor_fractions(floor, gross):
     but is explicitly not itself the answer to "how much can never be
     removed" -- only strictly_irreducible_usd is.
 
-    ONE RATE VINTAGE FOR THIS WHOLE COMPUTATION (Finding 1, issue #7 SECOND
-    adversarial review -- CLAUDE.md 9's rule). The denominator,
+    ONE RATE VINTAGE FOR THIS WHOLE COMPUTATION (CLAUDE.md 9's rule). The
+    denominator,
     projected_bill_current_rates_yr, is a fully current-rate, 365-day MODELED
     signed balance before settlement (rates.bill_nem_monthly() at constant current rates, via
     data/package_results.json):
@@ -1055,9 +1035,8 @@ def build_package_floor_fractions(floor, gross):
     each of them." The two sections answer different questions and must not
     be reconciled to each other.
 
-    THE CONCEPTUAL POINT (issue #7 THIRD adversarial review): an earlier
-    version of this function summed both terms into one "floor_usd" and
-    called the whole thing irreducible. That is wrong for term 2:
+    WHY THE TWO TERMS ARE NOT SUMMED INTO ONE FLOOR. A sum called
+    irreducible is wrong for term 2:
     non_bypassable_usd is NOT held constant across packages here -- it is
     this package's own recomputation from its positive physical interval net.
     Its direction must be computed, not inferred from raw import totals. Only strictly_irreducible_usd (term 1) is invariant across
@@ -1108,23 +1087,20 @@ def build_package_floor_fractions(floor, gross):
 
 
 def build_baseline_floor_fraction(gross):
-    """Issue #7. §12's report prose compared
-    model_baseline_current_rates (data/package_results.json -- a FULLY
+    """The no-package baseline's floor split, at one rate vintage.
+    model_baseline_current_rates (data/package_results.json) is a FULLY
     current-rate MODEL of the no-package/baseline scenario: the household's
     own historical interval data, priced at TODAY'S tariff throughout,
-    including today's BSC and NBC) against twelve_month_floor's ACTUAL
-    HISTORICAL 12-month split ($264.10 fixed / $479.76 non-bypassable -- a
-    real mix of pre- and post-2025-10-01 tariffs, whatever each period
-    actually billed). That is the exact CLAUDE.md 9 vintage-mixing violation
-    the THIRD adversarial review already fixed for the LOW/MID/HIGH package
-    fractions in build_package_floor_fractions() -- just missed here,
-    because it is a different paragraph about a different scenario (no
-    purchase at all, not a package) that this script had not yet priced at
-    a consistent vintage.
+    including today's BSC and NBC. twelve_month_floor's split ($264.10
+    fixed / $479.76 non-bypassable) is ACTUAL and HISTORICAL -- a real mix
+    of pre- and post-2025-10-01 tariffs, whatever each period billed.
+    Dividing the historical split by the current-rate total mixes rate
+    vintages (CLAUDE.md 9), for the baseline exactly as for the LOW/MID/HIGH
+    package fractions in build_package_floor_fractions().
 
     SAME CONSTRUCTION as build_package_floor_fractions(), at baseline (no
     purchase) instead of a package, so the split is priced at the SAME
-    current-rate vintage as the $4,904/yr total it is compared against:
+    current-rate vintage as the total it is compared against:
       1. strictly_irreducible_usd = annual_days x rates.BSC -- IDENTICAL to
          every package's fixed term (all four scenarios -- baseline, LOW,
          MID, HIGH -- sit on the same 365-day interval frame,
@@ -1198,7 +1174,7 @@ _TRUE_UP_YEAR_MAX_DAYS = 366
 
 
 def statement_true_up_date(stmt):
-    """Finding 2 (issue #7 review). This statement's own printed 'True-Up
+    """This statement's own printed 'True-Up
     Date:' field -- bd._TRUE_UP_FIELD, reused read-only, not re-derived as a
     new pattern. Confirmed against every statement in this household's
     corpus: the field prints on EVERY statement (25/25), not only the
@@ -1220,14 +1196,14 @@ def statement_true_up_date(stmt):
 
 
 def group_periods_by_true_up_year(rows, true_up_date_by_stmt):
-    """Finding 2 (issue #7 review). Group periods (dicts carrying at least
+    """Group periods (dicts carrying at least
     statement_date, period, days, net_kwh) by the true-up date the printed
     field on their OWN statement names -- NOT by
     parse_bills.SUMMARY_STATEMENTS_ELEC's fixed 12-statement bill
-    audit, which was found to straddle two different true-up years on this
-    corpus: its first 6 periods print true-up date 12/26/2025 and its last
-    6 print 12/28/2026 -- two different actual settlement years, previously
-    summed together as if they were one "annual" figure.
+    audit, which straddles two different true-up years on this corpus: of
+    its 13 periods the first 7 print true-up date 12/26/2025 and the last
+    6 print 12/28/2026 -- two different actual settlement years, which must
+    not be summed together as if they were one "annual" figure.
 
     true_up_date_by_stmt maps each row's statement_date to an already-
     resolved dt.date (statement_true_up_date() in real use, reading the
@@ -1283,7 +1259,7 @@ def group_periods_by_true_up_year(rows, true_up_date_by_stmt):
 
 
 def _select_true_up_years(true_up_years):
-    """Finding 2 (issue #7 SECOND adversarial review, this pass). Given the
+    """Given the
     true-up-year groups group_periods_by_true_up_year() returns, decide which
     ones the annual minimum-bill trigger is actually evaluated against
     (chosen_years), on what basis (annual_trigger_basis /
@@ -1296,25 +1272,22 @@ def _select_true_up_years(true_up_years):
     private bill-PDF archive (see test_irreducible_bill.py's
     case_two_complete_true_up_cycles_are_both_reported).
 
-    THE BUG THIS FIXES: the retired call site picked
-    'chosen_years[0] if len(chosen_years) == 1 else None' -- correct only
-    because this household's corpus today has exactly one complete true-up
-    cycle. The moment a second complete cycle appears (which will happen
-    naturally as more billing data accumulates -- not a hypothetical edge
-    case), that collapsed to None and the caller's three singular fields
+    WHY THE MOST RECENT YEAR IS NEVER NULL. A single year chosen as
+    'chosen_years[0] if len(chosen_years) == 1 else None' holds only while
+    the corpus has exactly one complete true-up cycle. A second complete
+    cycle arrives as billing data accumulates; the pick would then be None
+    and the caller's three singular fields
     (annual_trigger_true_up_date / annual_net_kwh_sum / annual_net_generator)
-    went null, even though annual_trigger_basis would still correctly say
-    'complete_true_up_cycle' and provision_triggered_in_this_data (computed
-    separately, via any() over the FULL chosen_years list) would still report
-    a real, aggregated answer -- an internally inconsistent artifact.
+    would be null while annual_trigger_basis says 'complete_true_up_cycle'
+    and provision_triggered_in_this_data (computed separately, via any()
+    over the FULL chosen_years list) reports a real, aggregated answer -- an
+    internally inconsistent artifact.
 
-    FIX: most_recent_year is always populated whenever chosen_years is
+    So most_recent_year is always populated whenever chosen_years is
     non-empty (picked by true_up_date, which sorts correctly as an ISO
-    string), never nulled out just because there happen to be two or more
-    chosen years. The caller keeps reporting the FULL chosen_years list
-    (every year's own detail, not just one) as the primary structure, and
-    uses most_recent_year only for the backward-compatible singular
-    fields."""
+    string). The caller reports the FULL chosen_years list (every year's
+    own detail, not just one) as the primary structure, and uses
+    most_recent_year only for the singular fields."""
     complete_years = [g for g in true_up_years if g["complete_true_up_cycle"]]
 
     if complete_years:
@@ -1368,23 +1341,20 @@ def build_minimum_bill_provision(rows, statements):
     (c) The provision only binds in a year the household is a NET GENERATOR
         -- and "the year" means the ANNUAL SUM of net_kwh over the whole
         "Relevant Period" (per the sentence quoted in (a)), not any single
-        month, and not any arbitrary 12-statement window either. (Finding 2,
-        issue #7 second adversarial review: an earlier version of this
-        function tested any(net_kwh < 0) across the 13 window periods and
-        reported that as "the year" -- fixed by summing first, then testing
-        the sign. A FOURTH adversarial review then found that "the window"
-        being summed was itself wrong: parse_bills.SUMMARY_STATEMENTS_ELEC
-        is a fixed 12-statement BILLING audit, not the utility's own
-        annual NEM TRUE-UP year, which is anchored to this household's PTO
-        date (12/27/2019) and prints its own "True-Up Date:" field on every
-        statement. On this corpus SUMMARY_STATEMENTS_ELEC's 13 periods
-        straddle TWO different true-up years -- printed true-up date
-        12/26/2025 on its first 6 periods, 12/28/2026 on its last 6 -- so
-        summing across the whole window mixed partial data from two
-        different actual settlement years, not "net generator for the
-        year" in the sense the provision means it.
+        month, and not any arbitrary 12-statement window either. The sign
+        is tested on the sum; any(net_kwh < 0) across the periods is a
+        month-level fact, not the year. The year summed is the utility's
+        own annual NEM TRUE-UP year, which is anchored to this household's
+        PTO date (12/27/2019) and prints its own "True-Up Date:" field on
+        every statement. parse_bills.SUMMARY_STATEMENTS_ELEC is a fixed
+        12-statement BILLING audit, not that year: on this corpus its 13
+        periods straddle TWO different true-up years -- printed true-up
+        date 12/26/2025 on its first 7 periods, 12/28/2026 on its last 6
+        -- so a sum across the audit mixes partial data from two
+        settlement years and is not "net generator for the year" in the
+        sense the provision means it.
 
-        FIXED: statement_true_up_date() reads each statement's own printed
+        statement_true_up_date() reads each statement's own printed
         True-Up Date field (bd._TRUE_UP_FIELD, reused read-only) and
         group_periods_by_true_up_year() groups ALL periods in the corpus
         (not just the SUMMARY_STATEMENTS_ELEC window -- a true-up year can,
@@ -1394,7 +1364,7 @@ def build_minimum_bill_provision(rows, statements):
         periods from the day after the prior true-up date through a period
         ending exactly on this one, totalling a real year's days. The
         annual trigger (annual_net_kwh_sum / annual_net_generator /
-        provision_triggered_in_this_data below) is now evaluated against
+        provision_triggered_in_this_data below) is evaluated against
         the true-up year(s) the corpus actually completes, not the fixed
         bill audit -- see true_up_years for the full per-year detail
         and annual_trigger_basis/annual_trigger_limitation for whether a
@@ -1403,19 +1373,17 @@ def build_minimum_bill_provision(rows, statements):
         silently treated as a complete year.
 
         The per-period breakdown (monthly_net_position_window) and its
-        any_period_net_generator_in_window flag are kept as before --
-        useful, explicitly month-level, informational context over the
-        fixed bill audit -- but they were never the trigger and still
-        are not; only the true-up-year-grouped annual figures are.
+        any_period_net_generator_in_window flag are month-level,
+        informational context over the fixed bill audit. They are not the
+        trigger; only the true-up-year-grouped annual figures are.
 
-        FINDING 2, issue #7 SECOND adversarial review (this pass): the
-        annual_trigger_true_up_date / annual_net_kwh_sum / annual_net_generator
-        fields below are singular by name but must NOT collapse to null just
-        because the corpus completes more than one true-up cycle -- see
-        _select_true_up_years()'s docstring. annual_trigger_years now carries
-        every chosen year's own full detail (the primary structure), and
-        most_recent_true_up_year names, explicitly, which one the singular
-        fields are sourced from."""
+        The annual_trigger_true_up_date / annual_net_kwh_sum /
+        annual_net_generator fields below are singular by name and do NOT
+        collapse to null when the corpus completes more than one true-up
+        cycle -- see _select_true_up_years()'s docstring.
+        annual_trigger_years carries every chosen year's own full detail
+        (the primary structure), and most_recent_true_up_year names,
+        explicitly, which one the singular fields are sourced from."""
     sentence_statements = []
     line_item_statements = []
     for stmt in statements:
@@ -1436,12 +1404,11 @@ def build_minimum_bill_provision(rows, statements):
         for r in window_rows]
     # Month-level only, over the fixed bill audit -- informative
     # (which periods were individually net-negative) but explicitly NOT the
-    # tariff's own trigger condition, and NOT the true-up year either
-    # (Finding 2, issue #7 second and fourth adversarial reviews).
+    # tariff's own trigger condition, and NOT the true-up year either.
     any_period_net_generator_in_window = any(
         m["is_net_generator_this_period"] for m in monthly_net_position)
 
-    # THE actual trigger condition (Finding 2, fourth adversarial review):
+    # THE actual trigger condition:
     # grouped by each period's own printed True-Up Date, over the WHOLE
     # corpus (rows), not the SUMMARY_STATEMENTS_ELEC fixed audit -- a
     # true-up year need not align with that window at all.
@@ -1475,10 +1442,9 @@ def build_minimum_bill_provision(rows, statements):
         "complete_true_up_years": [g["true_up_date"] for g in complete_years],
         "annual_trigger_basis": annual_trigger_basis,
         "annual_trigger_limitation": annual_trigger_limitation,
-        # Finding 2 (issue #7 SECOND adversarial review, this pass): report
-        # EVERY chosen year's own full detail here, rather than collapsing to
-        # one nullable "the" year -- see _select_true_up_years()'s docstring
-        # for why collapsing broke the moment a second complete true-up cycle
+        # EVERY chosen year's own full detail, not one nullable "the" year
+        # -- see _select_true_up_years()'s docstring for why one year
+        # cannot stand for the list once a second complete true-up cycle
         # appears in the corpus. chosen_years is the SAME list
         # provision_triggered_in_this_data (above) already aggregates over,
         # so this field can never disagree with that one about how many
@@ -1503,11 +1469,10 @@ def build_minimum_bill_provision(rows, statements):
 # ---------------------------------------------------------------------------
 # Step 6: Historical printed NBC quantity check
 # ---------------------------------------------------------------------------
-# Same defect shape as bd._LINE_PATTERNS' pre-#46 pcia/wildfire/IPA patterns (a bare
-# \$ with no tolerance for a minus sign printed BEFORE it): the wildfire rate has
-# never printed negative in this corpus, so this has never actually mismatched, but
-# it is the same "kWh x $RATE" construction and gets the same tolerance rather than
-# being left as a second, unswept instance of the shape #46 fixed. The sign is its
+# The same "kWh x $RATE" construction as the pcia/wildfire/IPA lines, so it gets
+# the same tolerance for a minus sign printed BEFORE the \$. The wildfire rate has
+# never printed negative in this corpus, so a bare \$ would not have mismatched
+# here; the tolerance is applied to every instance of the construction. The sign is its
 # own capture group (not folded into the rate group) so a future negative rate
 # prints correctly signed here instead of the leading "-" being silently dropped.
 _WILDFIRE_LINE = re.compile(
@@ -1630,9 +1595,12 @@ CAVEAT_TEMPLATE = (
     "modeled annual balance before settlement each component is) and mixing their vintages would compare unlike "
     "quantities. The two vintage-consistent terms are NOT summed into one 'floor' "
     "and are NOT both called irreducible -- non_bypassable_usd is a per-package "
-    "recomputation, and on this corpus MID and HIGH's own modeled gross "
-    "imports (and therefore their non_bypassable_usd) come out LOWER than "
-    "LOW's/the baseline's, proving a purchase moves this component; it is "
+    "recomputation, and on this corpus MID and HIGH's own modeled positive "
+    "physical interval net (nbc_positive_interval_kwh, the kWh that "
+    "non_bypassable_usd prices) comes out LOWER than LOW's and the "
+    "baseline's, and their non_bypassable_usd is lower with it: a purchase "
+    "moves this component. gross_import_kwh is published beside it and is "
+    "not the quantity NBC is priced on. non_bypassable_usd is "
     "reported separately here rather than summed into the floor. "
     "baseline_floor answers the SAME "
     "current-rate-vintage question as package_floor_fractions but for the "
@@ -1679,18 +1647,16 @@ CAVEAT_TEMPLATE = (
 
 
 def _assert_periods_reconcile(rows):
-    """Finding 2 (issue #7 adversarial review): classify_periods() computes
+    """The gate on every per-period check. classify_periods() computes
     netted_energy_cross_check_pass and four_bucket_arithmetic_check_pass per
-    period but, before that fix, nothing ever CHECKED them before build()
-    returned -- main() would write whatever came back, failed reconciliation
-    or not. A parser regression, a corrupted CSV row, or a future statement
-    with unexpected formatting could produce a period that fails its own
-    reconciliation, and the artifact would still be generated and atomically
-    replace the committed one, with the failed boolean sitting quietly
-    inside it.
+    period; a stored boolean that nothing reads does not stop a write. A
+    parser regression, a corrupted CSV row, or a statement with unexpected
+    formatting can produce a period that fails its own reconciliation, and
+    without this gate the artifact would still be generated and atomically
+    replace the committed one, with the failed boolean inside it.
 
-    NOTE on what four_bucket_arithmetic_check_pass actually proves (issue #7
-    THIRD review, later pass): it is a TAUTOLOGY, not independent
+    NOTE on what four_bucket_arithmetic_check_pass actually proves: it is a
+    TAUTOLOGY, not independent
     verification -- netted_energy_usd is DEFINED as the residual
     (current_charges - fixed_charge - non_bypassable_gross - taxes_and_fees),
     so summing all four back together is algebraically guaranteed to equal
@@ -1705,20 +1671,17 @@ def _assert_periods_reconcile(rows):
     bucket classification itself is correct. That proof is
     netted_energy_cross_check_pass alone.
 
-    THREE conditions are checked, not two (Finding 1, issue #7 SECOND
-    adversarial review, this pass): generation_credit_cancel_pass was added
+    THREE conditions are checked: generation_credit_cancel_pass is gated
     alongside netted_energy_cross_check_pass and
-    four_bucket_arithmetic_check_pass, but was never added to THIS gate --
-    the same "computed a check, never asked it anything" failure the first
-    two conditions were already fixed for. independent_netted_energy()'s
+    four_bucket_arithmetic_check_pass. independent_netted_energy()'s
     docstring calls the CCA generation-charge / generation-credit pair "nets
     to zero by construction" and uses that as license to exclude both from
     the independent supply term rather than include-and-subtract them; if
-    the generation-credit regex ever silently stopped matching a real credit
-    line (a bill template change, a corrupted PDF, a future statement with
+    the generation-credit regex silently stopped matching a real credit
+    line (a bill template change, a corrupted PDF, a statement with
     different wording), gen_credit would fall back to
-    lines.get(..., 0.0) = 0.0, the cancellation would come out nonzero, and
-    -- before this fix -- nothing would catch it.
+    lines.get(..., 0.0) = 0.0 and the cancellation would come out nonzero.
+    This gate is what catches it.
 
     Called from build(), before anything downstream is computed or returned,
     so it cannot be bypassed by calling build() directly."""

@@ -201,20 +201,25 @@ That bounded check does not establish a full current-branch clean-room or public
 
 **5 · State your own provenance.** The report's methodology section ends with one neutral
 statement of how it was produced. It names no tool, vendor or model. It is built from four
-true-or-false answers in `provenance` in your `private/household.yaml`: `ai_assisted`,
+required true-or-false answers in `provenance` in your `private/household.yaml`: `ai_assisted`,
 `independent_review_performed`, `adversarial_review_performed` and `reworked_after_review`.
+Two optional answers narrow a claim to part of its scope: `ai_assisted_in_part` (some of
+the analysis, report and supporting documents, not all) and `review_covered_part_only` (a
+review of some of the data, methods and conclusions). The note then says "parts of" or
+"Part of". An absent optional answer counts as false, so answer a required question true
+only when its whole scope is true.
 State what happened for your report, not for this repository's. Which of the three routes
 you took decides what reads the answers. The **AI route** and the **manual route** both
-fill `report-template.html`, whose `PROVENANCE_STATEMENT` token is built from the four
+fill `report-template.html`, whose `PROVENANCE_STATEMENT` token is built from those
 answers. An unedited `REPLACE ME`, a quoted word, a name or a null stops the render before
 it can ship a false claim, and so does `reworked_after_review: true` with no review. A
 review clause is published only when its answer is true. With both review answers false,
 the note says "No independent or adversarial review of this report has been performed."
 The **your-own-LLM-key route** is the exception: `analysis/generate_report.py` does not
-read the four answers. It writes its own statement, which names no provider and no model
+read those answers. It writes its own statement, which names no provider and no model
 and says that no independent or adversarial review of this specific run has been
 performed, and it never emits review-claim text. If you fill `report-template.html` by
-hand, write the statement yourself from the same four facts. A review clause for a run
+hand, write the statement yourself from the same facts. A review clause for a run
 that had no review is a false claim about how your document was checked
 (`REPORT-REQUIREMENTS.md` §11).
 

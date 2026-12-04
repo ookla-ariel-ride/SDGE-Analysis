@@ -231,24 +231,108 @@ def _successive_levels(values):
     return out
 
 
-def _bill_delivery_spreads(season):
-    """The delivery on-peak minus super-off-peak rate of every printed segment
-    that priced both cells, in statement order, read from
+def _bill_delivery_segments(season):
+    """[(midpoint date, spread)] for every printed segment that priced both
+    delivery cells of `season`, in statement order, read from
     data/bill_tou_detail.csv. A cell is priced when its row bills positive kWh.
-    This reads the bill artifact directly and calls nothing in tou_spread."""
-    segments = {}
+    The spread is the on-peak rate minus the super-off-peak rate.
+
+    The date is worked out here from the printed period and segment day counts
+    and calls nothing in tou_spread: the season's block starts on the first
+    day of the period whose month is in that season (summer is June through
+    October), each later segment starts where the one before it ends, and the
+    midpoint is the segment start plus half its days, rounded down."""
+    summer = {6, 7, 8, 9, 10}
+    days, cells = {}, {}
     with open(ROOT / "data" / "bill_tou_detail.csv", newline="") as fh:
         for row in csv.DictReader(fh):
-            if (row["section"], row["season"]) == ("delivery", season) \
-                    and float(row["kwh"]) > 0:
-                key = (row["statement_date"], row["period"], int(row["segment"]))
-                segments.setdefault(key, {})[row["tou_period"]] = \
-                    float(row["rate_per_kwh"])
-    order = [(k[0], k[2]) for k in segments]
+            if (row["section"], row["season"]) != ("delivery", season):
+                continue
+            key = (row["statement_date"], row["period"], int(row["segment"]))
+            days[key] = int(row["segment_days"])
+            if float(row["kwh"]) > 0:
+                cells.setdefault(key, {})[row["tou_period"]] = float(row["rate_per_kwh"])
+    order = [(k[0], k[2]) for k in cells]
     assert order == sorted(order), "bill_tou_detail.csv is not in statement order"
-    return [round(cells["on_peak"] - cells["super_off_peak"], 5)
-            for cells in segments.values()
-            if "on_peak" in cells and "super_off_peak" in cells]
+    out = []
+    for (stmt, period, seg), priced in cells.items():
+        if "on_peak" not in priced or "super_off_peak" not in priced:
+            continue
+        start, end = (dt.datetime.strptime(x.strip(), "%m/%d/%y").date()
+                      for x in period.split(" - "))
+        block = start
+        while (block.month in summer) != (season == "summer"):
+            block += dt.timedelta(days=1)
+            assert block <= end, (stmt, period, season)
+        seg_start = block + dt.timedelta(
+            days=sum(days[(stmt, period, s)] for s in range(seg)))
+        mid = seg_start + dt.timedelta(days=days[(stmt, period, seg)] // 2)
+        out.append((mid, round(priced["on_peak"] - priced["super_off_peak"], 5)))
+    return out
+
+
+def _bill_delivery_spreads(season):
+    """The spreads of _bill_delivery_segments(), without their dates."""
+    return [v for _, v in _bill_delivery_segments(season)]
+
+
+def _largest_step(segments):
+    """(date, jump, prior level) of the largest step between successive levels
+    of [(date, value)]: the date is the first entry at the new level. The
+    first of two equal steps wins."""
+    firsts = []
+    for d, v in segments:
+        if not firsts or v != firsts[-1][1]:
+            firsts.append((d, v))
+    best = None
+    for (_, prev), (d, cur) in zip(firsts, firsts[1:]):
+        if best is None or abs(cur - prev) > best[1] + 1e-12:
+            best = (d, abs(cur - prev), prev)
+    return best
+
+
+@case
+def case_the_step_date_is_a_segment_midpoint_and_the_text_says_so():
+    """The largest step of each season's delivery spread, found here from the
+    dated bill segments before the artifact is read.
+
+      winter: 0.22674 -> 0.25532 is 0.02858 (12.6% of 0.22674), larger than
+        the later 0.01730, 0.01384, 0.00078 and 0.01464. The first segment at
+        0.25532 is the 27 days from 2025-02-01 of the 1/28/25 - 2/27/25 period;
+        its midpoint is 2025-02-01 + 13 days = 2025-02-14.
+      summer: 0.22674 -> 0.27518 is 0.04844 (21.4% of 0.22674). The first
+        segment at 0.27518 is the 26 days from 2025-06-01; its midpoint is
+        2025-06-01 + 13 days = 2025-06-14.
+
+    Neither date is a tariff effective date, so each published reason must
+    call it the midpoint of the first bill segment at the new level."""
+    expected = {"winter": (dt.date(2025, 2, 14), 0.02858, 12.6),
+                "summer": (dt.date(2025, 6, 14), 0.04844, 21.4)}
+    result = json.loads((ROOT / "data" / "tou_spread.json").read_text())
+    for season, (day, jump, pct) in expected.items():
+        step_day, step, prior = _largest_step(_bill_delivery_segments(season))
+        assert (step_day, round(step, 5), round(100 * step / prior, 1)) == (day, jump, pct), (
+            season, step_day, step, prior)
+        post = result["delivery_spread"][season]["post_break"]
+        assert (post["break_date"], post["break_jump_usd_kwh"],
+                post["break_jump_pct_of_prior_level"]) == (day.isoformat(), jump, pct), post
+        sentence = ("the full-window slope does not survive the structural-break check: "
+                    f"it is carried by a single step of ${jump}/kWh ({pct}% of the prior "
+                    f"level), dated {day.isoformat()}, the midpoint of the first bill "
+                    "segment at the new level, not by an ongoing trend")
+        reasons = {"delivery_spread.not_determined_because":
+                   result["delivery_spread"][season]["not_determined_because"],
+                   "battery.per_period.because":
+                   result["battery"]["per_period"][season]["because"]}
+        for where, texts in reasons.items():
+            assert sentence in texts, (season, where, texts)
+            for text in texts:
+                if day.isoformat() in text:
+                    assert "midpoint" in text and f"on {day.isoformat()}" not in text, (
+                        season, where, text)
+    return ("the largest steps (winter $0.02858, summer $0.04844) are dated 2025-02-14 "
+            "and 2025-06-14 from the bill segments, and each reason names that date "
+            "as a segment midpoint")
 
 
 @case
@@ -287,11 +371,20 @@ def case_inference_counts_rate_changes_not_reprints():
         "super-off-peak delivery rate of data/bill_tou_detail.csv, segment by "
         f"segment: bills {from_bills}, artifact {published}")
     # the post-break window is the series from the break date on
-    tail = [(d, v) for d, v in winter["series"] if d >= post["break_date"]]
-    assert tail and tail[0][0] == post["break_date"] == post["first"], (tail[:1], post)
+    # The break is found from the dated bill segments first; the artifact's
+    # break date is then checked against it, never used to find it.
+    segments = _bill_delivery_segments("winter")
+    assert [[d.isoformat(), v] for d, v in segments] == winter["series"], (
+        "winter's published series dates are not the bill segments' midpoints")
+    step_day = _largest_step(segments)[0]
+    assert step_day == dt.date(2025, 2, 14), step_day
+    bill_tail = [(d.isoformat(), v) for d, v in segments if d >= step_day]
+    assert post["break_date"] == post["first"] == step_day.isoformat(), post
+    tail = [tuple(t) for t in winter["series"] if t[0] >= step_day.isoformat()]
+    assert tail == bill_tail, (tail[:2], bill_tail[:2])
     assert len(tail) == post["n"], (len(tail), post["n"])
-    levels = _successive_levels([v for _, v in tail])
-    assert _successive_levels(from_bills[-len(tail):]) == levels, levels
+    levels = _successive_levels([v for _, v in bill_tail])
+    assert levels == [0.25532, 0.27262, 0.28646, 0.28568, 0.27104], levels
     assert post["n_independent"] == len(levels), (
         f"the post-break winter series steps through {len(levels)} successive "
         f"levels {levels}, the artifact says n_independent "

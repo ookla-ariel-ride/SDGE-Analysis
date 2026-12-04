@@ -1115,7 +1115,12 @@ def build_study(inputs, *, include_references=True, nbt_context=None):
     # the export recorded in its destination interval before it raises import,
     # so the post-fix rows read the routed pair and never see shifted import
     # beside the surplus that load consumes. The routed pair must carry the
-    # same interval net as the load series against the recorded export.
+    # same interval net as the load series against the recorded export, and
+    # in each interval the export absorbed must equal the lesser of the load
+    # the fix added there and the export recorded there: no more (the upper
+    # bounds below) and no less (import left beside export it could use is
+    # the paired reading, which pays a panel for an import the rooftop
+    # surplus already covers).
     load = np.asarray(post, dtype=float)
     post = _array(inputs['post_routed_imports'], len(d), 'post_routed_imports')
     post_exp = _array(inputs['post_routed_exports'], len(d), 'post_routed_exports')
@@ -1124,8 +1129,12 @@ def build_study(inputs, *, include_references=True, nbt_context=None):
         raise ValueError('post_routed_exports exceeds the recorded export')
     if not np.allclose(load - post, absorbed, rtol=0, atol=1e-9):
         raise ValueError('routed post-fix channels change an interval net')
-    if np.any(absorbed > np.maximum(load - np.asarray(original, dtype=float), 0) + 1e-9):
+    added = np.maximum(load - np.asarray(original, dtype=float), 0)
+    if np.any(absorbed > added + 1e-9):
         raise ValueError('export removed where the free fix added no load')
+    if np.any(absorbed < np.minimum(added, np.asarray(exp, dtype=float)) - 1e-9):
+        raise ValueError('routed channels leave added load importing beside recorded '
+                         'export: less export absorbed than the lesser of the two')
     met_by_export = _finite(inputs['shifted_kwh_met_by_recorded_export'], 'shifted_kwh_met_by_recorded_export')
     if not math.isclose(met_by_export, float(absorbed.sum()), abs_tol=1e-6):
         raise ValueError('shifted_kwh_met_by_recorded_export disagrees with the export channels')
