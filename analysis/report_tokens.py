@@ -7280,15 +7280,27 @@ def _s10_verdict(ctx):
     # not determined. Their CEA credits can sum to exactly $0 while the cells
     # exist, so a zero credit does not show that nothing is excluded; a credit
     # with no cell to carry it is a contradiction and is refused.
+    #
+    # TWO categories of cell are excluded, and both can hold a net-export
+    # credit: the whole-cell net exports (excluded_net_export_cells) and the
+    # mixed-sign cells (excluded_mixed_sign_cells), each of which holds an
+    # export segment beside an import segment. "No net-export credit is
+    # excluded" is true only when BOTH counts are zero. Each count must be a
+    # non-negative integer: -1 is not "none", and a count that is not a count
+    # settles nothing.
     unpriced = abs(a["excluded_net_export_cca_credit_usd"])
     priced = abs(a["delta_usd"])
     n_excluded = a["excluded_net_export_cells"]
-    if not _finite(unpriced, priced, n_excluded):
+    n_mixed = a["excluded_mixed_sign_cells"]
+    counts_ok = all(isinstance(n, int) and not isinstance(n, bool) and n >= 0
+                    for n in (n_excluded, n_mixed))
+    if not _finite(unpriced, priced) or not counts_ok:
         excl_state = NOT_DETERMINED
-    elif n_excluded > 0:
+    elif n_excluded > 0 or n_mixed > 0:
         excl_state = SUPPORTED
     else:
         excl_state = SUPPORTED_OPPOSITE
+    if excl_state is not NOT_DETERMINED and n_excluded == 0:
         if unpriced != 0:
             raise SystemExit(
                 "report_tokens: S10_VERDICT reads excluded_net_export_cells "
@@ -7301,9 +7313,19 @@ def _s10_verdict(ctx):
         f"data/cca_bundled_counterfactual.json reports an "
         f"excluded_net_export_cca_credit_usd of "
         f"{a['excluded_net_export_cca_credit_usd']!r} on "
-        f"{a['excluded_net_export_cells']!r} excluded cells, against a priced delta_usd of "
-        f"{a['delta_usd']!r}")
-    if has_unpriced:
+        f"{a['excluded_net_export_cells']!r} excluded net-export cells and "
+        f"{a['excluded_mixed_sign_cells']!r} excluded mixed-sign cells (each count must be "
+        f"a non-negative integer), against a priced delta_usd of {a['delta_usd']!r}")
+    if has_unpriced and n_excluded == 0:
+        # Only mixed-sign cells are excluded. Their CEA charge is one whole-cell
+        # figure that no bill line splits by segment, so no export credit is
+        # quoted for them; the sentence states the exclusion and its limit.
+        noun = ("mixed-sign cell, which holds an export segment" if n_mixed == 1
+                else "mixed-sign cells, which hold export segments")
+        tail = (f" The comparison excludes {n_mixed:,} {noun}. The bundled credit for "
+                f"{'that segment' if n_mixed == 1 else 'those segments'} is not "
+                "determined, which leaves the whole-household answer unsettled.")
+    elif has_unpriced:
         credit = a["excluded_net_export_cca_credit_usd"]
         if credit > 0:
             raise SystemExit(

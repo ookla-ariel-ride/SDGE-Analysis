@@ -1102,7 +1102,6 @@ allow("3.25", "7.45%", "other_artifact",
 
 # 3.26 gross_import_decomposition
 _TRUTH = (GID, "bill_ground_truth")
-_PERIOD_PRODUCTION = J(GID, "production", "period_2026_measured_pvoutput_kwh")
 allow("3.26", "2.05%", "derived",
       expr=CALL("threeway_full_year_spread_pct", "data/threeway_production_validation.csv"))
 allow("3.26", "145 kWh", "derived",
@@ -1115,11 +1114,6 @@ for _fig in ("0.86%", "23.8%"):
 allow("3.26", "2.4%", "derived",
       expr=("product", ("diff", J(GID, "decomposition", "production_scale_2024_over_2026"),
                         K("1")), K("100")))
-# "the naive 1.3-1.8%/yr degradation rate applied to this window": the rate, two
-# years apart, on the 2026 period's measured production.
-for _fig, _rate in (("45 kWh", "cagr_pct_per_yr"), ("60 kWh", "ols_pct_per_yr")):
-    allow("3.26", _fig, "derived",
-          expr=("product", J(GID, "degradation", _rate), K("0.02"), _PERIOD_PRODUCTION))
 
 
 # 3.28 quiet_night_floor. The section restates the sensitivity ladder and
@@ -1176,7 +1170,9 @@ allow("3.28", "$73.69", "derived",
       expr=("diff", J(*_QNF_RANGE, "full_ladder", "max_usd"),
             J(*_QNF_RANGE, "full_ladder", "min_usd")))
 # Figures that need the 15-minute meter series, which the artifact does not
-# publish per interval or per channel. Each is one named computation.
+# publish per interval or per channel. Each is one named computation. The
+# section names them, in one passage, as computed from the interval series and
+# not stored in the artifact; the case below holds that passage to this list.
 for _fig, _what in (
         ("43.1%", "share of the year's 15-minute intervals whose metered import is below "
                   "the per-interval kWh that the 1,030 W floor asks to remove"),
@@ -1209,8 +1205,16 @@ for _fig, _what in (
 # and so pass the scan with no entry: "28.0%" (the interval share under the
 # first rung), "69%" and "74%" (the export channel's rate over the import
 # channel's, at the first and tenth rung) and "92%" (the composition share of
-# the flat-map residual). An entry for a figure the pool matches is refused as
-# stale. The delivery "69%" and the cost-share "74%" are pinned below.
+# the flat-map residual at the first rung's fixed channel shares). An entry for
+# a figure the pool matches is refused as stale. The delivery "69%" and the
+# cost-share "74%" are pinned below.
+_QNF_PRIVATE_BY_COINCIDENCE = ("28.0%", "69%", "74%", "92%")
+# Three figures are recomputed above from the stated $0.4207, which is itself
+# private_only, so the public artifact alone does not give them either.
+_QNF_BUILT_ON_PRIVATE = ("$27.30", "$316.36", "81%")
+_QNF_PRIVATE_PASSAGE = ("Some figures in the rest of this section are computed from the "
+                        "private 15-minute interval")
+_QNF_PRIVATE_PASSAGE_END = "comes from the artifact's per-rung fields."
 
 
 # ----------------------------------------------------------------------------
@@ -1325,6 +1329,21 @@ pin("added-kw-bill-delta", "3.31",
 pin("added-kw-nbc", "3.31", r"buckets to surplus, and (\$[\d,.]+) is NBC",
     expr=J(MCV, "per_added_kw", "settlement_decomposition",
            "nbc_saved_on_offset_imports_usd"))
+# 2.7: the example row is January 2026. December's row holds another baseline
+# rate, which the scan alone accepts in January's place, so each figure of the
+# example is bound to the January row.
+_GAS_SUMMARY = "data/gas_bill_summary.csv"
+for _pid, _fragment_324, _column in (
+        ("therms", r"e\.g\. Jan 2026: (\d+ therms),", "therms"),
+        ("total", r"Jan 2026: \d+ therms, (\$[\d,.]+), baseline", "total_gas_service"),
+        ("baseline", r"\$[\d,.]+, baseline (\$[\d.]+)/therm,", "baseline_rate"),
+        ("nonbaseline", r"non-baseline (\$[\d.]+)/therm\)", "nonbaseline_rate")):
+    pin(f"gas-summary-january-{_pid}", "2.7", _fragment_324,
+        expr=C(_GAS_SUMMARY, _column, file_month="jan 2026"))
+# 3.23: the artifact stores the charged and the discharged energy side by side,
+# and the sentence states the discharged one.
+pin("optimum-discharged-kwh", "3.23", r"cycles/day, ([\d,.]+ kWh) discharged\) is close",
+    expr=J(PFD, "lp_info", "discharge_kwh_total"))
 
 
 # 3.28: figures that the scan also matches by coincidence (a night count of 69
@@ -1735,6 +1754,101 @@ def case_every_pin_reports_a_changed_figure():
     return f"all {len(PINS)} pins report their figure when its last digit changes"
 
 
+def case_a_figure_of_the_wrong_row_or_key_is_reported():
+    """Two figures the scan accepts from the wrong place in the right artifact.
+    data/gas_bill_summary.csv: December 2025 has baseline 2.02136, January 2026
+    has 2.00635. data/perfect_foresight_dispatch.json: charge_kwh_total is
+    5,490.49 and discharge_kwh_total is 4,941.44. Each wrong value is a number
+    of the section's artifact, so only its pin reports it."""
+    assert Tree().leaf(C(_GAS_SUMMARY, "baseline_rate", file_month="dec 2025")) == "2.02136"
+    assert Tree().leaf(C(_GAS_SUMMARY, "baseline_rate", file_month="jan 2026")) == "2.00635"
+    assert Tree().leaf(J(PFD, "lp_info", "charge_kwh_total")) == 5490.49
+    assert Tree().leaf(J(PFD, "lp_info", "discharge_kwh_total")) == 4941.44
+    for old, new, section, pid in (
+            ("baseline $2.00635/therm,", "baseline $2.02136/therm,", "2.7",
+             "gas-summary-january-baseline"),
+            ("non-baseline $2.37659/therm)", "non-baseline $2.37552/therm)", "2.7",
+             "gas-summary-january-nonbaseline"),
+            ("Jan 2026: 72 therms, $203.25,", "Jan 2026: 61 therms, $203.25,", "2.7",
+             "gas-summary-january-therms"),
+            ("Jan 2026: 72 therms, $203.25,", "Jan 2026: 72 therms, $170.88,", "2.7",
+             "gas-summary-january-total"),
+            ("4,941.44 kWh discharged) is close", "5,490.49 kWh discharged) is close", "3.23",
+             "optimum-discharged-kwh")):
+        problems, _ = check(_mutated(old, new), {section})
+        assert _ids(problems) == {f"pin:{pid}"}, (old, new, _report(problems))
+    return ("December's baseline and non-baseline rates, therms and total in January's "
+            "example, and the charged energy in place of the discharged energy, are each "
+            "reported by a pin and by nothing else")
+
+
+def _quiet_night_passage_problems(text):
+    """What is wrong with the passage of section 3.28 that names the figures
+    computed from the private interval series: [] when it lists exactly them."""
+    sec = next(s for s in SECTIONS if s["id"] == "3.28")
+    flat = " ".join(section_body(text, sec)[1].split())
+    if flat.count(_QNF_PRIVATE_PASSAGE) != 1:
+        return ["the passage that names the private figures is not in the section once"]
+    start = flat.index(_QNF_PRIVATE_PASSAGE)
+    end = flat.find(_QNF_PRIVATE_PASSAGE_END, start)
+    if end < 0:
+        return ["the passage no longer sets the artifact-derived 69% apart at its end"]
+    passage = flat[start:end]
+    problems = []
+    if "not stored in `data/quiet_night_floor.json`" not in passage:
+        problems.append("the passage does not say the figures are not stored in the artifact")
+    listed = sorted(f.text for f in figures(passage))
+    private = [f for (s, f), e in ALLOW.items() if s == "3.28" and e["kind"] == "private_only"]
+    # The last sentence of the passage sets the artifact-derived 69% apart, so
+    # "69%" stands twice: once as the private channel ratio, once as that contrast.
+    want = sorted(private + list(_QNF_PRIVATE_BY_COINCIDENCE) + list(_QNF_BUILT_ON_PRIVATE)
+                  + ["69%"])
+    if listed != want:
+        problems.append(f"the passage lists {listed}; the private figures are {want}")
+    if "directly measurable" in flat:
+        problems.append("the section calls a figure directly measurable; the channel "
+                        "figures need the private interval series")
+    return problems
+
+
+def case_the_quiet_night_section_names_its_private_figures():
+    """Section 3.28 says, in one passage, which of its figures come from the
+    private interval series and are not stored in the artifact. The passage
+    must list every private_only figure of the section (15), the four that
+    match an artifact number by coincidence, and the three built on the private
+    $0.4207: 22 figures. It may list no figure that the artifact gives."""
+    text = Tree().document()
+    problems = _quiet_night_passage_problems(text)
+    assert not problems, "\n      ".join(problems)
+    private = [f for (s, f), e in ALLOW.items() if s == "3.28" and e["kind"] == "private_only"]
+    total = len(private) + len(_QNF_PRIVATE_BY_COINCIDENCE) + len(_QNF_BUILT_ON_PRIVATE)
+    assert (len(private), total) == (15, 22), (len(private), total)
+    mutants = (("$0.3947, $0.3883, $0.2740 and $0.2892 per kWh",
+                "$0.3947, $0.3883 and $0.2740 per kWh"),
+               ("residuals $5.88 and $0.45;", "residuals $5.88;"),
+               ("(43.1%, 52.7% and 28.0%)", "(43.1%, 52.7%, 28.0% and 7.41%)"),
+               ("and are not stored in `data/quiet_night_floor.json`, so", "so"),
+               ("interval series gives the two rates (the prices are public, the per-channel "
+                "kWh are not)", "two rates are directly measurable"))
+    flat_sites = " ".join(text.split())
+    for old, new in mutants:
+        # Sites are matched on re-wrapped text, so a re-wrap keeps the mutant.
+        assert flat_sites.count(old) == 1, f"mutation site is not unique: {old!r}"
+        assert _quiet_night_passage_problems(_rewrap_324(text, old, new)), (
+            f"the passage check passed with {old!r} changed to {new!r}")
+    return (f"the 3.28 passage names all {total} figures that need the private interval "
+            f"series ({len(private)} private_only, {len(_QNF_PRIVATE_BY_COINCIDENCE)} matched "
+            f"by coincidence, {len(_QNF_BUILT_ON_PRIVATE)} built on the private $0.4207) and "
+            f"no other; {len(mutants)} mutants fail")
+
+
+def _rewrap_324(text, old, new):
+    """`text` with `old` replaced by `new`, where `old` may span line breaks."""
+    pattern = re.compile(r"\s+".join(re.escape(word) for word in old.split(" ")))
+    assert len(pattern.findall(text)) == 1, old
+    return pattern.sub(lambda _m: new, text)
+
+
 def case_the_cross_check_counts_and_dates_follow_the_period_rows():
     """Each of the three facts the cross-check sentence states beside its residual
     fails its pin when the period rows change and the prose does not."""
@@ -1933,6 +2047,8 @@ CASES = [
     case_a_flipped_sign_is_reported,
     case_every_pin_reports_a_changed_figure,
     case_the_cross_check_counts_and_dates_follow_the_period_rows,
+    case_a_figure_of_the_wrong_row_or_key_is_reported,
+    case_the_quiet_night_section_names_its_private_figures,
     case_a_floor_and_a_literal_operand_are_checked,
     case_a_removed_figure_reports_its_stale_allow_entry,
     case_a_changed_input_fails_its_derived_or_carried_figure,

@@ -2639,7 +2639,7 @@ later date, holding usage fixed, attributable to tariff vintage, not the provide
 attributable to the switch, not vintage. Over the subset of Direction-A-priced cells with a
 vintage baseline, `provider_usd + vintage_usd` sums to the total change to the cent
 (`identity_check.residual_usd == 0.0`, asserted in `test_cca_bundled_counterfactual.py`):
-**provider effect −$18.16, vintage effect $377.60**. The CCA side of this split is exactly
+**rate-based provider effect −$18.16, vintage effect $377.60**. The CCA side of this split is exactly
 zero by construction: §3.20 found CEA's charged rate never moved, so 100% of the drift in
 "what CEA would charge now vs then" is a bundled-side vintage phenomenon. Two cells
 (summer/off_peak, winter/off_peak) have no bundled-charged observation anywhere in the
@@ -2660,10 +2660,13 @@ compares the bundled rate charged in those periods
 against CEA's rate as charged later, the "one rate vintage per projection"
 trap CLAUDE.md §9 names elsewhere in this repo. **What is known**: the
 provider/vintage split above measures the vintage effect at $377.60 over the Direction-A
-priced cells that have a vintage baseline, against a provider effect of −$18.16 over the same
-cells. The two have opposite signs, so no ratio between them is stated; in absolute size the
+priced cells that have a vintage baseline, against a rate-based provider effect of −$18.16 over the same
+cells (`kWh × (g1 − s1)`, `identity_check.shared_subset_provider_usd`). The two have opposite
+signs, so no ratio between them is stated; in absolute size the
 vintage effect is the larger. Over all Direction-A priced cells, including those with no
-vintage baseline, the provider effect is −$20.77. CEA's
+vintage baseline, the billed-dollar provider effect is −$20.77 (`provider_effect_usd`: CEA's
+printed charges less the bundled comparison dollars). The two provider figures differ in
+calculation as well as in cell set. CEA's
 own charged rate never moved once across the whole corpus while SDG&E's bundled comparison
 rate rose substantially; these are bill-printed facts, and they act in the direction of the
 gap between the two directions. **What is not known**: the $377.60 figure is computed entirely
@@ -3225,7 +3228,8 @@ maximum** at this hardware; a $79.47/yr optimality gap is small next to the $2,4
 already saves, so there is not much room for any controller, however smart, to add. A
 naive day-ahead pre-committed schedule based on simple persistence forecasting is not a
 reliable way to capture more of that gap and can do worse than the shipping policy
-($749.88/yr worse, in this case). That shortfall is almost entirely a forecasting problem
+($749.88/yr worse, in this case). Against the annual optimum the day-ahead run falls
+$829.35/yr short, and that gap is almost entirely a forecasting problem
 ($821.06/yr), not a planning-horizon problem ($8.29/yr), so a longer planning horizon
 alone would not fix it either. No shipping product changes the controller, only the
 hardware, so closing the small remaining gap is a firmware/software question, but this
@@ -4189,10 +4193,10 @@ finding.
 
 This neither confirms nor contradicts the multi-year degradation trend above. Both
 scenarios' production terms (+5.0 kWh and +26.3 kWh) have the sign that a decline in output
-gives, and both sit below the ~45-60 kWh expected from the naive 1.3-1.8%/yr
-degradation rate applied to this window. This short, two-years-apart, no-2024-daily-data
-comparison does not reproduce a decline of the naive size and does not rule one out: the
-size of any real per-year decline is not determined here.
+gives. They are terms of gross import, not of generation: most of a production change is
+absorbed by export or self-consumption, so their size is not comparable with a generation
+decline. This short, two-years-apart, no-2024-daily-data comparison does not measure a
+degradation rate: the size of any real per-year decline is not determined here.
 
 **EV attribution (AC5): real detection, bounded.** `ev_block()` runs
 `analysis/behavior_rebuild.py`'s `detect_sessions()` (imported read-only, never modified)
@@ -4603,6 +4607,16 @@ That single correction accounts for $23.13 of the $33.60 `reachable` spread, 69%
 and the first rung is essentially undiluted at 0.9999, so the top of the range needs no
 such correction.
 
+Some figures in the rest of this section are computed from the private 15-minute interval
+series and are not stored in `data/quiet_night_floor.json`, so the public artifact alone does
+not reproduce them. They are: the interval shares (43.1%, 52.7% and 28.0%); the hour-of-day
+placement of the dropped energy, its $0.4207/kWh price, and the three figures built on that
+price ($27.30, $316.36 and 81%); and every flat-price-map channel figure (the channel rates
+$0.3947, $0.3883, $0.2740 and $0.2892 per kWh and their ratios of 69% and 74%; the `leftover`
+shares 27.17%, 33.44% and 38.73%; the per-delivered rates $317.00, $311.12 and $316.56; the
+residuals $5.88 and $0.45; and the 92% share). The 69% delivery share of the `reachable`
+spread is a different figure and comes from the artifact's per-rung fields.
+
 The direct evidence for the shortfall is per-interval, and those `marginal_delivery_ratio`
 fields are that evidence; `night_floor.p10_kw` is not, and must not be cited as though it
 were. That field (0.822 kW against a 1.030 kW median) is a percentile over the 43 quiet
@@ -4644,35 +4658,37 @@ delivered energy in two channels worth very different money: `reduce_from_import
 that comes off metered import, and `leftover`, the clamped remainder credited as extra
 export where generation is nonzero. Price each marginal slice's two channels at the flat
 price map (`pricing.price_map`'s import and export cells, without method (a)'s interval NBC
-adjustment), divide each channel's dollars by that channel's own marginal kWh, and the two
-rates are directly measurable: on
+adjustment), divide each channel's dollars by that channel's own marginal kWh, and the
+interval series gives the two rates (the prices are public, the per-channel kWh are not): on
 the measured year the marginal import channel is worth $0.3947/kWh at the first rung and
 $0.3883/kWh at the 1,000 W rung, while the marginal export channel is worth $0.2740/kWh
 and $0.2892/kWh at the same two rungs, 69% and 74% of the import channel's own rate at the
 same rung, or about three-quarters as much. And the mix drifts: `leftover` is 27.17% of
 the first rung's delivered energy, 33.44% at the 1,000 W rung and 38.73% at 1,200 W. A
 "per delivered kWh" rate is therefore an average over a changing blend of a dearer and a
-cheaper channel, and it falls partly because the blend shifts toward the cheaper one, not
-because either channel's price moved.
+cheaper channel, and it falls partly because the blend shifts toward the cheaper one, apart
+from any movement in either channel's own rate.
 
 Size the two with a shift-share on that flat price map, which, unlike method
 (b)'s monthly netting, factors exactly into per-channel rates times per-channel
 quantities. Priced that way, the per-delivered-100 W rate falls from $317.00 at the first
 rung to $311.12 at 1,000 W, a residual of $5.88 after the delivery division. Hold the
-channel mix at the first rung's 27.17% leftover and let only the TOU rates drift, and the
-same rate falls from $317.00 to $316.56, a residual of $0.45 before rounding. So about 92%
-of what survives the delivery division is delivered-channel composition, and tariff curvature
-itself is worth roughly $0.45 per 100 W across the reachable ladder. Both figures are a
+channel mix at the first rung's 27.17% leftover and let only the per-channel rates drift, and
+the same rate falls from $317.00 to $316.56, a fall of $0.45 before rounding. That $0.45 is
+the fall at the first rung's fixed channel shares; it depends on that choice of shares and is
+not a measurement of tariff curvature. On the same fixed shares, about 92% of what survives
+the delivery division is delivered-channel composition. Both figures are a
 decomposition of the measured slices at published rates, not a re-billed counterfactual.
 They also do not carry over unchanged to the published method (b) numbers, whose residual
 is larger ($10.50 against the flat map's $5.88) and which differ from the flat map by
 method (a)'s interval NBC adjustment and by the monthly netting the reconciliation above
 quantifies. So the safe reading of the published
 figures is the bounding one: the per-delivered-100 W figures ($322.69 down to $312.19
-reachable, $309.55 at 1,200 W) are an upper bound on curvature, not a measurement of it.
-Three mechanisms move the published marginal, in descending order of size (incomplete
-delivery, the drifting import/export channel mix inside the delivered energy, and tariff
-curvature), and dividing by `marginal_delivery_ratio` removes the first of the three and
+reachable, $309.55 at 1,200 W) still include the channel-mix effect and are not a measurement
+of curvature.
+Three mechanisms move the published marginal (incomplete
+delivery, the drifting import/export channel mix inside the delivered energy, and the drift
+of each channel's own rate), and dividing by `marginal_delivery_ratio` removes the first of the three and
 only the first.
 
 Prose that quotes the published spread must say the removal is partly unsupplied; quoting
@@ -4687,12 +4703,13 @@ rungs alone and is still pulled down by their own clamping, while
 and is pulled down hardest by the 1,100 W and 1,200 W rungs that exceed the measured
 floor. `linearity_note` carries the reachable-only max deviation ($25.71, 0.83% of savings
 at 1,000 W); `linearity_note_full_ladder` carries the same figure across the full ladder
-($73.74, 2.03% of savings at 1,200 W). Both pairs bound curvature in the same sense as
+($73.74, 2.03% of savings at 1,200 W). Neither pair measures curvature, for the reason
 above: a bucket sign flip inside the tested range
 would show up as nonlinearity here, but so does dropped energy, and so does the drifting
 import/export channel mix. Dividing each rung's saving by its `marginal_delivery_ratio`
-separates out the dropped energy and nothing else; the channel mix survives that division
-and carries most of what is left, per the shift-share above.
+separates out the dropped energy and nothing else; the channel mix survives that division.
+On the flat price map, at the first rung's fixed channel shares, it carries most of what is
+left, per the shift-share above.
 
 **Battery interaction (issue AC5, `battery_interaction`).** Re-runs
 `battery_dispatch_policies.run_batt` (same published policy, same Powerwall 3 config, the
@@ -7219,13 +7236,15 @@ into a finished report with a paid LLM API key and no agentic coding tool at all
   (comments, scripts and styles removed), so it also sees a token value, a table cell and a
   `--human-answers` entry, which skip the fragment guard. That check needs the controlled
   statement to stand on the page exactly once, removes it, and refuses any claim in the
-  rest. A failure has kind `provenance-claim`; the run writes nothing and the earlier
-  `index.generated.html` stays in place.
+  rest. A failure has kind `provenance-claim`. The run records the failure in the
+  private run manifest (it writes the manifest before the check and again with the failure),
+  promotes no page, and the earlier `index.generated.html` stays in place.
 - **Human-in-the-loop completion and final write.** `human`-classified blocks, and the
   three `KNOWN_GAPS` tokens (`report_tokens.py`) that appear in live template markup
   outside any `TODO` comment, are filled only from a caller-supplied `--human-answers`
   JSON file of literal, operator-researched text. If any block or gap token is left
-  unresolved, nothing is written and the run reports exactly what is missing and exits
+  unresolved, no page is written: the run records each failure in the private run manifest,
+  reports exactly what is missing and exits
   non-zero. On success, the fully spliced document (including the `<script>` block's
   `const D` chart-data placeholders, filled mechanically from the same artifacts
   `test_report_consistency.py` already checks `index.html`'s hand-written arrays against)

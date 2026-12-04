@@ -10706,6 +10706,7 @@ Both figures are compliance scenarios. The model	The model applies the charger p
 CCA product = "Clean Impact Plus", only a +$0.00	CCA product = "Clean Impact Plus", only a +$0.001/kWh adder, no −3.871¢ relief credit line
 CCA would have cost $80.25 more ($135.70/yr) — n	CCA would have cost $80.25 more ($135.70/yr) — not averaged with Direction A, see caveat
 CEA vs SDG&E generation: the bills show the CEA 	CEA vs SDG&E generation: the bills show the CEA product "Clean Impact Plus," a +$0.001/kWh adder, and no −3.871¢ relief credit.
+CEA's charged rate stayed flat across 23 stateme	The analysis does not separately measure those effects, so the share of the gap that rate vintage explains is not determined.
 Carbon (§13): CAISO Today's Outlook provides fiv	It measures grid-average intensity; it does not measure marginal emissions. analysis/carbon_fullyear.py writes data/carbon_fullyear_results.json and data/caiso_hourly_intensity.csv.
 Caveats: Check SDG&E rates in January and June, 	The main plan table excludes TOU-DR-P event surcharges.
 Caveats: Check SDG&E rates in January and June, 	The separate interval-valued screen uses assumed event dates.
@@ -11462,7 +11463,6 @@ The threshold is an assumption about the load. A	The threshold is an assumption 
 The true panel degradation rate is not determine	Lower output in 2023 does not establish its cause or diagnose a failed panel or inverter.
 The true panel degradation rate is not determine	The true panel degradation rate is not determined.
 The two directions disagree in sign: Direction A	A percent difference between them has no meaningful base, so none is stated.
-The two directions disagree in sign: Direction A	The analysis does not separately measure those effects, so the share of the gap that rate vintage explains is not determined.
 The two directions disagree in sign: Direction A	Those two amounts also have opposite signs, so no ratio is stated.
 The two methods differ in more than their rates.	No run changes one input or billing rule at a time, so the cause of that difference is not determined.
 The two methods differ in more than their rates.	Their no-battery EV-TOU-5 totals are $4,901.38 on the bill-derived engine and $4,881.73 on the table-rate method, a difference of $19.65.
@@ -12525,7 +12525,7 @@ s13	That policy avoids 244.1 kg per year net but sav	244.1kg $144.58 $2,464.25 $
 s13	The 3%, 5%, 8%, and 12% table therefore stays an	3% 5% 8% 12%
 s13	The NBT battery comparison uses published 2026 p	20yr
 s13	The alternative excludes SDG&E's Generation comp	$2,458.39 $352.06
-s13	The archived October 2025 year-to-date NEM ledge	2025yr $1,005.31 $492.91 $512.40
+s13	The archived October 2025 year-to-date NEM ledge	$1,005.31 $492.91 $512.40
 s13	The carbon-focused policy uses the same control 	46.7% 53.3% 205.6kg
 s13	The cost-focused and carbon-focused runs cycle 4	2,394kWh $2,464.25 $2,464 $5
 s13	The household exports mostly at midday, when NBT	1¢ $1.08 4.7¢
@@ -12541,14 +12541,13 @@ s13	This analysis covers delivery only. Of 915 days,	915days $0.00000
 s13	Weekday 10am to 2pm has the same super-off-peak 	$1,222 915.1kg
 s13	Winter's full-window fit does not establish grow	9.55% 95% 1.39% 21.70% $0.0286 12.6% 4.22% 95% 6.89% 16.66% 15.26% 28.19%
 s14	Bill validation: analysis/parse_bills.py reads 1	365days $3,282
-s14	Carbon ( §13 ): CAISO Today's Outlook provides f	365days 00hours
+s14	Carbon ( §13 ): CAISO Today's Outlook provides f	365days
 s14	Charging uses solar surplus first, then super-of	90% 11.5kW 5kW 8kW 2.5kW
 s14	Cleaning diff-in-diff ( §12 ): 30-day pre/post w	30days
 s14	Data sources: SDG&E My Energy Center: Green Butt	10.05kW
 s14	Environmental sources: NOAA/RCC ACIS daily preci	365days
 s14	Four policies simulate 15-minute operation for o	$1,718 $1,952 $2,327 $2,464 6.3%
 s14	Grid data: SDG&E Green Button 15-min export (37,	365days
-s14	Lifetime payback ( §11 ): The model multiplies e	2026yr
 s14	NBT counterfactual & price map ( §13 ): the prin	8¢
 s14	NEM-ST SC 1(f), sheet 6 specifies metered-interv	456days 0.995kWh 0.520kWh 1.56kWh
 s14	Package savings compare runs of analysis/behavio	$3,282
@@ -13123,9 +13122,15 @@ _FIGURE_UNIT_NAMES_321 = {"year": "yr", "years": "yr", "therm": "therms", "hour"
                           "day": "days"}
 _FIGURE_NUM_321 = r"\d[\d,]*(?:\.\d+)?"
 _FIGURE_RANGE_321 = r"(?:[–-]|\s+to\s+[+−-]?)"
+# Two shapes are a number beside a unit word and not a quantity in that unit:
+# a calendar year before "year(s)" ("October 2025 year-to-date", "Pre-2026
+# years") and the minutes of a clock time before "hour(s)" ("the 02:00 hour").
+_FIGURE_CALENDAR_YEAR_321 = r"(?!(?:19|20)\d\d[ -]?years?\b)"
+_FIGURE_CLOCK_TIME_321 = r"(?<!\d:)"
 _FIGURE_RX_321 = re.compile(
     rf"(?<![\w.,$])(?:\$(?P<usd>{_FIGURE_NUM_321})(?:[–-](?P<usd2>{_FIGURE_NUM_321})(?![\d%¢]))?"
-    rf"|(?P<num>{_FIGURE_NUM_321})(?:{_FIGURE_RANGE_321}(?:{_FIGURE_NUM_321}))?"
+    rf"|{_FIGURE_CLOCK_TIME_321}{_FIGURE_CALENDAR_YEAR_321}"
+    rf"(?P<num>{_FIGURE_NUM_321})(?:{_FIGURE_RANGE_321}(?:{_FIGURE_NUM_321}))?"
     rf"(?P<unit>{_FIGURE_UNIT_321}))")
 _FIGURE_SUMMARY_SECTIONS_321 = ("pre", "s0", "s15", "s14")
 
@@ -13900,6 +13905,40 @@ def case_every_prose_figure_has_a_named_source():
 
 
 CASES.append(case_every_prose_figure_has_a_named_source)
+
+
+def case_a_calendar_year_and_a_clock_time_are_not_figures():
+    """Hand-written sentences. A calendar year before "year(s)" and the minutes of
+    a clock time before "hour(s)" are not quantities; every other form beside
+    them still is."""
+    expected = {
+        "The archived October 2025 year-to-date ledger shows $1,005.31.": ["$1,005.31"],
+        "Pre-2026 years carry no interval data.": [],
+        "The 02:00 hour is absent on that day.": [],
+        "It runs 23:30 hours later and 4 hours long.": ["4hours"],
+        # Still figures: a duration, a year count, a range, a short year unit.
+        "The fit covers 2 hours, 6.1 years and 5.0–6.6 yr.": ["2hours", "6.1yr", "5.0yr", "6.6yr"],
+        "It pays back in 2,026 years or in 2026 yr.": ["2,026yr", "2026yr"],
+        "A 25-year horizon and 365 days.": ["25yr", "365days"],
+        "It lasts 1900 hours and 2025 days.": ["1900hours", "2025days"],
+        "At 12:00 the load is 3 kW for 14 days.": ["3kW", "14days"],
+    }
+    for text, want in expected.items():
+        got = _figures_in_321(text)
+        assert got == want, f"{text!r}: read {got}, expected {want}"
+    # The page prints each shape, and the scan reads none of them as a figure.
+    for shape in ("October 2025 year-to-date", "Pre-2026 years", "02:00 hour"):
+        assert shape in _figure_text_321(_NOT_TEXT_321.sub(" ", HTML)), (
+            f"the page no longer prints {shape!r}; this case names a shape that is gone")
+    page = {figure for _, figure, _ in _page_figures_321(HTML)}
+    for wrong in ("2025yr", "2026yr", "00hours"):
+        assert wrong not in page, f"the scan reads {wrong} from the page as a figure"
+    return (f"{len(expected)} hand-written sentences give the expected figures: a calendar "
+            "year before 'year(s)' and a clock time before 'hour(s)' are not figures, and "
+            "durations, year counts and ranges still are")
+
+
+CASES.append(case_a_calendar_year_and_a_clock_time_are_not_figures)
 
 
 # ---------------------------------------------------------------------------
@@ -15257,8 +15296,11 @@ CASES.append(case_review_323_claim_classes_follow_their_artifacts)
 # that sets the vintage effect against a provider effect "on the same" cells or sample
 # must print the provider effect of those cells
 # (identity_check.shared_subset_provider_usd) and name them. The provider effect over
-# all priced cells (provider_effect_usd) is a different sample: it follows in its own
-# sentence, named as all cells.
+# all priced cells (provider_effect_usd) follows in its own sentence, named as all
+# cells. The two differ in calculation as well as in cell set: the first is kWh times
+# a rate difference and the second is billed CCA dollars less bundled comparison
+# dollars. Each sentence must carry its label ("rate-based", "billed"), so the text
+# cannot present the second as the first on more cells.
 _SAME_CELLS_324 = re.compile(
     r"(?P<mid>[^$]{0,200}?)(?P<provider>[−-]?\$[\d,]+\.\d\d)(?P<tail>[^$]{0,40}?)\bsame\s+"
     r"(?P<noun>\w+)", re.S)
@@ -15294,10 +15336,16 @@ def _vintage_comparison_failures_324(texts):
             if m["noun"] != "cells" or "vintage baseline" not in m["mid"]:
                 failures.append("does not name the cells that have a vintage baseline as "
                                 f"the sample both figures cover: {where}")
+            if not re.search(r"\brate-based\s+provider\b", m["mid"]):
+                failures.append("does not label the provider effect on those cells as "
+                                f"rate-based: {where}")
             after = _ALL_CELLS_324.search(text, m.end(), m.end() + 500)
             if not after or after["provider"] != every:
                 failures.append(f"is not followed by the provider effect over all priced "
                                 f"cells ({every}), named as all cells: {where}")
+            elif not re.search(r"\bbilled\b", after[0]):
+                failures.append("does not label the provider effect over all priced cells "
+                                f"as a billed-dollar figure: {where}")
     return failures, sites
 
 
@@ -15318,17 +15366,26 @@ def case_vintage_effect_is_compared_with_the_provider_effect_on_its_own_cells():
          "provider difference of −$18.16 on the same sample"),
         ("index.html", "across the Direction A cells that have a vintage baseline, against",
          "across Direction A, against"),
-        ("index.html", "Across all priced Direction A cells, the provider difference is −$20.77.",
-         "Across all priced Direction A cells, the provider difference is −$18.16."),
-        ("index.html", " Across all priced Direction A cells, the provider difference is −$20.77.",
-         ""),
-        ("TECHNICAL.md", "a provider effect of −$18.16 over the same\ncells",
-         "a provider effect of −$20.77 over the same\ncells"),
-        ("TECHNICAL.md", "a provider effect of −$18.16 over the same\ncells",
-         "a provider effect of −$20.77 over the same sample (−$18.16 on the cells that\n"
-         "have a vintage baseline)"),
-        ("TECHNICAL.md", "vintage baseline, the provider effect is −$20.77.",
-         "vintage baseline, the provider effect is −$21.77."),
+        ("index.html", "the provider difference in billed CCA dollars is −$20.77.",
+         "the provider difference in billed CCA dollars is −$18.16."),
+        ("index.html", " Across all priced Direction A cells, the provider difference in "
+         "billed CCA dollars is −$20.77.", ""),
+        # The labels: without them the second figure reads as the first on more cells.
+        ("index.html", "against a rate-based provider difference of",
+         "against a provider difference of"),
+        ("index.html", "the provider difference in billed CCA dollars is −$20.77.",
+         "the provider difference is −$20.77."),
+        ("TECHNICAL.md", "a rate-based provider effect of −$18.16 over the same\ncells",
+         "a rate-based provider effect of −$20.77 over the same\ncells"),
+        ("TECHNICAL.md", "a rate-based provider effect of −$18.16 over the same\ncells",
+         "a rate-based provider effect of −$20.77 over the same sample (−$18.16 on the "
+         "cells that\nhave a vintage baseline)"),
+        ("TECHNICAL.md", "the billed-dollar provider effect is −$20.77 (",
+         "the billed-dollar provider effect is −$21.77 ("),
+        ("TECHNICAL.md", "against a rate-based provider effect of −$18.16",
+         "against a provider effect of −$18.16"),
+        ("TECHNICAL.md", "the billed-dollar provider effect is −$20.77 (",
+         "the provider effect is −$20.77 ("),
     )
     for name, old, new in mutants:
         assert texts[name].count(old) == 1, f"mutation site is not unique in {name}: {old!r}"

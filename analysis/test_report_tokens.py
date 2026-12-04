@@ -8458,11 +8458,21 @@ def case_s10_verdict_claims_no_unpriced_effect_when_the_artifact_excludes_nothin
 
     Both signed zeros are driven (the artifact stores this figure as a
     negative credit, so -0.0 is the value a real run would write), and a
-    non-finite credit settles nothing."""
+    non-finite credit settles nothing.
+
+    Two categories are excluded, and both must be empty before the sentence
+    says nothing is excluded: the net-export cells and the mixed-sign cells,
+    each of which holds an export segment. Hand-built: no net-export cell and
+    4 mixed-sign cells names the 4 cells and keeps the caveat; 1 mixed-sign
+    cell reads in the singular. Each count must be a non-negative integer, so
+    -1, 14.0, True, nan and "14" are each refused in either category."""
     a = rt._json("cca_bundled_counterfactual.json")["direction_a_cca_repriced_at_bundled"]
     live, cells = a["excluded_net_export_cca_credit_usd"], a["excluded_net_export_cells"]
     assert live != 0 and cells > 0, (
         f"the committed artifact already excludes nothing ({live} on {cells} cells)")
+    assert a["excluded_mixed_sign_cells"] > 0, (
+        "the committed artifact stores no mixed-sign exclusion; the mixed-only branch "
+        "below is then driven by substituted counts alone")
     caveat = ("The bundled credit for them is not determined, which leaves the "
               "whole-household answer unsettled.")
     with _stub_household(_s10_household_inputs()):
@@ -8477,9 +8487,30 @@ def case_s10_verdict_claims_no_unpriced_effect_when_the_artifact_excludes_nothin
                 f"S10_VERDICT dropped the caveat at an excluded credit of {label} on "
                 f"{cells} excluded cells: {value}")
             assert "No net-export credit is excluded" not in value, value
-            # The same zero credit with no excluded cell: nothing is excluded.
+            # No net-export cell, and the mixed-sign cells still excluded: the
+            # sentence names them and keeps the caveat.
+            for n_mixed, stated in (
+                    (4, "The comparison excludes 4 mixed-sign cells, which hold export "
+                        "segments. The bundled credit for those segments is not "
+                        "determined, which leaves the whole-household answer unsettled."),
+                    (1, "The comparison excludes 1 mixed-sign cell, which holds an export "
+                        "segment. The bundled credit for that segment is not determined, "
+                        "which leaves the whole-household answer unsettled.")):
+                with _swapped(a, "excluded_net_export_cca_credit_usd", zero), \
+                        _swapped(a, "excluded_net_export_cells", 0), \
+                        _swapped(a, "excluded_mixed_sign_cells", n_mixed):
+                    value = rt.resolve_token("S10_VERDICT")
+                assert value.endswith(" days. " + stated), (
+                    f"S10_VERDICT does not state the {n_mixed} excluded mixed-sign "
+                    f"cell(s) at a net-export credit of {label}: {value}")
+                assert "No net-export credit is excluded" not in value, value
+                assert "CCA credited" not in value, value
+                _assert_within_density_cap("S10_VERDICT", value, f"{n_mixed} mixed-sign only")
+            # The same zero credit with no excluded cell of either category:
+            # nothing is excluded.
             with _swapped(a, "excluded_net_export_cca_credit_usd", zero), \
-                    _swapped(a, "excluded_net_export_cells", 0):
+                    _swapped(a, "excluded_net_export_cells", 0), \
+                    _swapped(a, "excluded_mixed_sign_cells", 0):
                 value = rt.resolve_token("S10_VERDICT")
             for wrong in ("excluded net-export cells", "whole-household answer unsettled",
                           "CCA credited", "bundled credit", "a smaller", "larger",
@@ -8502,6 +8533,33 @@ def case_s10_verdict_claims_no_unpriced_effect_when_the_artifact_excludes_nothin
                         f"S10_VERDICT rendered the committed credit beside {label}: {value}")
                 except SystemExit as e:
                     assert "S10_VERDICT" in str(e), e
+        # A credit that only mixed-sign cells could carry is refused as well: the
+        # net-export credit needs a net-export cell.
+        with _swapped(a, "excluded_net_export_cells", 0), \
+                _swapped(a, "excluded_mixed_sign_cells", 4):
+            try:
+                value = rt.resolve_token("S10_VERDICT")
+                raise AssertionError(
+                    f"S10_VERDICT rendered a net-export credit with no net-export cell: {value}")
+            except SystemExit as e:
+                assert "a credit needs a cell that carries it" in str(e), e
+        # Each count is a non-negative integer or the sentence is refused. The
+        # credit is zeroed for the net-export count, so the only thing wrong is
+        # the count itself; -1 with a zero credit used to read as "none".
+        bad_counts = (-1, 14.0, True, float("nan"), "14", None)
+        for bad in bad_counts:
+            for key, zeroed in (("excluded_net_export_cells", True),
+                                ("excluded_mixed_sign_cells", False),
+                                ("excluded_mixed_sign_cells", True)):
+                credit = 0.0 if zeroed else live
+                with _swapped(a, "excluded_net_export_cca_credit_usd", credit), \
+                        _swapped(a, key, bad):
+                    try:
+                        value = rt.resolve_token("S10_VERDICT")
+                        raise AssertionError(
+                            f"S10_VERDICT rendered with {key} = {bad!r}: {value}")
+                    except SystemExit as e:
+                        assert "S10_VERDICT" in str(e) and "non-negative integer" in str(e), e
         for bad in (float("nan"), float("inf")):
             with _swapped(a, "excluded_net_export_cca_credit_usd", bad):
                 try:
@@ -8512,9 +8570,11 @@ def case_s10_verdict_claims_no_unpriced_effect_when_the_artifact_excludes_nothin
                     assert "S10_VERDICT" in str(e), e
         assert rt.resolve_token("S10_VERDICT") == published, (
             "the substituted excluded credit leaked out of this case")
-    return ("S10_VERDICT decides by the excluded-cell count: a zero credit (+0.0, -0.0 and "
-            f"0) on {cells} excluded cells keeps the caveat, no excluded cell states that "
-            "nothing was excluded, and a credit with no cell is refused")
+    return ("S10_VERDICT decides by the excluded-cell counts: a zero credit (+0.0, -0.0 and "
+            f"0) on {cells} excluded cells keeps the caveat, mixed-sign cells alone are "
+            "named with the caveat, no excluded cell of either category states that "
+            f"nothing was excluded, a credit with no cell is refused, and {len(bad_counts)} "
+            "counts that are not non-negative integers are refused in each category")
 
 
 @case

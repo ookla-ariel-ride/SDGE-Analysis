@@ -1086,6 +1086,41 @@ def case_crossover_outcome_is_no_finite_payback_and_does_not_raise():
 
 
 @case
+def case_crossover_stops_when_the_heater_pays_at_the_low_end_and_not_at_100pct():
+    """Install 4200. Net 1,050 below a 0.5 share (4200 / 1050 = 4.0 yr) and
+    -5.00 at and above it (no payback), against a 30-year furnace. The water
+    heater repays in 4.0 years at the low end and never at the 100% end, the
+    reverse of the order the search assumes, so "no finite payback" would be a
+    statement about the whole range that the low end contradicts. The search
+    stops. A water heater with no payback at either end (-5.00 at every share)
+    is still its own outcome, and the low end is evaluated before it is
+    returned."""
+    assert round(4200 / 1050.0, 1) == 4.0 and 4.0 < 30.0
+    try:
+        got = _crossover_with_net(lambda share: 1050.0 if share < 0.5 else -5.0, 30.0)
+    except SystemExit as exc:
+        assert "4.0 yr at a 0.0001 share" in str(exc), exc
+        assert "no finite payback at 100%" in str(exc), exc
+        assert "not decreasing in the share" in str(exc), exc
+    else:
+        raise AssertionError(f"a payback at the low end only returned {got}")
+    seen = []
+
+    def never(share):
+        seen.append(share)
+        return -5.0
+
+    none = _crossover_with_net(never, 30.0)
+    assert none == {"outcome": "no_finite_payback", "share": None,
+                    "searched_shares": [0.0001, 1.0],
+                    "no_finite_payback_for": ["water_heater_at_100pct_share"]}, none
+    assert sorted(seen) == [0.0001, 1.0], (
+        f"both ends are evaluated before the outcome is returned; evaluated {seen}")
+    return ("4.0 years at the low end with no payback at 100% stops the search; no "
+            "payback at either end returns no_finite_payback after both ends are read")
+
+
+@case
 def case_crossover_stops_when_payback_is_not_decreasing_in_share():
     """Net 2,100 at low shares (2.0 yr) and 1.00 at high shares (4,200 yr)
     against a 30-year furnace: the water heater is shorter at the low end and

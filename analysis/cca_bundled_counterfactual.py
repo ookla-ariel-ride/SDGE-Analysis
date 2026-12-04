@@ -197,15 +197,21 @@ the signs it computed, and refuses the cases it has no sentences for:
   * a ratio between the vintage effect and the provider effect ("more than double", "larger
     than") is published only when both are positive. With a zero or negative provider effect
     the text states both signed amounts and that they have opposite signs (or that one is
-    zero), and it does not call vintage the most plausible dominant driver: it says the
-    vintage effect is positive and acts in the gap's direction, and that its share of the
-    gap is not established;
+    zero). In every case the text says the vintage effect is positive and acts in the
+    gap's direction, and that its share of the gap is not established. A ratio compares
+    two components of Direction A's own sample; it does not decompose the gap between
+    the directions, so no wording calls vintage the dominant driver;
   * the vintage effect exists only for the priced cells that have a vintage baseline, so
     the text compares it with the provider effect over those same cells
     (identity_check.shared_subset_provider_usd), and every sign, ratio and size word reads
     that figure. The provider effect over all Direction-A priced cells
-    (provider_effect_usd, Direction A's headline delta) is a different sample and is stated
-    in its own sentence;
+    (provider_effect_usd, Direction A's headline delta) is stated in its own sentence. The
+    two provider figures differ in CALCULATION as well as in cell set: the shared-subset
+    figure is rate-based (kWh x (CEA's rate - the bundled comparison rate)), the headline
+    delta is billed-dollar (CEA's printed charges less the bundled comparison dollars, and
+    kWh x rate reproduces a printed CEA charge only to within CEA's unrounding
+    tolerance). The text labels each, and it says "including those with no vintage
+    baseline" only when such a cell exists;
   * it fails closed when the vintage effect is not positive, when Direction B is not above
     Direction A, or when a positive provider effect is not smaller than the vintage effect.
 The committed artifact carries the current figures for both directions.
@@ -646,48 +652,73 @@ def _pct_difference(ann_a, ann_b):
     return _r(100.0 * (ann_b - ann_a) / abs(ann_a), 1), None
 
 
-def _vintage_vs_provider(vintage, provider, provider_all_cells):
+def _vintage_vs_provider(vintage, provider, provider_all_cells, n_no_baseline):
     """The three clauses of the reconciliation text that compare the vintage effect with
     the provider effect, worded from their signs. The caller has already refused a
     non-positive vintage effect. A ratio ('more than double', 'larger than') is stated
     only when both are positive; _times_phrase refuses a positive provider effect the
-    vintage effect does not exceed.
+    vintage effect does not exceed. A ratio is reported as a ratio and nothing more: it
+    compares two components of Direction A's own sample, not a decomposition of the gap
+    between the directions, so no branch calls vintage the dominant driver.
 
-    `provider` is the provider effect over the priced cells that HAVE a vintage baseline
-    (identity_check.shared_subset_provider_usd) -- the cells the vintage effect itself
-    covers, so the two amounts are compared like with like and every sign, ratio and size
-    word below reads that figure. `provider_all_cells` is the provider effect over every
-    Direction-A priced cell (Direction A's own headline delta); it is stated once, as a
-    separate sentence, and words nothing."""
-    all_cells = (f". Over all Direction-A priced cells, including those with no vintage "
-                 f"baseline, the provider effect is {_money(provider_all_cells)}")
+    `provider` is the RATE-BASED provider effect over the priced cells that HAVE a vintage
+    baseline (identity_check.shared_subset_provider_usd: kWh x (CEA's rate - the bundled
+    comparison rate)) -- the cells and the formula the vintage effect itself uses, so the
+    two amounts are compared like with like and every sign, ratio and size word below
+    reads that figure. `provider_all_cells` is the BILLED-DOLLAR provider effect over
+    every Direction-A priced cell (Direction A's own headline delta: CEA's printed charges
+    less the bundled comparison dollars); it is stated once, as a separate sentence, and
+    words nothing. The two differ in calculation as well as in cell set, and the sentence
+    says so. `n_no_baseline` is the count of priced cells with no vintage baseline; the
+    words "including those with no vintage baseline" appear only when it is positive."""
+    if isinstance(n_no_baseline, bool) or not isinstance(n_no_baseline, int) \
+            or n_no_baseline < 0:
+        raise SystemExit(
+            f"count of priced cells with no vintage baseline is {n_no_baseline!r}, not a "
+            "non-negative integer; the reconciliation text cannot say which cells the "
+            "all-cells provider effect adds")
+    if n_no_baseline:
+        scope = ", including those with no vintage baseline,"
+        differs = "in calculation as well as in cell set"
+    else:
+        scope = " (every one has a vintage baseline)"
+        differs = "in calculation only"
+    all_cells = (". That provider figure is rate-based: each cell's kWh times CEA's rate "
+                 "less the bundled comparison rate. Over all Direction-A priced "
+                 f"cells{scope} the billed-dollar provider effect (CEA's printed charges "
+                 f"less the bundled comparison dollars) is {_money(provider_all_cells)}; it "
+                 f"differs from the rate-based figure {differs}")
+    headline = ("Rate vintage is a REAL contributor to this gap, and it acts in the "
+                "gap's direction")
     if provider > 0:
         times = _times_phrase(vintage, provider)
         return {
-            "headline": ("Rate vintage is a REAL, LARGE, and LIKELY MAJOR contributor to "
-                         "this gap"),
-            "comparison": (f"{times} the {_money(provider)} provider effect over the same "
-                           f"cells{all_cells}"),
+            "headline": headline,
+            "comparison": (f"{times} the {_money(provider)} rate-based provider effect "
+                           f"over the same cells{all_cells}"),
             "conclusion": (
-                "the vintage effect is verified, real, and large enough relative to the "
-                "provider effect to be the most plausible dominant driver of the gap -- "
-                "but the gap is NOT PROVEN to be fully attributable to rate vintage alone"),
+                f"the vintage effect is verified, real, and positive, and it is {times} "
+                "the provider effect over the same cells. That ratio compares two "
+                "components of Direction A's own sample; it does not decompose the gap "
+                "between the two directions, so the share of the gap rate vintage "
+                "accounts for is not established, and the gap is NOT PROVEN to be fully "
+                "attributable to rate vintage alone"),
         }
     if provider == 0:
-        comparison = ("against a provider effect of $0.00 over the same cells; the "
-                      "provider effect is zero, so no ratio between the two is stated"
+        comparison = ("against a rate-based provider effect of $0.00 over the same cells; "
+                      "the provider effect is zero, so no ratio between the two is stated"
                       f"{all_cells}")
         other = "the provider effect over the same cells is zero"
     else:
         size = {"larger": "the larger of the two", "smaller": "the smaller of the two",
                 "equally large": "equal to it"}[_abs_size(vintage, provider)]
-        comparison = (f"against a provider effect of {_money(provider)} over the same "
-                      "cells; the two have opposite signs, so no ratio between them is "
-                      f"stated, and in absolute size the vintage effect is {size}{all_cells}")
+        comparison = (f"against a rate-based provider effect of {_money(provider)} over "
+                      "the same cells; the two have opposite signs, so no ratio between "
+                      f"them is stated, and in absolute size the vintage effect is {size}"
+                      f"{all_cells}")
         other = "the provider effect over the same cells is negative"
     return {
-        "headline": ("Rate vintage is a REAL contributor to this gap, and it acts in the "
-                     "gap's direction"),
+        "headline": headline,
         "comparison": comparison,
         "conclusion": (
             f"the vintage effect is verified, real, and positive, and {other}. That is "
@@ -1333,7 +1364,8 @@ def reconciliation(a, b, pv):
         seasons_a = _seasons_phrase(cal_a, " and ")
         missing_b = _month_runs(cal_b["missing_months"])
         rate_path = _rate_path_phrase(summer_on_peak_rate_path())
-        vp = _vintage_vs_provider(vintage, provider, provider_all_cells)
+        vp = _vintage_vs_provider(vintage, provider, provider_all_cells,
+                                  len(pv["cells_with_no_vintage_baseline"]))
         if pct_diff is not None:
             gap_stated = f"{pct_diff:+.1f}% different"
             gap_name = f"{pct_diff:+.1f}% gap"

@@ -1554,10 +1554,11 @@ def _crossover_water_heater_share(iso, d, headline_uef, target_payback_years, ba
       no_crossing_furnace_shorter_at_every_share
       endpoint_tie        -- the paybacks are equal at an end of the interval
                              (`share` says which) and do not cross inside it
-      no_finite_payback   -- the furnace, or the water heater at the 100%
-                             share, has no positive saving, so there is no
-                             pair of paybacks to compare;
-                             `no_finite_payback_for` names which
+      no_finite_payback   -- the furnace has no positive saving, or the
+                             water heater has none at either end of the
+                             searched shares, so there is no pair of
+                             paybacks to compare; `no_finite_payback_for`
+                             names which
 
     `share` is null for every outcome but a crossing and an endpoint tie.
     Paybacks are compared at the one-decimal precision they are published at.
@@ -1566,10 +1567,13 @@ def _crossover_water_heater_share(iso, d, headline_uef, target_payback_years, ba
     on this household's real data, so payback years is monotonically
     DECREASING in share and a bisection is valid; that is a property of this
     real run, not proven for an arbitrary gas tariff, so the search checks
-    both ends before it returns any outcome and stops the generator if the
-    ends contradict it (a shorter payback at the low end than at the 100%
-    end). That covers the endpoint ties and the no-crossing outcomes as well
-    as the bisection.
+    both ends before it returns any outcome that describes the water heater
+    and stops the generator if the ends contradict it (a shorter payback at
+    the low end than at the 100% end, or a finite payback at the low end and
+    none at the 100% end). That covers the endpoint ties, the no-crossing
+    outcomes and the water heater's no_finite_payback as well as the
+    bisection. A furnace with no payback is returned first: no water-heater
+    share changes it.
     Reuses HPC.payback_and_npv() and _wh_net_savings_at_share() at each trial
     share."""
     install_usd = WH_INSTALL_COST_CENTRAL_USD if install_usd is None else install_usd
@@ -1591,15 +1595,26 @@ def _crossover_water_heater_share(iso, d, headline_uef, target_payback_years, ba
         return {"outcome": outcome, "share": share, "searched_shares": [lo, hi], **extra}
 
     pb_hi = payback_at(hi)
-    if target_payback_years is None or pb_hi is None:
-        missing = ([] if target_payback_years is not None else ["furnace"]) + (
+    if target_payback_years is None:
+        missing = ["furnace"] + (
             [] if pb_hi is not None else ["water_heater_at_100pct_share"])
         return result(CROSSOVER_NO_FINITE_PAYBACK, no_finite_payback_for=missing)
     pb_lo = payback_at(lo)
-    # The order of the two ends is checked before ANY outcome is returned, the
-    # endpoint ties and the two no-crossing outcomes included: each of them
-    # states what holds across the whole interval from its two ends alone. No
-    # payback at the low end (None) is longer than any finite one.
+    # The order of the two ends is checked before ANY outcome about the water
+    # heater is returned, the endpoint ties, the two no-crossing outcomes and
+    # the missing payback at the 100% end included: each of them states what
+    # holds across the whole interval from its two ends alone. No payback
+    # (None) is longer than any finite one, at either end.
+    if pb_hi is None:
+        if pb_lo is not None:
+            raise SystemExit(
+                "all_electric_endgame.py: the water heater's standalone payback is "
+                f"{pb_lo} yr at a {lo:g} share and it has no finite payback at 100% "
+                f"(the furnace's is {target_payback_years} yr) -- payback is not "
+                "decreasing in the share, so the two ends do not bound the shares "
+                "between them and no crossover outcome can be stated")
+        return result(CROSSOVER_NO_FINITE_PAYBACK,
+                      no_finite_payback_for=["water_heater_at_100pct_share"])
     if pb_lo is not None and pb_lo < pb_hi:
         raise SystemExit(
             "all_electric_endgame.py: the water heater's standalone payback is "

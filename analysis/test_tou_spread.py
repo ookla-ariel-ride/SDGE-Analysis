@@ -298,7 +298,7 @@ def case_the_step_date_is_a_segment_midpoint_and_the_text_says_so():
 
       winter: 0.22674 -> 0.25532 is 0.02858 (12.6% of 0.22674), larger than
         the later 0.01730, 0.01384, 0.00078 and 0.01464. The first segment at
-        0.25532 is the 27 days from 2025-02-01 of the 1/28/25 - 2/27/25 period;
+        0.25532 is the 26 days from 2025-02-01 of the 1/28/25 - 2/26/25 period;
         its midpoint is 2025-02-01 + 13 days = 2025-02-14.
       summer: 0.22674 -> 0.27518 is 0.04844 (21.4% of 0.22674). The first
         segment at 0.27518 is the 26 days from 2025-06-01; its midpoint is
