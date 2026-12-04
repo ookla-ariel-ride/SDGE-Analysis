@@ -4193,9 +4193,8 @@ finding.
 
 This neither confirms nor contradicts the multi-year degradation trend above. Both
 scenarios' production terms (+5.0 kWh and +26.3 kWh) have the sign that a decline in output
-gives. They are terms of gross import, not of generation: most of a production change is
-absorbed by export or self-consumption, so their size is not comparable with a generation
-decline. This short, two-years-apart, no-2024-daily-data comparison does not measure a
+gives. Each is a modeled contribution to the change in printed NBC usage, not a change in
+generation, so its size is not a measure of a generation decline. This short, two-years-apart, no-2024-daily-data comparison does not measure a
 degradation rate: the size of any real per-year decline is not determined here.
 
 **EV attribution (AC5): real detection, bounded.** `ev_block()` runs
@@ -4676,8 +4675,9 @@ rung to $311.12 at 1,000 W, a residual of $5.88 after the delivery division. Hol
 channel mix at the first rung's 27.17% leftover and let only the per-channel rates drift, and
 the same rate falls from $317.00 to $316.56, a fall of $0.45 before rounding. That $0.45 is
 the fall at the first rung's fixed channel shares; it depends on that choice of shares and is
-not a measurement of tariff curvature. On the same fixed shares, about 92% of what survives
-the delivery division is delivered-channel composition. Both figures are a
+not a measurement of tariff curvature. The other 92% of the $5.88 that survives the delivery
+division comes from the change in the channel shares themselves, from 27.17% leftover to
+33.44%. Both figures are a
 decomposition of the measured slices at published rates, not a re-billed counterfactual.
 They also do not carry over unchanged to the published method (b) numbers, whose residual
 is larger ($10.50 against the flat map's $5.88) and which differ from the flat map by
@@ -4708,8 +4708,8 @@ above: a bucket sign flip inside the tested range
 would show up as nonlinearity here, but so does dropped energy, and so does the drifting
 import/export channel mix. Dividing each rung's saving by its `marginal_delivery_ratio`
 separates out the dropped energy and nothing else; the channel mix survives that division.
-On the flat price map, at the first rung's fixed channel shares, it carries most of what is
-left, per the shift-share above.
+On the flat price map, the change in channel shares carries most of what is left, per the
+shift-share above.
 
 **Battery interaction (issue AC5, `battery_interaction`).** Re-runs
 `battery_dispatch_policies.run_batt` (same published policy, same Powerwall 3 config, the
