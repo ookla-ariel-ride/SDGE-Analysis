@@ -71,7 +71,7 @@ SUITES = [
     "test_rates_history", "test_report_blocks", "test_report_consistency",
     "test_report_tokens", "test_reprice_by_vintage", "test_scripts_runnable",
     "test_service_headroom", "test_soiling_analysis", "test_stage_private_data",
-    "test_stamp_report_version",
+    "test_stamp_report_version", "test_technical_figures",
     "test_threeway_production_validation", "test_tou_audit", "test_tou_spread",
     "test_tou_structure_stress", "test_uncertainty_propagation",
 ]
