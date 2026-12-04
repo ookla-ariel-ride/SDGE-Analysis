@@ -1226,8 +1226,8 @@ def case_minimum_bill_provision_never_triggered_in_this_data():
         "expected every period in the window to show a positive (net-import) net_kwh"
     assert mb["any_period_net_generator_in_window"] is False
     # Finding 2 (fourth adversarial review): the annual trigger is now
-    # evaluated per true-up year, not per SUMMARY_STATEMENTS_ELEC's rolling
-    # billing window -- these assertions are on the true-up-year figure.
+    # evaluated per true-up year, not per SUMMARY_STATEMENTS_ELEC's fixed
+    # bill audit -- these assertions are on the true-up-year figure.
     assert mb["annual_trigger_basis"] == "complete_true_up_cycle", mb["annual_trigger_basis"]
     assert mb["annual_trigger_limitation"] is None
     assert mb["annual_trigger_true_up_date"] == "2025-12-26"
@@ -1248,7 +1248,7 @@ def case_minimum_bill_provision_never_triggered_in_this_data():
     assert mb["most_recent_true_up_year"] == mb["annual_trigger_years"][0]
     assert mb["most_recent_true_up_year"]["annual_net_kwh_sum"] == mb["annual_net_kwh_sum"]
     assert mb["most_recent_true_up_year"]["annual_net_generator"] == mb["annual_net_generator"]
-    return (f"{len(window_periods)} rolling-window periods checked, all net_kwh > 0; "
+    return (f"{len(window_periods)} fixed-audit periods checked, all net_kwh > 0; "
            f"the complete true-up year (2025-12-26) sums to "
            f"{mb['annual_net_kwh_sum']} kWh > 0 -- the provision's own annual "
            "trigger condition never held in this data")
@@ -1320,7 +1320,7 @@ def case_true_up_years_group_by_printed_true_up_date():
     assert tuy["2025-12-26"]["coverage_end"] == "2025-12-26"
     assert tuy["2026-12-28"]["complete_true_up_cycle"] is False, \
         "2026-12-28 has not been reached yet in this corpus -- still accruing"
-    # The rolling SUMMARY_STATEMENTS_ELEC window straddles the two most
+    # The fixed SUMMARY_STATEMENTS_ELEC audit straddles the two most
     # recent groups -- neither is wholly inside it nor wholly outside it.
     window = set(irr.SUMMARY_STATEMENTS_ELEC)
     straddled = [tud for tud, g in tuy.items()
@@ -1332,15 +1332,15 @@ def case_true_up_years_group_by_printed_true_up_date():
     return (f"true-up years found: {sorted(tuy)}; 2025-12-26 is the one COMPLETE "
            f"cycle ({tuy['2025-12-26']['total_days']} days, "
            f"{tuy['2025-12-26']['period_count']} periods), straddled (not "
-           "contained) by the SUMMARY_STATEMENTS_ELEC rolling window")
+           "contained) by the SUMMARY_STATEMENTS_ELEC fixed bill audit")
 
 
 @case
 def case_true_up_year_annual_sum_differs_from_naive_window_sum():
     """Finding 2's actual consequence, on the real corpus: the per-true-up-
     year annual sum (12124 kWh, the complete 2025-12-26 cycle) must differ
-    from the naive sum over parse_bills.SUMMARY_STATEMENTS_ELEC's rolling
-    window (13102 kWh, mixing 6 periods of true-up year 2025-12-26 with 6
+    from the naive sum over parse_bills.SUMMARY_STATEMENTS_ELEC's fixed
+    audit (13102 kWh, mixing 6 periods of true-up year 2025-12-26 with 6
     of the still-accruing 2026-12-28) -- proving the fix is not a no-op
     that happens to reproduce the old (wrong) window-based figure."""
     _require_corpus()
@@ -2060,12 +2060,12 @@ def case_caveat_names_the_fixed_audits_own_service_dates():
     assert irr.audit_service_window(irr.load_periods()) == (start, end)
     needle = (f"the fixed bill audit's 12 months of statements, service "
               f"{start.isoformat()} through {end.isoformat()}:")
-    generated = irr.caveat_text(start, end)
+    doc = json.loads(irr.OUT.read_text())
+    generated = irr.caveat_text(start, end, doc["twelve_month_floor"])
     assert needle in generated, generated
     assert "{" not in generated and "}" not in generated, "unfilled placeholder"
     stale = re.compile(r"most recent|latest|last 12|past year", re.I)
     assert not stale.search(generated), stale.search(generated).group(0)
-    doc = json.loads(irr.OUT.read_text())
     assert doc["caveat"] == generated, "committed caveat differs from the generator's"
     floor = doc["twelve_month_floor"]
     assert floor["window_period_count"] == len(bounds), floor["window_period_count"]
@@ -2088,7 +2088,13 @@ def case_caveat_names_the_fixed_audits_own_service_dates():
         irr.SUMMARY_STATEMENTS_ELEC = ["2099-01-31", "2099-02-28"]
         got = irr.audit_service_window(rows)
         assert got == (dt.date(2098, 12, 30), dt.date(2099, 2, 26)), got
-        text = irr.caveat_text(*got)
+        text = irr.caveat_text(*got, {
+            "strictly_irreducible_monthly_service_fee_usd": 1234.5,
+            "periods_on_monthly_service_fee": ["a"],
+            "strictly_irreducible_base_services_charge_usd": 67.89,
+            "periods_on_base_services_charge": ["b", "c"]})
+        assert ("$1,234.50 of the flat Monthly Service Fee in 1 periods plus $67.89 "
+                "of the per-day Base Services Charge") in text, text
         assert "service 2098-12-30 through 2099-02-26:" in text, text
         assert start.isoformat() not in text and end.isoformat() not in text
         irr.SUMMARY_STATEMENTS_ELEC = ["2099-01-31", "2099-03-31"]
@@ -2109,6 +2115,84 @@ def case_caveat_names_the_fixed_audits_own_service_dates():
         irr.SUMMARY_STATEMENTS_ELEC = real_window
     return (f"caveat carries the audit's own service dates, {start} through {end} "
             f"({len(bounds)} periods), and never calls the audit the latest statements")
+
+
+@case
+def case_audit_floor_names_both_fixed_charges_and_is_never_called_rolling():
+    """The audit floor is the fixed charges actually billed: the flat Monthly
+    Service Fee on some periods and the per-day Base Services Charge on the
+    rest. The artifact publishes each component and the caveat states both.
+
+    Expected amounts are derived here from data/bill_periods_electric.csv's
+    monthly_service_fee and base_services_charge columns, which the generator's
+    floor does not read (it sums fixed_charge_usd by fixed_charge_kind). The
+    audit is a pinned statement list, so no string in the artifact may call it
+    rolling, and the caveat must not give the per-day charge alone as the
+    audit floor."""
+    window = set(irr.SUMMARY_STATEMENTS_ELEC)
+    with irr.PERIODS_CSV.open(newline="") as fh:
+        rows = [r for r in csv.DictReader(fh) if r["statement_date"] in window]
+    fee_rows = [r for r in rows if r["monthly_service_fee"].strip()]
+    bsc_rows = [r for r in rows if r["base_services_charge"].strip()]
+    assert fee_rows and bsc_rows, "this audit no longer holds both fixed charges"
+    assert len(fee_rows) + len(bsc_rows) == len(rows) and not any(
+        r["monthly_service_fee"].strip() and r["base_services_charge"].strip()
+        for r in rows), "a period carries both fixed charges or neither"
+    fee = round(sum(float(r["monthly_service_fee"]) for r in fee_rows), 2)
+    bsc = round(sum(float(r["base_services_charge"]) for r in bsc_rows), 2)
+    total = round(sum(float(r["fixed_charge_total"]) for r in rows), 2)
+    assert round(fee + bsc, 2) == total, (fee, bsc, total)
+    # every Monthly Service Fee period ends before every Base Services period
+    ends = lambda rs: [dt.datetime.strptime(r["period"].split(" - ")[1].strip(),
+                                            "%m/%d/%y").date() for r in rs]
+    assert max(ends(fee_rows)) < min(ends(bsc_rows))
+
+    doc = json.loads(irr.OUT.read_text())
+    floor = doc["twelve_month_floor"]
+    assert floor["strictly_irreducible_monthly_service_fee_usd"] == fee, (
+        floor["strictly_irreducible_monthly_service_fee_usd"], fee)
+    assert floor["strictly_irreducible_base_services_charge_usd"] == bsc, (
+        floor["strictly_irreducible_base_services_charge_usd"], bsc)
+    assert floor["strictly_irreducible_usd"] == total, (floor["strictly_irreducible_usd"], total)
+    assert len(floor["periods_on_monthly_service_fee"]) == len(fee_rows)
+    assert len(floor["periods_on_base_services_charge"]) == len(bsc_rows)
+    sentence = (f"In twelve_month_floor it is the fixed charges actually billed over the "
+                f"fixed bill audit: ${fee:,.2f} of the flat Monthly Service Fee in "
+                f"{len(fee_rows)} periods plus ${bsc:,.2f} of the per-day Base Services "
+                f"Charge, which replaced that fee, in {len(bsc_rows)} periods.")
+    assert sentence in doc["caveat"], doc["caveat"][:900]
+    assert "the per-day fixed charge, billed no matter" not in doc["caveat"]
+
+    def leaves(node, path=""):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                assert "rolling" not in key.lower(), f"{path}/{key}"
+                yield from leaves(value, f"{path}/{key}")
+        elif isinstance(node, list):
+            for i, value in enumerate(node):
+                yield from leaves(value, f"{path}/{i}")
+        elif isinstance(node, str):
+            yield path, node
+    strings = list(leaves(doc))
+    for path, text in strings + [("CAVEAT_TEMPLATE", irr.CAVEAT_TEMPLATE)]:
+        assert "rolling" not in text.lower(), f"{path} calls a window rolling"
+    assert doc["caveat"].count("fixed bill audit") >= 4, doc["caveat"].count("fixed bill audit")
+
+    # a floor whose components do not add up to its total stops the run
+    synthetic = [dict(r) for r in doc["periods"] if r["statement_date"] in window]
+    rebuilt = irr.build_floor(synthetic)
+    assert (rebuilt["strictly_irreducible_monthly_service_fee_usd"],
+            rebuilt["strictly_irreducible_base_services_charge_usd"]) == (fee, bsc), rebuilt
+    synthetic[0]["fixed_charge_kind"] = "another_charge"
+    try:
+        irr.build_floor(synthetic)
+    except SystemExit as exc:
+        assert "does not split into" in str(exc), exc
+    else:
+        raise AssertionError("a fixed charge of a third kind was summed into the floor")
+    return (f"audit floor ${total:,.2f} = ${fee:,.2f} Monthly Service Fee ({len(fee_rows)} "
+            f"periods) + ${bsc:,.2f} Base Services Charge ({len(bsc_rows)} periods), "
+            f"derived from the bill CSV; {len(strings)} artifact strings, none says rolling")
 
 
 @case

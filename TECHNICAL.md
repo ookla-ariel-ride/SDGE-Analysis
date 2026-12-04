@@ -4795,9 +4795,9 @@ isolate_heating_therms()` unmodified: the HDD regression's floor
 (a regression's own intercept and slope are complementary components of the same fit). A
 second, independent cross-check was added here: the printed therms of the 12 gas
 *statements* in the fixed audit (service 2025-06-27 to 2026-06-26) sum to 341, against the
-daily meter file's 342, two different meter-read
-processes (a monthly statement read vs. a 15-minute-resolution daily export) agreeing to
-0.3%.
+342 rounded, annualized therms from daily meter readings over a different window. The two
+meter-read processes (a monthly statement read and an export of one total per day) agree
+to 0.3%.
 
 What the floor actually *is*, beyond "at least the water heater," is reported here as
 **not determined**, and not filled in from a private inference. Reading
@@ -8109,8 +8109,9 @@ each
 period's `fixed_charge` is what that period billed, $16.00/month before 2025-10-01 and the
 per-day Base Services Charge from 2025-10-01 (the CPUC Resolution E-5355 transition; see
 `analysis/rates_history.py`); today's rate is never applied backward onto an older period.
-In the audit window, 4 of 13 periods billed the flat Monthly Service Fee and 9 billed
-the per-day Base Services Charge. Over the audit window (service 2025-06-27 to
+In the audit window, 4 of 13 periods billed the flat Monthly Service Fee
+(`strictly_irreducible_monthly_service_fee_usd` = $50.67) and 9 billed the per-day Base
+Services Charge (`strictly_irreducible_base_services_charge_usd` = $213.43). Over the audit window (service 2025-06-27 to
 2026-06-26) the strict floor is
 `strictly_irreducible_usd` = **$264.10, 8.05%** of that window's $3,282.22 billed total.
 `non_bypassable_usd_historical` is reported alongside it and not summed in: **$479.76,
@@ -8209,7 +8210,7 @@ mix partial data from two different actual settlement years, which is not "net g
 for the year" in the sense the provision means it. `statement_true_up_date()` reads each
 statement's printed field, and `group_periods_by_true_up_year()` groups every period in
 the corpus (the whole corpus, since a true-up year can, and here does, sit partly outside
-the rolling window) by which true-up year it accrues toward, then checks whether the
+the fixed bill audit) by which true-up year it accrues toward, then checks whether the
 corpus covers a complete cycle: contiguous periods, ending exactly on the true-up date,
 totalling a real year's days (365, or 366 across a leap February). On this corpus exactly
 one true-up year is complete: **12/26/2025**, running 2024-12-27 through 2025-12-26 (365
@@ -8229,8 +8230,8 @@ records the days covered (`total_days`) and no cycle length for an incomplete ye
 true-up date before 2024-12-26 is earlier than the corpus, so the length of that cycle is
 not determined from tracked data.
 `monthly_net_position_window` and `any_period_net_generator_in_window` are separate,
-explicitly month-level, informational detail over the rolling billing window and are not
-the trigger. A test with a mixed-sign synthetic true-up year (`test_irreducible_bill.py`)
+explicitly month-level, informational detail over the fixed bill audit's periods (service
+2025-06-27 to 2026-06-26) and are not the trigger. A test with a mixed-sign synthetic true-up year (`test_irreducible_bill.py`)
 proves the sum-then-sign rule independently of any PDF, and a corpus-dependent test proves
 the true-up-year grouping itself separates the printed dates correctly and that its annual
 sum differs from the naive window sum. Separately, `research/rates-reference.md`'s
@@ -8289,7 +8290,7 @@ numerically different from `twelve_month_floor`'s historical split, so the curre
 split is no no-op. `case_true_up_years_group_by_printed_true_up_date` (real-corpus,
 `SkipCase`-guarded) pins that the printed true-up dates separate into three groups
 (2024-12-26, 2025-12-26, 2026-12-28), only the middle one is a complete cycle, and the
-`SUMMARY_STATEMENTS_ELEC` rolling window neither contains nor excludes it wholly; it
+`SUMMARY_STATEMENTS_ELEC` fixed bill audit neither contains nor excludes it wholly; it
 straddles it. `case_true_up_year_annual_sum_differs_from_naive_window_sum` pins that the
 true-up-year annual sum (12,124 kWh) differs from the naive window sum (13,102 kWh) on the
 real corpus.

@@ -1034,9 +1034,10 @@ def case_basis_quotes_the_behavior_artifacts_own_audited_actual():
     behavior artifact. Fixture actual: $2,750 over 364 days, 2023-01-05 through
     2024-01-03 (FIXTURE_ACTUAL, invented). Fixture modeled window: 2023-02-01
     through 2024-01-31 (FIXTURE_WINDOW, invented). The sentence must carry
-    each amount beside its own window, must not date the tariffs the actual was
-    billed on by one year, and an artifact without any of those fields must
-    stop the run."""
+    each amount beside its own window, must call the bill window different
+    only when its service dates differ from the modeled window's, must not date
+    the tariffs the actual was billed on by one year, and an artifact without
+    any of those fields must stop the run."""
     with tempfile.TemporaryDirectory() as td:
         tmp = _ev_root(td, _headroom_json())
         r = _run(tmp)
@@ -1059,6 +1060,32 @@ def case_basis_quotes_the_behavior_artifacts_own_audited_actual():
     for stale in ("vintage tariffs", "2025-07-24", "2026-07-23", "2025-06-27",
                   "2026-06-26"):
         assert stale not in basis, (stale, basis)
+    # equal service dates: both ranges are printed and the bill window is not
+    # called different
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        same = json.loads(_behavior_json(**BASE_BEHAVIOR))
+        same["window"] = {"start": FIXTURE_ACTUAL["actual_billed_window"]["start"] + " 00:00:00",
+                          "end": FIXTURE_ACTUAL["actual_billed_window"]["end"] + " 23:45:00"}
+        (tmp / "data" / "behavior_rebuild.json").write_text(json.dumps(same))
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        same_basis = json.loads(
+            (tmp / "data" / "package_results.json").read_text())["basis"]
+    assert ("baseline $4,904 modeled for 2023-01-05 through 2024-01-03 at "
+            "6/1/2026 rates") in same_basis, same_basis
+    assert ("billed baseline $2,750 for 2023-01-05 through 2024-01-03, billed "
+            "at each period's own rates") in same_basis, same_basis
+    assert "different window" not in same_basis, same_basis
+    # one differing endpoint is enough for the phrase
+    with tempfile.TemporaryDirectory() as td:
+        tmp = _ev_root(td, _headroom_json())
+        same["window"]["end"] = "2024-01-04 23:45:00"
+        (tmp / "data" / "behavior_rebuild.json").write_text(json.dumps(same))
+        r = _run(tmp)
+        assert r.returncode == 0, r.stderr[-2000:]
+        assert "2024-01-03, a different window, billed at" in json.loads(
+            (tmp / "data" / "package_results.json").read_text())["basis"]
     # the committed artifact carries the committed behavior artifact's dates
     committed = json.loads((ANALYSIS.parent / "data" / "package_results.json").read_text())
     behavior = json.loads((ANALYSIS.parent / "data" / "behavior_rebuild.json").read_text())

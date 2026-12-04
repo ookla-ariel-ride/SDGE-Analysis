@@ -498,6 +498,19 @@ SITES = (
     ("TECHNICAL.md:audit_periods:the-window-covers", _T, "audit",
      r"the window covers (?P<g1>\d+) periods\)\. The window is",
      {"g1": "audit_periods"}),
+    ("README.md:audit_fee_periods:fixed-charges-billed", _R, "audit",
+     r"Monthly Service Fee in (?P<g1>\d+) periods, then \$213\.43 of the per\-day Base "
+     r"Services Charge that replaced it in (?P<g2>\d+) periods\)",
+     {"g1": "audit_fee_periods", "g2": "audit_bsc_periods"}),
+    ("TECHNICAL.md:audit_fee_periods:fee-and-daily-charge", _T, "audit",
+     r"audit window, (?P<g1>\d+) of (?P<g0>\d+) periods billed the flat Monthly Service Fee "
+     r"\(`strictly_irreducible_monthly_service_fee_usd` = \$50\.67\) and (?P<g2>\d+) "
+     r"billed the per\-day",
+     {"g0": "audit_periods", "g1": "audit_fee_periods", "g2": "audit_bsc_periods"}),
+    ("TECHNICAL.md:audit_first_iso:month-level-detail", _T, "audit",
+     r"fixed bill audit's periods \(service (?P<g1>\d{4}-\d\d-\d\d) to "
+     r"(?P<g2>\d{4}-\d\d-\d\d)\) and are not the trigger",
+     {"g1": "audit_first_iso", "g2": "audit_last_iso"}),
     ("TECHNICAL.md:audit_periods:periods-billed-the", _T, "audit",
      r"of (?P<g1>\d+) periods billed the flat Monthly",
      {"g1": "audit_periods"}),
@@ -766,9 +779,11 @@ SITES = (
      "corpus",
      r"kWh per period, across (?P<g1>\d+) statements \|",
      {"g1": "e_statements"}),
-    ("research/privacy-linkage-review.md:e_statements:spending", _P, "corpus",
+    # One sentence, both fuels: both_fuel_statements is the shared count, and
+    # no number when the electric and gas counts differ.
+    ("research/privacy-linkage-review.md:both_fuel_statements:spending", _P, "corpus",
      r"Every electric and gas bill amount for (?P<g1>\d+) statements, with dates",
-     {"g1": "e_statements"}),
+     {"g1": "both_fuel_statements"}),
     ("index.html:pair_base_stmt_iso:statement-pair", _I, "pair",
      r"The single (?P<g1>\d{4}-\d\d-\d\d) vs (?P<g2>\d{4}-\d\d-\d\d) statement pair",
      {"g1": "pair_base_stmt_iso", "g2": "pair_current_stmt_iso"}),
@@ -1073,6 +1088,15 @@ ARTIFACT_SITES = (
     ("irreducible_bill.json:string:audit-service-window", _IB, "audit",
      rf"months of statements, service (?P<a>{ISO}) through (?P<b>{ISO}): every",
      {"a": "audit_first_iso", "b": "audit_last_iso"}),
+    ("irreducible_bill.json:string:audit-fee-periods", _IB, "audit",
+     r"Monthly Service Fee in (?P<a>\d+) periods plus",
+     {"a": "audit_fee_periods"}),
+    ("irreducible_bill.json:string:audit-daily-charge-periods", _IB, "audit",
+     r"which replaced that fee, in (?P<a>\d+) periods\. In",
+     {"a": "audit_bsc_periods"}),
+    ("irreducible_bill.json:string:audit-straddles-true-up-years", _IB, "audit",
+     rf"fixed bill audit, service (?P<a>{ISO}) through (?P<b>{ISO}), which straddles",
+     {"a": "audit_first_iso", "b": "audit_last_iso"}),
     ("behavior_rebuild.json:string:audit-window", _BR, "audit",
      rf"\((?P<a>\d+) bill periods, (?P<b>{ISO}) through (?P<c>{ISO}), not this",
      {"a": "audit_periods", "b": "audit_first_iso", "c": "audit_last_iso"}),
@@ -1315,6 +1339,18 @@ def corpus_facts(root):
                 _prose_date(a.isoformat()), _prose_date(z.isoformat()),
                 a.isoformat(), z.isoformat(), str(len(stmts)), stmts[0], stmts[-1])
 
+    def audit_fixed_charge_split():
+        # Which fixed charge each period of the audit sample billed: the flat
+        # Monthly Service Fee or the per-day Base Services Charge.
+        sample = {r["period"] for r in _rows(root, "data/electric_bill_summary.csv")}
+        rows = [r for r in electric if r["period"] in sample]
+        fee = [r for r in rows if r["monthly_service_fee"].strip()]
+        bsc = [r for r in rows if r["base_services_charge"].strip()]
+        if len(rows) != len(sample) or len(fee) + len(bsc) != len(rows):
+            raise ValueError(f"{len(fee)} fee and {len(bsc)} daily-charge periods "
+                             f"for {len(sample)} audit periods")
+        return str(len(fee)), str(len(bsc))
+
     def gas_audit_sample():
         listed = sorted(_module_list(root, "analysis/parse_bills.py",
                                      "SUMMARY_STATEMENTS_GAS"))
@@ -1351,6 +1387,9 @@ def corpus_facts(root):
             "audit_first_iso", "audit_last_iso", "audit_statements",
             "audit_stmt_first_iso", "audit_stmt_last_iso"),
            "data/electric_bill_summary.csv", audit_sample)
+    derive(("audit_fee_periods", "audit_bsc_periods"),
+           "data/bill_periods_electric.csv fixed-charge columns",
+           audit_fixed_charge_split)
     derive(("gas_audit_statements", "gas_audit_stmt_first_iso",
             "gas_audit_stmt_last_iso", "gas_audit_first_iso",
             "gas_audit_last_iso"),
@@ -1527,6 +1566,12 @@ def corpus_facts(root):
     extra["e_statements_payable"] = (
         str(payable) if not_payable.isdigit()
         else "not determined (bill_decomposition.json unreadable)")
+    n_electric = str(m["statements_published"])
+    n_gas = str(len({r["statement_date"] for r in gas}))
+    extra["both_fuel_statements"] = (
+        n_electric if n_electric == n_gas
+        else f"not determined (electric has {n_electric} statements, gas has "
+             f"{n_gas}: one count cannot state both fuels)")
 
     return {
         **extra,
@@ -3111,6 +3156,49 @@ def case_the_round_four_counterexample_is_reported():
             f"site against the {derived} that data/bill_gas_detail.csv gives")
 
 
+def case_a_two_fuel_count_is_checked_against_each_fuel():
+    """One sentence in research/privacy-linkage-review.md gives a single
+    statement count for electric and gas together. A change in either fuel's
+    count alone must report it. The gas mutation adds one gas statement and
+    touches no electric file; the electric mutation moves the manifest count."""
+    ident = "research/privacy-linkage-review.md:both_fuel_statements:spending"
+    site = _one([s for s in SITES if s[0] == ident], "two-fuel site")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = _copy_tree(tmp)
+        text = (root / site[1]).read_text()
+        f = corpus_facts(root)
+        n_e, n_g = f["e_statements"], f["gas_statements"]
+        assert n_e == n_g == f["both_fuel_statements"], (n_e, n_g)
+        assert not list(site_findings(site, text, f))
+        electric_before = (root / "data/bill_periods_electric.csv").read_bytes()
+        gas_csv = root / "data/bill_periods_gas.csv"
+        rows = _rows(root, "data/bill_periods_gas.csv")
+        last = dt.date.fromisoformat(max(r["statement_date"] for r in rows))
+        _write_rows(gas_csv, rows + [dict(
+            rows[-1], statement_date=(last + dt.timedelta(days=30)).isoformat())])
+        g = corpus_facts(root)
+        assert g["e_statements"] == n_e and g["gas_statements"] == str(int(n_g) + 1)
+        assert (root / "data/bill_periods_electric.csv").read_bytes() == electric_before
+        gas_only = list(site_findings(site, text, g))
+        in_tree = [x for x in check_prose(root) if x.startswith(f"[{ident}]")]
+        _write_rows(gas_csv, rows)
+        mp = root / MANIFEST
+        doc = json.loads(mp.read_text())
+        doc["statements_published"] += 1
+        mp.write_text(json.dumps(doc))
+        e = corpus_facts(root)
+        assert e["gas_statements"] == n_g and e["e_statements"] == str(int(n_e) + 1)
+        electric_only = list(site_findings(site, text, e))
+    for label, got in (("gas-only", gas_only), ("electric-only", electric_only)):
+        assert len(got) == 1 and repr(n_e) in got[0] and "not determined" in got[0], (
+            label, got)
+    assert f"gas has {int(n_g) + 1}" in gas_only[0], gas_only
+    assert f"electric has {int(n_e) + 1}" in electric_only[0], electric_only
+    assert len(in_tree) == 1, in_tree
+    return (f"'{n_e} statements' for both fuels is reported when gas alone has "
+            f"{int(n_g) + 1} statements and when electric alone has {int(n_e) + 1}")
+
+
 def case_the_round_four_derivations_match_hand_built_fixtures():
     """The derivations added in round 4, on rows written by hand with the answer
     worked out beside them (no committed file is read)."""
@@ -3405,6 +3493,7 @@ def case_every_bill_corpus_consumer_is_classified():
 
 
 CASES = [
+    case_a_two_fuel_count_is_checked_against_each_fuel,
     case_bill_artifacts_match_the_manifest,
     case_every_whole_corpus_artifact_spans_the_manifest_corpus,
     case_fixed_window_artifacts_stay_inside_the_corpus,

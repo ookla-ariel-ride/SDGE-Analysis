@@ -19,7 +19,7 @@ WHAT IS BEING GUARDED, and why each case exists:
   dollar_sign proves both sign positions parse to the same magnitude from a
   synthetic fixture; case_the_real_corpus_no_longer_drops_a_negative_pcia_line
   re-scans every real statement and asserts none of them still drop the line.
-  12 of the 25 real statements print PCIA in the negative-before-$ form; 3 of
+  12 of the 28 real statements print PCIA in the negative-before-$ form; 3 of
   those 12 ALSO hit an unrelated, pre-existing bug (a mid-cycle rate change
   reprints another line twice within one period with two different values,
   which charge_lines()'s conflict guard correctly refuses, out of this issue's

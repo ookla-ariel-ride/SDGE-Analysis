@@ -11738,8 +11738,10 @@ def _gap_share_failures_321(html, blocks=None):
 # THE GAP-EXPLAINED CLASS (issue #321). A sentence says that an analysis
 # explains, accounts for or reconciles the model-to-bill gap. The reprice
 # artifact leaves residual_total of that gap with no cause, so the block that
-# holds such a sentence must print the unresolved amount or state a limit. The
-# sites come from a scan of the page, the template and TECHNICAL.md.
+# holds such a sentence must say that part of the gap is unresolved, not
+# determined or unexplained. The printed amount alone does not say that: a
+# sentence that prints the unresolved amount and assigns it to a cause fails.
+# The sites come from a scan of the page, the template and TECHNICAL.md.
 # The verb takes the gap as its object ("explains part of the gap"), or the gap
 # is its passive subject ("the gap is fully explained"). A sentence that only
 # holds both words ("the price-gap study explains that limit") is not a claim.
@@ -11771,8 +11773,9 @@ def _doc_paragraphs_321(text):
 
 def _gap_explained_failures_321(index_html, template_html, technical):
     """(failures, sites). A site is a sentence in which an explaining verb takes
-    the gap as its object. Its block must print the unresolved amount or state
-    a limit."""
+    the gap as its object. Its block must state that part of the gap is
+    unresolved, and no sentence in it may assign the unresolved amount to a
+    cause."""
     gap_forms, rest_forms = _gap_amount_forms_321()
     topic = re.compile(_GAP_DOC_TOPIC_321.pattern + "|"
                        + "|".join(re.escape(f) for f in sorted(gap_forms)), re.I)
@@ -11781,15 +11784,27 @@ def _gap_explained_failures_321(index_html, template_html, technical):
     blocks += [("TECHNICAL.md", b) for b in _doc_paragraphs_321(technical) if topic.search(b)]
     failures, sites = [], []
     for where, block in blocks:
-        for sentence in _DOC_SENTENCE_BREAK_321.split(block):
-            if not _GAP_EXPLAINS_321.search(sentence):
-                continue
+        sentences = _DOC_SENTENCE_BREAK_321.split(block)
+        block_sites = [x for x in sentences if _GAP_EXPLAINS_321.search(x)]
+        for sentence in block_sites:
             sites.append((where, sentence))
-            if any(form in block for form in rest_forms) or _GAP_PARTIAL_321.search(block):
+            if _GAP_PARTIAL_321.search(block):
                 continue
-            failures.append(f"{where}: says an analysis explains the gap, and the block gives "
-                            f"neither the unresolved amount ({sorted(rest_forms)[0]}) nor a "
-                            f"limit: {sentence!r}")
+            failures.append(f"{where}: says an analysis explains the gap, and the block does "
+                            f"not say that part of it ({sorted(rest_forms)[0]}) is unresolved "
+                            f"or not determined: {sentence!r}")
+        if not block_sites:
+            continue
+        # The unresolved amount is identified as unresolved where it is printed.
+        for at, sentence in enumerate(sentences):
+            if not any(form in sentence for form in rest_forms):
+                continue
+            claim, nxt = sentence, at + 1
+            while nxt < len(sentences) and _GAP_CONTINUATION_321.match(sentences[nxt]):
+                claim += " " + sentences[nxt]
+                nxt += 1
+            if _GAP_ATTRIBUTION_321.search(claim) and not _GAP_PARTIAL_321.search(claim):
+                failures.append(f"{where}: assigns the unresolved amount to a cause: {claim!r}")
     # A printed gap or unresolved amount is the artifact's.
     for where, text in (("index.html", " ".join(_limit_blocks_321(index_html))),
                         ("TECHNICAL.md", " ".join(_doc_paragraphs_321(technical)))):
@@ -11882,14 +11897,32 @@ def case_gap_shares_are_assigned_only_to_isolated_causes():
     limited = technical + ("\n\nThe bill analysis accounts for part of the model-to-bill gap; "
                            "the rest is not determined.\n")
     assert not _gap_explained_failures_321(HTML, TEMPLATE_HTML, limited)[0]
+    # The printed amount alone is no limit: the two-sentence form that explains
+    # the whole gap and assigns the unresolved amount to a cause fails. It fails
+    # also when another sentence of the block states an unrelated limit.
+    assigned = ("The bill analysis fully explains the model-to-bill gap. The analysis "
+                f"attributes the last {rest_cents} to rate vintage.")
+    found = _gap_explained_failures_321(HTML, TEMPLATE_HTML, technical + f"\n\n{assigned}\n")[0]
+    assert any(f.startswith("TECHNICAL.md") and "explains the gap" in f for f in found), (
+        f"the scan passed with {assigned!r}")
+    found = _gap_explained_failures_321(
+        HTML, TEMPLATE_HTML,
+        technical + f"\n\n{assigned} The settled amount is not determined.\n")[0]
+    assert any(f.startswith("TECHNICAL.md") and "assigns the unresolved amount" in f
+               for f in found), f"the scan passed with {assigned!r} beside an unrelated limit"
+    stated = ("The bill analysis explains part of the model-to-bill gap. "
+              f"The last {rest_cents} is unresolved; the analysis attributes it to no cause.")
+    assert not _gap_explained_failures_321(HTML, TEMPLATE_HTML, technical + f"\n\n{stated}\n")[0]
     return (f"{sites} page sentences print the share of a term the reprice artifact does not "
             f"isolate ({len(terms)} such terms); none assigns it to a cause and each block "
             "states the limit; an attribution at either site fails. "
             f"{len(gap_sites)} sentences say an analysis explains or accounts for the gap "
             f"({by_file['index.html']} on the page, {by_file['report-template.html']} in the "
-            f"template, {by_file['TECHNICAL.md']} in TECHNICAL.md); each block prints the "
-            f"unresolved {rest_cents} or states a limit; the opening prints the {gap_cents} "
-            "gap and that amount; the earlier opening fails in both files")
+            f"template, {by_file['TECHNICAL.md']} in TECHNICAL.md); each block says that "
+            f"part of the gap is unresolved and none assigns the unresolved {rest_cents} to a "
+            f"cause; the opening prints the {gap_cents} gap and that amount; the earlier "
+            "opening fails in both files, and so does a block that assigns that amount "
+            "to rate vintage")
 
 
 CASES.append(case_gap_shares_are_assigned_only_to_isolated_causes)

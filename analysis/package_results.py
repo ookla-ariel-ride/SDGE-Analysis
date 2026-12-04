@@ -600,6 +600,10 @@ except (KeyError, TypeError, ValueError) as _e:
         f"window.end ({_e!r}). Regenerate it with "
         "behavior_rebuild.py; this script will not type the audited actual "
         "or either service-date range itself.")
+# `basis` calls the bill window different only when its service dates differ
+# from the modeled window's; behavior_rebuild.py supports equal windows.
+ACTUAL_WINDOW_NOTE = ("" if (actual_start, actual_end) == (model_start, model_end)
+                      else ", a different window")
 sc = br["scenarios"]
 # Scenarios c and d (flexible house-load shifts) exist for EVERY household.
 c, d = (round(sc[k]["saved"]) for k in ("c", "d"))
@@ -688,7 +692,7 @@ out = {
               "(canonical bill-derived rates, NBC on positive physical interval net); baseline "
               f"${base:,} modeled for {model_start} through {model_end} at 6/1/2026 rates; "
               f"actual {actual_days}-day billed baseline ${actual_billed:,} for "
-              f"{actual_start} through {actual_end}, a different window, billed at "
+              f"{actual_start} through {actual_end}{ACTUAL_WINDOW_NOTE}, billed at "
               "each period's own rates"),
     # What every dollar figure below IS (issue #321, second review). The two
     # upstream generators bill with rates.bill_nem, which sums signed monthly

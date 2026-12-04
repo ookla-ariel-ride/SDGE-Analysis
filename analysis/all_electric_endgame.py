@@ -509,7 +509,7 @@ def gas_end_use_enumeration(iso):
     annual total (trivially exact: a regression's floor + slope explain
     100% of what it fits) and, newly, the fixed annual gas BILLS'
     own printed therms (a second, independent meter reading -- the monthly
-    statement read, not the 15-minute-resolution daily export)."""
+    statement read, not the export of one total per day)."""
     total = iso["annual_total_therms"]
     heating = iso["hdd_regression"]["heating_therms_yr"]
     floor = iso["hdd_regression"]["floor_therms_yr"]

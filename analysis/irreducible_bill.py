@@ -549,9 +549,12 @@ def build_floor(rows):
     statement_date, so the window covers 13 periods).
 
     strictly_irreducible_usd (bucket 1, fixed_charge) is the ONLY figure this
-    function calls a floor: it is billed per day no matter what, even at
-    zero kWh imported, and no purchase -- battery, behavior change, or bigger
-    panel -- changes that.
+    function calls a floor: it is billed no matter what, even at zero kWh
+    imported, and no purchase -- battery, behavior change, or bigger panel --
+    changes that. Over the audit it is the fixed charges actually billed: the
+    flat Monthly Service Fee on the periods before 2025-10-01 and the per-day
+    Base Services Charge on the periods from that date. The two component
+    sums are published beside the total and must add up to it.
 
     non_bypassable_usd_historical (bucket 2) is reported ALONGSIDE it, not
     summed into it. It is real money, actually billed over this same window,
@@ -658,10 +661,24 @@ def build_floor(rows):
         f"{r['statement_date']}/{r['period']}" for r in window_rows
         if r["fixed_charge_kind"] == "base_services_charge")
 
+    monthly_fee_usd = _c(sum(r["fixed_charge_usd"] for r in window_rows
+                             if r["fixed_charge_kind"] == "monthly_service_fee"))
+    bsc_usd = _c(sum(r["fixed_charge_usd"] for r in window_rows
+                     if r["fixed_charge_kind"] == "base_services_charge"))
+    if (len(monthly_fee_periods) + len(bsc_periods) != len(window_rows)
+            or abs(_c(monthly_fee_usd + bsc_usd) - strictly_irreducible_usd) > 0.005):
+        raise SystemExit(
+            "the audit's fixed charge does not split into the Monthly Service Fee "
+            f"(${monthly_fee_usd}, {len(monthly_fee_periods)} periods) and the Base "
+            f"Services Charge (${bsc_usd}, {len(bsc_periods)} periods): together they "
+            f"must equal ${strictly_irreducible_usd} over {len(window_rows)} periods")
+
     return {
         "window_statements": sorted(window_stmts),
         "window_period_count": len(window_rows),
         "strictly_irreducible_usd": strictly_irreducible_usd,
+        "strictly_irreducible_monthly_service_fee_usd": monthly_fee_usd,
+        "strictly_irreducible_base_services_charge_usd": bsc_usd,
         "strictly_irreducible_pct_of_total": strict_pct,
         "non_bypassable_usd_historical": non_bypassable_usd_historical,
         "non_bypassable_pct_of_total_historical": non_bypassable_pct,
@@ -1206,8 +1223,8 @@ def group_periods_by_true_up_year(rows, true_up_date_by_stmt):
     """Finding 2 (issue #7 review). Group periods (dicts carrying at least
     statement_date, period, days, net_kwh) by the true-up date the printed
     field on their OWN statement names -- NOT by
-    parse_bills.SUMMARY_STATEMENTS_ELEC's rolling 12-statement billing
-    window, which was found to straddle two different true-up years on this
+    parse_bills.SUMMARY_STATEMENTS_ELEC's fixed 12-statement bill
+    audit, which was found to straddle two different true-up years on this
     corpus: its first 6 periods print true-up date 12/26/2025 and its last
     6 print 12/28/2026 -- two different actual settlement years, previously
     summed together as if they were one "annual" figure.
@@ -1357,7 +1374,7 @@ def build_minimum_bill_provision(rows, statements):
         reported that as "the year" -- fixed by summing first, then testing
         the sign. A FOURTH adversarial review then found that "the window"
         being summed was itself wrong: parse_bills.SUMMARY_STATEMENTS_ELEC
-        is a rolling 12-statement BILLING window, not the utility's own
+        is a fixed 12-statement BILLING audit, not the utility's own
         annual NEM TRUE-UP year, which is anchored to this household's PTO
         date (12/27/2019) and prints its own "True-Up Date:" field on every
         statement. On this corpus SUMMARY_STATEMENTS_ELEC's 13 periods
@@ -1371,15 +1388,15 @@ def build_minimum_bill_provision(rows, statements):
         True-Up Date field (bd._TRUE_UP_FIELD, reused read-only) and
         group_periods_by_true_up_year() groups ALL periods in the corpus
         (not just the SUMMARY_STATEMENTS_ELEC window -- a true-up year can,
-        and on this corpus does, sit partly or wholly outside that rolling
-        window) by which true-up year they accrue toward, then checks
+        and on this corpus does, sit partly or wholly outside that fixed
+        audit) by which true-up year they accrue toward, then checks
         whether the corpus covers a COMPLETE cycle for each: contiguous
         periods from the day after the prior true-up date through a period
         ending exactly on this one, totalling a real year's days. The
         annual trigger (annual_net_kwh_sum / annual_net_generator /
         provision_triggered_in_this_data below) is now evaluated against
-        the true-up year(s) the corpus actually completes, not the rolling
-        billing window -- see true_up_years for the full per-year detail
+        the true-up year(s) the corpus actually completes, not the fixed
+        bill audit -- see true_up_years for the full per-year detail
         and annual_trigger_basis/annual_trigger_limitation for whether a
         complete cycle was found or the closest available approximation is
         being reported instead, with that limitation stated rather than
@@ -1388,7 +1405,7 @@ def build_minimum_bill_provision(rows, statements):
         The per-period breakdown (monthly_net_position_window) and its
         any_period_net_generator_in_window flag are kept as before --
         useful, explicitly month-level, informational context over the
-        rolling billing window -- but they were never the trigger and still
+        fixed bill audit -- but they were never the trigger and still
         are not; only the true-up-year-grouped annual figures are.
 
         FINDING 2, issue #7 SECOND adversarial review (this pass): the
@@ -1417,7 +1434,7 @@ def build_minimum_bill_provision(rows, statements):
         {"statement_date": r["statement_date"], "period": r["period"],
          "net_kwh": r["net_kwh"], "is_net_generator_this_period": r["net_kwh"] < 0}
         for r in window_rows]
-    # Month-level only, over the rolling billing window -- informative
+    # Month-level only, over the fixed bill audit -- informative
     # (which periods were individually net-negative) but explicitly NOT the
     # tariff's own trigger condition, and NOT the true-up year either
     # (Finding 2, issue #7 second and fourth adversarial reviews).
@@ -1426,7 +1443,7 @@ def build_minimum_bill_provision(rows, statements):
 
     # THE actual trigger condition (Finding 2, fourth adversarial review):
     # grouped by each period's own printed True-Up Date, over the WHOLE
-    # corpus (rows), not the SUMMARY_STATEMENTS_ELEC rolling window -- a
+    # corpus (rows), not the SUMMARY_STATEMENTS_ELEC fixed audit -- a
     # true-up year need not align with that window at all.
     true_up_date_by_stmt = {stmt: statement_true_up_date(stmt) for stmt in statements}
     true_up_years = group_periods_by_true_up_year(rows, true_up_date_by_stmt)
@@ -1570,8 +1587,14 @@ QUANTITY_LABEL = (
 CAVEAT_TEMPLATE = (
     "strictly_irreducible_usd, in BOTH twelve_month_floor and "
     "package_floor_fractions, is the ONLY figure in this artifact that is a "
-    "genuine, unconditional floor: the per-day fixed charge, billed no matter "
-    "what the household buys or does, even at zero kWh imported. "
+    "genuine, unconditional floor: the fixed charge, billed no matter "
+    "what the household buys or does, even at zero kWh imported. In "
+    "twelve_month_floor it is the fixed charges actually billed over the fixed "
+    "bill audit: ${monthly_fee_usd:,.2f} of the flat Monthly Service Fee in "
+    "{monthly_fee_periods} periods plus ${base_services_usd:,.2f} of the per-day "
+    "Base Services Charge, which replaced that fee, in {base_services_periods} "
+    "periods. In package_floor_fractions and baseline_floor it is the current "
+    "per-day Base Services Charge alone. "
     "non_bypassable_usd_historical / non_bypassable_usd is a SEPARATE figure, "
     "not summed into the floor: non-bypassable charges (NBC). Historical NBC "
     "dollars come from bills; modeled NBC uses positive physical interval net. "
@@ -1624,12 +1647,13 @@ CAVEAT_TEMPLATE = (
     "was found. Its trigger condition is the ANNUAL sum of net_kwh over the true-up year(s) the corpus "
     "actually completes (true_up_years, grouped by each statement's own "
     "printed 'True-Up Date:' field, not by parse_bills.SUMMARY_STATEMENTS_ELEC's "
-    "rolling billing window, which straddles two different true-up years on this "
+    "fixed bill audit, service {audit_service_start} through {audit_service_end}, "
+    "which straddles two different true-up years on this "
     "corpus) -- annual_net_kwh_sum/annual_net_generator refer to that true-up-year figure, and annual_trigger_basis/"
     "annual_trigger_limitation say whether a complete cycle was found. "
     "monthly_net_position_window/any_period_net_generator_in_window remain "
-    "separate, informational, month-level detail over the rolling billing "
-    "window -- never the trigger. annual_trigger_years (every chosen year's own full "
+    "separate, informational, month-level detail over the fixed bill audit's "
+    "periods -- never the trigger. annual_trigger_years (every chosen year's own full "
     "detail, never collapsed) is the primary structure, and "
     "most_recent_true_up_year (always populated whenever any year was chosen) is "
     "the explicitly-named single-year pick that "
@@ -1757,10 +1781,16 @@ def audit_service_window(rows):
     return spans[0][0], spans[-1][1]
 
 
-def caveat_text(service_start, service_end):
-    """The artifact's caveat, with the fixed bill audit's own service dates."""
-    return CAVEAT_TEMPLATE.format(audit_service_start=service_start.isoformat(),
-                                  audit_service_end=service_end.isoformat())
+def caveat_text(service_start, service_end, floor):
+    """The artifact's caveat, with the fixed bill audit's own service dates and
+    the two fixed-charge components that build_floor() summed."""
+    return CAVEAT_TEMPLATE.format(
+        audit_service_start=service_start.isoformat(),
+        audit_service_end=service_end.isoformat(),
+        monthly_fee_usd=floor["strictly_irreducible_monthly_service_fee_usd"],
+        monthly_fee_periods=len(floor["periods_on_monthly_service_fee"]),
+        base_services_usd=floor["strictly_irreducible_base_services_charge_usd"],
+        base_services_periods=len(floor["periods_on_base_services_charge"]))
 
 
 def build():
@@ -1794,7 +1824,7 @@ def build():
         "baseline_floor": baseline_floor,
         "minimum_bill_provision": min_bill,
         "nbc_gross_reverification": nbc_check,
-        "caveat": caveat_text(*audit_service_window(rows)),
+        "caveat": caveat_text(*audit_service_window(rows), floor),
         "quantity_label": QUANTITY_LABEL,
         "provenance": {
             "bill_periods_electric_csv": {"file": "data/bill_periods_electric.csv",
