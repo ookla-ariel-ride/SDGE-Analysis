@@ -42,7 +42,7 @@ SUITES = (
     'test_dry_run', 'test_private_egress', 'test_suite_runner',
     'test_coverage_runner', 'test_corpus_consistency', 'test_analyze_plans',
     'test_charge_discharge_distinct_naming', 'test_threeway_production_validation',
-    'test_technical_figures',
+    'test_technical_figures', 'test_window_consistency',
 )
 REQUEST_ENV = 'SDGE_COVERAGE_REQUEST'
 

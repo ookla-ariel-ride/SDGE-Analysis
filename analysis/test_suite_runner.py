@@ -74,6 +74,7 @@ SUITES = [
     "test_stamp_report_version", "test_technical_figures",
     "test_threeway_production_validation", "test_tou_audit", "test_tou_spread",
     "test_tou_structure_stress", "test_uncertainty_propagation",
+    "test_window_consistency",
 ]
 
 # The entry point, where it is not main().

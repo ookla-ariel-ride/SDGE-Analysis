@@ -76,6 +76,13 @@ jobs:
       # Public inputs only.
       - name: TECHNICAL.md figures match their artifacts
         run: python analysis/test_technical_figures.py
+      # Issue #325: the model window (the 365 days every modeled figure uses) is
+      # written in generators, artifacts and documents. This suite reads it from
+      # data/behavior_rebuild.json and fails at every artifact field, generator date
+      # literal and document sentence that states a different window, or that states
+      # a date range nothing classifies. Public inputs only.
+      - name: model-window consistency (partial window move guard)
+        run: python analysis/test_window_consistency.py
       - name: plan-ranking script guard tests
         run: python analysis/test_analyze_plans.py
       # Both suites run their synthetic cases here; the cases that need the
