@@ -4103,8 +4103,8 @@ choices below changes the method itself.
    place of a uniform spread) and compares the resulting split.
 4. *Comparable units in that comparison.* Comparing the EV-concentrated scenario's raw
    production-energy delta against the default scenario's Shapley NBC-usage
-   contribution compares different physical quantities, since most of a production change
-   is absorbed by export/self-consumption and does not change gross import 1:1.
+   contribution compares different physical quantities, since the part of a production change
+   that export absorbs does not change NBC usage.
    `_shapley_two_factor` is therefore generalized into `_shapley_two_factor_vectors`
    (accepts full alternative hourly vectors as well as scalar scale factors) so both
    scenarios go through the identical decomposition.
