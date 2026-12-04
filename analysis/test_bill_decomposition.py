@@ -333,6 +333,10 @@ def case_charge_lines_accepts_a_minus_sign_printed_before_the_dollar_sign():
 
 _NEG_PCIA_LINE = re.compile(
     r"PCIA \d+\s+[\d,]+ kWh x [−-]\$[\d,.]+\s+([−-][\d,.]+)")
+# Any PCIA rate line, whichever side of the dollar sign a minus is printed on:
+# (kWh, sign before $, sign after $, rate, amount sign, amount).
+_ANY_PCIA_LINE = re.compile(
+    r"PCIA \d+\s+([\d,]+) kWh x ([−-]?)\$([−-]?)([\d,.]+)\s+([−-]?)([\d,.]+)")
 
 
 def case_the_real_corpus_no_longer_drops_a_negative_pcia_line():
@@ -361,8 +365,15 @@ def case_the_real_corpus_no_longer_drops_a_negative_pcia_line():
     resembles — the actual printed line's own amount, independently re-parsed
     here rather than by re-using bill_decomposition's own pattern, so this
     case cannot pass merely because it shares a regex with the code under
-    test. A corpus that quietly rotated to all-positive PCIA would fail the
-    12-count assertion below rather than pass silently.
+    test.
+
+    Neither count is typed here. The statements that print the form are found a
+    second way: every PCIA rate line is read with a pattern that accepts a minus
+    on either side of the dollar sign, its rate and its amount must carry the
+    same sign, and a statement whose PCIA amount is negative must
+    be one that prints the minus-before-$ form (and the reverse). The statements
+    checked individually are those less the dual-valued ones. A corpus with no
+    negative PCIA line fails rather than passing with nothing checked.
 
     The total checked is not a stored count. PCIA is a charge on CCA service, so
     the statements that print it are the CCA-era statements, and that set is read
@@ -373,6 +384,7 @@ def case_the_real_corpus_no_longer_drops_a_negative_pcia_line():
         return "SKIP needs the private bill PDF archive"
     known_dual_valued = {"2025-03-04", "2025-10-31", "2026-02-02"}
     negative_form_statements = []
+    negative_amount_statements = []
     pcia_statements = []
     any_pcia_checked = 0
     confirmed_negative = 0
@@ -382,8 +394,18 @@ def case_the_real_corpus_no_longer_drops_a_negative_pcia_line():
         if neg_match:
             negative_form_statements.append(stmt)
         if not re.search(r"PCIA \d+\s+[\d,]+ kWh x", txt):
+            assert not neg_match, stmt
             continue
         pcia_statements.append(stmt)
+        every = _ANY_PCIA_LINE.findall(txt)
+        assert every, f"{stmt}: a PCIA rate line this case cannot read"
+        for kwh, sign_a, sign_b, rate, amount_sign, amount in every:
+            # the rate and the amount of one line carry the same sign
+            assert bool(sign_a or sign_b) == bool(amount_sign), (
+                f"{stmt}: PCIA rate and amount disagree in sign: "
+                f"{kwh} kWh x {sign_a}${sign_b}{rate} {amount_sign}{amount}")
+        if any(amount_sign for *_, amount_sign, _ in every):
+            negative_amount_statements.append(stmt)
         if stmt in known_dual_valued:
             continue
         any_pcia_checked += 1
@@ -399,13 +421,16 @@ def case_the_real_corpus_no_longer_drops_a_negative_pcia_line():
                 f"{stmt}: charge_lines() returned {lines['pcia']}, but this case's own "
                 f"independent re-parse of the printed line gives {printed}")
             confirmed_negative += 1
-    assert len(negative_form_statements) == 12, (
-        f"expected 12 statements to print the negative-before-$ PCIA form, "
-        f"found {len(negative_form_statements)}: {negative_form_statements}")
-    assert confirmed_negative == 9, (
-        f"expected 9 of the 12 negative-before-$ statements to be checkable here "
-        f"(12 minus the 3 known dual-valued statements out of scope), got "
-        f"{confirmed_negative}")
+    assert negative_form_statements, "no statement prints a negative PCIA line"
+    assert negative_form_statements == negative_amount_statements, (
+        "the statements with a negative PCIA amount are not the statements that "
+        "print the minus-before-$ form: "
+        f"{sorted(set(negative_form_statements) ^ set(negative_amount_statements))}")
+    want_confirmed = len(set(negative_form_statements) - known_dual_valued)
+    assert 0 < want_confirmed == confirmed_negative, (
+        f"expected {want_confirmed} of the {len(negative_form_statements)} "
+        f"negative-before-$ statements to be checked here (those outside the "
+        f"{len(known_dual_valued)} dual-valued statements), got {confirmed_negative}")
     with open(B.DATA / "bill_periods_electric.csv", newline="") as fh:
         cca_statements = sorted({r["statement_date"] for r in csv.DictReader(fh)
                                  if r["generation_provider"] == "CCA"})
@@ -421,7 +446,8 @@ def case_the_real_corpus_no_longer_drops_a_negative_pcia_line():
         f"({len(cca_statements)} CCA-era statements minus the "
         f"{len(known_dual_valued)} dual-valued), got {any_pcia_checked}")
     return (f"{confirmed_negative} of {len(negative_form_statements)} negative-before-$ "
-            f"PCIA statements recover their exact printed negative value (the other 3 "
+            f"PCIA statements recover their exact printed negative value (the other "
+            f"{len(negative_form_statements) - confirmed_negative} "
             f"hit an unrelated, pre-existing duplicate-line bug, out of scope); "
             f"{any_pcia_checked} PCIA-bearing statements checked in total")
 

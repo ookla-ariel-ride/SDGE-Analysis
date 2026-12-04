@@ -460,8 +460,8 @@ def _shapley_two_factor_vectors(ct_2026, prod_2026, ct_2024, prod_2024, correcti
     (adversarial review pass 3, finding 1: an earlier draft compared this
     scenario's RAW production-energy delta, prod_2026*(1-p), against the
     baseline's Shapley NBC-usage CONTRIBUTION -- different quantities
-    entirely, since most of a production change is absorbed by export/
-    self-consumption rather than changing modeled NBC usage 1:1; every caller
+    entirely, since the part of a production change that export absorbs does
+    not change modeled NBC usage; every caller
     must go through this shared function so the two are always comparable)."""
     def g(load, prod):
         return correction * float(np.maximum(0.0, load - prod).sum())
@@ -789,9 +789,9 @@ def identifiability_robustness_check(bill, prod, cons, hourly, decomposition):
     # Run the SAME 4-corner Shapley decomposition the baseline scenario uses
     # (adversarial review pass 3, finding 1: an earlier draft compared this
     # scenario's raw production-ENERGY delta against the baseline's Shapley
-    # modeled NBC-USAGE contribution -- different quantities, since most of a
-    # production change is absorbed by export/self-consumption rather than
-    # changing modeled NBC usage 1:1. Both scenarios now go through
+    # modeled NBC-USAGE contribution -- different quantities, since the part of a
+    # production change that export absorbs does not change modeled NBC usage.
+    # Both scenarios now go through
     # _shapley_two_factor_vectors so their terms are directly comparable, in
     # the same units, always.)
     sh_ev = _shapley_two_factor_vectors(

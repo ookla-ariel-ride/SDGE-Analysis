@@ -14,14 +14,14 @@
   "per_period": {
    "summer": {
     "because": [
-     "the full-window slope does not survive the structural-break check: it is carried by a single step of $0.04844/kWh on 2025-06-14 (21.4% of the prior level), not by an ongoing trend"
+     "the full-window slope does not survive the structural-break check: it is carried by a single step of $0.04844/kWh (21.4% of the prior level), dated 2025-06-14, the midpoint of the first bill segment at the new level, not by an ongoing trend"
     ],
     "verdict": "not determined"
    },
    "winter": {
     "because": [
      "full-window slope 95% interval includes zero",
-     "the full-window slope does not survive the structural-break check: it is carried by a single step of $0.02858/kWh on 2025-02-14 (12.6% of the prior level), not by an ongoing trend"
+     "the full-window slope does not survive the structural-break check: it is carried by a single step of $0.02858/kWh (12.6% of the prior level), dated 2025-02-14, the midpoint of the first bill segment at the new level, not by an ongoing trend"
     ],
     "verdict": "not determined"
    }
@@ -184,7 +184,7 @@
    "n": 21,
    "n_independent": 6,
    "not_determined_because": [
-    "the full-window slope does not survive the structural-break check: it is carried by a single step of $0.04844/kWh on 2025-06-14 (21.4% of the prior level), not by an ongoing trend"
+    "the full-window slope does not survive the structural-break check: it is carried by a single step of $0.04844/kWh (21.4% of the prior level), dated 2025-06-14, the midpoint of the first bill segment at the new level, not by an ongoing trend"
    ],
    "post_break": {
     "adequate": false,
@@ -349,7 +349,7 @@
    "n_independent": 6,
    "not_determined_because": [
     "full-window slope 95% interval includes zero",
-    "the full-window slope does not survive the structural-break check: it is carried by a single step of $0.02858/kWh on 2025-02-14 (12.6% of the prior level), not by an ongoing trend"
+    "the full-window slope does not survive the structural-break check: it is carried by a single step of $0.02858/kWh (12.6% of the prior level), dated 2025-02-14, the midpoint of the first bill segment at the new level, not by an ongoing trend"
    ],
    "post_break": {
     "adequate": false,

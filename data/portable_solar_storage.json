@@ -406529,7 +406529,7 @@
     "joint_extension": {
       "study_date": "2026-10-23",
       "generator": "analysis/portable_solar_storage.py",
-      "generator_sha256": "ba630ce976b7158a65bce4d1ee9945a9e893a40ff65b621150cfb58a8077147e",
+      "generator_sha256": "aa98eeb474c3fd01b664a532c140913bf9c4142ce116fdbf2069c7d4a72d7eec",
       "scope": "42 joint/control scenarios and 120 matched comparisons; baseline_repository_commit describes inherited baseline only"
     },
     "confidence": "modeled deltas; estimated portable PV shape"
@@ -488385,7 +488385,7 @@
         9,
         10
       ],
-      "generator_sha256": "ba630ce976b7158a65bce4d1ee9945a9e893a40ff65b621150cfb58a8077147e"
+      "generator_sha256": "aa98eeb474c3fd01b664a532c140913bf9c4142ce116fdbf2069c7d4a72d7eec"
     },
     "common_options": [
       {

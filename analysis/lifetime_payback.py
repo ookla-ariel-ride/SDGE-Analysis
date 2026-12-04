@@ -49,9 +49,9 @@ no-solar counterfactual $9,853/yr, blended new-TOU 0.3011, old-TOU 0.4224.
 
 When the values are derived (not fallback), the results are also written atomically
 to data/lifetime_payback.json -- the committed artifact the report's lifetime-payback
-section cites. The block used to be hand-recorded in extra_results.json and drifted
-as the archive moved; owning an artifact puts it under the section-9 regeneration
-gate like every other headline figure.
+section cites. Owning an artifact puts the block under the section-9 regeneration
+gate like every other headline figure; a hand-recorded block drifts as the archive
+moves.
 
 Caveat: historical production uses the recent load/value profile and an approximate
 rate index, not reconstructed historical household use. The model does not calculate
@@ -372,7 +372,7 @@ def year_days(dated, year, through, expected_kwh):
 
 def cumulative_table(blended_old, blended_new, cur_year, data_through, dated,
                      prod=None, rate_idx=None, invoice=None,
-                     change_date=TOU_CHANGE_DATE):
+                     change_date=TOU_CHANGE_DATE, exact_margins=None):
     """(years, crossover) for one pair of blended values.
 
     A year wholly before `change_date` is valued at blended_old and a year wholly
@@ -385,7 +385,13 @@ def cumulative_table(blended_old, blended_new, cur_year, data_through, dated,
     value reaches carries the year and the share of that year's production at the
     crossing; it carries a calendar date only when dated daily production covers
     that year. A target it does not reach inside the production table carries the
-    shortfall, so a missing crossing cannot read as a date."""
+    shortfall, so a missing crossing cannot read as a date. `reached` is decided
+    on the unrounded amounts, so an unreached target whose shortfall is under
+    fifty cents carries shortfall_usd 0 and margin_usd 0 and stays unreached.
+
+    `exact_margins`, when a dict is passed, receives {target name: unrounded
+    cumulative value minus unrounded target}. It is not part of the result and
+    is never written to the artifact; gross_recovery() decides on it."""
     prod = PROD if prod is None else prod
     rate_idx = RATE_IDX if rate_idx is None else rate_idx
     invoice = INVOICE if invoice is None else invoice
@@ -462,6 +468,8 @@ def cumulative_table(blended_old, blended_new, cur_year, data_through, dated,
                       "cumulative_usd": round(cum)})
     for name, target in targets:
         margin = round(cum - target)
+        if exact_margins is not None:
+            exact_margins[name] = cum - target
         state = crossover.setdefault(name, {"reached": False,
                                             "target_usd": round(target)})
         if not state["reached"]:
@@ -503,7 +511,7 @@ def unseparated_change_dates(audit, march_april_midday, differ=windows_differ):
     if audit["rules"]["as_billed"]["buckets_failing"]:
         raise SystemExit(f"data/{AUDIT_SUMMARY}: the as-billed windows do not "
                          f"reproduce every audited statement, so the statements "
-                         f"do not bound the change date")
+                         f"do not support a range of change dates")
     periods = [tuple(_audit_day(x) for x in p.split(" - "))
                for p in audit["coverage"]["audited"]]
     day, end = tied[0], max(e for _, e in periods)
@@ -512,8 +520,8 @@ def unseparated_change_dates(audit, march_april_midday, differ=windows_differ):
     if not any(s <= day <= e for s, e in periods):
         raise SystemExit(f"data/{AUDIT_SUMMARY}: no audited statement covers "
                          f"{day}, the first day the earlier and current windows "
-                         f"differ from {tied[0]}; the latest change date is "
-                         f"not bounded")
+                         f"differ from {tied[0]}; the last change date with "
+                         f"identical interval assignments is not determined")
     if not march_april_midday and day != tied[-1]:
         raise SystemExit(f"data/{AUDIT_SUMMARY} ties the changeover from "
                          f"{tied[0]} to {tied[-1]}, but the windows without the "
@@ -522,10 +530,13 @@ def unseparated_change_dates(audit, march_april_midday, differ=windows_differ):
 
 
 def change_date_cases(blended_old, blended_new, cur_year, data_through, dated,
-                      earliest, latest, central=TOU_CHANGE_DATE, **table_kw):
+                      earliest, latest, central=TOU_CHANGE_DATE, exact=None,
+                      **table_kw):
     """The gross-cost result at the earliest, configured and latest change date,
     each from cumulative_table: [{"role", "change_date", "production_before_kwh",
-    "gross"}]. Exits when the configured date is outside the range."""
+    "gross"}]. Exits when the configured date is outside the range. `exact`,
+    when a list is passed, receives each case's unrounded gross margin in the
+    same order."""
     if not earliest <= central <= latest:
         raise SystemExit(f"the configured change date {central} is outside the "
                          f"range the audit leaves open, {earliest} to {latest}")
@@ -533,9 +544,12 @@ def change_date_cases(blended_old, blended_new, cur_year, data_through, dated,
     cases = []
     for role, day in (("earliest", earliest), ("configured", central),
                       ("latest", latest)):
+        margins = {}
         _, crossover = cumulative_table(blended_old, blended_new, cur_year,
                                         data_through, dated, change_date=day,
-                                        **table_kw)
+                                        exact_margins=margins, **table_kw)
+        if exact is not None:
+            exact.append(margins["gross"])
         before = sum(k for d, k in dated.items()
                      if dt.date(day.year, 1, 1) <= d < day and d <= through)
         cases.append({"role": role, "change_date": str(day),
@@ -552,12 +566,24 @@ RECOVERY_RULE = (
     "current-structure blended $/kWh (smallest_margin_is_thin is false)")
 
 
-def gross_recovery(cases, thin_margin_usd):
+def gross_recovery(cases, thin_margin_usd, exact=None):
     """Summary of the gross-cost result across stored cases.
 
     `cases` is {scenario: [case, ...]} from change_date_cases; `thin_margin_usd`
     is the whole-dollar value of THIN_MARGIN_DAYS days of the latest production.
-    Margins and dates are read from the stored cases, never recomputed."""
+    The published margins and dates are read from the stored cases, never
+    recomputed.
+
+    `exact` is {"margins_usd": {scenario: [unrounded margin, ...]},
+    "thin_margin_usd": unrounded threshold}, parallel to `cases`. The generator
+    always passes it, and the thin-margin decision is then made on the unrounded
+    amounts: two whole-dollar figures can be equal while the amounts they round
+    from are not (a $114.60 margin and a $115.40 threshold both print 115, and
+    the margin is thin). Each exact amount must round to the stored figure, and
+    a case is reached exactly when its unrounded margin is not negative, so a
+    shortfall under fifty cents (stored as 0) is an unreached case and not a
+    contradiction. Without `exact` the stored whole dollars are the only
+    amounts there are, and the decision uses them."""
     gross = [c["gross"] for group in cases.values() for c in group]
     margins = [g["margin_usd"] for g in gross]
     dates = sorted(dt.date.fromisoformat(g["date"]) for g in gross
@@ -565,7 +591,25 @@ def gross_recovery(cases, thin_margin_usd):
     every = all(g["reached"] for g in gross)
     dated_all = every and len(dates) == len(gross)
     spread = (dates[-1] - dates[0]).days if dates else None
-    thin = min(margins) < thin_margin_usd
+    if exact is None:
+        thin = min(margins) < thin_margin_usd
+    else:
+        if set(exact["margins_usd"]) != set(cases) or any(
+                len(exact["margins_usd"][k]) != len(group) for k, group in cases.items()):
+            raise SystemExit("gross_recovery: the unrounded margins do not match "
+                             "the stored cases one for one")
+        exact_margins = [m for k in cases for m in exact["margins_usd"][k]]
+        for g, m in zip(gross, exact_margins):
+            if round(m) != g["margin_usd"] or g["reached"] != (m >= 0):
+                raise SystemExit(
+                    f"gross_recovery: a stored case states margin_usd "
+                    f"{g['margin_usd']} and reached {g['reached']}, and its "
+                    f"unrounded margin is {m!r}")
+        if round(exact["thin_margin_usd"]) != thin_margin_usd:
+            raise SystemExit(
+                f"gross_recovery: thin_margin_usd {thin_margin_usd} is not the "
+                f"unrounded threshold {exact['thin_margin_usd']!r} rounded")
+        thin = bool(min(exact_margins) < exact["thin_margin_usd"])
     return {
         "target_usd": gross[0]["target_usd"],
         "data_through": gross[0]["data_through"],
@@ -656,23 +700,32 @@ if __name__ == "__main__":
         if not audit_path.exists():
             raise SystemExit(f"bill audit summary not found: {audit_path}")
         audit = json.loads(audit_path.read_text())
-        scenarios = {}
+        scenarios, exact_margins = {}, {}
         for key, old_value, midday in (
                 ("main", BLENDED_OLD, True),
                 ("without_march_april_midday", BLENDED_OLD_ALT, False)):
             first, last_day = unseparated_change_dates(audit, midday)
+            exact_margins[key] = []
             scenarios[key] = {
                 "earliest": str(first), "latest": str(last_day),
                 "cases": change_date_cases(old_value, BLENDED_NEW, cur_year,
-                                           data_through, dated, first, last_day)}
+                                           data_through, dated, first, last_day,
+                                           exact=exact_margins[key])}
         through_day = dt.date.fromisoformat(data_through)
-        thin_usd = round(BLENDED_NEW * sum(
+        # The decision uses the unrounded margins and threshold; the artifact
+        # stores each rounded once (ROUNDING_NOTE).
+        thin_exact = BLENDED_NEW * sum(
             dated[through_day - dt.timedelta(days=i)]
-            for i in range(THIN_MARGIN_DAYS)))
+            for i in range(THIN_MARGIN_DAYS))
+        thin_usd = round(thin_exact)
         summary = gross_recovery({k: v["cases"] for k, v in scenarios.items()},
-                                 thin_usd)
+                                 thin_usd, exact={"margins_usd": exact_margins,
+                                                  "thin_margin_usd": thin_exact})
         summary["by_scenario"] = {
-            k: {f: v for f, v in gross_recovery({k: sc["cases"]}, thin_usd).items()
+            k: {f: v for f, v in gross_recovery(
+                {k: sc["cases"]}, thin_usd,
+                exact={"margins_usd": {k: exact_margins[k]},
+                       "thin_margin_usd": thin_exact}).items()
                 if f not in ("rule", "target_usd", "data_through",
                              "thin_margin_days", "thin_margin_usd")}
             for k, sc in scenarios.items()}

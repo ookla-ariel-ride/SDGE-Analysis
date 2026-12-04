@@ -1086,6 +1086,41 @@ def case_crossover_outcome_is_no_finite_payback_and_does_not_raise():
 
 
 @case
+def case_crossover_stops_when_the_heater_pays_at_the_low_end_and_not_at_100pct():
+    """Install 4200. Net 1,050 below a 0.5 share (4200 / 1050 = 4.0 yr) and
+    -5.00 at and above it (no payback), against a 30-year furnace. The water
+    heater repays in 4.0 years at the low end and never at the 100% end, the
+    reverse of the order the search assumes, so "no finite payback" would be a
+    statement about the whole range that the low end contradicts. The search
+    stops. A water heater with no payback at either end (-5.00 at every share)
+    is still its own outcome, and the low end is evaluated before it is
+    returned."""
+    assert round(4200 / 1050.0, 1) == 4.0 and 4.0 < 30.0
+    try:
+        got = _crossover_with_net(lambda share: 1050.0 if share < 0.5 else -5.0, 30.0)
+    except SystemExit as exc:
+        assert "4.0 yr at a 0.0001 share" in str(exc), exc
+        assert "no finite payback at 100%" in str(exc), exc
+        assert "not decreasing in the share" in str(exc), exc
+    else:
+        raise AssertionError(f"a payback at the low end only returned {got}")
+    seen = []
+
+    def never(share):
+        seen.append(share)
+        return -5.0
+
+    none = _crossover_with_net(never, 30.0)
+    assert none == {"outcome": "no_finite_payback", "share": None,
+                    "searched_shares": [0.0001, 1.0],
+                    "no_finite_payback_for": ["water_heater_at_100pct_share"]}, none
+    assert sorted(seen) == [0.0001, 1.0], (
+        f"both ends are evaluated before the outcome is returned; evaluated {seen}")
+    return ("4.0 years at the low end with no payback at 100% stops the search; no "
+            "payback at either end returns no_finite_payback after both ends are read")
+
+
+@case
 def case_crossover_stops_when_payback_is_not_decreasing_in_share():
     """Net 2,100 at low shares (2.0 yr) and 1.00 at high shares (4,200 yr)
     against a 30-year furnace: the water heater is shorter at the low end and
@@ -1097,7 +1132,31 @@ def case_crossover_stops_when_payback_is_not_decreasing_in_share():
         assert "not decreasing in the share" in str(exc), exc
     else:
         raise AssertionError("a non-monotone payback was bisected")
-    return "a payback that rises with the share stops the search"
+    # The same order check guards the outcomes that return without a
+    # bisection. Install 4200 throughout.
+    #   tie at the 100% end: net 2,100 below a 0.5 share (4200 / 2100 = 2.0 yr)
+    #     and 140 at and above it (4200 / 140 = 30.0 yr, the furnace's 30.0).
+    #     2.0 < 30.0, so the heater is shorter at the low end and only level
+    #     at the top: an "endpoint tie that does not cross inside" is false.
+    #   heater shorter at both ends: net 2,100 low (2.0 yr), 420 high
+    #     (4200 / 420 = 10.0 yr) against 30: payback rises with the share, so
+    #     the ends do not show the heater shorter at every share between them.
+    assert round(4200 / 140.0, 1) == 30.0 and round(4200 / 420.0, 1) == 10.0
+    for label, high_net in (("tie at the 100% end", 140.0), ("heater shorter at both ends", 420.0)):
+        try:
+            got = _crossover_with_net(
+                lambda share, high_net=high_net: 2100.0 if share < 0.5 else high_net, 30.0)
+        except SystemExit as exc:
+            assert "not decreasing in the share" in str(exc), exc
+        else:
+            raise AssertionError(f"{label}: a payback rising with the share returned {got}")
+    # a tie at the low end with a shorter payback at 100% is in order (30.0
+    # then 2.0), as is a payback that is the same at both ends: neither stops
+    assert _crossover_with_net(
+        lambda share: 140.0 if share < 0.5 else 2100.0, 30.0)["outcome"] == "endpoint_tie"
+    assert _crossover_with_net(lambda share: 140.0, 30.0) == {
+        "outcome": "endpoint_tie", "share": 1.0, "searched_shares": [0.0001, 1.0]}
+    return "a payback that rises with the share stops the search, the endpoint-tie and no-crossing outcomes included"
 
 
 def _fake_share_robustness(net_by_share, **kwargs):

@@ -19,14 +19,14 @@ than leaving it as a qualitative read of a chart: the fitted intercept is small 
 typical bill and not reliably distinguishable from zero given the corpus's own scatter -- see
 that field's own `note`. There is no tension to resolve: GR-Residential genuinely has no
 separate fixed/customer charge, confirmed by the bill PDFs directly and by the regression.
-No correction here is needed to index.html's existing sentence.
+index.html's sentence on this agrees with both.
 
 AC2 -- remaining gas end uses. `heat_pump_conversion.isolate_heating_therms()` is reused
 unmodified: space heating (HDD-regression slope, 205 therms/yr raw) plus a non-heating floor
 (HDD-regression intercept, 137 therms/yr) sum to the metered annual total by construction (a
 regression's own floor + slope explain 100% of what it fits) -- see `gas_end_use_enumeration`
 for the exact figures and the SECOND, INDEPENDENT cross-check against the pinned 12 real
-gas *bills* (not the daily meter file), which was not previously computed and agrees with the
+gas *bills* (not the daily meter file), which agrees with the
 daily-meter annual total to within 1%.
 
 What the floor actually consists of is NOT DETERMINED from committed public data, and this
@@ -35,11 +35,11 @@ household's own panel schedule (`private/household.yaml` -> `panel.schedule`, re
 equipment photos, issue #6) may well bear on the question -- but that field, and
 `panel.no_dryer_or_water_heater_circuit`, are BOTH private-only (TECHNICAL.md section 11.3:
 "the same fact... is available publicly from `appliance_fuels`, which is where an artifact
-takes it from"). An earlier version of this script read the panel schedule directly to
-determine whether cooking is gas or electric here, and the repo's own pre-commit privacy gate
-correctly refused the commit -- publishing a panel-derived inference would leak private intake
-detail into a public artifact, which CLAUDE.md section 4 forbids outright regardless of how
-strong the private evidence looks. `cooking_fuel_evidence()` reads ONLY the public-ok
+takes it from"). This script does not read the panel schedule to
+determine whether cooking is gas or electric here: publishing a panel-derived inference would
+leak private intake detail into a public artifact, which CLAUDE.md section 4 forbids outright
+regardless of how strong the private evidence looks, and the repo's own pre-commit privacy
+gate refuses such a commit. `cooking_fuel_evidence()` reads ONLY the public-ok
 `household.appliance_fuels` field (DATA-SOURCES-CHEATSHEET.md's own direct-answer channel for
 this exact question), which was never filled in `private/household.yaml` -- so this script
 reports the floor's own composition as genuinely unknown rather than guessing from private
@@ -118,7 +118,7 @@ AC5 -- service headroom. Reuses `data/service_headroom.json`'s own already-commi
 heater's own new-circuit physical fit. See `service_headroom_check` for the result, including
 whether it is a hard blocker.
 
-AC6 -- meter removal. WebSearch findings, cited with dates and URLs; anything not settled by
+AC6 -- meter removal. Web research findings, cited with dates and URLs; anything not settled by
 a citable primary source is marked not_determined rather than guessed, per CLAUDE.md section 0.
 
 AC7 -- two paybacks. AC1's own finding (a genuinely $0 fixed charge on this rate) makes the
@@ -146,7 +146,7 @@ rebill of the combined added-load series, `joint_electric_cost_scenario()`). Bot
 combined savings, never left silently in it (CLAUDE.md section 9). Every water-heater-derived
 payback in this section (this one and `final_step_alone_payback` when the water heater is
 last) is the PURE 100%-floor-is-water-heater basis and carries a `not_verified_caveat`
-pointing at `water_heater_share_sensitivity` (Finding 2, above) rather than presenting itself
+pointing at `water_heater_share_sensitivity` (above) rather than presenting itself
 as settled.
 
 AC8 -- reconciliation against `heat_pump_conversion.json` (should match exactly, since its own
@@ -333,9 +333,7 @@ def cooking_fuel_evidence():
     private intake detail (equipment photos, door-legend text) into this
     script's own committed output -- CLAUDE.md section 4 forbids that
     outright, and this repo's own pre-commit privacy gate refuses it
-    mechanically (caught while first building this function -- an earlier
-    version read the panel schedule directly and was blocked before it ever
-    reached a commit)."""
+    mechanically."""
     appliance_fuels = hh.get("appliance_fuels", required=False)
     # A present-but-non-null answer is NOT the same as a resolved-favorably
     # answer: appliance_fuels is unstructured free text (DATA-SOURCES-
@@ -638,15 +636,13 @@ def _floor_capped_days(period_start, period_end, floor_per_day, period_total_the
 # case (there, heating is what's removed, so heating is marginal and floor
 # stays behind at the bottom).
 #
-# A first version of this module got this backwards -- see its own removed
-# _floor_segment_tier_cost(), which priced the floor at the CHEAP end,
-# reasoning (wrongly) that "always-on usage occupies the cheap tier first."
-# Caught by adversarial review with a concrete counterexample: a 60-therm
+# Pricing the floor at the CHEAP end, on the reasoning that "always-on usage
+# occupies the cheap tier first", is wrong. A concrete counterexample: a 60-therm
 # period, 20-therm baseline allowance, $2.00/$2.38 rates, removing 11 floor
 # therms. True whole-bill savings (bill(60) - bill(49)): 11 x $2.38 =
 # $26.18, since the period never drops below the baseline allowance and so
 # every removed therm was marginal (nonbaseline). The bottom-of-ladder
-# method gave 11 x $2.00 = $22.00 -- a 16% understatement, reproduced
+# method gives 11 x $2.00 = $22.00 -- a 16% understatement, reproduced
 # exactly by test_all_electric_endgame.py's own
 # case_priced_at_top_of_ladder_matches_reviewers_hand_worked_example.
 #
@@ -1001,9 +997,9 @@ def build_wh_load_series(d, ann_wh_kwh, day_therms=None):
                  cheapest tariff period on this schedule, the same
                  convention heat_pump_conversion.build_hp_load_series uses
                  for its own sop-targeting `off_peak` scenario), not for a
-                 daytime/solar-timer story -- a real, corrected mismatch
-                 between this scenario's own code and index.html's earlier
-                 "midday" prose (issue #20).
+                 daytime/solar-timer story: the scenario places load in
+                 super-off-peak intervals, which is not the same thing as
+                 "midday".
       on_peak -- concentrated in each day's own on-peak intervals -- the
                  illustrative high-cost lean, the water-heater-side bracket
                  partner to `super_off_peak`.
@@ -1077,8 +1073,7 @@ def wh_electric_cost_scenarios(d, floor_therms_yr, day_therms=None, billed_serie
         ann_wh_kwh = floor_therms_yr * HPC.KWH_PER_THERM * GAS_WH_UEF / uef
         if ann_wh_kwh <= 0:
             # Fails closed rather than a bare ZeroDivisionError below. No
-            # current caller reaches this (round 4 retired the only
-            # water_heater_share=0.0 call site -- see the module-level
+            # caller passes water_heater_share=0.0 (see the module-level
             # comment above water_heater_share_sensitivity()), but the
             # named shares here are COMPUTED from external benchmarks
             # (water_heater_share_scenarios()), not constants, so a
@@ -1234,42 +1229,37 @@ def electric_interaction_overstatement(wh_electric_increase_usd, furnace_electri
 # dryer needs no such adjustment at all, hence 1.0 remains a real, live
 # possibility, not a straw-man ceiling).
 #
-# Round 2: index.html's own cooking_
-# fuel_evidence section already says gas COOKING might ALSO share this same
+# The three scenarios are not a bound. index.html's own cooking_
+# fuel_evidence section says gas COOKING might ALSO share this same
 # floor, unresolved by the same missing household.appliance_fuels answer --
 # if cooking is gas, the true water-heater share could sit below the
-# high-dryer scenario, so calling those three a bound overstated
-# the evidence. COOKING_THERMS_YR_RANGE (same evidentiary tier as the dryer
+# high-dryer scenario. COOKING_THERMS_YR_RANGE (same evidentiary tier as the dryer
 # benchmark) sizes cooking's own possible claim on the floor the same way
-# the dryer benchmark already sizes the dryer's.
+# the dryer benchmark sizes the dryer's.
 #
-# Round 4 (issue #20): round 2 published the
-# dryer-and-cooking-high-ends-combined RESIDUAL as a fourth live "scenario"
-# (residual_if_dryer_and_cooking_both_present_at_benchmark_high), complete
-# with its own $0.00/yr floor_savings/net_savings and a "no payback" table
-# row. That is internally impossible, not merely unverified: this household
-# is KNOWN to have a gas water heater today (this issue's own body,
-# "Water heating is gas today"; gas_end_use_enumeration's own
-# non_heating_floor.floor_composition already states the floor is "at
+# The dryer-and-cooking-high-ends-combined RESIDUAL is NOT a scenario. A
+# zero water-heater share with its own $0.00/yr savings and a "no payback"
+# row is internally impossible, not merely unverified: this household
+# is KNOWN to have a gas water heater today (gas_end_use_enumeration's own
+# non_heating_floor.floor_composition states the floor is "at
 # minimum the water heater"), so a scenario asserting the water heater's
-# OWN share is exactly ZERO asserts something already known false about
+# OWN share is exactly ZERO asserts something known false about
 # this household, not an open question. The mechanical arithmetic (on this
 # household's real data, 108 dryer-therms/yr + 60 cooking-therms/yr = 168,
 # against a 137-therm/yr floor) only shows that DRYER_THERMS_PER_MONTH_
 # RANGE's own high end and COOKING_THERMS_YR_RANGE's own high end -- two
 # independent, uncited-to-this-household EXTERNAL benchmarks -- cannot BOTH
 # be true simultaneously for this household; it does not show the water
-# heater uses zero gas. Publishing that arithmetic as a fourth payback
-# scenario overstated certainty in the opposite direction CLAUDE.md section
-# 0 already warns about (asserting a known-false input as a live outcome,
-# not merely an under-evidenced one). Fixed by keeping the mechanical
-# number -- it is a real, checkable computation, and worth showing exactly
-# how far the two high ends overshoot the floor by -- but reporting it as
+# heater uses zero gas. A payback scenario built on that arithmetic would
+# assert a known-false input as a live outcome (CLAUDE.md section 0). The
+# mechanical number is kept -- it is a real, checkable computation, and
+# shows exactly how far the two high ends overshoot the floor -- and is
+# reported as
 # `benchmark_incompatibility_check`, a diagnostic, NOT a member of
 # `scenarios`: no floor_savings/electric_cost/net_savings/payback is
 # computed or published for it, since a known-false input has no real
-# payback to report. This repo considered, and rejected, inventing a
-# small-but-nonzero floor share instead (CLAUDE.md section 0 forbids a
+# payback to report. A small-but-nonzero floor share is not invented
+# instead (CLAUDE.md section 0 forbids a
 # floor value with no evidentiary basis just as much as it forbids an
 # impossible zero -- no source pins what the true minimum water-heater
 # share actually is, so any such number would itself be a guess).
@@ -1332,7 +1322,7 @@ def water_heater_share_scenarios(iso, dryer_therms_yr_range):
 def water_heater_share_sensitivity(iso, d, dryer_therms_yr_range,
                                    cooking_therms_yr_range, headline_uef,
                                    regression_floor_therms_yr, wh_day_therms=None):
-    """AC3/AC4, Finding 2: floor_savings_annual_usd, electric cost, net
+    """AC3/AC4: floor_savings_annual_usd, electric cost, net
     savings and payback at explicit water-heater-share assumptions, each a
     REAL re-price (floor_savings_by_period + wh_electric_cost_scenarios
     re-run at the scaled floor_per_day/therms, not a linear dollar-scale of
@@ -1564,10 +1554,11 @@ def _crossover_water_heater_share(iso, d, headline_uef, target_payback_years, ba
       no_crossing_furnace_shorter_at_every_share
       endpoint_tie        -- the paybacks are equal at an end of the interval
                              (`share` says which) and do not cross inside it
-      no_finite_payback   -- the furnace, or the water heater at the 100%
-                             share, has no positive saving, so there is no
-                             pair of paybacks to compare;
-                             `no_finite_payback_for` names which
+      no_finite_payback   -- the furnace has no positive saving, or the
+                             water heater has none at either end of the
+                             searched shares, so there is no pair of
+                             paybacks to compare; `no_finite_payback_for`
+                             names which
 
     `share` is null for every outcome but a crossing and an endpoint tie.
     Paybacks are compared at the one-decimal precision they are published at.
@@ -1576,8 +1567,13 @@ def _crossover_water_heater_share(iso, d, headline_uef, target_payback_years, ba
     on this household's real data, so payback years is monotonically
     DECREASING in share and a bisection is valid; that is a property of this
     real run, not proven for an arbitrary gas tariff, so the search checks
-    both ends before bisecting and stops the generator if the ends contradict
-    it (the water heater shorter at the low end but not at the high end).
+    both ends before it returns any outcome that describes the water heater
+    and stops the generator if the ends contradict it (a shorter payback at
+    the low end than at the 100% end, or a finite payback at the low end and
+    none at the 100% end). That covers the endpoint ties, the no-crossing
+    outcomes and the water heater's no_finite_payback as well as the
+    bisection. A furnace with no payback is returned first: no water-heater
+    share changes it.
     Reuses HPC.payback_and_npv() and _wh_net_savings_at_share() at each trial
     share."""
     install_usd = WH_INSTALL_COST_CENTRAL_USD if install_usd is None else install_usd
@@ -1599,18 +1595,34 @@ def _crossover_water_heater_share(iso, d, headline_uef, target_payback_years, ba
         return {"outcome": outcome, "share": share, "searched_shares": [lo, hi], **extra}
 
     pb_hi = payback_at(hi)
-    if target_payback_years is None or pb_hi is None:
-        missing = ([] if target_payback_years is not None else ["furnace"]) + (
+    if target_payback_years is None:
+        missing = ["furnace"] + (
             [] if pb_hi is not None else ["water_heater_at_100pct_share"])
         return result(CROSSOVER_NO_FINITE_PAYBACK, no_finite_payback_for=missing)
     pb_lo = payback_at(lo)
-    if pb_hi > target_payback_years:
-        if pb_lo is not None and pb_lo < target_payback_years:
+    # The order of the two ends is checked before ANY outcome about the water
+    # heater is returned, the endpoint ties, the two no-crossing outcomes and
+    # the missing payback at the 100% end included: each of them states what
+    # holds across the whole interval from its two ends alone. No payback
+    # (None) is longer than any finite one, at either end.
+    if pb_hi is None:
+        if pb_lo is not None:
             raise SystemExit(
                 "all_electric_endgame.py: the water heater's standalone payback is "
-                f"shorter than the furnace's at a {lo:g} share ({pb_lo} yr) but longer "
-                f"at 100% ({pb_hi} yr against {target_payback_years} yr) -- payback is "
-                "not decreasing in the share, so a bisection cannot locate a crossing")
+                f"{pb_lo} yr at a {lo:g} share and it has no finite payback at 100% "
+                f"(the furnace's is {target_payback_years} yr) -- payback is not "
+                "decreasing in the share, so the two ends do not bound the shares "
+                "between them and no crossover outcome can be stated")
+        return result(CROSSOVER_NO_FINITE_PAYBACK,
+                      no_finite_payback_for=["water_heater_at_100pct_share"])
+    if pb_lo is not None and pb_lo < pb_hi:
+        raise SystemExit(
+            "all_electric_endgame.py: the water heater's standalone payback is "
+            f"{pb_lo} yr at a {lo:g} share and {pb_hi} yr at 100% (the furnace's is "
+            f"{target_payback_years} yr) -- payback is not decreasing in the share, "
+            "so the two ends do not bound the shares between them and no "
+            "crossover outcome can be stated")
+    if pb_hi > target_payback_years:
         return result(CROSSOVER_FURNACE_ALWAYS)
     if pb_hi == target_payback_years:
         return result(CROSSOVER_ENDPOINT_TIE, share=hi)
@@ -2776,7 +2788,7 @@ def sequencing_and_paybacks(fixed_charge_verdict_is_zero, wh_install_usd,
 
 
 # ---------------------------------------------------------------------------
-# Issue #321 finding 10 -- the same transition with BOTH fuels on one vintage.
+# The same transition with BOTH fuels on one vintage.
 # ---------------------------------------------------------------------------
 def check_states_match_standalone_figures(states, water_heater_gas_savings_usd,
                                           furnace_gas_savings_usd, label):
@@ -3319,8 +3331,8 @@ def build():
     # The furnace's OWN marginal-over-AC-replacement payback (a homeowner
     # already due for an AC replacement pays only the marginal cost of
     # upgrading it to a heat pump) -- used ONLY for sequencing_share_
-    # robustness()'s own second, marginal-basis check below (Finding 4,
-    # code-reviewer, issue #20 round 6), never for combined_install itself,
+    # robustness()'s own second, marginal-basis check below, never for
+    # combined_install itself,
     # which stays on the standalone basis throughout (CLAUDE.md section 2).
     furnace_payback_years_marginal = furnace_headline["marginal_over_ac_replacement"]["payback_years"]
 

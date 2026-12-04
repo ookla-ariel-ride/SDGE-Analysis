@@ -1090,11 +1090,23 @@ def case_basis_quotes_the_behavior_artifacts_own_audited_actual():
     committed = json.loads((ANALYSIS.parent / "data" / "package_results.json").read_text())
     behavior = json.loads((ANALYSIS.parent / "data" / "behavior_rebuild.json").read_text())
     billed = behavior["baseline"]["actual_billed_window"]
+    # "a different window" is expected exactly when the two committed date pairs
+    # differ: equal service dates must not carry the phrase, and one differing
+    # endpoint is enough for it
+    modeled_pair = (behavior["window"]["start"][:10], behavior["window"]["end"][:10])
+    billed_pair = (billed["start"], billed["end"])
+    for pair in (modeled_pair, billed_pair):
+        for day in pair:
+            assert len(day) == 10 and day[4] == day[7] == "-" and \
+                day.replace("-", "").isdigit(), day
+    windows_differ = modeled_pair != billed_pair
     for needle in (
-            f"modeled for {behavior['window']['start'][:10]} through "
-            f"{behavior['window']['end'][:10]} at 6/1/2026 rates",
-            f"for {billed['start']} through {billed['end']}, a different window"):
+            f"modeled for {modeled_pair[0]} through {modeled_pair[1]} at 6/1/2026 rates",
+            f"for {billed_pair[0]} through {billed_pair[1]}"
+            + (", a different window, billed at" if windows_differ else ", billed at")):
         assert needle in committed["basis"], (needle, committed["basis"])
+    assert ("different window" in committed["basis"]) == windows_differ, (
+        modeled_pair, billed_pair, committed["basis"])
     assert "vintage tariffs" not in committed["basis"], committed["basis"]
     for field, drop in (("window.start", lambda d: d["window"].pop("start")),
                         ("window", lambda d: d.pop("window")),

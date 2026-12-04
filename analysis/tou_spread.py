@@ -201,8 +201,8 @@ def _season_of(day):
 
 def _season_blocks(a, b):
     """Contiguous (season, start, end) runs covering the period [a, b] --
-    same calendar-anchored logic as rates_history.py's own _season_blocks
-    (issue #32's own fix sketch), reimplemented here rather than imported
+    same calendar-anchored logic as rates_history.py's own _season_blocks,
+    reimplemented here rather than imported
     since it is a small, self-contained calendar walk and this module
     otherwise has no dependency on rates_history.py."""
     out = []
@@ -223,9 +223,9 @@ def _season_blocks(a, b):
 def _season_block_start(period_start, period_end, season):
     """The calendar-anchored start of `season`'s own block within
     [period_start, period_end] -- the later of the period start and the
-    season's own first day, never assumed to be the period start (issue #32:
-    a season-crossing period's second season block was wrongly dated from
-    the period start instead of from the day that season actually began)."""
+    season's own first day, never assumed to be the period start: a
+    season-crossing period's second season block begins on the day that
+    season begins."""
     blocks = _season_blocks(period_start, period_end)
     matches = [b for b in blocks if b[0] == season]
     if not matches:
@@ -270,10 +270,10 @@ def _priced_rows():
 
     Segments split a statement at a mid-cycle rate change. Segment 0 starts at
     the LATER of the period start and that segment's own season block's
-    calendar start (issue #32: a season-crossing period's second season block
-    was previously dated from the period start, not from the day that season
-    actually began -- e.g. period 5/25/24-6/25/24's summer block covers only
-    6/1-6/25, not the full period, so segment 0 there starts 6/1, not 5/25);
+    calendar start (a season-crossing period's second season block is dated
+    from the day that season begins -- e.g. period 5/25/24-6/25/24's summer
+    block covers only 6/1-6/25, not the full period, so segment 0 there
+    starts 6/1, not 5/25);
     segment 1 follows it. Each observation is dated at the MIDPOINT of its own
     segment, so a rate that ran seven days is not given the same weight of
     placement as one that ran twenty-five.
@@ -457,7 +457,10 @@ def _spread_series(priced, season, origin):
 
 
 def _dominant_break(series):
-    """The date of the largest single step between consecutive DISTINCT levels.
+    """The date of the largest single step between consecutive DISTINCT levels:
+    the observation date of the first entry at the new level. For a bill
+    series that is the midpoint of the first segment billed at the new level,
+    not the tariff's effective date.
 
     Returns (date, jump, relative_jump) or None when the series never steps.
     'Largest' is measured in absolute price movement; the relative size is
@@ -792,12 +795,17 @@ def build():
                     "support a trend claim once breakpoint selection is paid for")
             if not agree and not (post and post.get("selection_adjusted")
                                   and post.get("excludes_zero", False)):
+                # break_date is an observation date: the MIDPOINT of the first
+                # bill segment at the new level (_priced_rows()), not the day
+                # the tariff changed. The sentence says so.
                 why.append(
                     "the full-window slope does not survive the structural-break "
                     "check: it is carried by a single step"
-                    + (f" of ${post['break_jump_usd_kwh']}/kWh on "
-                       f"{post['break_date']} ({post['break_jump_pct_of_prior_level']}% "
-                       "of the prior level)" if post and "break_date" in post else "")
+                    + (f" of ${post['break_jump_usd_kwh']}/kWh "
+                       f"({post['break_jump_pct_of_prior_level']}% of the prior "
+                       f"level), dated {post['break_date']}, the midpoint of the "
+                       "first bill segment at the new level"
+                       if post and "break_date" in post else "")
                     + ", not by an ongoing trend")
             fit["not_determined_because"] = why
             fit["would_settle_it"] = [

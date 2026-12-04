@@ -802,6 +802,11 @@ _QUALIFIER_ACCOUNTED = {
          "quote it", None),
     ("s13#8", "tou_spread.json", "delivery_spread.winter", "ci_basis"):
         ("same, for SPREAD_TREND_WINTER", None),
+    ("s13#9", "tou_spread.json", "delivery_spread.winter", "ci_basis"):
+        ("raised because {{SPREAD_WINTER_EVIDENCE}} is live in section 13's spread heading "
+         "(issue #324) and so in this block's scope; that token prints only the count of "
+         "distinct winter spread levels (n_independent), not an interval or a slope, so the "
+         "note on which fit's interval gates the verdict qualifies nothing it renders", None),
     ("s5#6", "quiet_night_floor.json", "night_floor", "selection_caveat"):
         ("NIGHT_FLOOR_SAMPLE computes this caveat's exclusion rate from quiet_nights and "
          "nights_total, and the TODO requires it be kept in view", "exclusion rate"),
@@ -1527,7 +1532,8 @@ def case_lifetime_rows_state_the_stored_precision_and_the_configured_case():
             stored["gross"] = copy.deepcopy(gross)
     settled["gross_recovery"].update(
         margin_usd_min=gross["margin_usd"], margin_usd_max=gross["margin_usd"],
-        crossing_date_earliest=gross["date"], crossing_date_latest=gross["date"])
+        crossing_date_earliest=gross["date"], crossing_date_latest=gross["date"],
+        crossing_date_spread_days=0)
     out = rows_with(settled)
     assert note + "</b>" in out and "in the configured case" not in out, out
     # A margin the stored cases do not carry, or figures the artifact no longer
@@ -1550,6 +1556,68 @@ def case_lifetime_rows_state_the_stored_precision_and_the_configured_case():
     return ("the lifetime rows state the cumulative value to the nearest dollar, label the "
             "gross margin as the configured case's while no recovery date is established, "
             "and refuse 4 artifacts that do not support the row")
+
+
+@case
+def case_lifetime_rows_state_an_unreached_gross_cost_whose_shortfall_rounds_to_zero():
+    """The generator decides `reached` on unrounded amounts (issue #324), so the
+    configured gross case can be unreached with shortfall_usd 0 and margin_usd 0.
+    Built by hand from the committed artifact: the configured main case and
+    crossover.gross become that state, and gross_recovery is recomputed from the
+    stored cases the way the generator summarizes them. The last row then states
+    the gross cost as below, never as crossed, and a state whose shortfall and
+    margin disagree is refused."""
+    import copy
+    import datetime as dt
+    lp = rt._json("lifetime_payback.json")
+    real = rt._json
+    doc = copy.deepcopy(lp)
+    target = lp["crossover"]["gross"]["target_usd"]
+    short = {"reached": False, "target_usd": target, "cumulative_usd": target,
+             "shortfall_usd": 0, "margin_usd": 0, "data_through": lp["data_through"]}
+    doc["crossover"]["gross"] = copy.deepcopy(short)
+    for stored in doc["change_date_cases"]["main"]:
+        if stored["role"] == "configured":
+            stored["gross"] = copy.deepcopy(short)
+    flat = [c["gross"] for group in doc["change_date_cases"].values() for c in group]
+    dates = sorted(g["date"] for g in flat if g["reached"] and g.get("date"))
+    doc["gross_recovery"].update(
+        every_case_reaches_gross_cost=False,
+        margin_usd_min=min(g["margin_usd"] for g in flat),
+        margin_usd_max=max(g["margin_usd"] for g in flat),
+        crossing_date_earliest=dates[0], crossing_date_latest=dates[-1],
+        crossing_date_spread_days=(dt.date.fromisoformat(dates[-1])
+                                   - dt.date.fromisoformat(dates[0])).days)
+    assert doc["gross_recovery"]["margin_usd_min"] == 0
+
+    def rows_with(d):
+        rt._json = lambda name: d if name == "lifetime_payback.json" else real(name)
+        try:
+            return rb._s11_year_rows()
+        finally:
+            rt._json = real
+
+    rows = rows_with(doc)
+    last = rows.strip().splitlines()[-1]
+    assert f"$0 below the gross ${target:,}" in last, last
+    assert "crosses the gross" not in rows and "above it" not in last, rows
+    assert "crosses the ITC-net" in rows, "the net-cost crossing left the table"
+    for label, edit in (
+            ("a zero shortfall beside a margin of -1", lambda g: g.update(margin_usd=-1)),
+            ("an unreached case with a positive margin",
+             lambda g: g.update(margin_usd=1, shortfall_usd=-1))):
+        broken = copy.deepcopy(doc)
+        edit(broken["crossover"]["gross"])
+        for stored in broken["change_date_cases"]["main"]:
+            if stored["role"] == "configured":
+                edit(stored["gross"])
+        try:
+            rows_with(broken)
+        except SystemExit:
+            continue
+        raise AssertionError(f"the lifetime rows rendered with {label}")
+    return ("an unreached gross cost with a stored shortfall of 0 puts '$0 below the gross "
+            "cost' on the last row and no crossing; 2 contradictory states are refused")
 
 
 @case

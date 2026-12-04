@@ -245,6 +245,7 @@ def _bill_corpus():
                         entry per positive-kWh row of bill_tou_detail.csv, dated
                         from the period dates, the season calendar and the row's
                         segment_days
+      kwh               {(cell, start, end, period): kWh} for the same rows
 
     The boundary file and the period table are two outputs of the bill parser. They
     must agree, and this refuses when they do not: the span ends must match, the
@@ -267,6 +268,7 @@ def _bill_corpus():
         boundary["statements_published"]
     tou = list(csv.DictReader(open(H.DATA / "bill_tou_detail.csv", newline="")))
     lines = {cell: [] for cell in _CELLS}
+    kwh = {}
     for a, b, name, stmt, _ in periods:
         days = [a + dt.timedelta(days=n) for n in range((b - a).days + 1)]
         for section in ("delivery", "generation"):
@@ -283,13 +285,17 @@ def _bill_corpus():
                     at += seg_days[seg]
                 for r in rows:
                     if float(r["kwh"]) > 0:
-                        lines[(section, season, r["tou_period"])].append(
+                        cell = (section, season, r["tou_period"])
+                        lines[cell].append(
                             bounds[int(r["segment"])]
                             + (float(r["rate_per_kwh"]), stmt, name))
+                        key = (cell,) + bounds[int(r["segment"])] + (name,)
+                        assert key not in kwh, key
+                        kwh[key] = float(r["kwh"])
     for cell in lines:
         lines[cell].sort()
     return dict(start=start, end=end, statements=boundary["statements_published"],
-                periods=periods, lines=lines)
+                periods=periods, lines=lines, kwh=kwh)
 
 
 def _expected_tier(corpus, cell, day, without_statement=None):
@@ -307,19 +313,51 @@ def _expected_tier(corpus, cell, day, without_statement=None):
     return "absent", None, before, after
 
 
-def _expected_day_classes(corpus):
-    """({classification: cell-days}, CCA days) over every day of the corpus."""
-    classes, cca_days = {}, 0
+def _expected_day_cells(corpus):
+    """{(day, cell): classification} for every day of the corpus and every cell,
+    from the printed lines alone."""
+    out = {}
     for a, b, _, _, provider in corpus["periods"]:
         for n in range((b - a).days + 1):
             day = a + dt.timedelta(days=n)
-            cca_days += provider == "CCA"
             for cell in _CELLS:
                 tier = _expected_tier(corpus, cell, day)[0]
-                name = ("absent" if tier == "absent" else "comparison"
-                        if cell[0] == "generation" and provider == "CCA" else tier)
-                classes[name] = classes.get(name, 0) + 1
+                out[(day, cell)] = (
+                    "absent" if tier == "absent" else "comparison"
+                    if cell[0] == "generation" and provider == "CCA" else tier)
+    return out
+
+
+def _expected_day_classes(corpus):
+    """({classification: cell-days}, CCA days) over every day of the corpus."""
+    classes = {}
+    for name in _expected_day_cells(corpus).values():
+        classes[name] = classes.get(name, 0) + 1
+    cca_days = sum((b - a).days + 1 for a, b, _, _, provider in corpus["periods"]
+                   if provider == "CCA")
     return classes, cca_days
+
+
+def _expected_priced_usd(corpus, period, rate_of=None):
+    """(supported dollars, printed dollars) of one billing period, from the two
+    bill CSVs without the engine. Printed: every positive-kWh line, kWh times its
+    printed rate. Supported: the lines that the lines of every OTHER statement
+    corroborate (the nearest other lines on both sides print one rate).
+    `rate_of(cell, line)` replaces a line's printed rate, for a corrupted corpus."""
+    stmt = next(p[3] for p in corpus["periods"] if p[2] == period)
+    supported = printed = 0.0
+    for cell in _CELLS:
+        for line in corpus["lines"][cell]:
+            a, b, rate, _, name = line
+            if name != period:
+                continue
+            if rate_of is not None:
+                rate = rate_of(cell, line)
+            usd = corpus["kwh"][(cell, a, b, name)] * rate
+            printed += usd
+            if _expected_tier(corpus, cell, a, stmt)[0] == "carried":
+                supported += usd
+    return supported, printed
 
 
 def _expected_corroboration(corpus):
@@ -460,11 +498,17 @@ def case_every_corpus_day_yields_a_fully_classified_rate_set():
     negative on every statement of their era (off-peak, on this solar household)
     plus the first seven corpus days, whose statement printed no positive on-peak
     line. Those counts are unchanged by the authority split — an absence is an
-    absence in either provider era."""
+    absence in either provider era. They are counted from the bill CSVs, cell by
+    cell and day by day, not typed here.
+
+    The classification is compared for EACH date and cell, not as totals: two
+    cell-days that swap an absence and a direct observation leave every total
+    unchanged."""
     start, end = H.coverage()
     days = 0
     absent = {}
     classes = {}
+    got_cells = {}
     day = start
     while day <= end:
         rs = H.rates_on(day)                       # never raises in-window
@@ -496,6 +540,7 @@ def case_every_corpus_day_yields_a_fully_classified_rate_set():
                 assert not cv.is_charged_tariff, where
                 assert cv.classification == "comparison", where
             classes[cv.classification] = classes.get(cv.classification, 0) + 1
+            got_cells[(day, (sec, sea, tp))] = cv.classification
             if sea == season and cv.tier == "absent":
                 absent[(sec, tp)] = absent.get((sec, tp), 0) + 1
         days += 1
@@ -507,10 +552,28 @@ def case_every_corpus_day_yields_a_fully_classified_rate_set():
         want_classes
     assert classes == want_classes, (classes, want_classes)
     assert sum(classes.values()) == 12 * days, classes
-    want = {("delivery", "off_peak"): 306 + 272,
-            ("generation", "off_peak"): 306 + 216,
-            ("delivery", "on_peak"): 7, ("generation", "on_peak"): 7}
-    assert absent == want, absent                  # sop: sourced on every day
+    # each date and cell, against the classification the bill CSVs give
+    want_cells = _expected_day_cells(corpus)
+    assert set(got_cells) == set(want_cells), len(set(got_cells) ^ set(want_cells))
+    wrong = sorted((str(d), cell, got_cells[(d, cell)], want_cells[(d, cell)])
+                   for d, cell in want_cells if got_cells[(d, cell)] != want_cells[(d, cell)])
+    assert not wrong, (len(wrong), wrong[:5])
+    # the absences among the cells that bill each day, counted from the bill CSVs
+    want = {}
+    for (d, (sec, sea, tp)), name in want_cells.items():
+        own = "summer" if d.month in R.SUMMER_MONTHS else "winter"
+        if sea == own and name == "absent":
+            want[(sec, tp)] = want.get((sec, tp), 0) + 1
+    assert absent == want, (absent, want)
+    # their shape: off-peak in both sections, on-peak only on the corpus's first
+    # days (the first statement printed no positive winter on-peak line), and
+    # super-off-peak sourced on every day
+    assert set(want) == {("delivery", "off_peak"), ("generation", "off_peak"),
+                         ("delivery", "on_peak"), ("generation", "on_peak")}, want
+    first_summer = next(d for d, _ in sorted(want_cells) if d.month in R.SUMMER_MONTHS)
+    lead_days = (first_summer - corpus["start"]).days
+    assert want[("delivery", "on_peak")] == want[("generation", "on_peak")] == lead_days, (
+        want, lead_days)
     frac = 1 - sum(absent.values()) / (6 * days)
     return (f"all {days} days return 12 classified cells "
             f"({classes['direct']} direct, {classes['carried']} carried, "
@@ -901,6 +964,7 @@ def case_every_corroborable_line_agrees_and_the_rest_is_pinned_as_uncorroborated
                                          newline="")))
     assert [row["period"] for row in published] == list(CORROBORATION), \
         [row["period"] for row in published]
+    below_100 = 0
     for row in published:
         assert (int(row["holdout_corroborated_rows"]),
                 int(row["holdout_corroborated_agree_rows"]),
@@ -908,6 +972,19 @@ def case_every_corroborable_line_agrees_and_the_rest_is_pinned_as_uncorroborated
                 int(row["holdout_uncorroborated_rows"]),
                 row["holdout_uncorroborated_reasons"]) == \
             CORROBORATION[row["period"]], row
+        # the share of the statement's printed TOU dollars that another
+        # statement supports: supported dollars over printed dollars, both taken
+        # from the bill CSVs here, against the API value and the published one
+        supported, printed = _expected_priced_usd(corpus, row["period"])
+        want_pct = 100.0 * supported / printed if printed else 0.0
+        hold = H.rebill_holdout(row["period"])
+        assert abs(hold["priced_pct"] - want_pct) < 1e-9, (row["period"], hold, want_pct)
+        assert abs(hold["printed_priced"] - supported) < 1e-9, (row["period"], hold, supported)
+        assert row["holdout_priced_pct"] == f"{want_pct:.2f}", (row, want_pct)
+        assert row["holdout_printed_priced_usd"] == f"{supported:.2f}", (row, supported)
+        below_100 += want_pct < 100.0 - 1e-9
+    # the percentage discriminates on this corpus: a constant 100 does not pass
+    assert 0 < below_100, below_100
     return (f"{corr} printed lines are corroborated by the rest of the corpus and "
             f"all {corr} agree exactly (holdout residual $0.00 on "
             f"{len(CORROBORATION)}/{len(CORROBORATION)}); the other "
@@ -1354,6 +1431,12 @@ def case_a_corruption_on_an_uncorroborable_line_is_reported_as_uncorroborated():
     clean_printed = H.corroboration(period)["printed_usd"]
     bump = 0.05 * before[0]["kwh"]                   # dollars the corruption adds
     assert bump > 0, before
+    # supported dollars over printed dollars, from the bill CSVs without the engine
+    supported, printed = _expected_priced_usd(_bill_corpus(), period)
+    clean_pct = 100.0 * supported / printed
+    assert abs(clean["priced_pct"] - clean_pct) < 1e-9, (clean, clean_pct)
+    assert abs(clean_printed - printed) < 1e-9, (clean_printed, printed)
+    assert clean_row["holdout_priced_pct"] == f"{clean_pct:.2f}", (clean_row, clean_pct)
 
     def mutate(rows):
         hits = [r for r in rows if r["period"] == period
@@ -1371,6 +1454,12 @@ def case_a_corruption_on_an_uncorroborable_line_is_reported_as_uncorroborated():
         for key in ("printed_priced", "rebilled", "uncorroborated_rows"):
             assert hold[key] == clean[key], (key, hold, clean)
         assert _is_zero(hold["residual"]), hold
+        # The supported share falls: the same supported dollars over a printed
+        # total the corruption raised. Both sides come from the bill CSVs.
+        assert abs(clean["printed_priced"] - supported) < 1e-9, (clean, supported)
+        want_pct = 100.0 * supported / (printed + bump)
+        assert want_pct < clean_pct < 100.0, (want_pct, clean_pct)
+        assert abs(hold["priced_pct"] - want_pct) < 1e-9, (hold, want_pct)
         got, exact = _corroboration_snapshot()
         assert exact, "no corroborated line is touched by this corruption"
         assert got == CORROBORATION, {k: v for k, v in got.items()
@@ -1395,6 +1484,10 @@ def case_a_corruption_on_an_uncorroborable_line_is_reported_as_uncorroborated():
         # the published priced dollars are the clean row's, to the cent
         assert written["holdout_printed_priced_usd"] == \
             clean_row["holdout_printed_priced_usd"], (written, clean_row)
+        assert written["holdout_priced_pct"] == f"{want_pct:.2f}", (written, want_pct)
+        assert written["holdout_priced_pct"] != clean_row["holdout_priced_pct"], (
+            "the corruption is too small to move the published percentage, so this "
+            "case cannot tell a recomputed share from a stale one")
         assert float(written["printed_tou_energy_usd"]) > \
             float(clean_row["printed_tou_energy_usd"]), (written, clean_row)
     return ("a corruption on a line no other statement witnesses moves nothing, and "

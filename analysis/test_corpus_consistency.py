@@ -100,10 +100,11 @@ listed or exempt sentence that are not corpus-shaped and that no group captures
 (a dollar amount, a rate, a kWh total). (5) An exempt wording removed in one
 place and added in another: the pinned count is unchanged. (6) Whether an anchor
 is attached to the right fact: that is a reading of the sentence, made once when
-the entry is written. (7) Prose outside PROSE_FILES (README.md, TECHNICAL.md,
-index.html and research/privacy-linkage-review.md), strings in artifacts
-outside ARTIFACT_STRING_FILES, and an artifact string that is one bare token or
-one bare date (a data field; the extent checks own those they name).
+the entry is written. (7) Strings in artifacts outside ARTIFACT_STRING_FILES,
+and an artifact string that is one bare token or one bare date (a data field;
+the extent checks own those they name). Every tracked .md and .html file is
+in PROSE_FILES (issue #324: the root documents by name, research/ by a scan);
+case_every_tracked_document_is_scanned fails when one is added and not read.
 
 PUBLIC INPUTS ONLY. Reads tracked, de-identified files; needs no private archive
 and runs in CI. Every check is a function of a root path, so the negative cases
@@ -120,6 +121,7 @@ import json
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -238,6 +240,23 @@ ISO = r"\d{4}-\d\d-\d\d"
 # ---------------------------------------------------------------------------
 _T, _I, _R = "TECHNICAL.md", "index.html", "README.md"
 _P = "research/privacy-linkage-review.md"
+_G, _RP, _TP = "GLOSSARY.md", "reusable-prompt.md", "report-template.html"
+_SB = "research/sb868-portable-solar-storage.md"
+_SV = "research/service-voltage.md"
+_XN = "research/extended-research-notes.md"
+_RR = "research/rates-reference.md"
+_PC = "research/sdge-plan-comparison-capture.md"
+_DC = "DATA-SOURCES-CHEATSHEET.md"
+
+# THE PROSE FILES (issue #324). Every tracked document that can state a corpus
+# count or span is scanned: the root documents by name, research/ by a SCAN of
+# the directory, so a new research note is covered when it is added.
+# case_every_tracked_document_is_scanned compares this with `git ls-files`.
+RESEARCH_FILES = tuple(sorted(
+    "research/" + x.name for x in (ROOT / "research").glob("*.md")))
+PROSE_FILES = (_R, _T, _I, _G, "CLAUDE.md", _RP, _TP, "AGENTS.md", _DC,
+               "REPORT-REQUIREMENTS.md",
+               "private/README.md") + RESEARCH_FILES
 SITES = (
     ("README.md:audit_first:bill-audit-covers", _R, "audit+corpus",
      r"bill audit covers (?P<g1>[A-Z][a-z]+ \d{1,2}, "
@@ -636,7 +655,7 @@ SITES = (
      r" (?P<g2>\d+) days from May",
      {"g1": "bundled_periods", "g2": "bundled_days"}),
     ("index.html:cca_statements:stayed-flat-across", _I, "corpus",
-     r"is stated\. CEA's charged rate stayed flat across (?P<g1>\d+) "
+     r"in cell coverage\.</p> <p>CEA's charged rate stayed flat across (?P<g1>\d+) "
      r"statements\. Period",
      {"g1": "cca_statements"}),
     ("index.html:cca_periods:statement-one-its", _I, "corpus",
@@ -830,6 +849,25 @@ SITES = (
      r"Enphase daily production \(CT meter\), (?P<g1>[A-Z][a-z]{2} "
      r"\d{4})–(?P<g2>[A-Z][a-z]{2} \d{4}) \|",
      {"g1": "enphase_first_my", "g2": "enphase_last_my"}),
+    # -- issue #324: the documents outside the report and its two companions --
+    ("GLOSSARY.md:nbc_periods:across", _G, "subset",
+     r"Across (?P<g1>\d+) covered bill periods, reconstructed NBC",
+     {"g1": "nbc_periods"}),
+    ("GLOSSARY.md:pair_base_stmt_iso:franchise-fee", _G, "pair",
+     rf"on the (?P<g1>{ISO}) statement\); on CCA service",
+     {"g1": "pair_base_stmt_iso"}),
+    ("sb868-portable-solar-storage.md:nbc_periods:basis-across", _SB, "subset",
+     r"numerical basis across (?P<g1>\d+) covered bill periods\.",
+     {"g1": "nbc_periods"}),
+    ("sb868-portable-solar-storage.md:e_period_first_iso:boundary", _SB, "corpus",
+     rf"covers service dates from (?P<g1>{ISO}) through (?P<g2>{ISO}), including",
+     {"g1": "e_period_first_iso", "g2": "e_period_last_iso"}),
+    ("sb868-portable-solar-storage.md:nbc_first_iso:comparison", _SB, "subset",
+     rf"separate NBC comparison covers (?P<g1>{ISO}) through (?P<g2>{ISO})\.",
+     {"g1": "nbc_first_iso", "g2": "nbc_last_iso"}),
+    ("service-voltage.md:voltage_first_iso:frozen-study", _SV, "other",
+     rf"The frozen study covers (?P<g1>{ISO}) through (?P<g2>{ISO}) in America",
+     {"g1": "voltage_first_iso", "g2": "voltage_last_iso"}),
 )
 
 SITE_KINDS = {"corpus", "audit", "subset", "audit+corpus", "pair", "trueup",
@@ -904,12 +942,14 @@ _MAXIMUM = {"highest", "largest", "maximum", "max"}
 #            spelled-out wordings is allowed. <<fact>> is replaced by that
 #            corpus_facts() value, so an exemption for the meter window follows
 #            data/behavior_rebuild.json instead of pinning a date.
-#   count    how many places the pattern must match. Required for every entry
-#            that spells out a number of its own (a digit or a number word);
-#            None only when every number in the pattern is a <<fact>>. A figure
-#            that changes, a sentence that is reworded, removed or repeated,
-#            moves the count and fails under [census:exemption-count] or
-#            [census:stale-exemption], with the reason below in the message.
+#   count    how many places the pattern must match. Required for EVERY entry
+#            (issue #324), a derived one too: with an open count a derived span
+#            could be dropped in one place or written into a new sentence that
+#            calls it the bill corpus. A figure that changes, a sentence that
+#            is reworded, removed or repeated, moves the count and fails under
+#            [census:exemption-count] or [census:stale-exemption], with the
+#            reason below in the message. A match may not start or end inside
+#            a number (_exempt_pattern): "12 months" is not "0.12 months".
 #
 # Classes of entry, stated in each reason:
 #   wording  the number is part of a name or a structure, not a measurement
@@ -917,7 +957,7 @@ _MAXIMUM = {"highest", "largest", "maximum", "max"}
 #   pinned   a measured figure no tracked file records. The text is pinned; the
 #            reason names the source an editor must read before changing it.
 #   history  a dated event in TECHNICAL.md's method lineage. Pinned.
-#   derived  every number is a <<fact>>.
+#   derived  every number is a <<fact>>; the place count is still pinned.
 #
 # case_every_exempted_number_is_reported_when_it_changes changes each number in
 # each exempted text, one at a time, and fails when the checker stays silent.
@@ -955,6 +995,10 @@ _LIFETIME_CHANGE = (
     "data/lifetime_payback.json. A range of candidate dates, not the bill "
     "corpus. Source to read: that block; test_report_consistency.py binds the "
     "page text to it and test_technical_figures.py the document text")
+_PORTAL = ("pinned: the number of statements the utility portal retains per "
+           "account, observed 2026-07-27 and stated as approximate. A property "
+           "of the portal, not the size of this household's corpus; no tracked "
+           "file records it. Source to read: the portal's Billing History list")
 EXEMPT = (
     (_T, r"hard-coded \"the two annual settlement statements\"", 1, _TRUE_UP),
     # -- the fixed two-statement comparison ----------------------------------
@@ -988,6 +1032,34 @@ EXEMPT = (
      "wording: a hypothetical window, named in order to reject it"),
     (_I, r">10 Bills &amp; gas<", 1,
      "wording: a navigation label, section 10, 'Bills & gas'"),
+    (_TP, r">10 Bills &amp; gas<", 1,
+     "wording: a navigation label, section 10, 'Bills & gas'"),
+    # -- issue #324: the documents outside the report and its two companions --
+    (_G, r"On these two statements the CCA-era fee", 1, _PAIR),
+    (_G, r"recorded over a minimum 30-day period at 15-minute intervals", 1,
+     "wording: the minimum recording length an Exception to NEC 220.87 allows, "
+     "a term of the electrical code, not a count of bills"),
+    (_RP, r"one statement can hold two periods when", 1, _STUB),
+    (_RR, r"all 3-period plans", 1, _TOU),
+    (_RR, r"TOU-DR2: two periods only", 1, _TOU),
+    (_SB, r"The 14-day periods are protocol minimums", 1,
+     "wording: the minimum length of each measurement phase in a proposed "
+     "field protocol, not a billing period"),
+    (_DC, r"2 years of statements in section D", 1,
+     "wording: intake guidance on how far back to pull bills, not a statement "
+     "of this household's corpus"),
+    (_DC, r"12 months of gas statements", 1,
+     "wording: intake guidance, the length of the gas pull an interview field "
+     "asks for (a count of months), not this household's corpus"),
+    (_DC, r"25 statements per account\*\*", 1, _PORTAL),
+    (_DC, r"about 25 statements per", 1, _PORTAL),
+    (_DC, r"across the 12 detailed bills", 1,
+     "wording: an interview question's example of an annual gas total, not a "
+     "count read from this household's corpus"),
+    (_XN, r"Jun 2025–May 2026 published 12-mo mean", 1,
+     "pinned: the twelve months of the EIA California gasoline price series "
+     "behind the fuel constant. No tracked file records the months; it is not "
+     "the bill corpus. Source to read: the EIA series the line names"),
     # -- dated history (TECHNICAL.md method lineage; CLAUDE.md section 9) ----
     (_T, r"Added 2026-07-27, when the bill corpus was extended from 12 to 25 "
          r"statements per fuel", 1,
@@ -1000,18 +1072,22 @@ EXEMPT = (
      "records the superseded audit. Source to read: the commit that closed the "
      "gap"),
     # -- the meter window and other datasets ---------------------------------
-    (_R, r"<<model_first>>–<<model_last>>", None, _METER),
+    (_R, r"<<model_first>>–<<model_last>>", 1, _METER),
     (_T, r"<<model_first_iso>>(?: through | to |\.\.| \.\. )<<model_last_iso>>",
-     None, _METER),
-    (_T, r"<<model_first>>(?:–| through )<<model_last>>", None, _METER),
-    (_I, r"<<model_first>> to <<model_last>>", None, _METER),
+     10, _METER),
+    (_T, r"<<model_first>>(?:–| through )<<model_last>>", 2, _METER),
+    (_I, r"<<model_first>> to <<model_last>>", 3, _METER),
+    (_SB, r"<<model_first_iso>> through <<model_last_iso>>", 2, _METER),
+    (_PC, r"<<model_first_iso>> to <<model_last_iso>>", 1, _METER),
     (_T, r"The export used here covers 2025-06-27 through 2026-07-26", 1,
      "pinned: the extent of the raw interval export the meter window was cut "
      "from. The export is private; data/gross_import_decomposition.json "
      "meta.data_sources records this extent as text. Source to read: that "
      "field, and the Green Button export under private/1-raw-data/"),
-    (_T, r"<<model_first_iso>>(?:\.\.| through )<<dsgs_last_iso>>", None, _DSGS),
-    (_I, r"<<model_first_iso>>(?:–| through )<<dsgs_last_iso>>", None, _DSGS),
+    (_T, r"<<model_first_iso>>(?:\.\.| through )<<dsgs_last_iso>>", 6, _DSGS),
+    (_I, r"<<model_first_iso>>(?:–| through )<<dsgs_last_iso>>", 4, _DSGS),
+    (_G, r"<<model_first_iso>>–<<dsgs_last_iso>>", 1, _DSGS),
+    (_RP, r"<<model_first_iso>> to <<dsgs_last_iso>>", 1, _DSGS),
     # -- the lifetime model's stored cases (data/lifetime_payback.json) -------
     (_T, r"2026-03-01 to 2026-07-23", 2, _LIFETIME_CROSSING),
     (_I, r"Mar 1, 2026 to Jul 23, 2026", 2, _LIFETIME_CROSSING),
@@ -1053,7 +1129,7 @@ _RV = "data/reprice_by_vintage.json"
 _DS = "data/dsgs_vpp_backtest.json"
 _XR = "data/extra_results.json"
 ARTIFACT_STRING_FILES = (MANIFEST, _CF, _BD, _IB, _TS, _TA, _NBC,
-                         "data/heat_pump_conversion.json", _AE, _BR)
+                         "data/heat_pump_conversion.json", _AE, _BR, _RV)
 ARTIFACT_SITES = (
     ("cca_bundled_counterfactual.json:string:direction-a-sample", _CF, "corpus",
      r"Direction A's own (?P<p>\d+)-period, (?P<d>\d+)-day sample",
@@ -1119,6 +1195,18 @@ ARTIFACT_SITES = (
     ("behavior_rebuild.json:string:audit-window", _BR, "audit",
      rf"\((?P<a>\d+) bill periods, (?P<b>{ISO}) through (?P<c>{ISO}), not this",
      {"a": "audit_periods", "b": "audit_first_iso", "c": "audit_last_iso"}),
+    ("reprice_by_vintage.json:string:source-periods", _RV, "audit",
+     r"\((?P<a>\d+)-period corpus, cross-checked against",
+     {"a": "audit_periods"}),
+    ("reprice_by_vintage.json:string:generation-flat-periods", _RV, "audit",
+     r"flat across all (?P<a>\d+) selected audit periods AND",
+     {"a": "audit_periods"}),
+    ("reprice_by_vintage.json:string:adder-flat-periods", _RV, "audit",
+     r"across all (?P<a>\d+) periods, which is the evidence",
+     {"a": "audit_periods"}),
+    ("reprice_by_vintage.json:string:unpriced-periods", _RV, "audit",
+     r"across the (?P<a>\d+)-period corpus \(totaling",
+     {"a": "audit_periods"}),
     ("all_electric_endgame.json:string:bill-evidence-count", _AE, "subset",
      r"reading (?P<n>\w+) real bill PDFs directly \(a (?P<a>\d+)-therm statement "
      r"and a (?P<b>\d+)-therm statement\)",
@@ -1158,11 +1246,25 @@ ARTIFACT_RECORD_SITES = (
      r"annual window \((?P<wlo>\d+) to (?P<whi>\d+) therms\)",
      _gas_usage_rank),
 )
+# AN ARTIFACT EXEMPTION IS BOUNDED (issue #324). It used to be checked for
+# presence only, under a key pattern that could be `.*`: the excused wording
+# could be copied into any other string of the artifact, or repeated, and pass.
+# Each entry now names the EXACT key path of every string it excuses and the
+# number of places it matches over those strings together:
+# (file, (key path, ...), text pattern, count, why). The wording at another key
+# is an unlisted claim; a key that no longer carries it, or a different number
+# of places, fails under [<artifact>:string:stale-exemption] or
+# [<artifact>:string:exemption-count].
 ARTIFACT_EXEMPT = (
-    (_CF, r".*", r"two anchor statements", _PAIR),
-    (_BD, r".*", r"two-period index", _PAIR),
-    (_BD, r".*", r"two (?:early-summer|compared) periods", _PAIR),
-    (_IB, r"caveat", r"12 months of statements", _MONTHS),
+    (_CF, ("pcia_and_franchise_fee.franchise_fee."
+           "does_franchise_fee_need_its_own_provider_term",
+           "recommendation.text"), r"two anchor statements", 3, _PAIR),
+    (_BD, ("decomposition.aggregate.provider_comparison.per_cell_term_scope",),
+     r"two-period index", 1, _PAIR),
+    (_BD, ("like_for_like.price_index.no_annual_rate_path",
+           "confidence.not_measured"),
+     r"two (?:early-summer|compared) periods", 2, _PAIR),
+    (_IB, ("caveat",), r"12 months of statements", 1, _MONTHS),
 )
 
 FILES_READ = (tuple("data/" + n for n in BILL_ARTIFACTS) + (
@@ -1178,7 +1280,7 @@ FILES_READ = (tuple("data/" + n for n in BILL_ARTIFACTS) + (
     "data/reprice_by_vintage.json", "data/dsgs_vpp_backtest.json",
     "data/extra_results.json", "data/pvoutput_daily.csv",
     "data/enphase_daily_production.csv", "analysis/rates.py",
-    "README.md", "TECHNICAL.md", "index.html", _P))
+    "data/service_voltage.json") + PROSE_FILES)
 
 
 # ---------------------------------------------------------------------------
@@ -1425,6 +1527,21 @@ def corpus_facts(root):
            "data/bill_periods_gas.csv", gas_audit_sample)
     derive(("nbc_periods", "nbc_days"), "data/nbc_bill_reconciliation.json",
            nbc_subset)
+
+    def nbc_span():
+        periods = _json(root, "data/nbc_bill_reconciliation.json")["periods"]
+        return (min(x["start"] for x in periods), max(x["end"] for x in periods))
+
+    def voltage_span():
+        days = [x["date"] for x in _json(root, "data/service_voltage.json")[
+            "coverage"]["combined_voltage"]["daily"]]
+        return min(days), max(days)
+
+    derive(("nbc_first_iso", "nbc_last_iso"),
+           "data/nbc_bill_reconciliation.json periods", nbc_span)
+    derive(("voltage_first_iso", "voltage_last_iso"),
+           "data/service_voltage.json coverage.combined_voltage.daily",
+           voltage_span)
     derive(("gas_min_stmt_iso", "gas_min_therms", "gas_max_stmt_iso",
             "gas_max_therms", "gas_stmt_first_iso", "gas_stmt_last_iso"),
            "data/bill_periods_gas.csv", gas_extremes)
@@ -1981,7 +2098,6 @@ def check_fixed_window(root):
 # ---------------------------------------------------------------------------
 _COMPILED = {}
 _HIT_CACHE = {}
-PROSE_FILES = ("README.md", "TECHNICAL.md", "index.html", _P)
 
 
 def _compiled(pattern):
@@ -2118,8 +2234,21 @@ def _claims(text, f, by_value=True):
             yield kind, h.span(), values, h
 
 
+# AN EXEMPTION MATCHES WHOLE NUMBERS ONLY (issue #324). "12 months of detailed
+# bills" used to match inside "0.12 months of detailed bills" and "112 months
+# ...": the exempt text was a SUFFIX of a different number, the place count
+# stayed right and the changed figure passed. The text an exemption matches may
+# not start or end inside a number: no digit, and no decimal point or thousands
+# comma with a digit beyond it, directly before or after; and no letter or
+# letter-hyphen directly before, so "twenty-two statements" is not "two
+# statements".
+_NUMBER_START = r"(?<!\d)(?<!\d[.,])(?<![A-Za-z])(?<![A-Za-z]-)"
+_NUMBER_END = r"(?!\d)(?![.,]\d)"
+
+
 def _exempt_pattern(pattern, f):
-    return re.sub(r"<<(\w+)>>", lambda x: _literal(f[x.group(1)]), pattern)
+    body = re.sub(r"<<(\w+)>>", lambda x: _literal(f[x.group(1)]), pattern)
+    return f"{_NUMBER_START}(?:{body}){_NUMBER_END}"
 
 
 _NUMBER_TOKEN = re.compile(rf"\d+|\b(?:{'|'.join(_NUMBER_WORDS)})\b", re.I)
@@ -2170,14 +2299,6 @@ def exemption_findings(rel, text, f, exempt=None):
         if e_rel != rel:
             continue
         n = len(_site_hits(_exempt_pattern(pattern, f), text))
-        if count is None:
-            if not n:
-                yield (f"[census:stale-exemption] {rel}: exemption {pattern!r} "
-                       f"matches nothing at its derived value(s). The text it "
-                       f"excused is gone or states a different value ({why}). "
-                       f"Correct the sentence, or remove the exemption if the "
-                       f"sentence is gone")
-            continue
         if n == count:
             continue
         ident = "stale-exemption" if not n else "exemption-count"
@@ -2339,10 +2460,14 @@ def artifact_string_findings(rel, doc, f):
                 continue
             for msg in site_findings(site, s, own, where=f"{rel} key {path}"):
                 yield f"[{ident}] {msg}"
-    live = set()
+    places = {}
     for path, s, parent in leaves:
-        exempt = [(rel, pat, why) for a_rel, key_rx, pat, why in ARTIFACT_EXEMPT
-                  if a_rel == rel and re.fullmatch(key_rx, path)]
+        exempt = []
+        for index, (a_rel, keys, pat, _count, why) in enumerate(ARTIFACT_EXEMPT):
+            if a_rel == rel and path in keys:
+                exempt.append((rel, pat, why))
+                places.setdefault(index, {})[path] = len(
+                    _site_hits(_exempt_pattern(pat, f), s))
         sites = by_path.get(path, [])
         gas = f.get("gas_rows") or []
         if isinstance(parent, dict) and "therms" in parent and gas:
@@ -2361,16 +2486,27 @@ def artifact_string_findings(rel, doc, f):
                            f"gives {want} as the corpus "
                            f"{'maximum' if pick is max else 'minimum'}")
                 exempt.append((rel, _literal(h.group(0)), ""))
-        unlisted, stale = census_findings(
+        unlisted, _stale = census_findings(
             rel, s, f, sites=sites, exempt=exempt, where=f"{rel} key {path}",
             by_value=False)
-        live |= {p for _r, p, _w in exempt} - set(stale)
         for msg in unlisted:
             yield msg.replace("[census:", f"[{name}:string:unlisted-", 1)
-    for a_rel, key_rx, pat, _why in ARTIFACT_EXEMPT:
-        if a_rel == rel and pat not in live:
-            yield (f"[{name}:string:stale-exemption] {rel}: exemption "
-                   f"{(key_rx, pat)!r} matches nothing; remove it")
+    for index, (a_rel, keys, pat, count, why) in enumerate(ARTIFACT_EXEMPT):
+        if a_rel != rel:
+            continue
+        got = places.get(index, {})
+        empty = [k for k in keys if not got.get(k)]
+        if empty:
+            yield (f"[{name}:string:stale-exemption] {rel}: exemption {pat!r} "
+                   f"matches nothing at key(s) {empty}: the string is gone, was "
+                   f"reworded, or a figure in it changed ({why}). Fix the "
+                   f"generator, or remove the key from the entry if the claim is "
+                   f"gone")
+        elif sum(got.values()) != count:
+            yield (f"[{name}:string:exemption-count] {rel}: exemption {pat!r} is "
+                   f"pinned to {count} place(s) over {list(keys)} and matches "
+                   f"{sum(got.values())}. An exemption excuses exact text in a "
+                   f"counted number of places ({why})")
 
 
 def check_artifact_strings(root):
@@ -3009,20 +3145,37 @@ def _pattern_rules():
                 re.sub(r"<<\w+>>", "F", pattern)).groups:
             yield (f"exemption {(rel, pattern)!r} can match text it does not "
                    f"spell out: {_loose_wildcards(pattern) or 'a capturing group'}")
-        if count is None and (_own_numbers(pattern) or "<<" not in pattern):
-            yield (f"exemption {(rel, pattern)!r} has no count: only a pattern "
-                   f"whose every number is a <<fact>> may leave it open")
-        if count is not None and count < 1:
+        if not isinstance(count, int) or isinstance(count, bool):
+            yield (f"exemption {(rel, pattern)!r} has no count: every exemption "
+                   f"pins the number of places it matches, a derived one too "
+                   f"(an open count lets the sentence be removed in one place "
+                   f"or repeated in a corpus claim)")
+        elif count < 1:
             yield f"exemption {(rel, pattern)!r} pins {count} places"
         if not why.split(":")[0] in ("wording", "pinned", "history", "derived"):
             yield f"exemption {(rel, pattern)!r} states no class in its reason"
-        if (why.startswith("derived")) != (count is None):
-            yield (f"exemption {(rel, pattern)!r}: class 'derived' and an open "
-                   f"count go together")
-    for rel, _key, pattern, _why in ARTIFACT_EXEMPT:
+        if why.startswith("derived") != (
+                "<<" in pattern and not _own_numbers(pattern)):
+            yield (f"exemption {(rel, pattern)!r}: class 'derived' means every "
+                   f"number in the pattern is a <<fact>>, and only that")
+        if rel not in PROSE_FILES:
+            yield f"exemption {(rel, pattern)!r} names a file that is not scanned"
+    for ident, rel, *_rest in SITES:
+        if rel not in PROSE_FILES:
+            yield f"site {ident} names {rel}, a file that is not scanned"
+    for rel, keys, pattern, count, _why in ARTIFACT_EXEMPT:
         if _loose_wildcards(pattern) or re.compile(pattern).groups:
             yield (f"artifact exemption {(rel, pattern)!r} can match text it "
                    f"does not spell out")
+        if rel not in ARTIFACT_STRING_FILES:
+            yield f"artifact exemption {(rel, pattern)!r} names an unscanned file"
+        if (not isinstance(keys, tuple) or not keys
+                or not all(isinstance(k, str) and k for k in keys)
+                or len(set(keys)) != len(keys)):
+            yield (f"artifact exemption {(rel, pattern)!r} must name the exact "
+                   f"key path of every string it excuses, once each")
+        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+            yield (f"artifact exemption {(rel, pattern)!r} pins no place count")
 
 
 def case_no_anchor_or_exemption_accepts_an_unchecked_number():
@@ -3052,18 +3205,35 @@ def case_no_anchor_or_exemption_accepts_an_unchecked_number():
     kept = EXEMPT
     try:
         EXEMPT = kept + ((_T, wild[0], 1, "wording: probe"),
-                         (_T, r"12 months of bills", None, "wording: probe"))
+                         (_T, r"12 months of bills", None, "wording: probe"),
+                         (_T, r"<<model_first>>–<<model_last>>", None, _METER),
+                         (_T, r"<<model_first>> and two", 1, _METER),
+                         ("NOTES.md", r"two probe statements", 1, _PAIR))
         got = list(_pattern_rules())
     finally:
         EXEMPT = kept
-    assert len(got) == 3 and "can match text" in got[0], got
-    counted = sum(1 for e in EXEMPT if e[2] is not None)
+    assert len(got) == 5 and "can match text" in got[0] and all(
+        "has no count" in x for x in got[1:3]) and "only that" in got[3] \
+        and "not scanned" in got[4], got
+    global ARTIFACT_EXEMPT
+    kept_artifact = ARTIFACT_EXEMPT
+    try:
+        ARTIFACT_EXEMPT = kept_artifact + (
+            (_CF, (), r"two probe statements", 1, _PAIR),
+            (_CF, ("recommendation.text",), r"two probe statements", None, _PAIR),
+            (_XR, ("a.b",), r"two probe statements", 1, _PAIR))
+        got = list(_pattern_rules())
+    finally:
+        ARTIFACT_EXEMPT = kept_artifact
+    assert len(got) == 3 and "exact key path" in got[0] and \
+        "no place count" in got[1] and "unscanned file" in got[2], got
+    counted = sum(1 for e in EXEMPT if not e[3].startswith("derived"))
     return (f"none of the {len(SITES) + len(ARTIFACT_SITES)} anchors, "
             f"{len(ARTIFACT_RECORD_SITES)} record anchor(s), {len(EXEMPT)} "
             f"exemptions and {len(ARTIFACT_EXEMPT)} artifact exemptions contains "
             f"a wildcard outside a compared group; {counted} exemptions pin "
             f"their exact text and place count, {len(EXEMPT) - counted} carry "
-            f"only derived values; the round-3 `\\d+` exemption is rejected")
+            f"only derived values and a place count; the round-3 `\\d+` exemption is rejected")
 
 
 def _bumped(token):
@@ -3085,8 +3255,7 @@ def _local_report(rel, window, f):
     claims = sorted((kind, " ".join(h.group(0).split()))
                     for kind, _span, h in _unlisted_claims(rel, window, f))
     counts = tuple(len(_site_hits(_exempt_pattern(pattern, f), window))
-                   for e_rel, pattern, count, _why in EXEMPT
-                   if e_rel == rel and count is not None)
+                   for e_rel, pattern, _count, _why in EXEMPT if e_rel == rel)
     return claims, counts
 
 
@@ -3134,12 +3303,12 @@ def case_every_exempted_number_is_reported_when_it_changes():
             f"exemption {(rel, pattern)!r} matches text with no number in it, so "
             f"this case cannot probe it; say why it is needed")
     docs = {rel: _json(ROOT, rel) for rel in ARTIFACT_STRING_FILES}
-    for rel, key_rx, pattern, _why in ARTIFACT_EXEMPT:
+    for rel, keys, pattern, _count, _why in ARTIFACT_EXEMPT:
         before = set(artifact_string_findings(rel, docs[rel], f))
         for path, string, _parent in list(_string_leaves(docs[rel])):
-            if not re.fullmatch(key_rx, path):
+            if path not in keys:
                 continue
-            for (a, z), _groups in _site_hits(pattern, string):
+            for (a, z), _groups in _site_hits(_exempt_pattern(pattern, f), string):
                 for tok in _NUMBER_TOKEN.finditer(string, a, z):
                     new = _bumped(tok.group(0))
                     _dotted(docs[rel], path,
@@ -3159,6 +3328,189 @@ def case_every_exempted_number_is_reported_when_it_changes():
             f"exemptions and {len(ARTIFACT_EXEMPT)} artifact exemptions is "
             f"reported when it alone changes ({confirmed} windowed verdicts "
             f"confirmed against the whole file)")
+
+
+def _new_reports(rel, old, new, f, count=1):
+    """What the census and the exemption counts say after `old` -> `new` in one
+    committed file, beyond what they say about the file as committed."""
+    text = _texts(ROOT)[rel]
+    rx = _compiled(_literal(old))       # a space matches a line break too
+    assert rx.search(text), (
+        f"{rel} no longer contains {old!r}; point this case at the new wording")
+    return _whole_report(rel, rx.sub(lambda _h: new, text, count=count),
+                         f) - _whole_report(rel, text, f)
+
+
+def case_an_exemption_matches_whole_numbers_only():
+    """MUTATION (issue #324). An exemption used to match a SUFFIX of a different
+    number: '0.12 months of detailed bills' passed where '12 months of detailed
+    bills' is exempt, at the same place count. Each edit below turns the number
+    an exemption spells out into a different number that still ends, or starts,
+    with the exempt text; each must be reported."""
+    f = corpus_facts(ROOT)
+    crossing = "2026-03-01 to 2026-07-23"
+    edits = (
+        (_R, "12 months of detailed bills", "0.12 months of detailed bills"),
+        (_R, "12 months of detailed bills", "112 months of detailed bills"),
+        (_R, "12 months of detailed bills", "1,12 months of detailed bills"),
+        (_T, "two-statement identity", "twenty-two-statement identity"),
+        (_T, "3-period plans", "13-period plans"),
+        (_T, crossing, crossing + "1"),
+        (_T, crossing, crossing + ".5"),
+        (_T, f"{f['model_first_iso']} through {f['model_last_iso']}",
+         f"{f['model_first_iso']} through {f['model_last_iso']}9"),
+    )
+    silent = [f"{rel}: {old!r} -> {new!r}" for rel, old, new in edits
+              if not any("exemption" in x for x in _new_reports(rel, old, new, f))]
+    assert not silent, (
+        "an exemption still matches part of a different number:\n  "
+        + "\n  ".join(silent))
+    # the boundary does not reject the exempt text itself next to punctuation
+    for tail in (".", ",", ". Next", ", then", ")", " 4"):
+        rx = _compiled(_exempt_pattern(r"12 months of 2", f))
+        assert rx.search("for 12 months of 2" + tail), tail
+    for head in ("(", "**", "$", "- "):
+        assert _compiled(_exempt_pattern(r"12 months", f)).search(head + "12 months")
+    return (f"{len(edits)} edits that put an exempt number inside a different "
+            f"number (a decimal, a longer integer, a comma group, a compound "
+            f"number word, a trailing digit or decimal) are each reported by the "
+            f"exemption's place count")
+
+
+def case_a_derived_exemption_pins_its_place_count():
+    """MUTATION (issue #324). A derived exemption (every number a <<fact>>) had
+    an open count: the sentence could be dropped in one place, or the same span
+    written into a second sentence that calls it the bill corpus, and pass. Every
+    exemption now pins its place count."""
+    f = corpus_facts(ROOT)
+    derived = [e for e in EXEMPT if e[3].startswith("derived")]
+    assert len(derived) >= 10, len(derived)
+    texts = _texts(ROOT)
+    silent = []
+    for rel, pattern, count, _why in derived:
+        assert isinstance(count, int) and count >= 1, (rel, pattern, count)
+        text = texts[rel]
+        hits = _site_hits(_exempt_pattern(pattern, f), text)
+        assert len(hits) == count, (rel, pattern, count, len(hits))
+        (a, z), _groups = hits[0]
+        before = set(exemption_findings(rel, text, f))
+        repeated = text + "\nThe bill corpus on file covers " + text[a:z] + ".\n"
+        removed = text[:a] + "the analysis window" + text[z:]
+        for label, mutant in (("repeated", repeated), ("removed", removed)):
+            new = set(exemption_findings(rel, mutant, f)) - before
+            if not any(repr(pattern) in x and (
+                    "exemption-count" in x or "stale-exemption" in x)
+                       for x in new):
+                silent.append(f"{rel}: {pattern!r} {label}")
+    assert not silent, ("a derived exemption does not notice a changed place "
+                        "count:\n  " + "\n  ".join(silent))
+    return (f"each of the {len(derived)} derived exemptions pins its place "
+            f"count: the exempt span repeated in a new sentence, and removed "
+            f"from one place, are each reported ({2 * len(derived)} probes)")
+
+
+def case_an_artifact_exemption_is_bounded():
+    """MUTATION (issue #324). An artifact exemption was checked for presence
+    only, under a key pattern that could be `.*`. Each entry now names its exact
+    keys and a place count: the excused wording copied to another key, repeated
+    at a listed key, or gone from one listed key, is reported."""
+    f = corpus_facts(ROOT)
+    probes, silent = 0, []
+    for rel, keys, pattern, count, _why in ARTIFACT_EXEMPT:
+        committed = _json(ROOT, rel)
+        before = set(artifact_string_findings(rel, committed, f))
+        found = {}
+        for key in keys:
+            string = _dotted(committed, key)
+            found[key] = _site_hits(_exempt_pattern(pattern, f), string)
+        assert all(found.values()) and \
+            sum(len(h) for h in found.values()) == count, (rel, pattern, found)
+        key = keys[0]
+        string = _dotted(committed, key)
+        (a, z), _groups = found[key][0]
+        phrase = string[a:z]
+        mutants = (
+            ("copied to another key", ("unlisted-",),
+             lambda d: d.update(zz_probe=f"a note about the {phrase} on file")),
+            ("repeated at a listed key", ("exemption-count",),
+             lambda d: _dotted(d, key, f"{string} Again: the {phrase}.",
+                               write=True)),
+            ("gone from a listed key", ("stale-exemption", "exemption-count"),
+             lambda d: _dotted(d, key, string[:a] + "the comparison" + string[z:],
+                               write=True)),
+        )
+        for label, needles, edit in mutants:
+            doc = json.loads(json.dumps(committed))
+            edit(doc)
+            new = set(artifact_string_findings(rel, doc, f)) - before
+            if not any(f":string:{needle}" in x and (
+                    needle == "unlisted-" or repr(pattern) in x)
+                       for x in new for needle in needles):
+                silent.append(f"{rel} {pattern!r} {label}: {sorted(new)}")
+            probes += 1
+    assert not silent, ("an artifact exemption is not bounded:\n  "
+                        + "\n  ".join(silent))
+    return (f"each of the {len(ARTIFACT_EXEMPT)} artifact exemptions names its "
+            f"exact keys and a place count; its wording copied to another key, "
+            f"repeated, or removed is reported ({probes} probes)")
+
+
+# Tracked documents that are deliberately NOT scanned, each with its reason.
+NOT_SCANNED = {}
+
+
+def _tracked_documents(root):
+    """Every tracked .md and .html file, from git; from the directory listing
+    when the tree is not a git checkout (a source archive)."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z", "--", "*.md", "*.html"],
+            capture_output=True, check=True).stdout.decode()
+        names = [x for x in out.split("\0") if x]
+    except (OSError, subprocess.CalledProcessError):
+        names = []
+    if not names:
+        root = pathlib.Path(root)
+        names = [x.relative_to(root).as_posix()
+                 for pat in ("*.md", "*.html", "research/*.md", "private/README.md")
+                 for x in root.glob(pat) if " " not in x.name
+                 and not x.name.startswith(".")]
+    return sorted(set(names))
+
+
+def _unscanned(tracked):
+    return sorted(x for x in tracked
+                  if x not in PROSE_FILES and x not in NOT_SCANNED)
+
+
+def case_every_tracked_document_is_scanned():
+    """INVENTORY BY SCAN (issue #324). The census covered four files; GLOSSARY.md,
+    CLAUDE.md, reusable-prompt.md, report-template.html and the other research
+    notes could state any corpus size. Every tracked .md and .html file is now a
+    PROSE_FILES entry or a NOT_SCANNED entry with its reason, so a new document
+    cannot join the tree unscanned."""
+    tracked = _tracked_documents(ROOT)
+    assert len(tracked) >= 15, tracked
+    missing = _unscanned(tracked)
+    assert not missing, (
+        f"tracked document(s) the census does not read: {missing}. Add each to "
+        f"PROSE_FILES (research/*.md joins by itself), or to NOT_SCANNED with "
+        f"the reason")
+    gone = sorted(x for x in PROSE_FILES if not (ROOT / x).is_file())
+    assert not gone, f"PROSE_FILES names missing file(s): {gone}"
+    assert not set(NOT_SCANNED) & set(PROSE_FILES), "scanned and excused at once"
+    for name in ("GLOSSARY.md", "CLAUDE.md", "reusable-prompt.md",
+                 "report-template.html"):
+        assert name in PROSE_FILES, name
+    assert set(RESEARCH_FILES) <= set(PROSE_FILES) and len(RESEARCH_FILES) >= 8
+    assert _RV in ARTIFACT_STRING_FILES
+    # not vacuous: a new document, at the root or under research/, is named
+    assert _unscanned(tracked + ["NOTES.md", "docs/new-study.html"]) == \
+        ["NOTES.md", "docs/new-study.html"]
+    return (f"all {len(tracked)} tracked .md and .html files are scanned for "
+            f"corpus claims ({len(RESEARCH_FILES)} research notes found by a "
+            f"scan of research/), {len(NOT_SCANNED)} excused; an added document "
+            f"is reported")
 
 
 def case_the_round_four_counterexample_is_reported():
@@ -3540,6 +3892,10 @@ CASES = [
     case_no_anchor_or_exemption_accepts_an_unchecked_number,
     case_every_exempted_number_is_reported_when_it_changes,
     case_the_round_four_counterexample_is_reported,
+    case_an_exemption_matches_whole_numbers_only,
+    case_a_derived_exemption_pins_its_place_count,
+    case_an_artifact_exemption_is_bounded,
+    case_every_tracked_document_is_scanned,
     case_the_round_four_derivations_match_hand_built_fixtures,
     case_every_artifact_string_claim_reports_each_of_its_mutations,
     case_every_manifest_extent_is_detected_when_mutated,

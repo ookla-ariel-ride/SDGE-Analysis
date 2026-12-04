@@ -564,8 +564,15 @@ def case_window_identical_change_dates_are_both_stored_and_summarised():
         "crossing_date_spread_days": 22, "smallest_margin_is_thin": False,
         "recovery_date_established": False}, summary
     assert "within 1 day" in summary["rule"], summary
-    assert failing[0] == "failing" and "do not bound" in failing[1], failing
-    assert uncovered[0] == "uncovered" and "not bounded" in uncovered[1], uncovered
+    # Neither refusal calls the range a bound: the function's own rule is that
+    # the main scenario's last tied date is the last with identical interval
+    # assignments, which no statement scores against a later date.
+    assert failing[0] == "failing" and "do not support a range of change dates" in failing[1], failing
+    assert uncovered[0] == "uncovered" and (
+        "last change date with identical interval assignments is not determined"
+        in uncovered[1]), uncovered
+    for _, message in (failing, uncovered):
+        assert "bound" not in message, message
     assert outside[0] == "outside" and "outside the range" in outside[1], outside
     return ("change dates 2026-02-28 and 2026-05-01 assign every interval alike "
             "under the March/April window, both are valued ($28 and $90 above "
@@ -620,6 +627,92 @@ print(json.dumps(lp.cumulative_table(0.4, 0.2, 2025, "2025-12-31", {},
                                      prod={2025: 251}, rate_idx={2025: 10},
                                      invoice=99.6)[1]))
 """
+
+
+EXACT_PROBE = """
+import json
+import lifetime_payback as lp
+def g(margin, date, reached=True):
+    return {"gross": {"reached": reached, "target_usd": 1000, "margin_usd": margin,
+                      "date": date, "data_through": "2026-07-23"}}
+def run(cases, thin, exact):
+    try:
+        out = lp.gross_recovery(cases, thin, exact=exact)
+        return [out["smallest_margin_is_thin"], out["recovery_date_established"],
+                out["every_case_reaches_gross_cost"], out["margin_usd_min"],
+                out["thin_margin_usd"]]
+    except SystemExit as e:
+        return ["refused", str(e)]
+two = {"a": [g(500, "2026-03-01"), g(115, "2026-03-02")]}
+print(json.dumps([
+    run(two, 115, None),
+    run(two, 115, {"margins_usd": {"a": [500.2, 114.6]}, "thin_margin_usd": 115.4}),
+    run(two, 115, {"margins_usd": {"a": [500.2, 115.4]}, "thin_margin_usd": 114.6}),
+    run(two, 115, {"margins_usd": {"a": [500.2, 113.0]}, "thin_margin_usd": 115.4}),
+    run(two, 115, {"margins_usd": {"a": [500.2, 114.6]}, "thin_margin_usd": 117.0}),
+    run(two, 115, {"margins_usd": {"a": [500.2]}, "thin_margin_usd": 115.4}),
+    run({"a": [g(500, "2026-03-01"), g(0, None, False)]}, 115,
+        {"margins_usd": {"a": [500.2, -0.3]}, "thin_margin_usd": 115.4}),
+    run({"a": [g(500, "2026-03-01"), g(0, "2026-03-02", True)]}, 115,
+        {"margins_usd": {"a": [500.2, -0.3]}, "thin_margin_usd": 115.4}),
+    run({"a": [g(500, "2026-03-01"), g(0, None, False)]}, 115,
+        {"margins_usd": {"a": [500.2, 0.3]}, "thin_margin_usd": 115.4})]))
+kw = dict(prod={2025: 251}, rate_idx={2025: 10})
+exact = {}
+table = lp.cumulative_table(0.4, 0.2, 2025, "2025-12-31", {}, invoice=100.7,
+                            exact_margins=exact, **kw)[1]
+print(json.dumps([table["gross"], exact["gross"]]))
+D = __import__("datetime").date
+dated = {D(2026, 1, 1) + __import__("datetime").timedelta(days=i): 5.0 for i in range(130)}
+collected = []
+cases = lp.change_date_cases(0.40, 0.20, 2026, "2026-05-10", dated, D(2026, 2, 28),
+                             D(2026, 5, 1), exact=collected,
+                             prod={2025: 1000, 2026: 650}, rate_idx={2025: 10, 2026: 10},
+                             invoice=560.0)
+print(json.dumps([collected, [c["gross"]["margin_usd"] for c in cases]]))
+"""
+
+
+def case_recovery_decision_uses_unrounded_amounts():
+    # Hand values. Stored whole dollars: margins 500 and 115, threshold 115.
+    #   no unrounded amounts: 115 < 115 is false -> not thin, dates one day apart
+    #     -> established (the stored figures are all there is)
+    #   margin 114.60, threshold 115.40 (both print 115): 114.60 < 115.40 -> thin,
+    #     not established. Whole dollars alone give the opposite answer.
+    #   margin 115.40, threshold 114.60 (both print 115): not thin, established.
+    #   an unrounded margin of 113.00 does not round to the stored 115: refused.
+    #   an unrounded threshold of 117.00 does not round to the stored 115: refused.
+    #   one unrounded margin for two stored cases: refused.
+    #   unreached case, shortfall 0.30: stored margin 0 and reached false agree
+    #     with -0.30; not every case reaches the cost, nothing is refused.
+    #   the same -0.30 stored as reached, or +0.30 stored as unreached: refused.
+    lines = [json.loads(line) for line in _probe(EXACT_PROBE).strip().splitlines()]
+    (stored, thin, clear, bad_margin, bad_thin, short_list, zero_short,
+     reached_wrong, unreached_wrong), (table_gross, table_exact), (collected, stored_margins) = lines
+    assert stored == [False, True, True, 115, 115], stored
+    assert thin == [True, False, True, 115, 115], thin
+    assert clear == [False, True, True, 115, 115], clear
+    for refused, words in ((bad_margin, "unrounded margin is 113.0"),
+                           (bad_thin, "is not the unrounded threshold 117.0 rounded"),
+                           (short_list, "one for one"),
+                           (reached_wrong, "reached True"),
+                           (unreached_wrong, "reached False")):
+        assert refused[0] == "refused" and words in refused[1], (refused, words)
+    assert zero_short == [True, False, False, 0, 115], zero_short
+    # cumulative_table: 251 kWh x $0.40 = $100.40 against a $100.70 cost is 30
+    # cents short. The target is not reached; the whole-dollar shortfall and
+    # margin are both 0.
+    assert (table_gross["reached"], table_gross["shortfall_usd"], table_gross["margin_usd"],
+            table_gross["cumulative_usd"], table_gross["target_usd"]) == (
+        False, 0, 0, 100, 101), table_gross
+    assert abs(table_exact - (-0.3)) < 1e-9, table_exact
+    # change_date_cases hands back one unrounded margin per case, in order:
+    # $588, $589 and $650 of value against $560 (the case above this one).
+    assert [round(m, 6) for m in collected] == [28.0, 29.0, 90.0], collected
+    assert stored_margins == [28, 29, 90], stored_margins
+    return ("a $114.60 margin against a $115.40 threshold is thin although both "
+            "print 115; a 30-cent shortfall stays unreached with shortfall 0; "
+            "unrounded amounts that contradict the stored figures are refused")
 
 
 def case_partly_dated_year_bounds_the_crossing_and_margins_round_once():
@@ -699,7 +792,8 @@ CASES = [case_derive_blended_matches_hand_computation,
          case_generator_refuses_a_daily_series_with_a_missing_day,
          case_window_identical_change_dates_are_both_stored_and_summarised,
          case_recovery_date_is_established_only_when_stored_cases_agree,
-         case_partly_dated_year_bounds_the_crossing_and_margins_round_once,
+         case_recovery_decision_uses_unrounded_amounts,
+    case_partly_dated_year_bounds_the_crossing_and_margins_round_once,
          case_change_date_matches_the_audit_and_no_year_level_switch_remains]
 
 

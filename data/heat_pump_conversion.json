@@ -1419,6 +1419,7 @@
     "annual_net_savings_usd": 140.35,
     "cop": "high_4.2",
     "payback_years": 29.2,
+    "status": "payback",
     "within_useful_life": false
    },
    "status": "payback",
@@ -1454,6 +1455,7 @@
     "annual_net_savings_usd": 140.35,
     "cop": "high_4.2",
     "payback_years": 103.5,
+    "status": "payback",
     "within_useful_life": false
    },
    "status": "payback",
@@ -1503,6 +1505,7 @@
     "annual_net_savings_usd": 113.34,
     "cop": "high_4.2",
     "payback_years": 36.2,
+    "status": "payback",
     "within_useful_life": false
    },
    "status": "payback",
@@ -1543,6 +1546,7 @@
     "annual_net_savings_usd": 113.34,
     "cop": "high_4.2",
     "payback_years": 128.2,
+    "status": "payback",
     "within_useful_life": false
    },
    "status": "payback",

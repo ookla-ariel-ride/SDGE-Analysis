@@ -26,8 +26,7 @@ diagnostic bill_decomposition.py's module docstring documents at length: on a CC
 is SDG&E's bundled-generation (EECC) comparison, printed for reference, not a tariff charged,
 and it is the only place a same-date bundled rate exists for a CCA-billed date).
 
-CONFIDENCE LABEL, AND WHY IT CHANGED (issue #11). An earlier version of
-this script labeled Direction A MEASURED. That overstated it: both multiplicands here are
+CONFIDENCE LABEL: MODELED, NOT MEASURED. Both multiplicands here are
 real, bill-printed figures -- the household's own MEASURED kWh, and SDG&E's own real,
 same-date PRINTED bundled-generation comparison rate -- but the dollar TOTAL this function
 produces by multiplying them was never actually billed to anyone. It is this script's own
@@ -35,22 +34,20 @@ reconstruction of a bundled arrangement the household never had on this date, fo
 was actually billed by CEA. CLAUDE.md section 9's confidence tiers distinguish an observed
 fact (a meter reading, an actual bill line -- the MEASURED tier) from a validated computation
 on real, current-for-that-date inputs (the MODELED tier); this is the latter, not the former,
-however real its inputs are. The label is now MODELED, carrying the qualifier "same-date bill
+however real its inputs are. The label is MODELED, carrying the qualifier "same-date bill
 rates" everywhere it is reported (this module's own confidence_detail field, index.html's
 pills, TECHNICAL.md), because it is a materially stronger MODELED figure than one built from a
 rate table with no date-specific verification (contrast index.html's whole-year,
 one-current-rate reading, labeled plain "modeled -- current rates, whole year"): every input
 here is the real bill-printed number for the actual date being priced, nothing is scaled or
-extrapolated across dates. This was purely a labeling correction, not a computation change --
-the dollar figures at the time were untouched by it (a separate, later fix DID change the
-computation; see MIXED-SIGN CELLS below).
+extrapolated across dates.
 
 A priced cell is repriced at SEGMENT level (data/bill_tou_detail.csv's own segment/segment_days
 columns), never at one representative date's rate applied to the whole period: a period whose
 printed bundled comparison table itself changed mid-cycle (a rate revision landed inside a
 billing cycle -- e.g. 1/28/25-2/26/25, four days at the old winter rate and 26 at the new one)
 prints two segments at two different $/kWh, and both are priced at their own rate rather than
-collapsed to one (issue #11: a single-representative-date approach
+collapsed to one (a single-representative-date approach
 overstates the bundled comparison by $1.63 across four affected periods).
 
 THIS FIGURE'S SCOPE IS NARROWER THAN "was switching to the CCA a win" -- it is the answer for
@@ -71,15 +68,14 @@ A (period, season, TOU) cell's kWh in cca_generation_rates.csv is a PERIOD-TOTAL
 figure, but the underlying printed generation-comparison segments in bill_tou_detail.csv can
 carry BOTH signs within that same period -- part of the period net-exported (SDG&E prints its
 $0.00000/deferred-to-the-true-up sentinel), part net-imported (SDG&E prints a real per-kWh
-comparison rate) -- even though the two sub-stretches net down to one signed total. An earlier
-version of this script's segment-level pricing (added to fix the mid-cycle-rate-change defect
-described above) summed a cell's segments' kWh and dollars together to price it whenever the
-PERIOD-TOTAL happened to be positive, without checking whether the segments themselves agreed
-in sign. Where they did not, the resulting per-cell "effective rate" (bundled_comparison_usd /
-bundled_comparison_kwh) blended a real, same-date printed rate together with a $0 sentinel for
+comparison rate) -- even though the two sub-stretches net down to one signed total. A cell's
+segments are therefore checked for agreement in sign before they are priced; a positive
+PERIOD-TOTAL does not establish it. Summing mixed-sign segments' kWh and dollars would give a
+per-cell "effective rate" (bundled_comparison_usd /
+bundled_comparison_kwh) that blends a real, same-date printed rate with a $0 sentinel for
 energy no bundled comparison exists for at all -- a rate no tariff SDG&E ever printed. Checked
-directly against every generation-section row in data/bill_tou_detail.csv (not assumed, not
-special-cased to the one cell a review first flagged): exactly 4 (period, season, TOU) cells in
+directly against every generation-section row in data/bill_tou_detail.csv (not assumed, and
+not limited to one known cell): exactly 4 (period, season, TOU) cells in
 the whole CCA corpus carry mixed-sign segments. Two have positive whole-period
 kWh and two have negative whole-period kWh. All 4 are detected before ANY disposition decision, by
 checking the raw segments for mixed sign (see `_mixed_sign()`) regardless of which way the
@@ -201,9 +197,21 @@ the signs it computed, and refuses the cases it has no sentences for:
   * a ratio between the vintage effect and the provider effect ("more than double", "larger
     than") is published only when both are positive. With a zero or negative provider effect
     the text states both signed amounts and that they have opposite signs (or that one is
-    zero), and it no longer calls vintage the most plausible dominant driver: it says the
-    vintage effect is positive and acts in the gap's direction, and that its share of the
-    gap is not established;
+    zero). In every case the text says the vintage effect is positive and acts in the
+    gap's direction, and that its share of the gap is not established. A ratio compares
+    two components of Direction A's own sample; it does not decompose the gap between
+    the directions, so no wording calls vintage the dominant driver;
+  * the vintage effect exists only for the priced cells that have a vintage baseline, so
+    the text compares it with the provider effect over those same cells
+    (identity_check.shared_subset_provider_usd), and every sign, ratio and size word reads
+    that figure. The provider effect over all Direction-A priced cells
+    (provider_effect_usd, Direction A's headline delta) is stated in its own sentence. The
+    two provider figures differ in CALCULATION as well as in cell set: the shared-subset
+    figure is rate-based (kWh x (CEA's rate - the bundled comparison rate)), the headline
+    delta is billed-dollar (CEA's printed charges less the bundled comparison dollars, and
+    kWh x rate reproduces a printed CEA charge only to within CEA's unrounding
+    tolerance). The text labels each, and it says "including those with no vintage
+    baseline" only when such a cell exists;
   * it fails closed when the vintage effect is not positive, when Direction B is not above
     Direction A, or when a positive provider effect is not smaller than the vintage effect.
 The committed artifact carries the current figures for both directions.
@@ -644,38 +652,73 @@ def _pct_difference(ann_a, ann_b):
     return _r(100.0 * (ann_b - ann_a) / abs(ann_a), 1), None
 
 
-def _vintage_vs_provider(vintage, provider):
+def _vintage_vs_provider(vintage, provider, provider_all_cells, n_no_baseline):
     """The three clauses of the reconciliation text that compare the vintage effect with
     the provider effect, worded from their signs. The caller has already refused a
     non-positive vintage effect. A ratio ('more than double', 'larger than') is stated
     only when both are positive; _times_phrase refuses a positive provider effect the
-    vintage effect does not exceed."""
+    vintage effect does not exceed. A ratio is reported as a ratio and nothing more: it
+    compares two components of Direction A's own sample, not a decomposition of the gap
+    between the directions, so no branch calls vintage the dominant driver.
+
+    `provider` is the RATE-BASED provider effect over the priced cells that HAVE a vintage
+    baseline (identity_check.shared_subset_provider_usd: kWh x (CEA's rate - the bundled
+    comparison rate)) -- the cells and the formula the vintage effect itself uses, so the
+    two amounts are compared like with like and every sign, ratio and size word below
+    reads that figure. `provider_all_cells` is the BILLED-DOLLAR provider effect over
+    every Direction-A priced cell (Direction A's own headline delta: CEA's printed charges
+    less the bundled comparison dollars); it is stated once, as a separate sentence, and
+    words nothing. The two differ in calculation as well as in cell set, and the sentence
+    says so. `n_no_baseline` is the count of priced cells with no vintage baseline; the
+    words "including those with no vintage baseline" appear only when it is positive."""
+    if isinstance(n_no_baseline, bool) or not isinstance(n_no_baseline, int) \
+            or n_no_baseline < 0:
+        raise SystemExit(
+            f"count of priced cells with no vintage baseline is {n_no_baseline!r}, not a "
+            "non-negative integer; the reconciliation text cannot say which cells the "
+            "all-cells provider effect adds")
+    if n_no_baseline:
+        scope = ", including those with no vintage baseline,"
+        differs = "in calculation as well as in cell set"
+    else:
+        scope = " (every one has a vintage baseline)"
+        differs = "in calculation only"
+    all_cells = (". That provider figure is rate-based: each cell's kWh times CEA's rate "
+                 "less the bundled comparison rate. Over all Direction-A priced "
+                 f"cells{scope} the billed-dollar provider effect (CEA's printed charges "
+                 f"less the bundled comparison dollars) is {_money(provider_all_cells)}; it "
+                 f"differs from the rate-based figure {differs}")
+    headline = ("Rate vintage is a REAL contributor to this gap, and it acts in the "
+                "gap's direction")
     if provider > 0:
         times = _times_phrase(vintage, provider)
         return {
-            "headline": ("Rate vintage is a REAL, LARGE, and LIKELY MAJOR contributor to "
-                         "this gap"),
-            "comparison": (f"{times} the {_money(provider)} provider effect over the same "
-                           "sample"),
+            "headline": headline,
+            "comparison": (f"{times} the {_money(provider)} rate-based provider effect "
+                           f"over the same cells{all_cells}"),
             "conclusion": (
-                "the vintage effect is verified, real, and large enough relative to the "
-                "provider effect to be the most plausible dominant driver of the gap -- "
-                "but the gap is NOT PROVEN to be fully attributable to rate vintage alone"),
+                f"the vintage effect is verified, real, and positive, and it is {times} "
+                "the provider effect over the same cells. That ratio compares two "
+                "components of Direction A's own sample; it does not decompose the gap "
+                "between the two directions, so the share of the gap rate vintage "
+                "accounts for is not established, and the gap is NOT PROVEN to be fully "
+                "attributable to rate vintage alone"),
         }
     if provider == 0:
-        comparison = ("against a provider effect of $0.00 over the same sample; the "
-                      "provider effect is zero, so no ratio between the two is stated")
-        other = "the provider effect over the same sample is zero"
+        comparison = ("against a rate-based provider effect of $0.00 over the same cells; "
+                      "the provider effect is zero, so no ratio between the two is stated"
+                      f"{all_cells}")
+        other = "the provider effect over the same cells is zero"
     else:
         size = {"larger": "the larger of the two", "smaller": "the smaller of the two",
                 "equally large": "equal to it"}[_abs_size(vintage, provider)]
-        comparison = (f"against a provider effect of {_money(provider)} over the same "
-                      "sample; the two have opposite signs, so no ratio between them is "
-                      f"stated, and in absolute size the vintage effect is {size}")
-        other = "the provider effect over the same sample is negative"
+        comparison = (f"against a rate-based provider effect of {_money(provider)} over "
+                      "the same cells; the two have opposite signs, so no ratio between "
+                      f"them is stated, and in absolute size the vintage effect is {size}"
+                      f"{all_cells}")
+        other = "the provider effect over the same cells is negative"
     return {
-        "headline": ("Rate vintage is a REAL contributor to this gap, and it acts in the "
-                     "gap's direction"),
+        "headline": headline,
         "comparison": comparison,
         "conclusion": (
             f"the vintage effect is verified, real, and positive, and {other}. That is "
@@ -1295,7 +1338,12 @@ def reconciliation(a, b, pv):
     agree = pct_diff is not None and abs(pct_diff) <= 20.0
     explanation = None
     if not agree:
-        vintage, provider = pv["vintage_effect_usd"], pv["provider_effect_usd"]
+        # The vintage effect covers only the priced cells that have a vintage baseline,
+        # so it is compared with the provider effect over those same cells. The provider
+        # effect over all priced cells is a different sample and is stated separately.
+        vintage = pv["vintage_effect_usd"]
+        provider = pv["identity_check"]["shared_subset_provider_usd"]
+        provider_all_cells = pv["provider_effect_usd"]
         # Every sentence below names rate vintage as a contributor to a gap in which
         # Direction B sits ABOVE Direction A, through a bundled rate that ROSE while
         # CEA's stayed flat. Each of those three premises is checked before the text is
@@ -1316,7 +1364,8 @@ def reconciliation(a, b, pv):
         seasons_a = _seasons_phrase(cal_a, " and ")
         missing_b = _month_runs(cal_b["missing_months"])
         rate_path = _rate_path_phrase(summer_on_peak_rate_path())
-        vp = _vintage_vs_provider(vintage, provider)
+        vp = _vintage_vs_provider(vintage, provider, provider_all_cells,
+                                  len(pv["cells_with_no_vintage_baseline"]))
         if pct_diff is not None:
             gap_stated = f"{pct_diff:+.1f}% different"
             gap_name = f"{pct_diff:+.1f}% gap"
@@ -1344,7 +1393,8 @@ def reconciliation(a, b, pv):
             "statements (the flat rate in "
             "data/cca_generation_rates.csv), and this script's own provider_vs_vintage "
             "split measures that vintage "
-            f"effect at {_money(vintage)} over the Direction-A sample -- "
+            f"effect at {_money(vintage)} over the Direction-A priced cells that have a "
+            "vintage baseline -- "
             f"{vp['comparison']}. "
             "Direction A nets this vintage drift out by construction, because it always "
             "compares CEA against the bundled rate ON THE SAME DATE; Direction B cannot, "
