@@ -142,31 +142,31 @@ def case_esc_hi_matches_committed_tou_spread_ladder_ceiling():
 @case
 def case_spread_trend_is_still_not_determined_so_esc_stays_a_blended_scalar():
     """Issue #87: `esc` scales save1 by ONE blended factor rather than each
-    TOU period's own separately-measured rate path. On-peak resolves to a
-    tight, zero-excluding, POSITIVE trend in both seasons (winter
-    11.37%/yr, CI [7.75, 15.11]; summer 6.27%/yr, CI [1.77, 10.97]).
-    Super-off-peak -- the charging leg, the other side of the arbitrage
-    spread -- has a large NEGATIVE point estimate (~-21%/yr) but a CI wide
-    enough to cross zero by a wide margin in both seasons: noisy, not
-    resolved. Combining a confident on-peak trend with an unresolved
+    TOU period's own separately-measured rate path. Super-off-peak -- the
+    charging leg, the other side of the arbitrage spread -- has a point
+    estimate whose 95% interval includes zero in both seasons: not
+    resolved. Combining an on-peak cell trend with an unresolved
     super-off-peak point estimate to build a per-period spread trend would
     manufacture a specific-looking number that is really just whichever
     central estimate the noisy leg landed on. The spread-level
     structural-break test -- which differences the two legs directly, so
-    that uncertainty carries through instead of hiding inside a confident
-    on-peak number (see the (b) docstring above payback_of/npv_of) --
-    currently returns "not determined" in both seasons: only 4 (summer) /
-    4 (winter) independent post-break price levels exist, too few to both
-    locate a breakpoint and estimate a slope from. A per-period model built
-    from these per-cell trends would not be equivalent to esc's blended
-    scalar -- the two legs' point estimates plainly differ -- but it would
-    inherit at least as much uncertainty as the direct spread test already
-    found inadequate, so issue #87 resolved as "document the gap" rather
-    than "build the model". If a longer bill corpus ever gives
+    that uncertainty carries through instead of hiding inside an on-peak
+    number (see the (b) docstring above payback_of/npv_of) -- currently
+    returns "not determined" in both seasons, with an inadequate
+    post-break fit in each. A per-period model built from the per-cell
+    trends would inherit at least as much uncertainty as the direct spread
+    test already found inadequate, so issue #87 resolved as "document the
+    gap" rather than "build the model". If a longer bill corpus ever gives
     tou_spread.py's test enough power to determine the spread trend,
     THIS CHECK FAILS -- that is the signal to revisit #87 for real
-    per-period modeling, not to update this assertion."""
-    spread = _committed("tou_spread.json")["delivery_spread"]
+    per-period modeling, not to update this assertion.
+
+    No rate, interval or level count is pinned here: the module quotes none
+    as fixed text. The on-peak wording is derived per season at run time
+    (see the case_escalation_note_* cases), so an on-peak interval that
+    includes zero is a state the note describes, not a failure."""
+    tou_spread = _committed("tou_spread.json")
+    spread = tou_spread["delivery_spread"]
     for season in ("summer", "winter"):
         s = spread[season]
         assert s["verdict"] == "not determined", (
@@ -181,54 +181,12 @@ def case_spread_trend_is_still_not_determined_so_esc_stays_a_blended_scalar():
             f"'adequate' (or post_break's shape changed to {post_break!r}) -- "
             f"same signal as above, issue #87 should be revisited")
 
-    # The docstring's own claim -- on-peak is resolved and positive,
-    # super-off-peak is unresolved -- verified against the cells directly
-    # (issue #87).
-    cells = _committed("tou_spread.json")["delivery_cell_escalation"]
+    cells = tou_spread["delivery_cell_escalation"]
 
     def _excludes_zero(ci):
         return ci is not None and not (ci[0] <= 0 <= ci[1])
 
-    # The docstring quotes exact rates/CIs/r-squared/distinct-levels; pin
-    # every one so a moderate (not just sign-flipping) drift in
-    # tou_spread.json fails this case too, not just a wholesale reversal
-    # (issue #87: either pin the quoted values or remove
-    # exact figures from the prose).
-    QUOTED = {
-        "winter_on_peak": {"escalation_pct_yr": 11.37, "escalation_ci95_pct_yr": [7.75, 15.11], "r2": 0.973},
-        "summer_on_peak": {"escalation_pct_yr": 6.27, "escalation_ci95_pct_yr": [1.77, 10.97]},
-        "summer_super_off_peak": {"escalation_ci95_pct_yr": [-61.89, 62.02]},
-        "winter_super_off_peak": {"escalation_ci95_pct_yr": [-49.24, 20.68]},
-    }
-    for cell_name, expected in QUOTED.items():
-        actual = cells[cell_name]
-        for field, exp_val in expected.items():
-            act_val = actual[field]
-            if isinstance(exp_val, list):
-                assert all(abs(a - e) < 0.01 for a, e in zip(act_val, exp_val)), (
-                    f"{cell_name}.{field} drifted from the quoted {exp_val} "
-                    f"to {act_val} -- update the docstring's cited figures")
-            else:
-                assert abs(act_val - exp_val) < 0.01, (
-                    f"{cell_name}.{field} drifted from the quoted {exp_val} "
-                    f"to {act_val} -- update the docstring's cited figures")
-    QUOTED_DISTINCT_LEVELS = {"summer": 4, "winter": 4}
-    for season, expected_levels in QUOTED_DISTINCT_LEVELS.items():
-        actual_levels = (spread[season].get("post_break") or {}).get("distinct_levels")
-        assert actual_levels == expected_levels, (
-            f"{season}'s post_break.distinct_levels drifted from the quoted "
-            f"{expected_levels} to {actual_levels} -- update the docstring's "
-            f"cited figures")
-
     for season in ("summer", "winter"):
-        on_peak_ci = cells[f"{season}_on_peak"]["escalation_ci95_pct_yr"]
-        assert _excludes_zero(on_peak_ci), (
-            f"{season}_on_peak's CI {on_peak_ci} no longer excludes zero -- "
-            f"the docstring's 'on-peak is a resolved, positive trend' claim "
-            f"needs re-checking")
-        assert cells[f"{season}_on_peak"]["escalation_pct_yr"] > 0, (
-            f"{season}_on_peak's point estimate is no longer positive -- "
-            f"same re-check")
         sop_ci = cells[f"{season}_super_off_peak"]["escalation_ci95_pct_yr"]
         assert not _excludes_zero(sop_ci), (
             f"{season}_super_off_peak's CI {sop_ci} now excludes zero -- it "
@@ -236,12 +194,216 @@ def case_spread_trend_is_still_not_determined_so_esc_stays_a_blended_scalar():
             f"describes; issue #87's per-period model should be revisited "
             f"with this new evidence")
 
-    return ("the spread trend remains 'not determined' in both seasons, "
-            "on-peak stays a resolved positive trend and super-off-peak "
-            "stays unresolved, so deferring a per-TOU-period escalation "
-            "model (issue #87) remains the evidence-based call -- esc's "
-            "single blended scalar stays the explicitly-flagged, unproven "
-            "INHERITED assumption it already was, not itself proven correct")
+    # The generator's own fail-closed text builders accept the committed
+    # artifact: every state they refuse is a reason to revisit #87.
+    up.escalation_two_sided_evidence_note(tou_spread)
+    up.escalation_basis_text(tou_spread)
+
+    return ("the spread trend remains 'not determined' in both seasons and "
+            "super-off-peak stays unresolved, so deferring a per-TOU-period "
+            "escalation model (issue #87) remains the evidence-based call -- "
+            "esc's single blended scalar stays the explicitly-flagged, "
+            "unproven INHERITED assumption it already was, not itself proven "
+            "correct")
+
+
+# Hand-built tou_spread.json-shaped inputs for the escalation text builders.
+# Every figure is invented for the case and none is the committed artifact's;
+# each expected fragment below is written by hand from these inputs.
+def _fit(est, lo, hi, **extra):
+    return {"escalation_pct_yr": est, "escalation_ci95_pct_yr": [lo, hi], **extra}
+
+
+def _tou_spread_like(summer_on=(6.0, 2.0, 10.0), winter_on=(8.0, 3.0, 13.0),
+                     summer_sop=(-20.0, -60.0, 60.0), winter_sop=(-22.0, -50.0, 21.0),
+                     winter_off_rates=(0.25, 0.30)):
+    def spread(est, lo, hi):
+        return {"verdict": "not determined", "escalation_pct_yr": est,
+                "escalation_ci95_pct_yr": [lo, hi],
+                "post_break": {"adequate": False,
+                               "escalation_ci95_pct_yr": [-5.0, 4.0],
+                               "escalation_ci95_pct_yr_selection_adjusted": [-10.0, 10.0]}}
+    return {
+        "battery": {
+            "uniform_ladder": {"3%": {}, "5%": {}, "8%": {}, "12%": {}},
+            "per_period": {"summer": {"verdict": "not determined"},
+                           "winter": {"verdict": "not determined"}},
+        },
+        "delivery_cell_escalation": {
+            "summer_on_peak": _fit(*summer_on, rate_first=0.26, rate_last=0.30),
+            "winter_on_peak": _fit(*winter_on, rate_first=0.25, rate_last=0.30),
+            "winter_off_peak": _fit(7.0, 1.0, 14.0, rate_first=winter_off_rates[0],
+                                    rate_last=winter_off_rates[1]),
+            "summer_off_peak": {"escalation_pct_yr": None,
+                                "verdict": "not determined -- fit undefined"},
+            "summer_super_off_peak": _fit(*summer_sop),
+            "winter_super_off_peak": _fit(*winter_sop),
+        },
+        "delivery_spread": {"summer": spread(10.0, 1.5, 20.0),
+                            "winter": spread(9.0, -1.5, 22.0)},
+    }
+
+
+def _note_must_fail_closed(tou_spread, expected_fragment):
+    try:
+        note = up.escalation_two_sided_evidence_note(tou_spread)
+    except SystemExit as e:
+        assert expected_fragment in str(e), (
+            f"failed closed, but not for the stated reason "
+            f"({expected_fragment!r}): {e}")
+        return
+    raise AssertionError(
+        f"expected SystemExit ({expected_fragment!r}); a note was published "
+        f"instead: {note!r}")
+
+
+@case
+def case_escalation_note_both_on_peak_intervals_exclude_zero():
+    note = up.escalation_two_sided_evidence_note(_tou_spread_like())
+    assert ("the on-peak delivery trend is positive with a 95% interval that "
+            "excludes zero in both seasons (summer 6.00%/yr, [2.00, 10.00]; "
+            "winter 8.00%/yr, [3.00, 13.00])") in note, note
+    assert "on-peak interval includes zero" not in note, note
+    assert "on-peak delivery trend's 95% interval includes zero" not in note, note
+    # the charging leg and the spread verdict, from the same hand-built input
+    assert ("the super-off-peak point estimates are -20.00%/yr in summer and "
+            "-22.00%/yr in winter, and each 95% interval includes zero: "
+            "[-60.00, 60.00] and [-50.00, 21.00]") in note, note
+    assert "'not determined' in BOTH seasons" in note, note
+    assert ("winter on-peak and winter off-peak delivery rates carry the same "
+            "first ($0.25000/kWh) and last ($0.30000/kWh) rate") in note, note
+    # the decision and its labels survive every state
+    assert "DECISION: the 0% floor is kept" in note and "INHERITED" in note, note
+    return "both on-peak intervals above zero -> the note says so for both seasons, with each figure"
+
+
+@case
+def case_escalation_note_one_season_on_peak_interval_includes_zero():
+    winter_in = up.escalation_two_sided_evidence_note(
+        _tou_spread_like(winter_on=(5.0, -1.0, 11.0)))
+    assert ("the on-peak delivery trend is positive with a 95% interval that "
+            "excludes zero in summer only (summer 6.00%/yr, [2.00, 10.00]); "
+            "the winter on-peak interval includes zero "
+            "(winter 5.00%/yr, [-1.00, 11.00])") in winter_in, winter_in
+    assert "excludes zero in both seasons" not in winter_in, winter_in
+    summer_in = up.escalation_two_sided_evidence_note(
+        _tou_spread_like(summer_on=(4.0, -0.5, 9.0)))
+    assert ("the on-peak delivery trend is positive with a 95% interval that "
+            "excludes zero in winter only (winter 8.00%/yr, [3.00, 13.00]); "
+            "the summer on-peak interval includes zero "
+            "(summer 4.00%/yr, [-0.50, 9.00])") in summer_in, summer_in
+    assert "excludes zero in both seasons" not in summer_in, summer_in
+    # a bound exactly at zero is not an interval that excludes zero
+    at_zero = up.escalation_two_sided_evidence_note(
+        _tou_spread_like(winter_on=(5.0, 0.0, 11.0)))
+    assert ("the winter on-peak interval includes zero "
+            "(winter 5.00%/yr, [0.00, 11.00])") in at_zero, at_zero
+    for note in (winter_in, summer_in, at_zero):
+        assert "DECISION: the 0% floor is kept" in note and "INHERITED" in note, note
+        assert "unresolved in both seasons" in note, note
+    return "one on-peak interval including zero -> named for that season only, in either season"
+
+
+@case
+def case_escalation_note_both_on_peak_intervals_include_zero():
+    note = up.escalation_two_sided_evidence_note(
+        _tou_spread_like(summer_on=(4.0, -0.5, 9.0), winter_on=(5.0, -1.0, 11.0)))
+    assert ("the on-peak delivery trend's 95% interval includes zero in both "
+            "seasons (summer 4.00%/yr, [-0.50, 9.00]; "
+            "winter 5.00%/yr, [-1.00, 11.00])") in note, note
+    assert "excludes zero" not in note, note
+    assert "DECISION: the 0% floor is kept" in note and "INHERITED" in note, note
+    return "both on-peak intervals including zero -> no positive-trend claim is published"
+
+
+@case
+def case_escalation_note_fails_closed_on_states_it_cannot_describe():
+    # a falling on-peak rate
+    _note_must_fail_closed(
+        _tou_spread_like(winter_on=(-6.0, -11.0, -1.0)),
+        "wholly below zero in winter")
+    try:
+        up._on_peak_trend_sentence(
+            _tou_spread_like(winter_on=(-6.0, -11.0, -1.0))["delivery_cell_escalation"])
+    except SystemExit as e:
+        assert "wholly below zero in winter" in str(e), e
+    else:
+        raise AssertionError("a falling on-peak rate got an on-peak sentence")
+    # a resolved charging leg, in either direction
+    _note_must_fail_closed(_tou_spread_like(summer_sop=(-20.0, -30.0, -10.0)),
+                           "summer super-off-peak delivery trend is resolved")
+    _note_must_fail_closed(_tou_spread_like(winter_sop=(15.0, 5.0, 25.0)),
+                           "winter super-off-peak delivery trend is resolved")
+    # a resolved spread trend, in either place the artifact states the verdict
+    resolved = _tou_spread_like()
+    resolved["delivery_spread"]["winter"]["verdict"] = "measured"
+    _note_must_fail_closed(resolved, "delivery_spread.winter.verdict")
+    resolved = _tou_spread_like()
+    resolved["battery"]["per_period"]["summer"]["verdict"] = "measured"
+    _note_must_fail_closed(resolved, "battery.per_period.summer.verdict")
+    # an on-peak cell with no fit
+    unfitted = _tou_spread_like()
+    unfitted["delivery_cell_escalation"]["summer_on_peak"] = {
+        "escalation_pct_yr": None, "verdict": "not determined -- fit undefined"}
+    _note_must_fail_closed(unfitted, "delivery_cell_escalation.summer_on_peak")
+    # a spread-level interval wholly below zero, or a third cell with one
+    falling = _tou_spread_like()
+    falling["delivery_spread"]["summer"]["post_break"]["escalation_ci95_pct_yr"] = [-9.0, -2.0]
+    _note_must_fail_closed(falling, "delivery_spread.summer.post_break")
+    falling = _tou_spread_like()
+    falling["delivery_cell_escalation"]["winter_off_peak"] = _fit(
+        -7.0, -14.0, -1.0, rate_first=0.25, rate_last=0.30)
+    _note_must_fail_closed(falling, "delivery_cell_escalation.winter_off_peak")
+    # the short basis string fails closed on the same verdict
+    resolved = _tou_spread_like()
+    resolved["battery"]["per_period"]["winter"]["verdict"] = "measured"
+    try:
+        up.escalation_basis_text(resolved)
+    except SystemExit as e:
+        assert "battery.per_period.winter.verdict" in str(e), e
+    else:
+        raise AssertionError("escalation_basis_text published 'not determined' "
+                             "for a resolved spread trend")
+    return "a falling on-peak rate, a resolved charging leg, a resolved spread, an unfitted on-peak cell and a wholly-negative interval each abort the run"
+
+
+@case
+def case_escalation_note_level_example_and_ladder_follow_the_input():
+    # winter on-peak and off-peak on different rate paths -> no example quoted
+    note = up.escalation_two_sided_evidence_note(
+        _tou_spread_like(winter_off_rates=(0.20, 0.30)))
+    assert "carry the same" not in note and "$0.2" not in note, note
+    assert ("a price level that rises in each period can leave the spread "
+            "between periods flat") in note, note
+    # same path but falling -> not "rising together"
+    falling = _tou_spread_like(winter_off_rates=(0.25, 0.20))
+    falling["delivery_cell_escalation"]["winter_on_peak"]["rate_last"] = 0.20
+    assert "carry the same" not in up.escalation_two_sided_evidence_note(falling)
+    # the ladder percentages are the input's own keys, in numeric order
+    assert "bounding range (3/5/8/12%)" in up.escalation_basis_text(_tou_spread_like())
+    other = _tou_spread_like()
+    other["battery"]["uniform_ladder"] = {"10%": {}, "2%": {}, "4.5%": {}}
+    assert "bounding range (2/4.5/10%)" in up.escalation_basis_text(other)
+    return "the winter level example is quoted only while both cells share a rising rate path; the ladder text is the input's own keys"
+
+
+@case
+def case_committed_escalation_text_is_what_the_committed_tou_spread_derives():
+    """Public-data sync guard: the two published strings are exactly what the
+    builders derive from the committed data/tou_spread.json, so a
+    regenerated tou_spread.json cannot leave a stale sentence in
+    data/uncertainty_results.json."""
+    tou_spread = _committed("tou_spread.json")
+    result = _committed("uncertainty_results.json")
+    assert (result["escalation_two_sided_evidence_note"]
+            == up.escalation_two_sided_evidence_note(tou_spread)), (
+        "data/uncertainty_results.json's escalation_two_sided_evidence_note "
+        "is stale against data/tou_spread.json -- regenerate it")
+    assert (result["inputs"]["escalation"]["evidential_basis"]
+            == up.escalation_basis_text(tou_spread)), (
+        "data/uncertainty_results.json's inputs.escalation.evidential_basis "
+        "is stale against data/tou_spread.json -- regenerate it")
+    return "the committed escalation note and basis equal what the committed tou_spread.json derives"
 
 
 @case

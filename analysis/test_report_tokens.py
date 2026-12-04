@@ -1943,52 +1943,65 @@ def case_s10_verdict_calls_an_exact_tie_a_tie_rather_than_a_cheaper_cca():
 
 
 @case
-def case_s10_verdict_sizes_the_unpriced_effect_rather_than_refusing_to_render():
-    """Section 10's closing caveat calls the excluded net-export effect
-    "materially larger" than the priced delta it quotes. That adjective is a
-    comparison, and it used to abort the whole report when the comparison went
-    the other way -- withholding the section from the household with the
-    BETTER-evidenced answer, since a small unpriced side is what makes the
-    priced one worth reading.
+def case_s10_verdict_states_the_excluded_credit_as_one_side_at_every_size():
+    """Section 10's closing caveat reports the net-export cells Direction A
+    excludes. What the artifact holds for them is CEA's credit ALONE. The
+    priced delta in the same sentence is CEA minus bundled, so the two are not
+    the same kind of quantity: with a bundled credit B on those cells the
+    provider difference there is credit - B, which is $0.00 at B = credit and
+    takes either sign around it. No order between |credit| and |priced delta|
+    says anything about that difference.
 
-    Only the adjective turns on the comparison. The caveat itself rests on the
-    artifact's own excluded_net_export_note, which says the priced delta is
-    not the full answer whatever the excluded side weighs, so it stands in
-    every branch. All three sizes are driven; section 10 is advanced-tier and
-    formally exempt from the density cap, so the check is that no branch runs
-    longer than the published one."""
+    So the sentence states the measured credit and the undetermined bundled
+    credit, and sizes nothing. It is driven at three orders -- the credit
+    above, equal to and at half of the priced delta -- and must read the same
+    way in each, with the caveat standing and the dollar figure following the
+    substituted value. Hand figures: |delta| = $20.77, so equal is $20.77 and
+    half is 20.77 / 2 = 10.385, which prints $10.38 or $10.39."""
     a = rt._json("cca_bundled_counterfactual.json")["direction_a_cca_repriced_at_bundled"]
     unpriced = abs(a["excluded_net_export_cca_credit_usd"])
     priced = abs(a["delta_usd"])
-    assert unpriced > priced, (
-        f"data/cca_bundled_counterfactual.json already puts the unpriced effect "
-        f"(${unpriced:,.2f}) at or below the priced delta (${priced:,.2f}); the published "
-        "branch is no longer the live one")
+    cells = a["excluded_net_export_cells"]
+    sized = re.compile(
+        r"larger|smaller|equally large|\d\s*(?:[x×]|times)(?:\s|$)|times the|dwarf|outweigh"
+        r"|several times|multiple of", re.I)
+    assert sized.search("A materially larger, unpriced net-export effect leaves")
+    assert sized.search("16.3× the absolute size of the priced-cell delta")
     with _stub_household(_s10_household_inputs()):
         published = rt.resolve_token("S10_VERDICT")
-        assert "A materially larger, unpriced net-export effect" in published, published
+        expected_tail = (f"The CCA credited ${unpriced:,.2f} on {cells} excluded net-export "
+                         "cells. The bundled credit for them is not determined, which "
+                         "leaves the whole-household answer unsettled.")
+        assert published.endswith(expected_tail), published
+        assert not sized.search(published), sized.search(published).group(0)
         lengths = {"published": len(published.split())}
-        for label, value, expected in (
-                ("equal", priced, "an equally large, unpriced net-export effect"),
-                ("smaller", priced / 2, "a smaller, unpriced net-export effect")):
+        for label, value in (("equal", priced), ("half", priced / 2),
+                             ("hundredfold", priced * 100)):
             with _swapped(a, "excluded_net_export_cca_credit_usd", -value):
                 rendered = rt.resolve_token("S10_VERDICT")
-            assert expected.lower() in rendered.lower(), (
-                f"S10_VERDICT does not size the unpriced effect correctly when it is "
-                f"{label} to the ${priced:,.2f} priced delta: {rendered}")
-            assert "materially larger" not in rendered, (
-                f"S10_VERDICT still calls the unpriced effect materially larger at "
-                f"${value:,.2f}: {rendered}")
+            assert not sized.search(rendered), (
+                f"S10_VERDICT sizes the one-sided credit against the priced delta when "
+                f"it is {label} to the ${priced:,.2f} priced delta: {rendered}")
+            assert f"The CCA credited ${value:,.2f} on {cells} excluded net-export cells." \
+                in rendered, rendered
+            assert "The bundled credit for them is not determined" in rendered, rendered
             assert "whole-household answer unsettled" in rendered, (
                 f"S10_VERDICT dropped the caveat its artifact's own "
                 f"excluded_net_export_note supports at every size: {rendered}")
             lengths[label] = len(rendered.split())
-            assert lengths[label] <= lengths["published"], (
-                f"the {label} branch runs longer than the published one: {rendered}")
+            assert lengths[label] == lengths["published"], (
+                f"the {label} branch is worded differently from the published one: "
+                f"{rendered}")
+        with _swapped(a, "excluded_net_export_cca_credit_usd", unpriced):
+            try:
+                value = rt.resolve_token("S10_VERDICT")
+                raise AssertionError(f"S10_VERDICT called a net charge a credit: {value}")
+            except SystemExit as e:
+                assert "S10_VERDICT" in str(e) and "net charge" in str(e), e
         assert rt.resolve_token("S10_VERDICT") == published, (
             "the substituted excluded credit leaked out of this case")
-    return ("S10_VERDICT resizes its unpriced-effect adjective instead of aborting when "
-            f"the excluded net-export credit stops dominating (live ${unpriced:,.2f} vs "
+    return ("S10_VERDICT states CEA's credit and the undetermined bundled credit, and "
+            f"sizes neither against the priced delta (live ${unpriced:,.2f} vs "
             f"${priced:,.2f}; " + ", ".join(f"{k} {v}w" for k, v in lengths.items()) + ")")
 
 
@@ -8237,12 +8250,10 @@ def case_no_verdict_prints_a_minus_inside_the_dollar_sigil():
 
 @case
 def case_s10_verdict_claims_no_unpriced_effect_when_the_artifact_excludes_nothing():
-    """FINDING 6. The size adjective had no zero branch, so an excluded
-    net-export credit of exactly $0 still published "a smaller, unpriced
-    net-export effect means the whole-household answer is not fully settled"
-    -- asserting an effect exists while the artifact says nothing at all was
-    excluded. Whether anything IS excluded is asked first, three ways; at zero
-    the adjective and the caveat that rests on its existence both go.
+    """An excluded net-export credit of exactly $0 means the artifact excluded
+    nothing. The sentence must then describe no excluded cells and carry no
+    caveat that rests on their existence. Whether anything IS excluded is
+    asked first, three ways.
 
     Both signed zeros are driven (the artifact stores this figure as a
     negative credit, so -0.0 is the value a real run would write for "no
@@ -8252,12 +8263,13 @@ def case_s10_verdict_claims_no_unpriced_effect_when_the_artifact_excludes_nothin
     assert live != 0, f"the committed artifact already excludes nothing ({live})"
     with _stub_household(_s10_household_inputs()):
         published = rt.resolve_token("S10_VERDICT")
-        assert "unpriced net-export effect" in published and "whole-household answer unsettled" in published
+        assert "excluded net-export cells" in published and "whole-household answer unsettled" in published
         for label, zero in (("+0.0", 0.0), ("-0.0", -0.0), ("integer 0", 0)):
             with _swapped(a, "excluded_net_export_cca_credit_usd", zero):
                 value = rt.resolve_token("S10_VERDICT")
-            for wrong in ("unpriced net-export effect", "whole-household answer unsettled",
-                          "a smaller", "materially larger", "an equally large"):
+            for wrong in ("excluded net-export cells", "whole-household answer unsettled",
+                          "CCA credited", "bundled credit", "a smaller", "larger",
+                          "an equally large"):
                 assert wrong not in value, (
                     f"S10_VERDICT asserts {wrong!r} at an excluded credit of {label}, "
                     f"while its own artifact says nothing was excluded: {value}")

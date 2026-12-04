@@ -439,7 +439,7 @@ def statement_dates():
 
     The PDFs on disk cannot define their own expected set: a missing statement is
     simply absent from the glob, and every loop over it then completes happily
-    while the artifact goes on claiming that all 25 statements were scanned and
+    while the artifact goes on claiming that every statement was scanned and
     reconciled. The expected universe therefore comes from a source that records
     what SHOULD be there -- the committed bill_periods_electric.csv, which
     parse_bills.py builds with its own continuity gate -- and the export is

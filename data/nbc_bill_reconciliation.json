@@ -152,6 +152,28 @@
       "start": "2025-05-29",
       "wildfire_quantity_kwh": 1831.0,
       "wildfire_segments": 1
+    },
+    {
+      "days": 32,
+      "end": "2026-10-27",
+      "missing_days": 5,
+      "printed_nbc_kwh": 2361.0,
+      "printed_net_kwh": 1596.0,
+      "reason": "incomplete interval coverage",
+      "start": "2026-09-26",
+      "wildfire_quantity_kwh": 2361.0,
+      "wildfire_segments": 1
+    },
+    {
+      "days": 29,
+      "end": "2026-11-25",
+      "missing_days": 29,
+      "printed_nbc_kwh": 1625.0,
+      "printed_net_kwh": 956.0,
+      "reason": "incomplete interval coverage",
+      "start": "2026-10-28",
+      "wildfire_quantity_kwh": 1625.0,
+      "wildfire_segments": 1
     }
   ],
   "interval_union": {
@@ -600,9 +622,19 @@
       "sha256": "0b4c771dd914565286ecb92ec26284007c8c4786ce0db847f56b7469b50f9907"
     },
     {
-      "bytes": 2520,
+      "bytes": 215115,
+      "role": "electric_statement",
+      "sha256": "c697834e4a11ae5d06f5063e812c2081f0df881caf10b288e337c1d7d1a077be"
+    },
+    {
+      "bytes": 224989,
+      "role": "electric_statement",
+      "sha256": "535ea5edf8c5a123f30699c8f4f553848622bbcee35bc55e646144f89edaef01"
+    },
+    {
+      "bytes": 2690,
       "role": "printed_bill_quantity_table",
-      "sha256": "363efdf2315b136fddf2ff8bc2f7f039bbb205a44cf4f38f8c33729a220a3951"
+      "sha256": "a5fefe1ce2ee7b3de025de4454f7fb92bb8e63275ab90f5b327fbcd263857e19"
     }
   ],
   "summary": {
@@ -623,33 +655,5 @@
     "signed_net_mean_absolute_residual_kwh": 0.369375,
     "signed_net_sum_residual_kwh": -1.91
   },
-  "unbilled_interval_days": [
-    "2026-09-26",
-    "2026-09-27",
-    "2026-09-28",
-    "2026-09-29",
-    "2026-09-30",
-    "2026-10-01",
-    "2026-10-02",
-    "2026-10-03",
-    "2026-10-04",
-    "2026-10-05",
-    "2026-10-06",
-    "2026-10-07",
-    "2026-10-08",
-    "2026-10-09",
-    "2026-10-10",
-    "2026-10-11",
-    "2026-10-12",
-    "2026-10-13",
-    "2026-10-14",
-    "2026-10-15",
-    "2026-10-16",
-    "2026-10-17",
-    "2026-10-18",
-    "2026-10-19",
-    "2026-10-20",
-    "2026-10-21",
-    "2026-10-22"
-  ]
+  "unbilled_interval_days": []
 }

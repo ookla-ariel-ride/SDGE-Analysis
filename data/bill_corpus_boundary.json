@@ -3,21 +3,21 @@
  "rule": "A statement is inside the reconcilable electric bill corpus if and only if SDG&E's billing-history export also carries a row for it. Statements with a PDF but no export row are listed under excluded_statements and appear in no artifact. The boundary is derived from the export on every run \u2014 no cutoff date is stored \u2014 so nothing here is ever edited to end an exclusion: stage an export that covers the statement and the next run publishes it. WHICH export that is depends on which end of the export's range the statement falls outside, and is stated per statement in excluded_statements[].exclusion_ends_when. An export row with no PDF is the opposite case and fails the run closed instead.",
  "export": {
   "path": "private/1-raw-data/electric_billing_history_2024-2026.csv",
-  "statements": 28,
+  "statements": 30,
   "span": [
    "2024-06-27",
-   "2026-10-01"
+   "2026-12-02"
   ]
  },
- "statements_parsed": 28,
- "statements_published": 28,
+ "statements_parsed": 30,
+ "statements_published": 30,
  "published_statement_span": [
   "2024-06-27",
-  "2026-10-01"
+  "2026-12-02"
  ],
  "published_period_span": [
   "2024-05-25",
-  "2026-09-25"
+  "2026-11-25"
  ],
  "excluded_statements": [],
  "window_coverage": {
@@ -40,13 +40,13 @@
    "applied": true,
    "statements_listed": 12,
    "statements_listed_and_present": 12,
-   "statements_published_the_list_does_not_name": 16,
-   "what_it_means": "_validate()'s check 1 ran on this corpus: all 12 gas statement date(s) SUMMARY_STATEMENTS_GAS documents are present, so the published gas corpus is complete over the statements that list names \u2014 one missing from it would have failed the run closed rather than publishing a shorter corpus. The check speaks for those statements and no others: the 16 published gas statement(s) the list does not name are covered by no completeness check, whether they fall past its last date (the list is also what pins the summary window, and that deliberately stops at the analysis year) or sit inside its span and are simply absent from it"
+   "statements_published_the_list_does_not_name": 18,
+   "what_it_means": "_validate()'s check 1 ran on this corpus: all 12 gas statement date(s) SUMMARY_STATEMENTS_GAS documents are present, so the published gas corpus is complete over the statements that list names \u2014 one missing from it would have failed the run closed rather than publishing a shorter corpus. The check speaks for those statements and no others: the 18 published gas statement(s) the list does not name are covered by no completeness check, whether they fall past its last date (the list is also what pins the summary window, and that deliberately stops at the analysis year) or sit inside its span and are simply absent from it"
   },
-  "statements_published": 28,
+  "statements_published": 30,
   "published_period_span": [
    "2024-05-25",
-   "2026-09-25"
+   "2026-11-25"
   ],
   "days_published_inside_an_excluded_electric_period": 0,
   "periods_inside_an_excluded_electric_period": []

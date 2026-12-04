@@ -181,7 +181,12 @@ def case_reconciliation_disagrees_by_well_over_20pct_and_does_not_average():
     pv = CX.provider_vs_vintage(a)
     recon = CX.reconciliation(a, b, pv)
     assert recon["agree_within_20pct"] is False, recon
-    assert abs(recon["pct_difference_b_vs_a"]) > 20.0
+    if recon["pct_difference_b_vs_a"] is None:
+        # No percent is published when the base cannot carry one; the reason must be.
+        assert recon["pct_difference_not_stated_reason"], recon
+    else:
+        assert abs(recon["pct_difference_b_vs_a"]) > 20.0
+        assert recon["pct_difference_not_stated_reason"] is None, recon
     assert recon["explanation_if_disagreeing"] is not None
     assert "vintage" in recon["explanation_if_disagreeing"].lower()
     assert "average" not in recon["explanation_if_disagreeing"].lower() or \
@@ -220,20 +225,38 @@ def case_reconciliation_does_not_overclaim_full_vintage_attribution():
     assert "NOT PROVEN to be fully attributable" in text or \
         "not proven to be fully attributable" in text.lower()
     # Still says plainly what IS known -- this is a hedge, not a retraction.
-    assert "REAL" in text and "LARGE" in text and "LIKELY MAJOR" in text
-    return "reconciliation text hedges full vintage attribution while still naming it as verified and likely dominant"
+    assert "REAL" in text
+    if pv["provider_effect_usd"] > 0:
+        assert "LARGE" in text and "LIKELY MAJOR" in text
+        assert "most plausible dominant driver" in text
+        how = "names it as verified and likely dominant"
+    else:
+        # A zero or negative provider effect supports no ratio, so the size and dominance
+        # claims that rest on one are not made.
+        assert "LIKELY MAJOR" not in text and "most plausible dominant driver" not in text
+        assert "no ratio between" in text
+        assert "the share of the gap it accounts for is not established" in text
+        how = "names it as verified and positive, with its share of the gap not established"
+    return f"reconciliation text hedges full vintage attribution and {how}"
 
 
 @case
-def case_both_directions_agree_on_sign_cca_costs_more():
-    """A weaker but real corroboration: whatever the disagreement in magnitude, both
-    directions land on the SAME side (CCA costing more than bundled would have) -- if they
-    ever disagreed in sign that would be a much bigger story than a vintage-mixing artifact."""
+def case_reconciliation_reports_the_sign_relation_of_the_two_directions():
+    """The two directions' signs are read, never assumed. When they share a sign a
+    percent difference is published; when they do not, the percent is null, the reason
+    names the opposite signs, and the text says the directions disagree in sign."""
     a = CX.direction_a(CX.cca_period_cells())
     b = CX.direction_b(CX.cca_flat_rate())
-    assert a["delta_usd"] > 0, a["delta_usd"]
-    assert b["delta_usd"] > 0, b["delta_usd"]
-    return f"both directions: CCA cost more (A=${a['delta_usd']}, B=${b['delta_usd']})"
+    recon = CX.reconciliation(a, b, CX.provider_vs_vintage(a))
+    text = recon["explanation_if_disagreeing"] or ""
+    if a["delta_usd"] * b["delta_usd"] < 0:
+        assert recon["pct_difference_b_vs_a"] is None, recon
+        assert "opposite signs" in recon["pct_difference_not_stated_reason"]
+        assert recon["agree_within_20pct"] is False
+        assert "disagree in sign" in text and "% different" not in text
+        return f"opposite signs (A=${a['delta_usd']}, B=${b['delta_usd']}): no percent published"
+    assert "disagree in sign" not in text
+    return f"same sign (A=${a['delta_usd']}, B=${b['delta_usd']})"
 
 
 @case
@@ -292,7 +315,7 @@ def case_direction_a_confidence_is_modeled_not_measured():
         "the detail should explain the measured-INPUTS vs modeled-OUTPUT distinction, not "
         "just assert a bare label")
     # Direction B is untouched by this fix -- still modeled, for its own, different reason
-    # (CEA never served this household in 2024 at all).
+    # (CEA did not serve this household during the bundled periods).
     b = CX.direction_b(CX.cca_flat_rate())
     assert b["confidence"] == "modeled"
 
@@ -323,12 +346,16 @@ def case_direction_a_confidence_is_modeled_not_measured():
 # and defect 2 (segment-level bundled-comparison pricing)
 # ---------------------------------------------------------------------------
 @case
-def case_direction_a_excluded_net_export_credit_is_live_and_material():
+def case_direction_a_excluded_net_export_credit_is_live_and_is_one_side_only():
     """Defect 1: the excluded net-export CCA credit must be a LIVE sum over the same
-    committed CSV every other Direction-A figure reads (never a hardcoded literal), must
-    equal the sum of cca_usd across BOTH excluded categories, and must be disclosed as
-    materially LARGER in magnitude than the priced-cell headline it sits beside -- that is
-    the whole point of the disclosure, not an incidental fact."""
+    committed CSV every other Direction-A figure reads (never a hardcoded literal) and
+    must equal the sum of cca_usd across BOTH excluded categories.
+
+    It is CEA's credit alone. The priced delta is CEA minus bundled, so the two are not
+    the same kind of quantity: with a bundled credit B on the same cells the provider
+    difference there is credit - B, which is 0.00 at B = credit and takes either sign
+    around it. The note must therefore say the credit is one side, and must not size it
+    against the priced delta."""
     a = CX.direction_a(CX.cca_period_cells())
     expected = round(sum(r["cca_usd"] for r in
                           a["excluded_absent_detail"] + a["excluded_carried_export_detail"]), 2)
@@ -337,13 +364,20 @@ def case_direction_a_excluded_net_export_credit_is_live_and_material():
     assert a["excluded_net_export_cells"] == \
         a["excluded_absent_cells"] + a["excluded_carried_export_cells"]
     assert a["excluded_net_export_cca_credit_usd"] < 0, "a net-export bucket is a credit"
-    assert abs(a["excluded_net_export_cca_credit_usd"]) > abs(a["delta_usd"]), (
-        "the excluded export-side effect must be disclosed as larger than the priced "
-        "headline, not a footnote to it")
-    assert "NOT DETERMINED" in a["excluded_net_export_note"]
+    note = a["excluded_net_export_note"]
+    assert "NOT DETERMINED" in note
+    assert "That is CEA's credit alone, one side of the comparison, not a provider " \
+        "difference" in note, note
+    assert "A bundled credit equal to CEA's would make the provider difference on these " \
+        "cells $0.00" in note, note
+    assert "establishes neither the size nor the direction of the export-side provider " \
+        "effect" in note, note
+    sized = [(k, m) for k in ("excluded_net_export_note", "scope")
+             for m in _sizes_credit(a[k])]
+    assert not sized, sized
     return (f"excluded net-export credit ${a['excluded_net_export_cca_credit_usd']} over "
-           f"{a['excluded_net_export_cells']} cells, live-summed and larger in magnitude "
-           f"than the ${a['delta_usd']} priced-cell delta")
+           f"{a['excluded_net_export_cells']} cells, live-summed, stated as CEA's side "
+           "alone and not sized against the priced-cell delta")
 
 
 @case
@@ -356,6 +390,8 @@ def case_direction_b_excluded_net_export_hypothetical_is_live():
         (b["excluded_net_export_hypothetical_cca_credit_usd"], expected)
     assert b["excluded_net_export_hypothetical_cca_credit_usd"] < 0
     assert "excluded_net_export_note" in b and "MODELED" in b["excluded_net_export_note"]
+    assert "it is the CEA side alone" in b["excluded_net_export_note"]
+    assert not _sizes_credit(b["excluded_net_export_note"]), b["excluded_net_export_note"]
     return (f"Direction B excluded hypothetical credit "
            f"${b['excluded_net_export_hypothetical_cca_credit_usd']}, live-summed and "
            "labeled modeled")
@@ -682,14 +718,20 @@ def case_direction_a_refuses_a_period_missing_one_expected_cell():
         raise AssertionError("direction_a silently priced a period missing one expected cell")
 
 
+# Hand-built inputs for recommendation(): a positive vintage effect, and the two anchor
+# franchise-fee lines ($0.09 bundled, $2.09 CCA: a $2.00 difference).
+_PV_UP = {"vintage_effect_usd": 300.0, "provider_effect_usd": 20.0}
+_FEE = {"franchise_fee": {"bundled": {"result_usd": 0.09}, "cca": {"result_usd": 2.09}}}
+
+
 @case
 def case_recommendation_uses_both_actual_sample_day_counts():
-    a = dict(delta_usd_per_year=1.0, days=638,
+    a = dict(delta_usd_per_year=1.0, delta_usd=1.75, days=638,
              excluded_net_export_cca_credit_usd=-1.0, excluded_net_export_cells=1,
              excluded_mixed_sign_cca_usd=-1.0, excluded_mixed_sign_cells=1)
-    result = CX.recommendation(a, {"days": 216}, {})
+    result = CX.recommendation(a, {"days": 216}, {}, _PV_UP, _FEE)
     assert "638 days vs 216" in result["why_not_direction_b"], result
-    changed = CX.recommendation(dict(a, days=700), {"days": 300}, {})
+    changed = CX.recommendation(dict(a, days=700), {"days": 300}, {}, _PV_UP, _FEE)
     assert "700 days vs 300" in changed["why_not_direction_b"], changed
     return "recommendation states each supplied sample's actual days"
 
@@ -697,13 +739,17 @@ def case_recommendation_uses_both_actual_sample_day_counts():
 @case
 def case_direction_a_real_corpus_passes_the_coverage_gate_cleanly():
     """No false positives: the real, complete data/cca_generation_rates.csv must pass the
-    new coverage gate without raising, and must still price the full 22-period, 75-cell
-    corpus exactly as before the gate was added."""
+    new coverage gate without raising, and must still dispose of every CCA period and
+    every per-TOU cell the two committed CSVs carry -- counted here from the CSVs."""
     a = CX.direction_a(CX.cca_period_cells())
-    assert a["n_periods"] == 22, a["n_periods"]
+    with open(CX.DATA / "bill_periods_electric.csv", newline="") as fh:
+        n_cca = sum(r["generation_provider"] == "CCA" for r in csv.DictReader(fh))
+    with open(CX.DATA / "cca_generation_rates.csv", newline="") as fh:
+        n_cells = sum(r["tou_period"] in CX.TOU for r in csv.DictReader(fh))
+    assert a["n_periods"] == n_cca, (a["n_periods"], n_cca)
     total = (a["priced_cells"] + a["excluded_absent_cells"]
              + a["excluded_carried_export_cells"] + a["excluded_mixed_sign_cells"])
-    assert total == 75, total
+    assert total == n_cells, (total, n_cells)
     return f"real corpus passes the coverage gate cleanly: {a['n_periods']} periods, {total} cells"
 
 
@@ -1004,11 +1050,19 @@ def case_sample_calendar_counts_seasons_by_whole_calendar_months():
         the winter starting 2024, partial (December is cut at the 26th, Jan-May
         absent); the 7 May days do not make a second winter; Jan-Apr missing.
     (4) Dec 27 2024 - Sep 25 2026: winters starting 2024 and 2025, summers 2025
-        and 2026; every calendar month has a day."""
+        and 2026; every calendar month has a day.
+    Billed days per season instance, no whole-month rule (May is a winter month):
+    (1) 12 May days are winter service; June 30 + July 10 = 40 summer days.
+    (3) May 25-31 = 7 winter days in the winter that starts in 2023; Jun-Oct =
+        30+31+31+30+31 = 153 summer days; Nov 30 + Dec 26 = 56 winter days.
+    (4) Dec 27-31 = 5, Jan-May 2025 = 31+28+31+30+31 = 151: 156; summer 2025 = 153;
+        Nov-Dec 2025 = 61, Jan-May 2026 = 151: 212; Jun 1-Sep 25 2026 = 30+31+31+25 = 117.
+        156 + 153 + 212 + 117 = 638."""
     c1 = CX.sample_calendar([_p((2023, 5, 20), (2023, 7, 10))])
     assert c1["summers"] == [2023] and c1["winters"] == [], c1
     assert c1["missing_months"] == [1, 2, 3, 4, 8, 9, 10, 11, 12], c1
     assert c1["days"] == 12 + 30 + 10
+    assert CX._seasons_phrase(c1, " and ") == "one summer (40 days) and one winter (12 days)"
     c2 = CX.sample_calendar([_p((2022, 11, 1), (2023, 5, 31))])
     assert c2["summers"] == [] and c2["winters"] == [2022], c2
     assert c2["partial"][("winter", 2022)] is False
@@ -1016,19 +1070,24 @@ def case_sample_calendar_counts_seasons_by_whole_calendar_months():
     c3 = CX.sample_calendar([_p((2024, 5, 25), (2024, 8, 26)), _p((2024, 8, 27), (2024, 12, 26))])
     assert c3["summers"] == [2024] and c3["winters"] == [2024], c3
     assert c3["partial"][("winter", 2024)] is True and c3["partial"][("summer", 2024)] is False
-    assert CX._seasons_phrase(c3, ", ") == "one summer, a partial winter"
-    assert CX._seasons_phrase(c3, " and ") == "one summer and a partial winter"
+    assert c3["season_days"] == {("winter", 2023): 7, ("summer", 2024): 153,
+                                 ("winter", 2024): 56}, c3
+    assert CX._seasons_phrase(c3, " and ") == \
+        "one summer (153 days) and two winters (7 and 56 days)"
     assert CX._month_runs(c3["missing_months"]) == "Jan-Apr"
     assert CX._month_span(c3) == "May-Dec 2024"
     assert c3["days"] == 216
     c4 = CX.sample_calendar([_p((2024, 12, 27), (2026, 9, 25))])
     assert c4["summers"] == [2025, 2026] and c4["winters"] == [2024, 2025], c4
-    assert CX._seasons_phrase(c4, " and ") == "two summers and two winters"
+    assert CX._seasons_phrase(c4, " and ") == \
+        "two summers (153 and 117 days) and two winters (156 and 212 days)"
+    assert CX._day_list([156, 212, 25]) == "156, 212 and 25 days"
+    assert CX._day_list([1]) == "1 day"
     assert c4["missing_months"] == [] and c4["days"] == 638
     assert CX._month_span(c4) == "Dec 2024-Sep 2026"
     assert CX._month_runs([1, 2, 3, 4, 7]) == "Jan-Apr, Jul"
-    return ("four paper samples: whole-month season counts, the partial flag, missing-month "
-            "runs and month spans all match")
+    return ("four paper samples: whole-month season counts, the partial flag, billed days "
+            "per season, missing-month runs and month spans all match")
 
 
 @case
@@ -1070,17 +1129,34 @@ def case_committed_strings_quote_the_derived_corpus_and_no_process_narrative():
     assert f"for all {len(rows)} periods" in need, need
     assert f"all {n_cca} CCA periods" in doc["cca_product_adders_over_the_whole_corpus"]["note"]
     # Every summer on-peak bundled generation rate rate_vintages.csv evidences
-    # directly appears, in order, in the reconciliation text.
+    # directly appears, in order, in the reconciliation text -- and each is attributed
+    # to the statements that evidence it. A rate from a `generation` row was CHARGED in
+    # the bundled era; one from a `generation_printed_comparison` row was PRINTED on a
+    # CCA statement. The first is not a CCA-statement observation.
     with open(CX.DATA / "rate_vintages.csv", newline="") as fh:
         direct = [r for r in csv.DictReader(fh)
                   if r["section"].startswith("generation") and r["season"] == "summer"
                   and r["tou_period"] == "on_peak" and r["evidence"] == "direct"]
-    rates = []
+    charged, printed = [], []
     for r in sorted(direct, key=lambda r: r["vintage_start"]):
-        v = r["rate_per_kwh"] or r["comparison_rate_per_kwh"]
-        if v not in rates:
-            rates.append(v)
-    assert " -> ".join(rates) in doc["reconciliation"]["explanation_if_disagreeing"], rates
+        if r["section"] == "generation":
+            assert r["provider"] == "bundled" and not printed, r
+            if r["rate_per_kwh"] not in charged:
+                charged.append(r["rate_per_kwh"])
+        else:
+            assert r["provider"] == "CCA", r
+            if r["comparison_rate_per_kwh"] not in printed:
+                printed.append(r["comparison_rate_per_kwh"])
+    rates = charged + printed
+    assert charged and printed, (charged, printed)
+    recon_text = doc["reconciliation"]["explanation_if_disagreeing"]
+    assert (f"moved {' -> '.join(charged)} (charged on the bundled statements) -> "
+            f"{' -> '.join(printed)} (printed as the bundled comparison on the CCA "
+            "statements)") in recon_text, (charged, printed)
+    assert CX._rate_path_phrase([("1", "generation"), ("2", "generation_printed_comparison"),
+                                 ("3", "generation_printed_comparison")]) == (
+        "1 (charged on the bundled statements) -> 2 -> 3 (printed as the bundled "
+        "comparison on the CCA statements)")
     hits = [(p, NARRATIVE.search(s).group(0)) for p, s in _strings(doc) if NARRATIVE.search(s)]
     assert not hits, hits
     assert NARRATIVE.search("the CLAUDE.md-suggested shortcut") and NARRATIVE.search("(issue #11 Phase 1)")
@@ -1103,6 +1179,421 @@ def case_vintage_to_provider_comparison_is_worded_from_the_numbers():
             continue
         raise AssertionError(f"_times_phrase accepted {big} vs {small}")
     return "double, larger-than and refused cases behave as the arithmetic says"
+
+
+# ---------------------------------------------------------------------------
+# Sign cases for the generated text. Inputs are hand-built; every expected value
+# below is worked on paper in the case's docstring, not read from the code.
+# ---------------------------------------------------------------------------
+def _dir(per_year, days, n_periods):
+    return {"delta_usd_per_year": per_year, "days": days, "n_periods": n_periods}
+
+
+def _recon(ann_a, ann_b, vintage, provider):
+    return CX.reconciliation(_dir(ann_a, 700, 24), _dir(ann_b, 200, 7),
+                             {"vintage_effect_usd": vintage, "provider_effect_usd": provider})
+
+
+def _refuses(fn, *needles):
+    try:
+        fn()
+    except SystemExit as e:
+        for needle in needles:
+            assert needle in str(e), (needle, str(e))
+        return
+    raise AssertionError(f"accepted a case it has no sentences for: {needles}")
+
+
+@case
+def case_positive_provider_effect_under_half_the_vintage_effect():
+    """(a) A = +$10/yr, B = +$25/yr: (25 - 10) / 10 = +150.0%, outside 20%.
+    Vintage $300 against provider $20: 300 > 2 x 20 = 40, so 'more than double'."""
+    r = _recon(10.0, 25.0, 300.0, 20.0)
+    text = r["explanation_if_disagreeing"]
+    assert r["pct_difference_b_vs_a"] == 150.0, r
+    assert r["pct_difference_not_stated_reason"] is None and r["agree_within_20pct"] is False
+    assert "finds $10.00/yr" in text and "finds $25.00/yr, +150.0% different." in text
+    assert "effect at $300.00 over the Direction-A sample -- more than double the $20.00 " \
+        "provider effect over the same sample." in text, text
+    assert "LIKELY MAJOR" in text and "most plausible dominant driver" in text
+    assert "NOT PROVEN to be fully attributable" in text
+    assert "+150.0% gap" in text
+    # B = +$25.00 is above A = +$10.00 and |25| > |10|: higher and larger.
+    assert "Direction B's figure ($25.00/yr) is the higher of the two as signed amounts " \
+        "(Direction A's is $10.00/yr), and in absolute size it is larger than Direction " \
+        "A's. It is not averaged with Direction A's." in text, text[-400:]
+    assert "no ratio" not in text and "disagree in sign" not in text
+    return "+150.0%, 'more than double the $20.00 provider effect', ratio wording kept"
+
+
+@case
+def case_positive_provider_effect_between_half_and_all_of_the_vintage_effect():
+    """(b) A = +$10/yr, B = +$13/yr: (13 - 10) / 10 = +30.0%, outside 20%.
+    Vintage $300 against provider $200: 300 > 200 but 300 < 2 x 200 = 400, so
+    'larger than', never 'more than double'."""
+    r = _recon(10.0, 13.0, 300.0, 200.0)
+    text = r["explanation_if_disagreeing"]
+    assert r["pct_difference_b_vs_a"] == 30.0 and r["agree_within_20pct"] is False, r
+    assert "-- larger than the $200.00 provider effect over the same sample." in text, text
+    assert "more than double" not in text
+    assert "NOT PROVEN to be fully attributable" in text
+    return "+30.0%, 'larger than the $200.00 provider effect', no 'double'"
+
+
+@case
+def case_zero_provider_effect_states_no_ratio_and_no_percent():
+    """(c) A = $0/yr, B = +$40/yr, provider effect $0, vintage $300. A zero base
+    carries no percent ((40 - 0) / 0 is undefined) and a zero provider effect carries
+    no ratio (300 / 0 is undefined). Both amounts are still stated."""
+    r = _recon(0.0, 40.0, 300.0, 0.0)
+    text = r["explanation_if_disagreeing"]
+    assert r["pct_difference_b_vs_a"] is None and r["agree_within_20pct"] is False, r
+    assert "$1.00/yr floor" in r["pct_difference_not_stated_reason"], r
+    assert "finds $0.00/yr" in text and "finds $40.00/yr, and Direction A's figure is too " \
+        "close to zero to be the base of a percent difference, so none is stated." in text
+    assert "effect at $300.00 over the Direction-A sample -- against a provider effect of " \
+        "$0.00 over the same sample; the provider effect is zero, so no ratio between the " \
+        "two is stated." in text, text
+    for banned in ("more than double", "larger than the", "% different", "% gap",
+                   "LIKELY MAJOR", "most plausible dominant driver", "opposite signs"):
+        assert banned not in text, banned
+    assert "the provider effect over the same sample is zero" in text
+    assert "NOT PROVEN to be fully attributable" in text
+    return "zero provider effect: both amounts stated, no ratio, no percent"
+
+
+@case
+def case_negative_provider_effect_states_both_signed_amounts_and_no_ratio():
+    """(d) Provider effect -$20, vintage +$300: opposite signs, so no ratio;
+    |300| > |-20|, so the vintage effect is the larger in absolute size. Both
+    directions negative, A = -$10/yr and B = -$4/yr: B - A = +6, over |A| = 10,
+    is +60.0% (B sits above A), outside 20%.
+    Second input, vintage +$15 against provider -$20: |15| < |-20|, the smaller."""
+    r = _recon(-10.0, -4.0, 300.0, -20.0)
+    text = r["explanation_if_disagreeing"]
+    assert r["pct_difference_b_vs_a"] == 60.0 and r["agree_within_20pct"] is False, r
+    assert "finds -$10.00/yr" in text and "finds -$4.00/yr, +60.0% different." in text
+    assert "effect at $300.00 over the Direction-A sample -- against a provider effect of " \
+        "-$20.00 over the same sample; the two have opposite signs, so no ratio between " \
+        "them is stated, and in absolute size the vintage effect is the larger of the two." \
+        in text, text
+    for banned in ("more than double", "larger than the", "LIKELY MAJOR",
+                   "most plausible dominant driver", "disagree in sign"):
+        assert banned not in text, banned
+    assert "the provider effect over the same sample is negative" in text
+    assert "the share of the gap it accounts for is not established" in text
+    # B = -$4.00 is above A = -$10.00 as a signed amount, and |-4| < |-10|: the
+    # higher figure is the SMALLER one, so the text may not call it the larger figure.
+    assert "Direction B's larger figure" not in text
+    assert "Direction B's figure (-$4.00/yr) is the higher of the two as signed amounts " \
+        "(Direction A's is -$10.00/yr), and in absolute size it is smaller than Direction " \
+        "A's. It is not averaged with Direction A's." in text, text[-400:]
+    # B = +$10.00 against A = -$10.00: higher, and |10| = |-10|.
+    even = _recon(-10.0, 10.0, 300.0, -20.0)["explanation_if_disagreeing"]
+    assert "and in absolute size it is equal to Direction A's." in even, even[-300:]
+    assert "NOT PROVEN to be fully attributable" in text
+    small = _recon(-10.0, -4.0, 15.0, -20.0)["explanation_if_disagreeing"]
+    assert "in absolute size the vintage effect is the smaller of the two." in small, small
+    return "negative provider effect: -$20.00 and $300.00 stated, opposite signs, no ratio"
+
+
+@case
+def case_opposite_direction_signs_publish_no_percent_difference():
+    """(e) A = -$10.85/yr, B = +$135.70/yr: the product is negative, so the two
+    disagree in sign. A percent of a negative base toward a positive figure
+    measures nothing, so the field is null with a reason and the flag is false."""
+    r = _recon(-10.85, 135.7, 377.6, -20.77)
+    text = r["explanation_if_disagreeing"]
+    assert r["pct_difference_b_vs_a"] is None, r
+    assert r["agree_within_20pct"] is False
+    assert r["pct_difference_not_stated_reason"] == (
+        "Direction A (-$10.85/yr) and Direction B ($135.70/yr) have opposite signs, so a "
+        "percent difference between them has no meaningful base"), r
+    assert "finds -$10.85/yr" in text and "finds $135.70/yr, and the two directions " \
+        "disagree in sign, so no percent difference is stated." in text, text
+    assert "a contributor to the gap between the two directions." in text
+    assert "% different" not in text and "% gap" not in text and "None" not in text
+    assert "a provider effect of -$20.77" in text and "effect at $377.60" in text
+    return "opposite signs: percent null with its reason, flag false, text says so"
+
+
+@case
+def case_reconciliation_still_fails_closed_where_it_has_no_sentences():
+    """(f) Four inputs the text cannot state, each refused:
+    vintage $10 against a positive provider $20 (the ratio wording would invert);
+    vintage -$5 (the text says the bundled rate rose);
+    A = +$50/yr above B = +$10/yr, -80.0% (the text explains a larger Direction B);
+    A = +$10/yr against B = -$40/yr (opposite signs with B below A, same reason)."""
+    _refuses(lambda: _recon(10.0, 25.0, 10.0, 20.0), "is not larger than provider effect")
+    _refuses(lambda: _recon(10.0, 25.0, 20.0, 20.0), "is not larger than provider effect")
+    _refuses(lambda: _recon(10.0, 25.0, -5.0, 20.0), "vintage effect -5.0 is not positive")
+    _refuses(lambda: _recon(-10.0, 25.0, 0.0, -20.0), "is not positive")
+    _refuses(lambda: _recon(50.0, 10.0, 300.0, 20.0), "is not above Direction A")
+    _refuses(lambda: _recon(10.0, -40.0, 300.0, 20.0), "is not above Direction A")
+    return "six unsupported inputs across four shapes all stop the run"
+
+
+@case
+def case_percent_difference_is_signed_by_b_minus_a_and_agreement_needs_a_percent():
+    """A = +$100, B = +$110: +10.0%, within 20%, so the directions agree and no
+    explanation is written. A = -$100, B = -$110: B - A = -10 over |A| = 100 is
+    -10.0%, also agreeing. A = +$0.50 (under the $1.00 floor), B = +$40: no percent.
+    A = B = $0: 0.0%, agreeing."""
+    r = _recon(100.0, 110.0, 300.0, 20.0)
+    assert (r["pct_difference_b_vs_a"], r["agree_within_20pct"]) == (10.0, True), r
+    assert r["explanation_if_disagreeing"] is None
+    assert r["pct_difference_not_stated_reason"] is None
+    r = _recon(-100.0, -110.0, 300.0, -20.0)
+    assert (r["pct_difference_b_vs_a"], r["agree_within_20pct"]) == (-10.0, True), r
+    pct, reason = CX._pct_difference(0.5, 40.0)
+    assert pct is None and "($0.50/yr)" in reason and "$1.00/yr floor" in reason, reason
+    assert CX._pct_difference(0.0, 0.0) == (0.0, None)
+    assert CX._pct_difference(-10.0, 25.0)[0] is None
+    assert CX._pct_difference(10.0, -25.0)[0] is None
+    return "+10.0% and -10.0% agree; a $0.50 base and opposite signs publish no percent"
+
+
+def _rec_a(per_year, delta, excl, mixed):
+    return dict(delta_usd_per_year=per_year, delta_usd=delta, days=700,
+                excluded_net_export_cca_credit_usd=excl, excluded_net_export_cells=14,
+                excluded_mixed_sign_cca_usd=mixed, excluded_mixed_sign_cells=4)
+
+
+@case
+def case_recommendation_words_the_priced_answer_from_its_sign():
+    """Three hand-built priced deltas against a -$100.00 excluded credit and a
+    -$10.00 mixed-sign amount; the anchor franchise fee differs by 2.09 - 0.09 = $2.00.
+    Negative, -$20.00 total and -$10.00/yr: 'less'.
+    Positive, +$40.00 total and +$20.00/yr: 'more'.
+    Zero: 'the same'.
+    Large, +$400.00 total against the -$100.00 credit: 'more'.
+    In all four the -$100.00 is CEA's credit alone: a bundled credit of -$100.00 on the
+    same cells gives -100 - (-100) = $0.00 of provider difference, -$150.00 gives +$50.00
+    and -$50.00 gives -$50.00. So the text never sizes the credit against the priced
+    delta, whatever their order (5x, 2.5x, against zero, 0.25x here), and never calls the
+    priced answer 'small' or 'slight' on that comparison.
+    The fee: $2.00 higher on the CCA side for every sign, total not determined; no sign
+    gets 'marginally' or 'too small to change this reading'."""
+    neg = CX.recommendation(_rec_a(-10.0, -20.0, -100.0, -10.0), {"days": 200}, {},
+                            _PV_UP, _FEE)["text"]
+    assert "cost this household about $10.00/yr less than bundled SDG&E generation" in neg
+    assert "(-$10.00/yr, CCA costs less)" in neg, neg
+    assert "the current CCA discount on the priced cells would likely widen" in neg
+    assert "the CCA-era fee is $2.00 higher than the bundled-era fee" in neg
+    assert "its total across the corpus is not determined, so whether it offsets the " \
+        "priced-cell CCA discount is not determined either" in neg, neg
+    assert "/yr more than" not in neg and "premium" not in neg and "$-" not in neg
+
+    pos = CX.recommendation(_rec_a(20.0, 40.0, -100.0, -10.0), {"days": 200}, {},
+                            _PV_UP, _FEE)["text"]
+    assert "cost this household about $20.00/yr more than bundled SDG&E generation" in pos
+    assert "($20.00/yr, CCA costs more)" in pos, pos
+    assert "the current CCA premium on the priced cells would likely shrink" in pos
+    assert "discount" not in pos
+    assert "its total across the corpus is not determined, so its effect on the " \
+        "priced-cell CCA premium is not determined either" in pos, pos
+    # Two anchor statements do not establish the fee's direction across the corpus.
+    assert "adds to" not in pos.split("(2) the franchise-fee")[1]
+
+    zero = CX.recommendation(_rec_a(0.0, 0.0, -100.0, -10.0), {"days": 200}, {},
+                             _PV_UP, _FEE)["text"]
+    assert "would have cost this household the same as bundled SDG&E generation" in zero
+    assert "($0.00/yr, CCA and bundled cost the same)" in zero, zero
+    assert "/yr more than" not in zero and "/yr less than" not in zero
+    assert "so its effect on the priced-cell tie is not determined either" in zero, zero
+    # There is no discount for the fee to offset at a tie, and no direction is established.
+    tail = zero.split("(2) the franchise-fee")[1]
+    assert "offsets" not in zero and "discount" not in tail and "toward" not in tail
+
+    big = CX.recommendation(_rec_a(200.0, 400.0, -100.0, -10.0), {"days": 200}, {},
+                            _PV_UP, _FEE)["text"]
+    assert "($200.00/yr, CCA costs more)" in big, big
+    for name, text in (("neg", neg), ("pos", pos), ("zero", zero), ("big", big)):
+        assert "well-evidenced; direction_a" in text, name
+        assert "carry a real CEA credit of -$100.00, and SDG&E's bill prints" in text, name
+        assert "That credit is CEA's side alone." in text, name
+        assert "a bundled credit equal to CEA's would make the provider difference on " \
+            "these cells $0.00" in text, name
+        assert "the unresolved net-export effect, whose size and direction are not " \
+            "determined (and the unpriceable mixed-sign cells)" in text, name
+        assert "the CCA-era fee is $2.00 higher than the bundled-era fee" in text, name
+        assert "its total across the corpus is not determined" in text, name
+        assert not _sizes_credit(text), (name, _sizes_credit(text))
+        assert not _FEE_DISMISSED.search(text), (name, _FEE_DISMISSED.search(text).group(0))
+    return ("less / more / the same; the credit is CEA's side alone and the $2.00 fee "
+            "difference is stated, with its corpus total not determined, for every sign")
+
+
+@case
+def case_recommendation_fails_closed_on_the_orders_it_cannot_state():
+    """A 200-day Direction A against a 200-day Direction B is not the longer sample;
+    a -$5.00 vintage effect is not a rise in the bundled rate; a $2.09 bundled fee
+    against a $0.09 CCA fee (-$2.00) is not a cost on the CCA side."""
+    a = _rec_a(-10.0, -20.0, -100.0, -10.0)
+    _refuses(lambda: CX.recommendation(dict(a, days=200), {"days": 200}, {}, _PV_UP, _FEE),
+             "is not longer than Direction B's")
+    _refuses(lambda: CX.recommendation(
+        a, {"days": 200}, {}, {"vintage_effect_usd": -5.0, "provider_effect_usd": 20.0},
+        _FEE), "is not positive")
+    flipped = {"franchise_fee": {"bundled": {"result_usd": 2.09}, "cca": {"result_usd": 0.09}}}
+    _refuses(lambda: CX.recommendation(a, {"days": 200}, {}, _PV_UP, flipped),
+             "is not higher than the bundled-era one")
+    return "an equal-length sample, a negative vintage effect and a lower CCA fee all stop"
+
+
+@case
+def case_absolute_size_and_direction_words_follow_the_arithmetic():
+    """|300| > |-20|; |5| = |-5|; |3| < |-4|. _abs_size is used only where both sides
+    are effects over one sample (the vintage effect against the provider effect)."""
+    assert CX._abs_size(300.0, -20.0) == "larger"
+    assert CX._abs_size(5.0, -5.0) == "equally large"
+    assert CX._abs_size(3.0, -4.0) == "smaller"
+    assert [CX._cost_direction(x) for x in (2.0, -2.0, 0.0)] == ["more", "less", "the same"]
+    return "larger / equally large / smaller and more / less / the same"
+
+
+# ---------------------------------------------------------------------------
+# Scan-built class checks over EVERY string the generator publishes.
+# ---------------------------------------------------------------------------
+# A CEA-side amount on excluded cells (a credit, or a hypothetical credit) set against
+# the priced-cell delta as a size, an order or a ratio. The credit is one side of a
+# provider comparison and the delta is a difference of two sides.
+_CREDIT_SIZED = _re.compile(
+    r"\d(?:\.\d+)?\s*(?:x|×|times) the (?:absolute )?size"
+    r"|(?:several|many|\w+) times the (?:absolute )?size"
+    r"|(?:larger|smaller|greater|bigger) in (?:absolute size|magnitude) than the "
+    r"(?:-?\$[\d,.]+ )?(?:priced|net-export)"
+    r"|equal in absolute size to the (?:-?\$[\d,.]+ )?(?:priced|net-export)"
+    r"|(?:materially |much |far )?(?:larger|smaller|bigger)(?:,| and)? (?:genuinely )?"
+    r"(?:unpriced|unpriceable|unresolved)? ?net-export (?:effect|scope|credit)"
+    r"|net-export (?:effect|credit|scope),? (?:is |are )?(?:materially |much |far )?"
+    r"(?:larger|smaller|bigger)"
+    r"|excluded scope is (?:materially )?(?:larger|smaller)"
+    r"|well-evidenced and it is small|the small(?:er)? (?:answer|current CCA)|costs slightly"
+    r"|dwarfs|outweighs the priced", _re.I)
+
+
+def _sizes_credit(text):
+    return [m.group(0) for m in _CREDIT_SIZED.finditer(text)]
+
+
+# The omitted franchise fee called negligible. Its corpus-wide amount is not determined.
+_FEE_DISMISSED = _re.compile(
+    r"marginal(?:ly)?|too small|negligible|immaterial|cannot change this reading"
+    r"|does not change this reading|dollar difference is small", _re.I)
+
+# "CEA did not serve / charged nothing ... in 2024": CEA service starts 12/27/24.
+_NO_CEA_IN_2024 = _re.compile(
+    r"[^.;]*\b(?:did not serve|never served|never charged|charged nothing|charged none|"
+    r"had CEA served|no 2024 CCA rate|CEA's 2024)\b[^.;]*", _re.I)
+
+
+@case
+def case_no_published_string_sizes_a_one_sided_credit_against_the_priced_delta():
+    """Every string in the committed artifact, scanned. The three patterns must each
+    still match the sentence they were written against, so a pattern that has rotted
+    cannot pass by matching nothing."""
+    assert _sizes_credit("-$338.87 total, 16.3x the absolute size of the -$20.77 "
+                         "priced-cell delta above")
+    assert _sizes_credit("carry a real CEA credit of -$100.00 -- several times the "
+                         "absolute size of the priced-cell delta --")
+    assert _sizes_credit("excluding both a net-export effect larger in absolute size "
+                         "than the priced-cell delta")
+    assert _sizes_credit("-$472.80 total, larger in absolute size than the $80.25 "
+                         "priced-cell delta above")
+    assert _sizes_credit("A materially larger, unpriced net-export effect")
+    assert _sizes_credit("That priced-cell answer is well-evidenced and it is small; x")
+    assert _sizes_credit("the small current CCA premium on the priced cells")
+    assert _sizes_credit("(-$10.85/yr, CCA costs slightly less)")
+    assert _FEE_DISMISSED.search("so the priced-cell gap could be marginally larger than "
+                                 "stated, by an amount too small on the evidence")
+    assert _FEE_DISMISSED.search("the dollar difference is small on these two anchor")
+    doc = json.loads((CX.DATA / "cca_bundled_counterfactual.json").read_text())
+    strings = list(_strings(doc))
+    sized = [(p, m) for p, s in strings for m in _sizes_credit(s)]
+    assert not sized, sized
+    fee = doc["pcia_and_franchise_fee"]["franchise_fee"]
+    diff = round(fee["cca"]["result_usd"] - fee["bundled"]["result_usd"], 2)
+    assert diff == 2.00, (fee["cca"]["result_usd"], fee["bundled"]["result_usd"])
+    fee_strings = [(p, s) for p, s in strings if "franchise" in s.lower()]
+    dismissed = [(p, _FEE_DISMISSED.search(s).group(0)) for p, s in fee_strings
+                 if _FEE_DISMISSED.search(s)]
+    assert not dismissed, dismissed
+    assert "the dollar difference on these two anchor statements is $2.00 ($0.09 bundled " \
+        "vs $2.09 CCA)" in fee["does_franchise_fee_need_its_own_provider_term"]
+    assert "is not determined" in fee["does_franchise_fee_need_its_own_provider_term"]
+    rec = doc["recommendation"]["text"]
+    assert "the CCA-era fee is $2.00 higher than the bundled-era fee" in rec
+    assert "its total across the corpus is not determined" in rec
+    return (f"{len(strings)} artifact strings: none sizes a one-sided credit against the "
+            f"priced delta, and none of the {len(fee_strings)} franchise-fee strings calls "
+            "the $2.00 anchor difference negligible")
+
+
+@case
+def case_seasonal_coverage_and_cea_service_dates_follow_the_period_file():
+    """Billed days per season, counted here from data/bill_periods_electric.csv's own
+    period bounds and not through the generator: a day in June-October is summer, any
+    other day is winter, and a winter is named by the year it starts in.
+    The artifact's text must quote those counts for both directions, and no string may
+    say CEA did not serve or charge 'in 2024': its first period starts on the CCA rows'
+    earliest start date, which the same file gives."""
+    with open(CX.DATA / "bill_periods_electric.csv", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    counts = {"CCA": {}, "bundled": {}}
+    bounds = {"CCA": [], "bundled": []}
+    for r in rows:
+        a, b = (_dt.datetime.strptime(x, "%m/%d/%y").date() for x in r["period"].split(" - "))
+        bounds[r["generation_provider"]] += [a, b]
+        d = a
+        while d <= b:
+            key = ("summer", d.year) if 6 <= d.month <= 10 else (
+                "winter", d.year if d.month > 10 else d.year - 1)
+            c = counts[r["generation_provider"]]
+            c[key] = c.get(key, 0) + 1
+            d += _dt.timedelta(days=1)
+
+    def days(prov, season):
+        return [n for (s, _y), n in sorted(counts[prov].items()) if s == season]
+    doc = json.loads((CX.DATA / "cca_bundled_counterfactual.json").read_text())
+    a = doc["direction_a_cca_repriced_at_bundled"]
+    b = doc["direction_b_bundled_repriced_at_cca"]
+    assert sum(counts["CCA"].values()) == a["days"], (counts["CCA"], a["days"])
+    assert sum(counts["bundled"].values()) == b["days"], (counts["bundled"], b["days"])
+
+    def phrase(prov):
+        out = []
+        for season in ("summer", "winter"):
+            ds = days(prov, season)
+            word = {1: "one", 2: "two", 3: "three", 4: "four"}[len(ds)]
+            listed = (f"{ds[0]} days" if len(ds) == 1 else
+                      ", ".join(map(str, ds[:-1])) + f" and {ds[-1]} days")
+            out.append(f"{word} {season}{'' if len(ds) == 1 else 's'} ({listed})")
+        return " and ".join(out)
+    text = doc["reconciliation"]["explanation_if_disagreeing"]
+    assert f"{a['days']} billed days in {phrase('CCA')})" in text, (phrase("CCA"), text[:300])
+    assert f"{b['days']} billed days" in text and phrase("bundled") in text, phrase("bundled")
+    stale = [(p, m.group(0)) for p, s in _strings(doc)
+             for m in _re.finditer(r"spanning \w+ summers?|a partial winter|"
+                                   r"\w+ summers? and \w+ winters?(?! \()", s)]
+    assert not stale, stale
+
+    cca_first, bundled_last = min(bounds["CCA"]), max(bounds["bundled"])
+    assert (cca_first - bundled_last).days == 1, (bundled_last, cca_first)
+    wrong = [(p, m.group(0).strip()) for p, s in _strings(doc)
+             for m in _NO_CEA_IN_2024.finditer(s)
+             if _re.search(r"\bin 2024\b|\b2024 CCA rate\b|CEA's 2024", m.group(0))]
+    assert _NO_CEA_IN_2024.search("CEA did not serve this household in 2024, so")
+    if cca_first.year == 2024:
+        assert not wrong, wrong
+    mdy = lambda d: f"{d.month}/{d.day}/{d:%y}"
+    span = f"{mdy(min(bounds['bundled']))} - {mdy(bundled_last)}"
+    assert span in b["what"] and span in b["excluded_net_export_note"], span
+    assert f"{mdy(cca_first)} - {mdy(max(bounds['CCA']))}" in b["what"], b["what"]
+    assert "from two sources that are not of the same date" in b["what"], b["what"]
+    return (f"Direction A: {phrase('CCA')}; Direction B: {phrase('bundled')}; CEA service "
+            f"starts {mdy(cca_first)}, the day after the bundled periods end, and no "
+            "string denies CEA service for the whole of 2024")
 
 
 def main():

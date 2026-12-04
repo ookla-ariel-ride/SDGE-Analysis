@@ -11,9 +11,10 @@ and re-runs the payback on the measured spread instead.
 THREE THINGS THIS MODULE REFUSES TO DO, each because doing it produces a
 confident wrong number:
 
-1. IT NEVER TREATS A SETTLEMENT ZERO AS A PRICE. 60 of the 240 rows in
-   data/bill_tou_detail.csv carry rate_per_kwh 0.00000, and every one of them
-   has kwh <= 0: under NEM 2.0 an export cell defers settlement to the annual
+1. IT NEVER TREATS A SETTLEMENT ZERO AS A PRICE. Some rows in
+   data/bill_tou_detail.csv carry rate_per_kwh 0.00000 (the artifact counts
+   them: inputs.rows_excluded_settlement_zero of inputs.rows_total), and
+   every one of them has kwh <= 0: under NEM 2.0 an export cell defers settlement to the annual
    true-up, so the statement prints no unit price. Those rows are observations
    of a billing convention, not of a tariff. Fitting a trend through them drags
    every slope toward zero and reports it as evidence of a flat spread. They are
@@ -24,8 +25,9 @@ confident wrong number:
 2. IT FITS DELIVERY ONLY. Issue #3 established, and rates_history.py now
    enforces at the type level, that data/bill_tou_detail.csv's generation
    table is SDG&E's bundled comparison on CCA dates. It differs from the actual
-   CEA charge by -6.8% to +104.3%. The provider changed on 2024-12-27, so 638
-   of the corpus's 854 days (75%) carry that comparison in this input table.
+   CEA charge by -6.8% to +104.3%. The provider changed on 2024-12-27, so
+   most of the corpus's days carry that comparison in this input table (the
+   artifact's not_determined.generation_escalation.reason states the count).
    The project also has the charged CCA rates: cca_rate_extraction.py extracts
    them separately into data/cca_generation_rates.csv. This module does not
    use that series or fit a generation or all-in trend. Such a fit needs
@@ -54,7 +56,9 @@ WHY A STRUCTURAL-BREAK CHECK EXISTS AT ALL
     does not decay, it steps once. It held 0.04013 through late 2024, dropped to
     0.02255 in a single tariff redesign in early 2025, and has been flat-to-
     rising since (0.02164 -> 0.02606). Fitted as an exponential across the whole
-    window that one step reads as -21.4%/yr, clears every density bar, and --
+    window that one step reads as a steep yearly decline
+    (delivery_cell_escalation.<season>_super_off_peak.escalation_pct_yr),
+    clears every density bar, and --
     propagated fifteen years into a battery payback -- turns a single historical
     redesign into a permanent forecast of collapsing off-peak prices.
 
@@ -67,12 +71,14 @@ WHY A STRUCTURAL-BREAK CHECK EXISTS AT ALL
     THE BREAK CHECK HAS ITS OWN COST, AND IT IS PAID HERE
     Refitting after a break CHOSEN by looking at the data is a selection
     procedure, so the textbook interval on the tail no longer has 95% coverage.
-    On this corpus that is not a rounding detail: winter's post-break slope is
-    +10.95%/yr with an unadjusted interval of [1.89, 20.81]%, and [-6.90, 32.22]%
-    once the choice among 4 candidate steps is paid for. The adjusted interval
-    includes zero, so winter is published as NOT DETERMINED rather than as a
-    measured widening. Four independent rate changes are simply not enough to
-    locate a break and estimate a slope from the same data.
+    On this corpus that is not a rounding detail: each season's post-break
+    interval (delivery_spread.<season>.post_break.escalation_ci95_pct_yr) is
+    published beside the wider one that pays for the choice among the
+    candidate steps (escalation_ci95_pct_yr_selection_adjusted, with
+    candidate_breakpoints). A season whose adjusted interval includes zero is
+    published as NOT DETERMINED rather than as a measured widening. The few
+    independent rate changes left after a break (post_break.n_independent) are
+    not enough to locate a break and estimate a slope from the same data.
 
 Writes data/tou_spread.json atomically: a partial or failed run changes nothing.
 """
@@ -370,7 +376,8 @@ def _independent_units(pairs):
     observation of the price. Fitting every print treats one rate change as
     several independent draws, which shrinks the standard error without adding
     any evidence, and the shrinkage is large here: winter's post-break window
-    prints 15 statement segments carrying only 4 distinct spreads.
+    prints several statement segments for most distinct spreads (see
+    delivery_spread.winter.post_break n and n_independent in the artifact).
 
     The adequacy gate already counts DISTINCT VINTAGES as the unit of evidence.
     Inference is fitted on the same unit, so the two cannot disagree about what
@@ -938,7 +945,7 @@ def build():
                 "AND the post-break CI still excludes zero after being widened "
                 "for having chosen the breakpoint from the data"),
             "inference_unit": (
-                "distinct rate CHANGES, not statement prints: a tariff reprinted "
+                "distinct spread LEVELS, not statement prints: a tariff reprinted "
                 "unchanged is not a second observation of the price"),
             "fitted_scale": (
                 "ln(spread), so the rate that _payback compounds is the rate "

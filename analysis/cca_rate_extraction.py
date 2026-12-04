@@ -16,8 +16,10 @@ across every CCA-era statement PDF, and commits the result as
 data/cca_generation_rates.csv so later phases (the bidirectional counterfactual)
 have a real per-TOU CCA rate to reprice against instead of a period total.
 
-THE 21 STATEMENTS, THE 22 PERIODS. data/bill_periods_electric.csv carries 22 rows
-with generation_provider == "CCA", spanning 21 distinct statement_date values --
+THE CCA-ERA STATEMENTS AND PERIODS. data/bill_periods_electric.csv carries one row
+per billing period with generation_provider == "CCA". That set is read on every
+run and no count is stored here: main() prints the statement and period counts of
+the corpus it extracted. The periods outnumber the statements by one, because
 one statement (2025-10-31) bills TWO periods (9/26/25-9/30/25 and
 10/1/25-10/27/25), a stub cycle straddling SDG&E's move from the flat Monthly
 Service Fee to the per-day Base Services Charge (CLAUDE.md / issue #7). Its PDF
@@ -40,39 +42,40 @@ regex here anchors on a complete printed phrase ("Generation On-Peak Summer 500
 kWh X $0.51684 258.30") that stays contiguous on one extracted line even when
 other columns are interleaved elsewhere in the text, and the section is bounded
 by an exact string search for the section header and the "Total CCA Electric
-Generation Charges" line, neither of which the interleaving splits. Every one of
-the 21 statements parsed with the SAME regex set and the SAME section anchors --
-no statement needed its own code path.
+Generation Charges" line, neither of which the interleaving splits. Every CCA-era
+statement parsed with the SAME regex set and the SAME section anchors -- no
+statement needed its own code path.
 
 THE FINDING: CCA'S OWN CHARGED RATE DID NOT MOVE ONCE IN THE PARSED CORPUS. Extracted
-across all 21 statements (Jan 2025 - Oct 2026), CEA's own per-season x TOU-period
+across every CCA-era statement on file (the first is dated 2025-01-31), CEA's own per-season x TOU-period
 generation rate is IDENTICAL on every statement that prints that cell:
   winter   on-peak 0.2443   off-peak 0.15782   super off-peak 0.05187
   summer   on-peak 0.51684  off-peak 0.15975   super off-peak 0.04961
-and its Clean Impact Plus product-adder rate is 0.001/kWh on every one of the 21
+and its Clean Impact Plus product-adder rate is 0.001/kWh on every one of those
 statements. This is a real, checked finding, not an assumption this script made
 going in -- see case_cca_rate_is_flat_across_the_whole_corpus in
 test_cca_rate_extraction.py. It contrasts with data/rate_vintages.csv's
 generation_printed_comparison rows, which show SDG&E's PRINTED bundled-generation
 (EECC) comparison table changing repeatedly over the same corpus (e.g. summer
-on-peak comparison 0.38826 -> 0.40592 -> 0.47019): the bundled comparison table
+on-peak comparison 0.40592 -> 0.47019 -> 0.48396): the bundled comparison table
 moved with the tariff vintage while the CCA's own charged rate that this
 household actually paid did not move once. Later phases should not assume this
-flatness continues; it is reported here as what the 21 statements on file show,
+flatness continues; it is reported here as what the statements on file show,
 not as a property of the CCA tariff going forward.
 
 A DISCLOSED AMBIGUITY: the Clean Impact Plus line's own kWh base. CEA prints
 "Clean Impact Plus 945 kWh X $0.001 .95" alongside a period whose net_kwh (per
-bill_periods_electric.csv) is 946.0 -- close but not identical, and the same
-one-or-two-kWh gap recurs on other statements. The statements do not say what
-quantity Clean Impact Plus is levied on; it is not simply net_kwh. This script
-records exactly what is printed (kwh, rate, usd) and does not assert what the
-kWh base represents -- see the clean_impact_plus rows' note field.
+bill_periods_electric.csv) is 946.0 -- close but not identical. On other periods
+the printed base equals net_kwh. The statements do not say what quantity Clean
+Impact Plus is levied on, so an equal value on one period does not establish that
+the base is net_kwh. This script records exactly what is printed (kwh, rate, usd)
+and does not assert what the kWh base represents. Each clean_impact_plus row's
+note field states both values for its own period and whether they differ.
 
 Inputs   data/bill_periods_electric.csv           the expected (statement, period)
                                                    universe and the cca_generation
                                                    column this reconciles against
-         private/1-raw-data/electric-bills/*.pdf  the 21 CCA-era statement PDFs
+         private/1-raw-data/electric-bills/*.pdf  the CCA-era statement PDFs
 Output   data/cca_generation_rates.csv             written atomically; run twice ->
                                                     byte-identical
 
@@ -341,6 +344,7 @@ def extract_all():
                 "period": parsed["period"],
                 "cells": parsed["cells"],
                 "adders": parsed["adders"],
+                "net_kwh": csv_row["net_kwh"],
                 "total_usd": parsed["total_usd"],
                 "committed_cca_generation_usd": csv_row["cca_generation"],
                 "reconciliation_diff_usd": diff,
@@ -354,6 +358,18 @@ def extract_all():
 _HEADER = ["statement_date", "period", "season", "tou_period", "kwh",
            "rate_usd_per_kwh", "usd", "provider", "authority", "evidence",
            "source_pdf", "note"]
+
+
+def _cip_note(printed_kwh, net_kwh):
+    """The clean_impact_plus row's note. It states the printed kWh base and the
+    period's net_kwh, and says they differ only when they do: on some periods
+    the two are equal, and a note that claims a difference there is false."""
+    relation = ("differs from" if printed_kwh != net_kwh else "equals")
+    return ("CEA's own per-kWh product adder; printed kWh base "
+            f"({printed_kwh:.1f}) {relation} bill_periods_electric.csv's net_kwh "
+            f"for this period ({net_kwh:.1f}); the statement does not say what "
+            "quantity the adder is levied on -- recorded as printed, not "
+            "reconciled to net_kwh")
 
 
 def _rows():
@@ -378,10 +394,7 @@ def _rows():
                 stmt, period, "", "clean_impact_plus", f"{cip['kwh']:.1f}",
                 f"{cip['rate']:.5f}", f"{cip['usd']:.2f}", "CCA",
                 "charged_tariff", "direct", src,
-                "CEA's own per-kWh product adder; printed kWh base does not "
-                "exactly equal bill_periods_electric.csv's net_kwh for this "
-                "period (undisclosed by the statement) -- recorded as printed, "
-                "not reconciled to net_kwh"])
+                _cip_note(cip["kwh"], r["net_kwh"])])
         sst = r["adders"].get("state_surcharge_tax")
         if sst is not None:
             rows.append([

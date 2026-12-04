@@ -92,11 +92,11 @@
     }
    ],
    "how_each_statement_was_established": "an accruing statement has to carry one of the two recognised true-up deferral sentences; the payment flag alone is not accepted. A settlement statement has to say it is one AND have a billing period ending on the true-up date the preceding statements printed, matching its own 'True-Up Date:' field. Anything else stops the run",
-   "statements_scanned": 28,
-   "statements_accruing": 26,
+   "statements_scanned": 30,
+   "statements_accruing": 28,
    "statements_payable": 2,
    "what_changed_and_when": {
-    "the_billing_mode_did_not_change": "26 of the 28 statements in the corpus print Payment Required This Month: No and carry a true-up deferral sentence naming the date they accrue towards; the other 2 are annual settlements, each closing a true-up the earlier statements named. Both compared periods are accruing statements. The energy component has accrued to the annual true-up throughout.",
+    "the_billing_mode_did_not_change": "28 of the 30 statements in the corpus print Payment Required This Month: No and carry a true-up deferral sentence naming the date they accrue towards; the other 2 are annual settlements, each closing a true-up the earlier statements named. Both compared periods are accruing statements. The energy component has accrued to the annual true-up throughout.",
     "the_presentation_changed_on": "2025-05-02",
     "presentation_change": "through 2025-04-02 the accrued charge sat in a separate 'Net Metering Account Summary' block and the Account Summary's Current Charges line read $0.00; from 2025-05-02 that block is gone and the same accrued charge appears on the Account Summary line, still not payable. The billing-history export follows the Account Summary line, which is why its current_charges column steps off $0.00 on that date without anything about the billing having changed."
    }
@@ -566,6 +566,38 @@
      "8/27/26 - 9/25/26"
     ],
     "period_accrual_usd": 468.3
+   },
+   {
+    "statement_date": "2026-11-02",
+    "nem_ledger_block_printed": false,
+    "payment_required_this_month": "No",
+    "true_up_date": "Dec 28, 2026",
+    "establishing_quote": "Payment is not required at this time. Your account will true-up on Dec 28, 2026.",
+    "billing_mode": "accrues to the annual true-up",
+    "annual_settlement": false,
+    "settlement_evidence": null,
+    "total_charges_this_month_usd": 554.39,
+    "california_climate_credit_usd": 0.0,
+    "periods_on_statement": [
+     "9/26/26 - 10/27/26"
+    ],
+    "period_accrual_usd": 554.39
+   },
+   {
+    "statement_date": "2026-12-02",
+    "nem_ledger_block_printed": false,
+    "payment_required_this_month": "No",
+    "true_up_date": "Dec 28, 2026",
+    "establishing_quote": "Payment is not required at this time. Your account will true-up on Dec 28, 2026.",
+    "billing_mode": "accrues to the annual true-up",
+    "annual_settlement": false,
+    "settlement_evidence": null,
+    "total_charges_this_month_usd": 299.72,
+    "california_climate_credit_usd": 0.0,
+    "periods_on_statement": [
+     "10/28/26 - 11/25/26"
+    ],
+    "period_accrual_usd": 299.72
    }
   ],
   "billing_history_export_reconciliation": {
@@ -822,6 +854,24 @@
      "deferred_to_nem_ledger_usd": 0.0,
      "california_climate_credit_usd": -49.36,
      "explained_usd": 418.94,
+     "residual_usd": 0.0
+    },
+    {
+     "statement_date": "2026-11-02",
+     "export_current_charges_usd": 554.39,
+     "period_accrual_usd": 554.39,
+     "deferred_to_nem_ledger_usd": 0.0,
+     "california_climate_credit_usd": 0.0,
+     "explained_usd": 554.39,
+     "residual_usd": 0.0
+    },
+    {
+     "statement_date": "2026-12-02",
+     "export_current_charges_usd": 299.72,
+     "period_accrual_usd": 299.72,
+     "deferred_to_nem_ledger_usd": 0.0,
+     "california_climate_credit_usd": 0.0,
+     "explained_usd": 299.72,
      "residual_usd": 0.0
     }
    ]
