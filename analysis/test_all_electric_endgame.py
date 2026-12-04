@@ -1151,7 +1151,7 @@ def case_crossover_stops_when_payback_is_not_decreasing_in_share():
         else:
             raise AssertionError(f"{label}: a payback rising with the share returned {got}")
     # a tie at the low end with a shorter payback at 100% is in order (30.0
-    # then 2.0), as is a level payback: neither stops
+    # then 2.0), as is a payback that is the same at both ends: neither stops
     assert _crossover_with_net(
         lambda share: 140.0 if share < 0.5 else 2100.0, 30.0)["outcome"] == "endpoint_tie"
     assert _crossover_with_net(lambda share: 140.0, 30.0) == {
