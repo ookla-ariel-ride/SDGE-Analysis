@@ -42,9 +42,10 @@ df = df.sort_values("dt").reset_index(drop=True)
 print("rows", len(df), df.dt.min(), df.dt.max())
 print("totals: cons %.1f gen %.1f net %.1f" % (df.Consumption.sum(), df.Generation.sum(), df.Net.sum()))
 
-# Use last 365 full days ending 7/22/2026 (last full day 7/23 partial? data runs through 7/23 23:45 => full)
-end = dt.datetime(2026,7,24)
-start = end - dt.timedelta(days=365)
+# The model window is set in ONE place: analysis/model_window.py.
+import model_window as _MW
+end = _MW.END_EXCLUSIVE_DT
+start = _MW.START_DT
 d = df[(df.dt >= start) & (df.dt < end)].copy()
 import rates as _R   # coverage validation only; rate tables here stay published-table by design
 _R.validate_interval_coverage(zip(d.dt.dt.date, d.dt.dt.hour + d.dt.dt.minute / 60),

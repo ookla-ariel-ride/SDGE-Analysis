@@ -154,7 +154,8 @@ def _stage(tmp, household=SYNTH_HOUSEHOLD):
     (tmp / "analysis").mkdir()
     (tmp / "data").mkdir()
     (tmp / "private").mkdir()
-    for name in ("lifetime_payback.py", "rates.py", "household.py"):
+    for name in ("lifetime_payback.py", "rates.py", "household.py",
+                 "model_window.py"):
         shutil.copy(ANALYSIS / name, tmp / name)
         shutil.copy(ANALYSIS / name, tmp / "analysis" / name)
     (tmp / "private" / "household.yaml").write_text(household)

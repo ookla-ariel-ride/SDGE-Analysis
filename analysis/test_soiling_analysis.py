@@ -99,7 +99,7 @@ def case_soiling_regression_recovers_the_injected_rate():
         (tmp / "analysis").mkdir()
         (tmp / "data").mkdir()
         (tmp / "private").mkdir()
-        for name in ("soiling_analysis.py", "household.py"):
+        for name in ("soiling_analysis.py", "household.py", "model_window.py"):
             shutil.copy(ANALYSIS / name, tmp / name)
             shutil.copy(ANALYSIS / name, tmp / "analysis" / name)
         (tmp / "private" / "household.yaml").write_text(SYNTH_HOUSEHOLD)
@@ -197,7 +197,7 @@ def _did_sandbox(td):
     (tmp / "analysis").mkdir()
     (tmp / "data").mkdir()
     (tmp / "private").mkdir()
-    for name in ("soiling_analysis.py", "household.py"):
+    for name in ("soiling_analysis.py", "household.py", "model_window.py"):
         shutil.copy(ANALYSIS / name, tmp / name)
         shutil.copy(ANALYSIS / name, tmp / "analysis" / name)
     (tmp / "private" / "household.yaml").write_text(SYNTH_HOUSEHOLD)

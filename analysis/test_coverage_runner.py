@@ -334,7 +334,7 @@ class CoverageRunnerTests(unittest.TestCase):
         # A real tiny Git checkout lets Sandbox.build exercise tracked copying.
         shutil.copy(Path(runner.__file__), self.fixture / 'analysis/coverage_runner.py')
         shutil.copy(Path(census.__file__), self.fixture / 'analysis/census_impl.py')
-        for name in ('behavior_rebuild.py', 'suite_runner.py', 'rates.py', 'dry_run.py'):
+        for name in ('behavior_rebuild.py', 'model_window.py', 'suite_runner.py', 'rates.py', 'dry_run.py'):
             shutil.copy(Path(census.__file__).parent / name, self.fixture / 'analysis' / name)
         (self.fixture / 'analysis/helper.py').write_text('VALUE = 42\n')
         (self.fixture / 'analysis/billing_model_nem.py').write_text('import helper\nVALUE = helper.VALUE\n')

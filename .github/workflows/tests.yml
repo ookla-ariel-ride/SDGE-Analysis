@@ -83,6 +83,8 @@ jobs:
       # a date range nothing classifies. Public inputs only.
       - name: model-window consistency (partial window move guard)
         run: python analysis/test_window_consistency.py
+      - name: model-window module (the one place the window is set)
+        run: python analysis/test_model_window.py
       - name: plan-ranking script guard tests
         run: python analysis/test_analyze_plans.py
       # Both suites run their synthetic cases here; the cases that need the

@@ -72,6 +72,7 @@ import os
 import numpy as np
 import pandas as pd
 import household as hh
+import model_window as MW   # the model window, set in ONE place
 
 INVOICE = float(hh.get("solar.install_invoice_usd"))
 PAID = str(hh.get("solar.install_paid_date"))       # month the invoice was paid
@@ -98,11 +99,13 @@ RATE_IDX = {2020: 32, 2021: 34, 2022: 37, 2023: 41, 2024: 44, 2025: 46, 2026: 48
 FALLBACK_OLD = 0.4224   # TOU structure before TOU_CHANGE_DATE
 FALLBACK_NEW = 0.3011   # current TOU structure
 
-# ---- REPLACE FOR YOUR HOUSE: analysis-window end (exclusive), YYYY-MM-DD ---------
-# Provenance: day after the last full day in this house's Green Button export.
-# ALWAYS used: it sets the rolling-365-day derivation window, and its year is the
-# "current year" the rate index normalizes to.
-WINDOW_END = "2026-07-24"
+# ---- analysis-window end (exclusive), YYYY-MM-DD ---------------------------------
+# Set in ONE place, analysis/model_window.py: the day after the model window's
+# last day. ALWAYS used: it sets the rolling derivation window (the model
+# window's own day count), and its year is the "current year" the rate index
+# normalizes to.
+WINDOW_END = MW.END_EXCLUSIVE_ISO
+WINDOW_DAYS = MW.DAYS
 
 # Day the current TOU windows took effect on this account's statements: the same
 # date as tou_audit.MIDDAY_SOP_START, which data/tou_audit_summary.json records as
@@ -162,7 +165,7 @@ def derive_blended(usage_csv="usage.csv", sam_full_year="samB.csv",
     truncated-but-contiguous input can never shrink the basis silently."""
     import rates as R
     end = pd.Timestamp(window_end)
-    win_start = end - pd.Timedelta(days=365)
+    win_start = end - pd.Timedelta(days=WINDOW_DAYS)
     # with-solar year (Green Button)
     df = pd.read_csv(usage_csv, skiprows=13); df.columns = [c.strip() for c in df.columns]
     # First pass, whole file against its OWN extent: the export spans eras rather
@@ -736,7 +739,7 @@ if __name__ == "__main__":
               f"{summary['recovery_date_established']}")
         out = {
             "basis": ("blended $/kWh derived from usage.csv + samA/samB over the "
-                      f"rolling 365 days ending {WINDOW_END}; historical years "
+                      f"rolling {WINDOW_DAYS} days ending {WINDOW_END}; historical years "
                       "deflated by the published average-rate index; production "
                       "table from monitoring records; production before "
                       f"{TOU_CHANGE_DATE} valued at the old-structure blended $/kWh "

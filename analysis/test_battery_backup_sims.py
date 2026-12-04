@@ -181,7 +181,7 @@ def _stage(tmp, has_ev=True):
     (tmp / "private").mkdir()
     (tmp / "private" / "household.yaml").write_text(_household_yaml(has_ev))
     for mod in ("battery_backup_sims.py", "rates.py", "household.py",
-                "behavior_rebuild.py", "publish.py"):
+                "behavior_rebuild.py", "model_window.py", "publish.py"):
         shutil.copy(ANALYSIS / mod, tmp / mod)
     return tmp
 

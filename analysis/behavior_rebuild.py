@@ -75,7 +75,7 @@ data/electric_bill_summary.csv (actual_billed_from_summary): the sum of
 current_charges over its bill periods, the first period's start and the last
 period's end. For the committed file that is 13 periods, 2025-06-27 through
 2026-06-26, $3,282.22 -> $3,282: a DIFFERENT 365-day window from this model's
-(the 365 days before WINDOW_END). baseline.actual_billed_window records it.
+(model_window.START through model_window.END). baseline.actual_billed_window records it.
 The run fails closed if the file is missing, malformed or not contiguous, or
 if the derived amount is not ACTUAL_BILLED_EXPECTED.
 Use the DELTAS, which are driven by correctly-priced on-peak arbitrage.
@@ -111,9 +111,14 @@ import numpy as np
 import pandas as pd
 
 import household as hh
+import model_window as MW
 
 CSV = "usage.csv"  # SDG&E Green Button 15-min (skiprows=13)
-WINDOW_END = dt.datetime(2026, 7, 24)   # analysis year = the 365 days before this
+# The model window is set in ONE place, analysis/model_window.py. This script
+# writes the published authority, data/behavior_rebuild.json key `window`,
+# from the frame that window selects.
+WINDOW_START = MW.START_DT        # first interval of the analysis year
+WINDOW_END = MW.END_EXCLUSIVE_DT  # exclusive: the analysis year is dt < this
 
 # ---- rates: identical to billing_model_nem.py (actual bills, 6/1/2026) ----
 import rates as R                                          # canonical module
@@ -333,7 +338,7 @@ def load():
     for c in ["Consumption", "Generation"]:
         df[c] = pd.to_numeric(df[c])
     end = WINDOW_END
-    df = df[(df.dt >= end - dt.timedelta(days=365)) & (df.dt < end)]
+    df = df[(df.dt >= WINDOW_START) & (df.dt < end)]
     df = df.sort_values("dt").reset_index(drop=True)
     # Fail closed before ANY consumer computes: this loader feeds the dispatch,
     # package, findings and carbon pipelines, and a wholly missing day silently
@@ -341,7 +346,7 @@ def load():
     # expected calendar comes from the fixed window, not from the data.
     R.validate_interval_coverage(
         zip(df.dt.dt.date, df.dt.dt.hour + df.dt.dt.minute / 60),
-        (end - dt.timedelta(days=365)).date(), (end - dt.timedelta(days=1)).date())
+        MW.START, MW.END)
     df["hour"] = df.dt.dt.hour + df.dt.dt.minute / 60
     # Weekend windows also apply on the eight tariff holidays; rates.off_peak_day
     # is the single source of that rule (confirmed against the bills, see

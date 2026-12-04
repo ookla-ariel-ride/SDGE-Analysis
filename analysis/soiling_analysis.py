@@ -3,7 +3,7 @@
 Solar-panel soiling loss quantified from rain-recovery events.
 
 Array: 10.05 kW, SDG&E Coastal climate zone.
-Window analyzed: 2025-07-24 .. 2026-07-23.
+Window analyzed: the model window, set in analysis/model_window.py.
 
 DATA PROVENANCE (all fetched or on-disk; nothing estimated):
 - Daily production: pvoutput_daily.csv (kWh) and enphase_daily_production.csv
@@ -34,6 +34,7 @@ import os
 from datetime import date, timedelta
 
 import household as hh
+import model_window as MW   # the model window, set in ONE place
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Site latitude from the private intake file (cheatsheet id: site_latitude;
@@ -418,7 +419,7 @@ def cleaning_diff_in_diff(clean_date, daily, window_days=DID_WINDOW_DAYS):
 # 6. Main analysis
 # ---------------------------------------------------------------------------
 def main():
-    start, end = date(2025, 7, 24), date(2026, 7, 23)
+    start, end = MW.START, MW.END
     pv = load_pvoutput(os.path.join(HERE, "pvoutput_daily.csv"))
     en = load_enphase(os.path.join(HERE, "enphase_daily_production.csv"))
 

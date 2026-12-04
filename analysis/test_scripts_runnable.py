@@ -131,6 +131,9 @@ MANIFEST = {
     "rates.py": "library",
     "rates_history.py": "generator",
     "household.py": "library",
+    # The model window as data (issue #325): imported by every generator that
+    # slices, prints or counts the window. No project imports, no file reads.
+    "model_window.py": "library",
     "privacy_tiers.py": "library",
     "private_egress.py": "library",
     # Imported by every hand-rolled test runner in analysis/ (issue #209),
@@ -634,19 +637,25 @@ VERIFIED_ELSEWHERE_IN_CI = {
 }
 
 # The fixture window is DERIVED from the pipeline's anchor date so re-pointing
-# the analysis year updates the fixture automatically. behavior_rebuild.py runs
-# code at import (its module level reads private/household.yaml and fails closed
-# without it -- correct for the generator, fatal for a clean CI checkout), so
-# WINDOW_END is parsed out of the source text instead of imported.
-_WINDOW_END_RE = re.compile(
-    r"^WINDOW_END\s*=\s*dt\.datetime\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})\)", re.M)
+# the analysis year updates the fixture automatically. The anchor is set in ONE
+# place, analysis/model_window.py (END, the window's last day, inclusive);
+# behavior_rebuild.WINDOW_END is the day after it. The date is parsed out of the
+# source text, as it was when behavior_rebuild.py held the literal: that keeps
+# this suite's own anchor independent of what an import would execute.
+_WINDOW_LAST_DAY_RE = re.compile(
+    r"^END\s*=\s*dt\.date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})\)", re.M)
 
 
 def _pipeline_window_end():
-    m = _WINDOW_END_RE.search((ANALYSIS / "behavior_rebuild.py").read_text())
-    assert m, ("WINDOW_END not found in behavior_rebuild.py -- the synthetic "
-               "fixture derives its date range from it and cannot anchor itself")
-    return dt.date(*map(int, m.groups()))
+    m = _WINDOW_LAST_DAY_RE.search((ANALYSIS / "model_window.py").read_text())
+    assert m, ("END not found in model_window.py -- the synthetic fixture "
+               "derives its date range from it and cannot anchor itself")
+    assert re.search(r"^WINDOW_END\s*=\s*MW\.END_EXCLUSIVE_DT\b",
+                     (ANALYSIS / "behavior_rebuild.py").read_text(), re.M), (
+        "behavior_rebuild.WINDOW_END no longer takes model_window's exclusive "
+        "end -- the fixture would anchor on a different window from the "
+        "pipeline's")
+    return dt.date(*map(int, m.groups())) + dt.timedelta(days=1)
 
 
 WINDOW_END = _pipeline_window_end()

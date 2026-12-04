@@ -2,7 +2,7 @@
 """Reprice the 13-period billed year at its own tariff vintages (issue #30).
 
 THE QUESTION. billing_model_nem.py prices the household's trailing 365-day
-window (2025-07-24..2026-07-23) entirely at frozen 6/1/2026 rates and prints
+window (analysis/model_window.py) entirely at frozen 6/1/2026 rates and prints
 roughly $4,901/yr. The bills for a DIFFERENT, bill-aligned 365-day window
 (2025-06-27..2026-06-26, the 13 statements in data/bill_periods_electric.csv
 that data/electric_bill_summary.csv also carries) accrued $3,282.22 of current
@@ -41,7 +41,7 @@ dollars minus the continuous-window model, plus the restart artifact. This
 is the corrected, 8-term version.)
 
     native_window_total   billing_model_nem's own native rolling window
-                           (2025-07-24..2026-07-23), current vintage
+                           (analysis/model_window.py), current vintage
                            throughout, computed by calling bmn.bill()
                            unmodified -- fresh here, never hardcoded.
   + window_effect          = bill_window_all_current_vintage_modeled_total
@@ -303,6 +303,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import rates                                    # noqa: E402
 import rates_history                            # noqa: E402
 import billing_model_nem as bmn                 # noqa: E402
+import model_window as MW                       # noqa: E402
 
 
 def _repo_root():
@@ -330,8 +331,9 @@ SUMMARY_CSV = DATA / "electric_bill_summary.csv"
 # billing_model_nem's own native rolling window (its __main__ block) -- the
 # CURRENT-vintage figure this script decomposes against. Not the bill-aligned
 # window below; that mismatch is window_effect.
-NATIVE_WINDOW_END = dt.datetime(2026, 7, 24)
-NATIVE_WINDOW_DAYS = 365
+# It is the model window, set in ONE place: analysis/model_window.py.
+NATIVE_WINDOW_END = MW.END_EXCLUSIVE_DT
+NATIVE_WINDOW_DAYS = MW.DAYS
 
 
 def _period_dates(period):
@@ -387,11 +389,12 @@ def _load_periods():
             "run on a corpus that includes one.")
 
     total_days = sum(int(float(r["days"])) for r in matched)
-    if total_days != 365:
+    if total_days != NATIVE_WINDOW_DAYS:
         raise SystemExit(
             f"reprice_by_vintage: the 13 corpus periods' days column sums to "
-            f"{total_days}, not 365 -- the bill-aligned window is not a clean "
-            "365-day year; refusing to compare it against a 365-day model window.")
+            f"{total_days}, not {NATIVE_WINDOW_DAYS} -- the bill-aligned window "
+            f"does not match the {NATIVE_WINDOW_DAYS}-day model window; refusing "
+            "to compare the two.")
 
     for r in matched:
         delivery = float(r["sdge_delivery"])
@@ -730,7 +733,7 @@ def _per_period_figures(d, row):
 # ---------------------------------------------------------------------------
 def _native_window_total(d_full):
     """billing_model_nem's own native 365-day rolling window
-    (2025-07-24..2026-07-23), current vintage throughout, computed exactly as
+    (analysis/model_window.py), current vintage throughout, computed exactly as
     that script's own __main__ block does -- from the SAME loaded frame
     (billing_model_nem.load() is a deterministic function of usage.csv, so
     filtering the already-loaded frame is byte-identical to a fresh load())."""

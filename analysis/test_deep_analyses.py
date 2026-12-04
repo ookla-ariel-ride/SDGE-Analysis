@@ -336,7 +336,8 @@ def _stage(tmp, src_text=None, has_ev=True, free_fix_scenario=FREE_FIX_EV,
         kw = _HOUSE_BASE_KW if night_floor_kw is _NIGHT_FLOOR_DEFAULT else night_floor_kw
         (tmp / "data" / "quiet_night_floor.json").write_text(
             json.dumps({"night_floor": {"median_kw": kw}}))
-    for mod in ("rates.py", "household.py", "behavior_rebuild.py"):
+    for mod in ("rates.py", "household.py", "behavior_rebuild.py",
+                "model_window.py"):
         shutil.copy(ANALYSIS / mod, tmp / mod)
     (tmp / "deep_analyses.py").write_text(
         (ANALYSIS / "deep_analyses.py").read_text() if src_text is None

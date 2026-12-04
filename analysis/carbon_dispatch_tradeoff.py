@@ -136,6 +136,7 @@ import pandas as pd
 import behavior_rebuild as br
 import battery_dispatch_policies as bp
 import carbon_fullyear as CF
+import model_window as MW   # the model window, set in ONE place
 import rates as R  # noqa: F401  -- imported for parity with sibling scripts; bp.billed() is the actual call site
 
 
@@ -188,7 +189,7 @@ def build_intensity_map():
     covered = CF.build_covered_from_committed_csv()
     if len(covered) < CF.COVERAGE_MIN:
         raise SystemExit(
-            f"only {len(covered)}/365 covered days in the committed "
+            f"only {len(covered)}/{MW.DAYS} covered days in the committed "
             f"{CF.HOURLY_CSV} (need >= {CF.COVERAGE_MIN}, carbon_fullyear.py's "
             "own bar); rerun carbon_fullyear.py before this script")
 
@@ -696,7 +697,7 @@ def compute():
                 "cost tradeoff would show -- this script runs a second policy and a "
                 "union of the two, not a joint re-optimization, and does not claim "
                 "to be one.",
-            f"Intensity measured on {n_covered}/365 real CAISO days; "
+            f"Intensity measured on {n_covered}/{MW.DAYS} real CAISO days; "
                 f"{len(interpolated_dates)} day(s) ({', '.join(interpolated_dates)}) "
                 "use the month-hour mean of covered days in the same calendar "
                 "month, identical to carbon_fullyear.py's own treatment.",
@@ -712,7 +713,7 @@ def compute():
             "inputs": [
                 "private Green Button 15-min interval data, via "
                     "behavior_rebuild.load() (gitignored, not committed)",
-                "data/caiso_hourly_intensity.csv (committed, 364/365 real CAISO days)",
+                f"data/caiso_hourly_intensity.csv (committed, 364/{MW.DAYS} real CAISO days)",
                 "data/battery_dispatch_policies.json (committed, cross-check only)",
                 "analysis/rates.py (canonical bill-derived billing engine)",
             ],

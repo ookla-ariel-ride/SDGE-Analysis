@@ -167,7 +167,7 @@ data-availability gap, reported separately from the "outside the window" case, w
 revenue attributed to it either.
 
 PARTIAL SEASON, STATED PLAINLY (not just implied by the exclusion above). The 2025 DSGS
-season runs May-October; this backtest's revenue figures cover ONLY 2025-07-24 through
+season runs May-October; this backtest's revenue figures cover ONLY model_window.START through
 2025-10-31 (the household's measured window), a genuine subset of one season, not a
 complete season and not a full year. The excluded 2025-05-01..07-23 portion (22 union
 event hours) is unreplayable -- no measured load exists for it in ANY year -- so a
@@ -267,6 +267,7 @@ import pandas as pd
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import behavior_rebuild as br             # noqa: E402
+import model_window as MW                # noqa: E402  (the model window, set in ONE place)
 import battery_dispatch_policies as bp    # noqa: E402
 
 
@@ -349,7 +350,7 @@ SECOND_PROGRAM_YEAR_EVENT_LIST_2024 = {
         "backtest's primary rate source)."),
     "replayable": False,
     "replayable_note": (
-        "Entirely outside this household's measured window (starts 2025-07-24) -- not "
+        f"Entirely outside this household's measured window (starts {MW.START_ISO}) -- not "
         "replayable against measured load regardless of rate availability. Zero revenue "
         "attributed, consistent with events_outside_window's 2025 pre-window handling."),
 }
@@ -1231,7 +1232,7 @@ def backtest(d, cal, reserve_frac=BACKUP_RESERVE_FRAC, charge_kw=None):
                                         .astype(str).unique().tolist()),
             "season_2026_note": (
                 "The 2026 DSGS season (May-Oct 2026) overlaps the tail of the "
-                "measured window (through 2026-07-23), but the CEC has not yet "
+                f"measured window (through {MW.END_ISO}), but the CEC has not yet "
                 "published 2026 performance data (2025's data was not filed until "
                 "March 2026) -- a data-availability gap, not an extrapolatable one. "
                 "0 events counted, 0 revenue attributed."),

@@ -2,7 +2,7 @@
 """Full-year grid-carbon analysis for the solar+EV household (CAISO / SDG&E).
 
 Upgrade of carbon_timing.py from 4 seasonal sample days to a full year of cached
-CAISO days across the analysis year (2025-07-24 .. 2026-07-23): 365/365 days
+CAISO days across the analysis year (analysis/model_window.py): every day
 fetched and cached individually in private/1-raw-data/caiso_raw/ (issue #8). A
 hard fail-closed gate (COVERAGE_MIN = 350/365) refuses to run — and names the
 missing calendar dates — if that cache ever falls below the issue's coverage
@@ -88,6 +88,7 @@ import numpy as np
 import pandas as pd
 
 import behavior_rebuild as br  # reuse load() and detect_sessions() exactly
+import model_window as MW      # the model window, set in ONE place
 
 
 def _repo_root():
@@ -294,7 +295,8 @@ HOURLY_CSV = DATA / "caiso_hourly_intensity.csv"           # committed aggregate
 OLD_RESULTS = DATA / "carbon_results.json"                 # 4-day legacy artifact
 RESULTS_JSON = DATA / "carbon_fullyear_results.json"       # committed results artifact
 
-YEAR_START, YEAR_END = "2025-07-24", "2026-07-23"
+YEAR_START, YEAR_END = MW.START_ISO, MW.END_ISO
+YEAR_DAYS = MW.DAYS                # calendar days in the analysis year
 CO2_COLS = ["Biogas CO2", "Biomass CO2", "Natural Gas CO2",
             "Coal CO2", "Imports CO2", "Geothermal CO2"]
 SOP_NIGHT = list(range(0, 6))     # 00:00-06:00
@@ -531,6 +533,10 @@ def main():
         old = json.load(fh)
 
     days = pd.date_range(YEAR_START, YEAR_END, freq="D")
+    # The one fall-back and the one spring-forward day inside the analysis
+    # year, from the calendar; the sentences below name them.
+    fall_back = MW.fall_back_day().isoformat()
+    spring_forward = MW.spring_forward_day().isoformat()
     n_cov = sum(1 for dt_ in days if dt_ in covered)
     missing_dates = [dt_.strftime("%Y-%m-%d") for dt_ in days if dt_ not in covered]
 
@@ -550,7 +556,7 @@ def main():
     # which calendar dates are affected, not just a count -- so name them.
     if n_cov < COVERAGE_MIN:
         raise SystemExit(
-            f"FAIL-CLOSED: only {n_cov}/365 days covered (need >={COVERAGE_MIN}); "
+            f"FAIL-CLOSED: only {n_cov}/{YEAR_DAYS} days covered (need >={COVERAGE_MIN}); "
             f"missing {len(missing_dates)} date(s): {', '.join(missing_dates)}. "
             f"Restore the raw day-cache at {CAISO_DIR} for these dates (or the "
             f"committed {HOURLY_CSV.name}) before regenerating.")
@@ -636,24 +642,24 @@ def main():
                                      "carbon_timing.py, held in carbon_results.json "
                                      "as a fallback that build_covered_from_raw() "
                                      "reuses ONLY if the raw cache is missing one of "
-                                     "these 4 exact dates -- with a full 365-day raw cache "
+                                     f"these 4 exact dates -- with a full {YEAR_DAYS}-day raw cache "
                                      "in place this fallback does not trigger, since every one of those "
                                      "4 dates has its own raw CAISO file"),
             "public_intensity_table": "data/caiso_hourly_intensity.csv"},
         "coverage": {
-            "analysis_year": f"{YEAR_START} .. {YEAR_END} (365 days)",
+            "analysis_year": MW.SPAN_WITH_DAYS,
             "days_covered": n_cov,
-            "pct_of_year": round(100.0 * n_cov / 365, 1),
+            "pct_of_year": round(100.0 * n_cov / YEAR_DAYS, 1),
             "covered_dates": [dt_.strftime("%Y-%m-%d") for dt_ in sorted(covered)
                               if days[0] <= dt_ <= days[-1]],
-            "days_interpolated_month_hour_mean": 365 - n_cov,
+            "days_interpolated_month_hour_mean": YEAR_DAYS - n_cov,
             "missing_dates": missing_dates,
             "coverage_achieved": (
-                f"{n_cov}/365 days fetched directly from CAISO's public per-day "
+                f"{n_cov}/{YEAR_DAYS} days fetched directly from CAISO's public per-day "
                 "history endpoints (private/1-raw-data/caiso_raw/, gitignored local "
                 "archive); no proxy/allowlist barrier was encountered fetching this "
-                "full year. Fall-back day 2025-11-02 IS covered, with a documented "
-                "approximation (see caveats). Spring-forward day 2026-03-08 has a "
+                f"full year. Fall-back day {fall_back} IS covered, with a documented "
+                f"approximation (see caveats). Spring-forward day {spring_forward} has a "
                 "genuinely BLANK (not merely unused) 02:00 hour in CAISO's own raw "
                 "files for both co2 and demand -- every 5-minute row that hour is "
                 "empty -- so the existing all-24-hours validity check drops the "
@@ -669,7 +675,7 @@ def main():
                 "solar_midday_10_14": round(float(np.mean(annual[MIDDAY])), 1),
                 "on_peak_16_21": round(float(np.mean(annual[16:21])), 1)}},
         "household_inputs": {
-            "window": f"{YEAR_START} .. {YEAR_END} (365 days)",
+            "window": MW.SPAN_WITH_DAYS,
             "imports_kwh": round(float(imp.sum()), 1),
             "exports_kwh": round(float(exp.sum()), 1),
             "ev_kwh_detected": ev_field(
@@ -715,9 +721,9 @@ def main():
         "solar_exports_avoided_kg_co2_per_yr": round(export_avoided_kg, 1),
         "old_vs_new": {
             "old_basis": "4 seasonal sample days (carbon_results.json)",
-            "new_basis": (f"{n_cov}/365 real CAISO days" if n_cov == 365 else
+            "new_basis": (f"{n_cov}/{YEAR_DAYS} real CAISO days" if n_cov == YEAR_DAYS else
                           f"{n_cov} real CAISO days + month-hour-mean interpolation "
-                          f"for the other {365 - n_cov}"),
+                          f"for the other {YEAR_DAYS - n_cov}"),
             "annual_import_footprint_kg": {
                 "old": of["a_current_imports"],
                 "new": round(base_kg, 1),
@@ -764,10 +770,10 @@ def main():
                 if scenario_a_reason else ""))),
         "caveats": ([
             f"Intensity measured on {n_cov} real CAISO days; the other "
-            f"{365 - n_cov} day{'s' if 365 - n_cov != 1 else ''} "
-            f"{'use' if 365 - n_cov != 1 else 'uses'} month-hour means of covered days "
+            f"{YEAR_DAYS - n_cov} day{'s' if YEAR_DAYS - n_cov != 1 else ''} "
+            f"{'use' if YEAR_DAYS - n_cov != 1 else 'uses'} month-hour means of covered days "
             "(day-to-day weather/hydro/outage variation only partially captured)."]
-           if n_cov < 365 else []) + [
+           if n_cov < YEAR_DAYS else []) + [
             "Grid-AVERAGE intensity, not marginal; marginal overnight emissions (usually "
             "gas on the margin) would widen the overnight-vs-midday gap.",
             "Export credit uses the same grid-average intensity at export hours (standard "
@@ -779,7 +785,7 @@ def main():
            + (["Moved EV energy assumed spread uniformly across the destination "
                "window on its own day."] if ev_applies else []) + [
             "DST transition days are a documented, narrow approximation, not a full "
-            "redesign, on both 2025-11-02 (fall-back) and 2026-03-08 (spring-forward) -- "
+            f"redesign, on both {fall_back} (fall-back) and {spring_forward} (spring-forward) -- "
             "unlike the household meter, which genuinely has two distinct 01:00 "
             "quarter-hour blocks on fall-back (100 intervals that day) and none labeled "
             "02:00 on spring-forward (92 intervals that day). On fall-back, CAISO's own "
@@ -791,7 +797,7 @@ def main():
             "blank in both the co2 and demand files (confirmed by inspecting the raw "
             "files directly, not assumed) -- so this script's existing all-24-hours "
             "validity check drops the WHOLE day rather than the one bad hour, and "
-            "2026-03-08 is interpolated from March's month-hour mean like any other "
+            f"{spring_forward} is interpolated from March's month-hour mean like any other "
             "uncovered day, even though its other 23 real hours are perfectly good. No "
             "household interval that day has hour=2 either way, so this only costs one "
             "day's worth of otherwise-usable measured hours, not correctness."]}
@@ -835,7 +841,7 @@ def main():
         os.remove(bak_csv)
 
     print(f"intensity source: {mode}")
-    print(f"coverage: {n_cov}/365 days ({100 * n_cov / 365:.1f}%) -> label: {label}")
+    print(f"coverage: {n_cov}/{YEAR_DAYS} days ({100 * n_cov / YEAR_DAYS:.1f}%) -> label: {label}")
     print("annual avg intensity by hour (kg/MWh):")
     print("  " + " ".join(f"{h:02d}:{annual[h]:.0f}" for h in range(24)))
     if ev_applies:

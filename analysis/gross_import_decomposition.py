@@ -8,7 +8,7 @@ Consumption channel. The 496 kWh change is a target for this model, not a
 measured increase in physical gross imports.
 
 This study uses daily production and daily temperature records for the fixed
-July 24, 2025-July 23, 2026 window. Longer production and hourly weather history
+model window (analysis/model_window.py). Longer production and hourly weather history
 exist in the live project; they need aligned quality checks before another
 study window. The saved SAM files each contain one kWh column and 8,760 rows.
 They do not establish independent consumption CTs, the sensing point, or the
@@ -118,8 +118,10 @@ TEMPLATE_END = dt.date(2026, 6, 25)
 # daily production/weather record -- reused here for consistency, not
 # reinvented. Other collected history needs aligned quality checks before
 # it can support a different window.
-TRAILING_START = dt.date(2025, 7, 24)
-TRAILING_END = dt.date(2026, 7, 23)
+# It is the model window, set in ONE place: analysis/model_window.py.
+import model_window as MW  # noqa: E402
+TRAILING_START = MW.START
+TRAILING_END = MW.END
 
 ARRAY_KW = 10.05  # nameplate, matches soiling_analysis.py's own meta and index.html
 
@@ -282,7 +284,7 @@ def production_block():
         "estimate_basis": (
             "ESTIMATED, not measured for this comparison window: "
             "pvoutput_daily.csv and enphase_daily_production.csv both start "
-            "2025-07-24. Earlier daily samples in cleaning_study_daily.csv "
+            f"{MW.START_ISO}. Earlier daily samples in cleaning_study_daily.csv "
             "support the cleaning study but do not cover May-June 2024. Estimated as "
             "a PER-DAY seasonal-rate index: (this 29-day 2026 window's own "
             "average daily output) / (the trailing year's own average daily "
@@ -1186,7 +1188,7 @@ def build():
                 "ratio (PR)'."),
             "data_sources": [
                 "data/bill_periods_electric.csv (bill ground truth)",
-                "data/pvoutput_daily.csv, data/enphase_daily_production.csv (2025-07-24..2026-07-23 daily production)",
+                f"data/pvoutput_daily.csv, data/enphase_daily_production.csv ({MW.SPAN_COMPACT} daily production)",
                 "data/pvoutput_yearly_2020-2025.csv (6-year annual production)",
                 "data/weather_daily_tmean.csv (Open-Meteo daily mean temperature, same trailing year)",
                 "data/soiling_results.json (soiling validation target, reused read-only)",

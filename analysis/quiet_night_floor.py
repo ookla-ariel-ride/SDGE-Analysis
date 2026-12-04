@@ -493,7 +493,7 @@ def issue_114_investigation(d):
         # The wrapped (21, 6)-style window's LAST
         # calendar date in the dataset has no "next day" data to read (the
         # archive ends at midnight on its own final date), so its own window
-        # is truncated (observed: 2026-07-23 has 12 intervals, not the full
+        # is truncated (observed: the last window day has 12 intervals, not the full
         # 36) -- counting that as a complete "EV-free night" would be an
         # artifact of where the data happens to end, not a real observation.
         #
@@ -1351,7 +1351,7 @@ def main():
     night_cross_check = cross_check_night_floor(root, night_stats)
     issue_114 = issue_114_investigation(d)
 
-    window_start = (br.WINDOW_END - dt.timedelta(days=365)).date()
+    window_start = br.WINDOW_START.date()
     window_end = br.WINDOW_END.date()
     hour_profile, hour_stats = hour_of_day_profile(window_start, window_end)
 

@@ -4,17 +4,22 @@ must fail loudly.
 
 WHAT THIS EXISTS TO STOP. Every modeled figure in the report is computed on one
 365-day window of 15-minute meter data. The window is written down in many
-places: as a constant in more than a dozen generators, as a field in the
-artifacts they write, and as a date, a day count or an interval count in the
-sentences of the report and its documents. Move the window in one generator and
-regenerate its artifact, and the tree describes two model years at once. Before
-this suite no check compared them.
+places: as a field in the artifacts the generators write, and as a date, a day
+count or an interval count in the sentences of the report and its documents.
+Regenerate one artifact on a moved window and not the others, and the tree
+describes two model years at once. Before this suite no check compared them.
 
 THE AUTHORITY. data/behavior_rebuild.json key `window` (start, end, days). The
 interval count, the daylight-saving days inside the window and the calendar
 months it touches are derived from those three values. Nothing below types a
 window date: every expectation is a template rendered from the authority, so a
 complete move needs no edit here.
+
+WHERE THE GENERATORS GET IT. analysis/model_window.py holds the window as two
+typed dates, and every generator that slices, prints or counts the window
+imports it; behavior_rebuild.py writes the authority from the frame it
+selects. One case asserts that the module and the authority agree. A window
+date typed in any other generator fails, listed or not.
 
 FOUR SURFACES, ONE RULE: every date-shaped value is classified, or the suite
 fails.
@@ -46,9 +51,11 @@ Each entry belongs to one class, read off its template:
                 window date, the entry must say why it is not the window.
 
 A model-class literal in generator CODE is a "window literal": a code site the
-move must change. `--window-literals` prints the table; WINDOW_LITERAL_ENTRIES
-and WINDOW_LITERAL_DATES pin its size, and a new literal is reported as
-unlisted.
+move must change. `--window-literals` prints the table: the two dates in
+analysis/model_window.py. WINDOW_LITERAL_ENTRIES and WINDOW_LITERAL_DATES pin
+its size, a new literal is reported as unlisted, and a listed one outside
+that module is reported as misplaced. WINDOW_PROSE_LEFT names the comments
+and docstrings that still print a window date, each with its reason.
 
 THE PROBES. One case moves the authority IN MEMORY, three ways, and changes
 nothing else: to PROBE_WINDOW (the issue #325 window), to a window one day
@@ -1367,10 +1374,9 @@ def check_literals(root, f, entries=None):
 
 
 _W = "SETS the model window: a code site the move must change"
-_WS = "prints the model window in a string an artifact carries"
-_WD = "states the model window in a comment or docstring"
-_DST = ("names the daylight-saving days inside the model window in a string "
-        "an artifact carries")
+_ONE = "; the ONE place a generator types a window date"
+_WT = ("states, in a comment or docstring, the date ranges the typed rainfall "
+       "table (PRECIP_IN) was fetched for; it moves by hand with that table")
 _IN = {"within": ("<<start|iso>>", "<<end|iso>>")}
 _INWHY = "a hard-coded date that must lie inside the model window"
 _B = {"bill": True}
@@ -1392,17 +1398,10 @@ LITERALS = [
     ("all_electric_endgame.py", '"2025-12-31 regardless of appliance type',
      _CITE),
     ("all_electric_endgame.py", "disconnections as of 2020-06-20 ", _CITE),
-    ("analyze.py", "end = dt.datetime(<<end+1|argsc>>)", _W),
-    ("analyze_norelief.py", "end = dt.datetime(<<end+1|argsc>>)", _W),
     ("battery_backup_sims.py", "(as run Jul 24, 2026)",
      "the day the script was first run", _RUN),
-    ("battery_backup_sims.py", "end=dt.datetime(<<end+1|argsc>>)", _W),
     ("battery_backup_sims.py", 'idx25=pd.date_range("2025-01-01",', _SAM),
     ("battery_backup_sims.py", 'idx26=pd.date_range("2026-01-01",', _SAM),
-    ("battery_backup_sims.py", '["<<start|iso>>":"<<end|iso>> 23:00"]', _W,
-     {"n": 2}),
-    ("behavior_rebuild.py", "WINDOW_END = dt.datetime(<<end+1|args>>)",
-     _W + "; this constant writes the authority"),
     ("bill_decomposition.py",
      'BASE = {"statement": "2024-06-27", "period": "5/25/24 - 6/25/24"}',
      _BILLFIX, _B),
@@ -1414,56 +1413,32 @@ LITERALS = [
     ("bill_decomposition.py", '"2026-07-02; both early-summer "', _BILLFIX, _B),
     ("bill_decomposition.py", "corpus starts <<periods.start|us>>, so",
      "prints the first published service day"),
-    ("billing_model_nem.py", "end=dt.datetime(<<end+1|argsc>>)", _W),
     ("billing_model_nem.py", "model baseline at 6/1/2026 rates", _TARIFF),
-    ("carbon_fullyear.py",
-     "(<<start|iso>> .. <<end|iso>>): <<days>>/<<days>> days", _WD),
-    ("carbon_fullyear.py",
-     'YEAR_START, YEAR_END = "<<start|iso>>", "<<end|iso>>"', _W),
     ("carbon_fullyear.py", '"fetched": "2026-08-01",', _FETCH),
-    ("carbon_fullyear.py", "Fall-back day <<fall|iso>> IS covered", _DST),
-    ("carbon_fullyear.py", "Spring-forward day <<spring|iso>> has a", _DST),
-    ("carbon_fullyear.py",
-     "on both <<fall|iso>> (fall-back) and <<spring|iso>> (spring-forward)",
-     _DST),
-    ("carbon_fullyear.py", '"<<spring|iso>> is interpolated from ', _DST),
     ("carbon_timing.py", "this script fetched on 2026-07-24, and", _FETCH, _RUN),
     ("carbon_timing.py", "history endpoints, fetched 2026-07-24:", _FETCH, _RUN),
-    ("carbon_timing.py", "analysis year (<<start|iso>> .. <<end|iso>>):", _WD),
     ("carbon_timing.py", '"20260115": ("DJF"', _INWHY, _IN),
     ("carbon_timing.py", '"20260415": ("MAM"', _INWHY, _IN),
     ("carbon_timing.py", '"20260715": ("JJA"', _INWHY, _IN),
     ("carbon_timing.py", '"20251015": ("SON"', _INWHY, _IN),
     ("carbon_timing.py", '"fetched": "2026-07-24",', _FETCH, _RUN),
-    ("carbon_timing.py",
-     '"window": "<<start|iso>> .. <<end|iso>> (<<days>> days)",', _WS),
     ("carbon_timing.py", "2026-07-15 was a hot, gas-heavy", _INWHY, _IN),
     ("cca_bundled_counterfactual.py", 'BASE_STMT = "2024-06-27"', _BILLFIX, _B),
     ("cca_bundled_counterfactual.py", 'CURRENT_STMT = "2026-07-02"', _BILLFIX, _B),
     ("cca_bundled_counterfactual.py",
      '"summer": dt.date(2024, 10, 25), "winter": dt.date(2024, 12, 20)}',
      "the two dates the bundled rate is looked up on"),
-    ("deep_analyses.py", "end=dt.datetime(<<end+1|argsc>>)", _W),
     ("deep_analyses.py", 'idx25=pd.date_range("2025-01-01",', _SAM),
     ("deep_analyses.py", 'idx26=pd.date_range("2026-01-01",', _SAM),
-    ("deep_analyses.py", '["<<start|iso>>":"<<end|iso>> 23:00"]', _W),
-    ("dsgs_vpp_backtest.py", "cover ONLY <<start|iso>> through", _WD),
     ("dsgs_vpp_backtest.py", "filed 2025-10-16, pages", _CITE),
     ("dsgs_vpp_backtest.py", '["2024-07-10", "2024-09-04", "2024-09-05"],',
      "2024 event days, before the meter record"),
-    ("dsgs_vpp_backtest.py", "(starts <<start|iso>>) -- not ", _WS),
     ("dsgs_vpp_backtest.py", "effective February 14, 2024, governs", _CITE),
     ("dsgs_vpp_backtest.py", "effective September 3, 2024, preserves", _CITE),
     ("dsgs_vpp_backtest.py", '"June 4, 2024 require', _CITE),
-    ("dsgs_vpp_backtest.py", "(through <<end|iso>>), but the CEC", _WS),
-    ("extended_findings.py",
-     "(<<start|iso>>..<<dsgs.end|iso>> only, not the full", _WD),
-    ("extended_findings.py", "(<<start|iso>>..<<dsgs.end|iso>>, not the ", _WD),
-    ("extended_findings.py",
-     "observations (<<start|iso>>..<<dsgs.end|iso>> only", _WD),
-    ("extended_findings.py",
-     "observed <<start|iso>>..<<dsgs.end|iso>> window", _WS),
-    ("gross_import_decomposition.py", "<<start|long>>-<<end|long>> window", _WD),
+    ("extended_findings.py", "}..<<dsgs.end|iso>> window, not a ",
+     "prints the last 2025 DSGS event day, the end of the partial season; the "
+     "start beside it comes from model_window"),
     ("gross_import_decomposition.py", 'PERIOD_2024 = "5/25/24 - 6/25/24"',
      _BILLFIX, _B),
     ("gross_import_decomposition.py", 'PERIOD_2026 = "5/29/26 - 6/26/26"',
@@ -1476,13 +1451,8 @@ LITERALS = [
      "the 2024 period's calendar days, placed in 2026"),
     ("gross_import_decomposition.py", "TEMPLATE_END = dt.date(2026, 6, 25)",
      "the 2024 period's calendar days, placed in 2026"),
-    ("gross_import_decomposition.py",
-     "TRAILING_START = dt.date(<<start|args>>)", _W),
-    ("gross_import_decomposition.py", "TRAILING_END = dt.date(<<end|args>>)", _W),
     ("gross_import_decomposition.py", "d = dt.date(2024, 1, 1)",
      "first day of a 2024 calendar walk"),
-    ("gross_import_decomposition.py", '"<<start|iso>>. Earlier daily sample',
-     _WS),
     ("gross_import_decomposition.py",
      'idx25 = pd.date_range("2025-01-01", periods=8760, freq="h")', _SAM),
     ("gross_import_decomposition.py",
@@ -1492,8 +1462,6 @@ LITERALS = [
      "prints the meter-export span"),
     ("gross_import_decomposition.py", "after the 2024-08-12 cleaning",
      "the day of the 2024 panel cleaning"),
-    ("gross_import_decomposition.py",
-     "(<<start|iso>>..<<end|iso>> daily production)", _WS),
     ("gross_import_decomposition.py",
      "(usage.csv, <<export.start|iso>>..<<export.end|iso>>)",
      "prints the meter-export span"),
@@ -1517,7 +1485,6 @@ LITERALS = [
     ("irreducible_bill.py", "printed on statements from 2025-10-01 on)", _TARIFF),
     ("irreducible_bill.py", 'periods_for_stmt = [period, "10/1/25 - 10/27/25"]',
      _BILLFIX, _B),
-    ("lifetime_payback.py", 'WINDOW_END = "<<end+1|iso>>"', _W),
     ("lifetime_payback.py", "TOU_CHANGE_DATE = dt.date(2026, 3, 1)",
      "the day the TOU windows changed"),
     ("lifetime_payback.py", "audited statements before 2026-03-01: ",
@@ -1532,8 +1499,8 @@ LITERALS = [
     ("nem3_grandfathering.py",
      "separate <<audit.start|iso>> through <<audit.end|iso>> ",
      "prints the audited-bill window"),
-    ("nem3_grandfathering.py",
-     "this model uses <<start|iso>> through <<end|iso>>. ", _WS),
+    ("model_window.py", "START = dt.date(<<start|args>>)", _W + _ONE),
+    ("model_window.py", "END = dt.date(<<end|args>>)", _W + _ONE),
     ("package_results.py", "at 6/1/2026 rates; ", _TARIFF),
     ("parse_bills.py", "SUMMARY_STATEMENTS_ELEC",
      "the 12 statements of the fixed electric bill audit",
@@ -1566,7 +1533,6 @@ LITERALS = [
      "two nights named in an investigation",
      {"window_date_is": "one investigated night; it is the day after the first "
                         "window day"}),
-    ("quiet_night_floor.py", "(observed: <<end|iso>> has 12 intervals", _WD),
     ("quiet_night_floor.py", "target = dt.date(2026, 5, 3)", _INWHY, _IN),
     ("quiet_night_floor.py", 'startswith("2026-05")', _INWHY, _IN),
     ("quiet_night_floor.py", '"2026-07-09": night_max_1_5am("2026-07-09"),',
@@ -1583,31 +1549,21 @@ LITERALS = [
     ("report_tokens.py", "checked 2026-10-23; equipment", _FETCH),
     ("report_tokens.py", "# 2026-07-24 and recorded in research/",
      "the day a plan comparison was captured", _RUN),
-    ("reprice_by_vintage.py", "window (<<start|iso>>..<<end|iso>>) entirely",
-     _WD),
-    ("reprice_by_vintage.py", "(<<start|iso>>..<<end|iso>>), current vintage",
-     _WD, {"n": 2}),
-    ("reprice_by_vintage.py",
-     "NATIVE_WINDOW_END = dt.datetime(<<end+1|args>>)", _W),
     ("reprice_by_vintage.py", "_TOU_WINDOW_CHANGE_DATE = dt.date(2026, 3, 1)",
      "the day the TOU windows changed"),
     ("reprice_by_vintage.py", "Fee before 2025-10-01, Base Services", _TARIFF),
     ("service_voltage.py", "'2026-07-25; all voltage channels",
      "the day a sensor was deployed"),
-    ("soiling_analysis.py", "Window analyzed: <<start|iso>> .. <<end|iso>>.",
-     _WD),
     ("soiling_analysis.py", "fetched 2026-07-24 via web_fetch", _FETCH, _RUN),
     ("soiling_analysis.py",
-     "2025-01-01..<<start-1|iso>> and <<start|iso>>..<<end|iso>>. Values", _WD),
+     "2025-01-01..<<start-1|iso>> and <<start|iso>>..<<end|iso>>. Values", _WT),
     ("soiling_analysis.py", "PRECIP_IN",
      "the embedded rain-gauge record; its last block was fetched for the "
      "model window, so a moved window needs the record extended",
      {"assign": "PRECIP_IN", "dates": 106}),
-    ("soiling_analysis.py", "# 2025-01-01..<<start-1|iso>>", _WD),
+    ("soiling_analysis.py", "# 2025-01-01..<<start-1|iso>>", _WT),
     ("soiling_analysis.py", "# <<start|iso>>..<<end|iso>> (analysis window)",
-     _WD),
-    ("soiling_analysis.py",
-     "start, end = date(<<start|args>>), date(<<end|args>>)", _W),
+     _WT),
     ("soiling_analysis.py", 'fetched 2026-07-24"),', _FETCH, _RUN),
     ("soiling_analysis.py",
      '"E1_2025-10-14", "wet_start": date(2025, 10, 14),', _INWHY, _IN),
@@ -2079,9 +2035,44 @@ INCLUSIVE_END_SITES = (
 
 # The generator literals of class model that are CODE (a call or a string
 # constant, not a comment or docstring): the code sites the move must change.
-# A new one is reported as unlisted; these two numbers pin the table.
-WINDOW_LITERAL_ENTRIES = 25
-WINDOW_LITERAL_DATES = 36
+# After issue #325's refactor they are the two dates in WINDOW_MODULE and
+# nothing else: every other generator imports that module. A new one is
+# reported as unlisted, and a LISTED one outside the module is refused by
+# misplaced_window_literals; these two numbers pin the table.
+WINDOW_MODULE = "model_window.py"
+WINDOW_LITERAL_ENTRIES = 2
+WINDOW_LITERAL_DATES = 2
+
+# Comments and docstrings outside WINDOW_MODULE that still print a window date,
+# each for a stated reason. Prose only: none of these is a code site.
+WINDOW_PROSE_LEFT = {
+    ("soiling_analysis.py",
+     "2025-01-01..<<start-1|iso>> and <<start|iso>>..<<end|iso>>. Values"),
+    ("soiling_analysis.py", "# 2025-01-01..<<start-1|iso>>"),
+    ("soiling_analysis.py", "# <<start|iso>>..<<end|iso>> (analysis window)"),
+}
+
+
+def misplaced_window_literals(table):
+    """Findings for model-window dates typed outside WINDOW_MODULE. `table` is
+    check_literals' [(entry, class, [occurrences])]. A code literal is refused
+    wherever it is listed; a comment or docstring is refused unless
+    WINDOW_PROSE_LEFT names it."""
+    out = []
+    for e, cls, occ in table:
+        if cls != "model" or e[0] == WINDOW_MODULE:
+            continue
+        code = [o for o in occ if o.kind in ("code", "call")]
+        for o in code:
+            out.append(Finding(o.site, "misplaced", f"{o.kind} types the "
+                               f"model-window date {o.text!r}; derive it from "
+                               f"analysis/{WINDOW_MODULE} instead"))
+        if not code and (e[0], e[1]) not in WINDOW_PROSE_LEFT:
+            out.append(Finding(f"analysis/{e[0]} [{e[1]}]", "misplaced",
+                               "a comment or docstring prints a model-window "
+                               f"date; point it at analysis/{WINDOW_MODULE} "
+                               "instead"))
+    return out
 
 
 def window_literals(root, f):
@@ -2128,6 +2119,36 @@ def case_the_authority_is_well_formed():
             f"days {', '.join(str(d) for d, _ in win.dst)}")
 
 
+def case_the_window_module_agrees_with_the_published_authority():
+    """analysis/model_window.py sets the window the generators compute on;
+    data/behavior_rebuild.json:window is what they published. Two statements
+    of one window: they must agree, and behavior_rebuild.py must take its
+    window from the module."""
+    import model_window as MW
+    win = read_authority(ROOT)
+    got = (MW.START, MW.END, MW.DAYS, MW.INTERVALS, MW.dst_days())
+    want = (win.start, win.end, win.days, win.intervals, win.dst)
+    assert got == want, (
+        f"analysis/{WINDOW_MODULE} says {got[0]}..{got[1]}, {got[2]} days, "
+        f"{got[3]:,} intervals; {AUTHORITY_FILE}:{AUTHORITY_KEY} says "
+        f"{want[0]}..{want[1]}, {want[2]} days, {want[3]:,} intervals. If the "
+        "module moved, regenerate every artifact (behavior_rebuild.py first); "
+        "until then the tree describes two model years.")
+    assert MW.END_EXCLUSIVE == win.end + dt.timedelta(days=1)
+    source = (ROOT / "analysis" / "behavior_rebuild.py").read_text()
+    for line in ("WINDOW_START = MW.START_DT", "WINDOW_END = MW.END_EXCLUSIVE_DT"):
+        assert re.search(rf"^{re.escape(line)}\b", source, re.M), (
+            f"behavior_rebuild.py no longer holds `{line}`: the script that "
+            "writes the authority must take its window from the module")
+    users = sorted(p.name for p in generators(ROOT)
+                   if re.search(r"^\s*import model_window\b", p.read_text(), re.M))
+    assert len(users) >= 15, users
+    return (f"analysis/{WINDOW_MODULE} and {AUTHORITY_FILE}:{AUTHORITY_KEY} "
+            f"state one window ({win.start}..{win.end}, {win.days} days, "
+            f"{win.intervals:,} intervals); behavior_rebuild.py takes it from "
+            f"the module, as do {len(users)} generators in all")
+
+
 def case_every_dated_artifact_value_is_classified_and_current():
     f = facts(ROOT)
     out, sites, used = check_artifacts(ROOT, f)
@@ -2159,7 +2180,16 @@ def case_every_generator_date_literal_is_classified():
     assert len({(e[0], e[1]) for e in LITERALS}) == len(LITERALS), "duplicates"
     idle = [e[:2] for e, _, occ in table if not occ]
     assert not idle, f"LITERALS entries that hold no date literal: {idle}"
+    misplaced = misplaced_window_literals(table)
+    assert not misplaced, (
+        f"{len(misplaced)} model-window date(s) are typed outside "
+        f"analysis/{WINDOW_MODULE}:\n  {_show(misplaced)}\nThe window is set "
+        "in ONE place. Import model_window and derive the value.")
+    listed = {(e[0], e[1]) for e in LITERALS}
+    gone = sorted(WINDOW_PROSE_LEFT - listed)
+    assert not gone, f"WINDOW_PROSE_LEFT names no LITERALS entry: {gone}"
     rows = window_literals(ROOT, f)
+    assert {r[0] for r in rows} == {WINDOW_MODULE}, rows
     entries = len({(r[0], r[3]) for r in rows})
     assert (entries, len(rows)) == (WINDOW_LITERAL_ENTRIES, WINDOW_LITERAL_DATES), (
         f"the window-literal table holds {entries} entries and {len(rows)} "
@@ -2174,8 +2204,11 @@ def case_every_generator_date_literal_is_classified():
             f"generators are found ("
             + ", ".join(f"{v} {k}" for k, v in sorted(n.items()))
             + f"); WINDOW LITERALS, the code sites the move must change: "
-              f"{len(rows)} date literals at {entries} sites in {files} files "
-              "(list them with --window-literals)")
+              f"{len(rows)} date literals at {entries} sites in {files} file, "
+              f"analysis/{WINDOW_MODULE}, and none in any other generator "
+              f"(list them with --window-literals); {len(WINDOW_PROSE_LEFT)} "
+              "comments or docstrings elsewhere still print a window date, "
+              "each for a listed reason")
 
 
 def case_every_document_window_statement_is_a_listed_site():
@@ -2394,9 +2427,20 @@ def case_a_new_generator_literal_is_reported():
                ("new.py", "# the window ends <<end|iso>>", "says it"),
                ("new.py", "Runs from <<start|iso>> and", "says it"),
                ("new.py", "through {x} <<end|iso>>", "prints it")]
-    out, classes, _ = check_text("analysis/new.py", source, occ, entries, f,
-                                 bills, "broken")
+    out, classes, held = check_text("analysis/new.py", source, occ, entries,
+                                    f, bills, "broken")
     assert not out and list(classes.values()).count("model") == 5, out
+    # ... and a LISTED window date outside model_window.py is still refused:
+    # three code literals, and two prose entries that no allow-list names
+    table = [(e, classes[i], held.get(i, [])) for i, e in enumerate(entries)]
+    refused = misplaced_window_literals(table)
+    assert sorted((x.tag, x.site) for x in refused) == sorted(
+        [("misplaced", "analysis/new.py:2"), ("misplaced", "analysis/new.py:3"),
+         ("misplaced", "analysis/new.py:8"),
+         ("misplaced", "analysis/new.py [# the window ends <<end|iso>>]"),
+         ("misplaced", "analysis/new.py [Runs from <<start|iso>> and]")]), refused
+    home = [((WINDOW_MODULE,) + e[1:], c, occ) for e, c, occ in table]
+    assert misplaced_window_literals(home) == [], "the module itself is refused"
     # an entry of another class that sits on a window date must say why
     bad = [("new.py", f"START = '{win.start.isoformat()}'", "a fixed day")]
     out, _, _ = check_text("analysis/new.py", source, occ[1:2], bad, f, bills,
@@ -2405,7 +2449,8 @@ def case_a_new_generator_literal_is_reported():
     return ("a date() call, a date string, an f-string date, and a window date "
             "in a comment or docstring are each found and reported until an "
             "entry classifies them; a fixed-fact entry on a window date is "
-            "refused without its reason")
+            "refused without its reason; a listed window date outside "
+            f"{WINDOW_MODULE} is refused too (3 code literals, 2 comments)")
 
 
 def case_a_new_or_reworded_document_statement_is_reported():
@@ -2448,6 +2493,7 @@ def case_a_new_or_reworded_document_statement_is_reported():
 
 CASES = [
     case_the_authority_is_well_formed,
+    case_the_window_module_agrees_with_the_published_authority,
     case_every_dated_artifact_value_is_classified_and_current,
     case_every_generator_date_literal_is_classified,
     case_every_document_window_statement_is_a_listed_site,

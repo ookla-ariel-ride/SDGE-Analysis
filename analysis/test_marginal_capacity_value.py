@@ -40,7 +40,8 @@ COMMITTED_INPUTS = ("threeway_production_validation.csv", "enphase_daily_product
 # Every analysis module the generator imports, directly or through
 # behavior_rebuild/threeway_production_validation.
 MODULES = ("marginal_capacity_value.py", "household.py", "rates.py",
-           "behavior_rebuild.py", "threeway_production_validation.py")
+           "behavior_rebuild.py", "model_window.py",
+           "threeway_production_validation.py")
 
 CASES = []
 

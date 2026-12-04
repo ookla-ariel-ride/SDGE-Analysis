@@ -80,13 +80,14 @@ def write_artifacts(sim_rows, endurance, dest="."):
 
 
 import behavior_rebuild as br   # THIS run's intake flag (household.has_ev)
+import model_window as MW       # the model window, set in ONE place
 
 # ---- load SDGE 15-min ----
 df=pd.read_csv("usage.csv",skiprows=13); df.columns=[c.strip() for c in df.columns]
 df["dt"]=pd.to_datetime(df["Date"]+" "+df["Start Time"],format="%m/%d/%Y %I:%M %p")
 for c in["Consumption","Generation"]: df[c]=pd.to_numeric(df[c])
-end=dt.datetime(2026,7,24); d=df[(df.dt>=end-dt.timedelta(days=365))&(df.dt<end)].copy()
-R.validate_interval_coverage(zip(d.dt.dt.date, d.dt.dt.hour + d.dt.dt.minute / 60), (end - dt.timedelta(days=365)).date(), (end - dt.timedelta(days=1)).date())
+end=MW.END_EXCLUSIVE_DT; d=df[(df.dt>=MW.START_DT)&(df.dt<end)].copy()
+R.validate_interval_coverage(zip(d.dt.dt.date, d.dt.dt.hour + d.dt.dt.minute / 60), MW.START, MW.END)
 d["hour"]=d.dt.dt.hour+d.dt.dt.minute/60
 d["seas"]=np.where(d.dt.dt.month.isin(sorted(R.SUMMER_MONTHS)),"S","W")
 # canonical date-aware assignment: derives the holiday rule itself
@@ -138,8 +139,8 @@ sim_rows=[sim(cap,pwr,name,charge_pwr=cpwr) for cap,pwr,name,cpwr in configs]
 # ---- backup endurance: stitched hourly load (SAM 8760) + derived hourly production ----
 b=pd.read_csv("samB.csv").iloc[:,0].values; a=pd.read_csv("samA.csv").iloc[:,0].values
 idx25=pd.date_range("2025-01-01",periods=8760,freq="h"); idx26=pd.date_range("2026-01-01",periods=8760,freq="h")
-load=pd.concat([pd.Series(b,index=idx25),pd.Series(a,index=idx26)])["2025-07-24":"2026-07-23 23:00"]
-h=df.set_index("dt").resample("h")[["Consumption","Generation"]].sum()["2025-07-24":"2026-07-23 23:00"]
+load=pd.concat([pd.Series(b,index=idx25),pd.Series(a,index=idx26)])[MW.HOURLY_SLICE_START:MW.HOURLY_SLICE_END]
+h=df.set_index("dt").resample("h")[["Consumption","Generation"]].sum()[MW.HOURLY_SLICE_START:MW.HOURLY_SLICE_END]
 m=pd.DataFrame({"load":load,"imp":h.Consumption,"exp":h.Generation}).dropna()
 m["prod"]=(m["load"]-m["imp"]+m["exp"]).clip(lower=0)
 # THE >7 kWh/h STRIP IS AN EV HEURISTIC, so it only runs where the intake says

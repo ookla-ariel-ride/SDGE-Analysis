@@ -36,6 +36,7 @@ import sys, pathlib as _pl
 sys.path.insert(0, str(_pl.Path(__file__).resolve().parent))
 import rates as R   # canonical TOU assignment (holiday rule included)
 import behavior_rebuild as br   # THIS run's intake flag (household.has_ev)
+import model_window as MW       # the model window, set in ONE place
 import household as HH          # THIS run's intake answer household.plan (issue #278)
 
 def _repo_root():
@@ -275,8 +276,8 @@ def _monte_carlo_stats(base_save,esc,fade,price):
 df=pd.read_csv("usage.csv",skiprows=13); df.columns=[c.strip() for c in df.columns]
 df["dt"]=pd.to_datetime(df["Date"]+" "+df["Start Time"],format="%m/%d/%Y %I:%M %p")
 for c in["Consumption","Generation"]: df[c]=pd.to_numeric(df[c])
-end=dt.datetime(2026,7,24); d=df[(df.dt>=end-dt.timedelta(days=365))&(df.dt<end)].copy().reset_index(drop=True)
-R.validate_interval_coverage(zip(d.dt.dt.date, d.dt.dt.hour + d.dt.dt.minute / 60), (end - dt.timedelta(days=365)).date(), (end - dt.timedelta(days=1)).date())
+end=MW.END_EXCLUSIVE_DT; d=df[(df.dt>=MW.START_DT)&(df.dt<end)].copy().reset_index(drop=True)
+R.validate_interval_coverage(zip(d.dt.dt.date, d.dt.dt.hour + d.dt.dt.minute / 60), MW.START, MW.END)
 d["hour"]=d.dt.dt.hour+d.dt.dt.minute/60
 d["seas"]=np.where(d.dt.dt.month.isin(sorted(R.SUMMER_MONTHS)),"S","W")
 # canonical date-aware assignment: derives the holiday rule itself
@@ -514,7 +515,7 @@ daily=d.groupby("date").agg(load_proxy=("Consumption","sum"),ev_kwh=("Consumptio
 # better: use SAM load
 b=pd.read_csv("samB.csv").iloc[:,0].values; a=pd.read_csv("samA.csv").iloc[:,0].values
 idx25=pd.date_range("2025-01-01",periods=8760,freq="h"); idx26=pd.date_range("2026-01-01",periods=8760,freq="h")
-load=pd.concat([pd.Series(b,index=idx25),pd.Series(a,index=idx26)])["2025-07-24":"2026-07-23 23:00"]
+load=pd.concat([pd.Series(b,index=idx25),pd.Series(a,index=idx26)])[MW.HOURLY_SLICE_START:MW.HOURLY_SLICE_END]
 dl=load.groupby(load.index.date).sum()
 nonev_dl=load[load<7].groupby(load[load<7].index.date).sum()  # crude non-EV daily
 thresh=nonev_dl.quantile(0.10)

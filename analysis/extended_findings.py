@@ -26,7 +26,7 @@ Cited constants (sources in research notes / report prose):
   _load_dsgs_backtest(), never hardcoded here) -- empirically backtested against
   the UNION of ~14 aggregations' real 2025 DSGS event calendars and this
   household's own measured load (analysis/dsgs_vpp_backtest.py, issue #10). This
-  is a PARTIAL-SEASON figure (2025-07-24..2025-10-30 only, not the full
+  is a PARTIAL-SEASON figure (model_window.START..2025-10-30 only, not the full
   May-October season) and an upper-bound SCENARIO (the union of aggregations, not
   any single real household's own schedule -- see the artifact's
   per_aggregation_sensitivity field for the range across the 14 individual
@@ -77,6 +77,7 @@ import numpy as np, pandas as pd
 # flag says, and battery_dispatch_policies imports it too, so deferring the
 # import here would not have kept it out of a no-EV run.
 import behavior_rebuild as br
+import model_window as MW   # the model window, set in ONE place
 import battery_dispatch_policies as bp
 import household as hh
 import rates as R
@@ -211,7 +212,7 @@ DSGS_NET_20PCT_USD, DSGS_NET_0PCT_SENS_USD = _load_dsgs_backtest()
                         # Read at runtime, not pinned, so a future rerun of
                         # dsgs_vpp_backtest.py (e.g. a later CEC filing year)
                         # flows through here automatically. Both figures are a
-                        # PARTIAL-SEASON (2025-07-24..2025-10-30, not the full
+                        # PARTIAL-SEASON (model_window.START..2025-10-30, not the full
                         # May-Oct season) upper-bound-scenario observation, not
                         # a fully-annualized single-household measurement --
                         # see dsgs_vpp_backtest.json's partial_season_caveat and
@@ -541,7 +542,7 @@ out["nbt_2039"] = {
 # DSGS is deliberately NOT a lever here (issue #10 second adversarial review,
 # Finding 1). Every OTHER lever varies a genuinely ANNUAL input (a full year of
 # measured/dispatched savings); DSGS_NET_20PCT_USD/DSGS_NET_0PCT_SENS_USD are
-# PARTIAL-SEASON observations (2025-07-24..2025-10-30 only -- see
+# PARTIAL-SEASON observations (model_window.START..2025-10-30 only -- see
 # data/dsgs_vpp_backtest.json's partial_season_caveat), so adding one to G and
 # recomputing BATT_COST / (G + partial_season_dollars) silently treats four
 # months of VPP revenue as if it recurred all year -- exactly the payback-
@@ -572,7 +573,7 @@ out["tornado_battery"] = {
     "dsgs_excluded_note": (
         f"DSGS VPP revenue is NOT one of the levers above: the backtested ${DSGS_NET_20PCT_USD:.2f} (20% reserve, primary) / "
         f"${DSGS_NET_0PCT_SENS_USD:.2f} (0%-reserve sensitivity) union-scenario "
-        "figures cover only the observed 2025-07-24..2025-10-30 window, not a "
+        f"figures cover only the observed {MW.START_ISO}..2025-10-30 window, not a "
         "full year, so folding them into BATT_COST / (G + dsgs_dollars) would "
         "misrepresent a partial season as an annual payback input. DSGS would "
         "ADD this much on top of the arbitrage savings the base_payback_yr above "
