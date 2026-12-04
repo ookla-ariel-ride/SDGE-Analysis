@@ -227,7 +227,7 @@ The comparison uses **2025-07-24 through 2026-07-23**, **35,040 meter intervals*
 
 Every bill and savings figure uses positive physical interval net for NBC, as §4 explains. Actual bills support that basis; they do not establish exact utility billing replication. These calculations remain conditional modeled estimates.
 
-The [bill corpus boundary](../data/bill_corpus_boundary.json) covers service dates from 2024-05-25 through 2026-09-25, including all 365 study days. The separate NBC comparison covers 2025-06-27 through 2026-09-25. Those broader records do not extend this model's fixed comparison year. Calendar-month model buckets differ from statement periods, and frozen rates differ from historical rates. The documented historical residual remains unexplained; see [TECHNICAL.md, historical bill reconciliation](../TECHNICAL.md). Hardware deltas compare complete modeled bills; they do not repair that residual.
+The [bill corpus boundary](../data/bill_corpus_boundary.json) covers service dates from 2024-05-25 through 2026-11-25, including all 365 study days. The separate NBC comparison covers 2025-06-27 through 2026-09-25. Those broader records do not extend this model's fixed comparison year. Calendar-month model buckets differ from statement periods, and frozen rates differ from historical rates. The documented historical residual remains unexplained; see [TECHNICAL.md, historical bill reconciliation](../TECHNICAL.md). Hardware deltas compare complete modeled bills; they do not repair that residual.
 
 ### Reproduction evidence
 

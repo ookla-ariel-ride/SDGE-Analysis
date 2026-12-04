@@ -245,10 +245,11 @@ SITES = (
      r"contains (?P<g3>\d+) electric statements, dated (?P<g4>[A-Z][a-z]+ "
      r"\d{1,2}, \d{4})–(?P<g5>[A-Z][a-z]+ \d{1,2}, \d{4}), covering service "
      r"from (?P<g6>[A-Z][a-z]+ \d{1,2}, \d{4}) through (?P<g7>[A-Z][a-z]+ "
-     r"\d{1,2}, \d{4})\. Production",
+     r"\d{1,2}, \d{4})\. Its (?P<g8>\d+) billing periods cover "
+     r"(?P<g9>\d+) days with no gap",
      {"g1": "audit_first", "g2": "audit_last", "g3": "e_statements", "g4":
       "e_stmt_first", "g5": "e_stmt_last", "g6": "e_period_first", "g7":
-      "e_period_last"}),
+      "e_period_last", "g8": "e_periods", "g9": "e_days"}),
     ("README.md:audit_statements:parsed-from-the", _R, "audit",
      r"parsed from the (?P<g1>\d+) detailed electric bills \| \|",
      {"g1": "audit_statements"}),
@@ -575,6 +576,13 @@ SITES = (
      r"(?P<g5>\d+) days\. The longer",
      {"g1": "audit_statements", "g2": "audit_periods", "g3": "audit_first", "g4":
       "audit_last", "g5": "audit_days"}),
+    ("index.html:e_statements:full-corpus-of", _I, "corpus",
+     r"below use the full corpus of (?P<g1>\d+) statements\. Its (?P<g2>\d+) "
+     r"billing periods cover (?P<g3>\d+) days of service, "
+     r"(?P<g4>[A-Z][a-z]+ \d{1,2}, \d{4}) to (?P<g5>[A-Z][a-z]+ \d{1,2}, "
+     r"\d{4}), with no gap",
+     {"g1": "e_statements", "g2": "e_periods", "g3": "e_days", "g4":
+      "e_period_first", "g5": "e_period_last"}),
     ("index.html:audit_first:for", _I, "audit",
      r"for (?P<g1>[A-Z][a-z]+ \d{1,2}, \d{4}) to (?P<g2>[A-Z][a-z]+ \d{1,2}, "
      r"\d{4}), or about",
@@ -617,14 +625,14 @@ SITES = (
      r" (?P<g2>\d+) days in 2024, at CEA's",
      {"g1": "bundled_periods", "g2": "bundled_days"}),
     ("index.html:cca_statements:stayed-flat-across", _I, "corpus",
-     r"difference\. CEA's charged rate stayed flat across (?P<g1>\d+) "
+     r"is stated\. CEA's charged rate stayed flat across (?P<g1>\d+) "
      r"statements\. Period",
      {"g1": "cca_statements"}),
     ("index.html:cca_periods:statement-one-its", _I, "corpus",
      r"statement is one of its (?P<g1>\d+) periods\. Its five",
      {"g1": "cca_periods"}),
-    ("index.html:cca_periods:cent-ten-the", _I, "corpus",
-     r"to the cent\. Ten of the (?P<g1>\d+) priced periods favor CEA,",
+    ("index.html:cca_periods:cent-twelve-the", _I, "corpus",
+     r"to the cent\. Twelve of the (?P<g1>\d+) priced periods favor CEA,",
      {"g1": "cca_periods"}),
     ("index.html:cca_days:statement-belongs-the", _I, "corpus",
      r"<p>This statement belongs to the (?P<g1>\d+)\-day comparison above\. "

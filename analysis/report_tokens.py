@@ -2444,11 +2444,12 @@ TOKENS["DISCOUNT_RATE"]["fmt"] = "pct0_frac"
 
 _tok("ESCALATION_HISTORICAL", kind="cited_constant", value=8, fmt="pct0",
      source="one of the four escalation rungs battery_dispatch_policies.json's "
-            "escalation_published_pw3_post_behavior tests (3/5/8/12%); chosen as "
-            "'recent SDG&E history' because it sits inside this household's own "
-            "MEASURED delivery-rate escalation range in data/tou_spread.json "
-            "(delivery_cell_escalation: summer on-peak 7.63%/yr, winter on-peak "
-            "11.3%/yr, winter off-peak 12.06%/yr)")
+            "escalation_published_pw3_post_behavior tests (3/5/8/12%). It is an "
+            "ASSUMED rung, not a measured rate, and no artifact derives it: "
+            "data/tou_spread.json's delivery_cell_escalation records the "
+            "household's own per-cell delivery trends, and its delivery_spread "
+            "verdicts say whether the bills establish growth in the price gap "
+            "this rung scales")
 
 
 def _escalation_rung(key):

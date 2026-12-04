@@ -505,14 +505,23 @@ def case_cca_verdict_annualized_figure_matches_the_artifact():
     assert ccj_path.exists(), f"{ccj_path} is committed public data and must exist"
     ccj = json.loads(ccj_path.read_text())
     per_year = ccj["direction_a_cca_repriced_at_bundled"]["delta_usd_per_year"]
-    rounded = round(per_year)
+    # The sentence states an amount AND a direction, and the artifact's sign
+    # decides the direction (positive: the CCA costs more). Both are derived
+    # here, so the case holds the page to the artifact at either sign and at an
+    # exact tie, where S10_VERDICT prints no amount at all.
+    if per_year == 0:
+        want = "the same as"
+    else:
+        want = (f"${round(abs(per_year)):,}/yr "
+                f"{'more' if per_year > 0 else 'less'} than")
     verdict_match = re.search(
-        r'class="verdict">.*?the CCA.*?costs \$(\d+)/yr more', HTML)
+        r'class="verdict">[^<]*?the CCA[^<]*? costs (the same as|\$[\d,]+/yr (?:more|less) than) bundled',
+        HTML)
     assert verdict_match, "section-10 verdict sentence not found in the expected shape"
-    assert int(verdict_match.group(1)) == rounded, (
-        f"verdict says about ${verdict_match.group(1)}/yr, but the artifact's "
-        f"delta_usd_per_year ({per_year}) rounds to ${rounded}/yr")
-    return f"the §10 verdict's rounded ${rounded}/yr matches the live artifact's {per_year}/yr"
+    assert verdict_match.group(1) == want, (
+        f"verdict says the CCA costs {verdict_match.group(1)!r} bundled generation, but the "
+        f"artifact's delta_usd_per_year ({per_year}) gives {want!r}")
+    return f"the §10 verdict's '{want}' matches the live artifact's {per_year}/yr, sign included"
 
 
 def _fmt_usd(x):
@@ -10702,6 +10711,7 @@ The table starts with $2,378/yr of additional ba	The evening-only saving after t
 The threshold is an assumption about the load. A	The threshold is an assumption about the load.
 The true panel degradation rate is not determine	Lower output in 2023 does not establish its cause or diagnose a failed panel or inverter.
 The true panel degradation rate is not determine	The true panel degradation rate is not determined.
+The two directions disagree in sign: Direction A	The analysis does not separately measure those effects, so the share of the gap that rate vintage explains is not determined.
 The two methods differ in more than their rates.	No run changes one input or billing rule at a time, so the cause of that difference is not determined.
 The water heater can avoid at most $360.38/yr of	The meter does not establish its share.
 These annual fees and year-six service costs are	These annual fees and year-six service costs are assumptions, not quotations or failure forecasts.
@@ -10713,7 +10723,9 @@ These studies explain carbon timing, grandfather	Their assumptions differ; the d
 This home's original interconnected capacity is 	The current DC equipment inventory does not establish remaining headroom or unused allowance.
 This home's original interconnected capacity is 	This home's original interconnected capacity is not determined.
 Two inputs that the evidence does not settle set	The second is the assumed March and April weekday midday window.
+Two provider effects sit outside this energy-onl	That cost sits outside the −$10.85/yr, and its total across the corpus is not determined.
 Two provider effects sit outside this energy-onl	Two provider effects sit outside this energy-only comparison, with full-corpus effects not determined.
+Two provider effects sit outside this energy-onl	Whether it offsets the priced-cell result is therefore not determined.
 VPP revenue: hypothetical battery on the 2025 ev	VPP revenue: hypothetical battery on the 2025 event calendar modeled
 Was paying for panel cleaning worth it, and what	Dollar recovery and the best cleaning schedule remain undetermined.
 What is NEM 2.0 grandfathering actually worth pe	The best purchase date around NEM expiry remains not determined.
@@ -10724,6 +10736,8 @@ Whether DSGS enrollment affects NEM 2.0 grandfat	Program enrollment does not est
 Whether DSGS enrollment affects NEM 2.0 grandfat	That searched absence is not an assurance from the tariff or the utility.
 Whether DSGS enrollment affects NEM 2.0 grandfat	Whether DSGS enrollment affects NEM 2.0 grandfathering is not determined.
 Whole-home evening grid imports: summer evenings	The study does not establish the achievable A/C share (§9).
+Winter's full-window fit does not establish grow	Winter growth is not determined.
+Winter's full-window fit does not establish grow	Winter's full-window fit does not establish growth.
 With gas at each statement's own rates, the inst	Two illustrative sequences price each appliance as the final step.
 With gas at each statement's own rates, the inst	With gas at each statement's own rates, the installation order is not determined, because the record lacks the installation dates, a discount rate and the decision objective.
 Without extra-export credit, panels alone change	The cost ceilings and high-output equipment cases use this generic study's assumptions.
@@ -10734,7 +10748,7 @@ hypothetical	hypothetical
 modeled estimated costs European designs provide	The comparison can price those assumptions now; US release, electrical ratings and complete-system certification remain purchase checks.
 “Not priced” means the statement prints Rate/kWh	This settlement outcome does not establish a zero tariff.
 −$23.01 — each cell's printed comparison segment	−$23.01 — each cell's printed comparison segments carry BOTH signs within one billing period (part net-exported, part net-imported), so pricing the whole cell as one blended figure would average a real rate with a non-price (not determined)
-−$338.87, 20.3× the priced-cell delta — no same-	−$338.87, 20.3× the priced-cell delta — no same-date bundled comparison is printed to compare it against (not determined)
+−$338.87, 16.3× the absolute size of the priced-	−$338.87, 16.3× the absolute size of the priced-cell delta — no same-date bundled comparison is printed to compare it against (not determined)
 """
 
 
@@ -11365,7 +11379,7 @@ _FIGURE_PINS_321 = {
         f"${abs(_data_321('all_electric_endgame.json')['reconciliation']['water_heater_vs_extended_results_gas_decomposition']['gap_usd']):.2f}")),
     ("s10", "$205"): ("the flat midday-timer water-heater estimate", lambda: (
         f"${_data_321('extended_results.json')['gas_decomposition']['hpwh_saving_yr']:,}")),
-    ("s10", "$24.18"): ("the largest per-period CEA advantage", lambda: (
+    ("s10", "$27.87"): ("the largest per-period CEA advantage", lambda: (
         f"${max(-v for v in _cca_period_deltas_321() if v < 0):.2f}")),
     ("s10", "$1.36"): ("the smallest per-period CEA advantage", lambda: (
         f"${min(-v for v in _cca_period_deltas_321() if v < 0):.2f}")),
@@ -11403,16 +11417,24 @@ _FIGURE_PINS_321 = {
         f"{abs(_spread_post_break_321('summer')['escalation_ci95_pct_yr_selection_adjusted'][0]):.2f}%")),
     ("s13", "10.05%"): ("summer's selection-adjusted interval, upper end", lambda: (
         f"{abs(_spread_post_break_321('summer')['escalation_ci95_pct_yr_selection_adjusted'][1]):.2f}%")),
-    ("s13", "10.92%"): ("winter's post-break growth rate",
+    ("s13", "4.22%"): ("winter's post-break growth rate",
                         lambda: f"{abs(_spread_post_break_321('winter')['escalation_pct_yr']):.2f}%"),
-    ("s13", "1.68%"): ("winter's post-break interval, lower end", lambda: (
+    ("s13", "6.89%"): ("winter's post-break interval, lower end", lambda: (
         f"{abs(_spread_post_break_321('winter')['escalation_ci95_pct_yr'][0]):.2f}%")),
-    ("s13", "21.00%"): ("winter's post-break interval, upper end", lambda: (
+    ("s13", "16.66%"): ("winter's post-break interval, upper end", lambda: (
         f"{abs(_spread_post_break_321('winter')['escalation_ci95_pct_yr'][1]):.2f}%")),
-    ("s13", "7.27%"): ("winter's selection-adjusted interval, lower end", lambda: (
+    ("s13", "15.26%"): ("winter's selection-adjusted interval, lower end", lambda: (
         f"{abs(_spread_post_break_321('winter')['escalation_ci95_pct_yr_selection_adjusted'][0]):.2f}%")),
-    ("s13", "32.68%"): ("winter's selection-adjusted interval, upper end", lambda: (
+    ("s13", "28.19%"): ("winter's selection-adjusted interval, upper end", lambda: (
         f"{abs(_spread_post_break_321('winter')['escalation_ci95_pct_yr_selection_adjusted'][1]):.2f}%")),
+    ("s13", "9.55%"): ("winter's full-window growth rate", lambda: (
+        f"{abs(_data_321('tou_spread.json')['delivery_spread']['winter']['escalation_pct_yr']):.2f}%")),
+    ("s13", "1.39%"): ("winter's full-window interval, lower end", lambda: (
+        f"{abs(_data_321('tou_spread.json')['delivery_spread']['winter']['escalation_ci95_pct_yr'][0]):.2f}%")),
+    ("s13", "21.70%"): ("winter's full-window interval, upper end", lambda: (
+        f"{abs(_data_321('tou_spread.json')['delivery_spread']['winter']['escalation_ci95_pct_yr'][1]):.2f}%")),
+    ("s13", "12.6%"): ("winter's break as a share of the prior level", lambda: (
+        f"{_spread_post_break_321('winter')['break_jump_pct_of_prior_level']:.1f}%")),
     ("s13", "21.4%"): ("summer's break as a share of the prior level", lambda: (
         f"{_spread_post_break_321('summer')['break_jump_pct_of_prior_level']:.1f}%")),
 }
@@ -12205,6 +12227,98 @@ def case_no_fixed_audit_amount_is_described_as_the_latest_year():
 
 
 CASES.append(case_no_fixed_audit_amount_is_described_as_the_latest_year)
+
+
+def _signed_interval_323(pair):
+    """'−1.39 to +21.70%' -- a fitted interval as §13 prints it, each end with
+    its sign. An end at exactly zero carries none."""
+    def end(v):
+        return f"{'−' if v < 0 else '+' if v > 0 else ''}{abs(v):.2f}"
+    return f"{end(pair[0])} to {end(pair[1])}%"
+
+
+def _spread_sign_failures_323(html):
+    """Where §13's spread paragraphs disagree with data/tou_spread.json about
+    the SIGN of an interval end, or about whether an interval includes zero.
+
+    The figure pins above compare magnitudes: '6.89%' is found whether the page
+    prints −6.89 or +6.89. For an interval the sign is the finding, because it
+    decides whether the interval includes no growth (issue #323: a refreshed
+    corpus moved winter's full-window interval from one that excluded zero to
+    one that includes it). Each paragraph must print its season's intervals
+    with the artifact's signs, and must say that an interval includes no growth
+    exactly when the artifact's fit does not exclude zero."""
+    spread = json.loads((ROOT / "data" / "tou_spread.json").read_text())["delivery_spread"]
+    failures = []
+    section = html[html.index('<h3 id="spreadesc">'):]
+    section = section[:section.index("<h3", 10)]
+    paragraphs = [htmlmod.unescape(re.sub(r"<[^>]+>", "", p))
+                  for p in re.findall(r"<p\b[^>]*>(.*?)</p>", section, re.S)]
+    for season, opening, with_full_window in (("winter", "Winter's full-window fit", True),
+                                              ("summer", "Summer's full-window trend", False)):
+        para = [p for p in paragraphs if p.startswith(opening)]
+        if len(para) != 1:
+            failures.append(f"{season}: {len(para)} paragraphs open with {opening!r}")
+            continue
+        para, fit = para[0], spread[season]
+        post = fit["post_break"]
+        wanted = [("post-break interval", post["escalation_ci95_pct_yr"]),
+                  ("selection-adjusted interval", post["escalation_ci95_pct_yr_selection_adjusted"])]
+        zero_free = [post["excludes_zero"], post["excludes_zero_selection_adjusted"]]
+        if with_full_window:
+            wanted.append(("full-window interval", fit["escalation_ci95_pct_yr"]))
+            zero_free.append(fit["excludes_zero"])
+        for label, pair in wanted:
+            if _signed_interval_323(pair) not in para:
+                failures.append(f"{season}: the {label} is {_signed_interval_323(pair)} in the "
+                                "artifact, and the paragraph does not print it with those signs")
+        for (label, pair), free in zip(wanted, zero_free):
+            assert free == (pair[0] > 0 or pair[1] < 0), (
+                f"{season} {label}: the artifact's excludes_zero flag disagrees with its interval")
+        says_includes = bool(re.search(r"\binclude[s]? no growth\b", para))
+        if with_full_window and says_includes != (not all(zero_free)):
+            failures.append(
+                f"{season}: the paragraph {'says' if says_includes else 'does not say'} that an "
+                f"interval includes no growth; the artifact's fits exclude zero: {zero_free}")
+        if "not determined" not in para and fit["verdict"] == "not determined":
+            failures.append(f"{season}: the artifact's verdict is 'not determined' and the "
+                            "paragraph does not say so")
+    return failures
+
+
+def case_spread_intervals_carry_the_artifacts_signs():
+    """§13 prints each season's fitted intervals with the signs
+    data/tou_spread.json gives, and says an interval includes no growth only
+    when the artifact's fit does not exclude zero (issue #323)."""
+    failures = _spread_sign_failures_323(HTML)
+    assert not failures, "§13 spread intervals:\n  " + "\n  ".join(failures)
+    # The guard must fail on a flipped sign, a dropped zero statement and an
+    # interval that claims to exclude zero.
+    spread = json.loads((ROOT / "data" / "tou_spread.json").read_text())["delivery_spread"]
+    checked = 0
+    for season in ("winter", "summer"):
+        post = spread[season]["post_break"]
+        for pair in (post["escalation_ci95_pct_yr"],
+                     post["escalation_ci95_pct_yr_selection_adjusted"]):
+            printed = _signed_interval_323(pair)
+            flipped = _signed_interval_323([-pair[0], pair[1]])
+            assert HTML.count(printed) == 1, f"{printed!r} is not on the page exactly once"
+            assert _spread_sign_failures_323(HTML.replace(printed, flipped)), (
+                f"the guard passed with {printed!r} printed as {flipped!r}")
+            checked += 1
+    if not spread["winter"]["excludes_zero"]:
+        phrase = " that includes no growth"
+        assert HTML.count(phrase) == 1, f"{phrase!r} is not on the page exactly once"
+        dropped = HTML.replace(phrase, "").replace("Both intervals include no growth. ", "")
+        assert _spread_sign_failures_323(dropped), (
+            "the guard passed with winter's zero statements removed")
+        checked += 1
+    return (f"§13 prints the winter full-window, post-break and selection-adjusted intervals and "
+            f"the summer post-break and selection-adjusted intervals with the artifact's signs; "
+            f"{checked} sign and zero-statement mutations each fail")
+
+
+CASES.append(case_spread_intervals_carry_the_artifacts_signs)
 
 
 def main():
