@@ -2,7 +2,7 @@
 """The bundled counterfactual: was switching to CEA (the CCA) a win? (issue #11, Phase 2)
 
 Phase 1 (analysis/cca_rate_extraction.py, data/cca_generation_rates.csv) established what
-CEA itself CHARGED, per season x TOU cell, on every one of the 22 CCA-era billing periods,
+CEA itself CHARGED, per season x TOU cell, on every one of the CCA-era billing periods,
 and found the charged rate did not change across the parsed corpus. This phase pairs that with what
 SDG&E's own bundled generation would have cost on the SAME dates and the SAME usage, in BOTH
 directions, so the comparison is not anchored to a single hand-picked pair of statements the
@@ -18,7 +18,7 @@ data/cca_generation_rates.csv). Its only new extraction is two direct bill-line 
 off the same two anchor statements bill_decomposition.py already uses (BASE=2024-06-27,
 CURRENT=2026-07-02), because no committed artifact carries either fact.
 
-DIRECTION A -- the 22 CCA periods repriced at bundled rates (MODELED -- SAME-DATE BILL RATES).
+DIRECTION A -- the CCA periods repriced at bundled rates (MODELED -- SAME-DATE BILL RATES).
 For each CCA period's actual per-(season, TOU) kWh (data/cca_generation_rates.csv, already
 bill-reconciled to the cent), this asks what SDG&E's OWN bundled-generation comparison table
 printed for that exact date (RateSet.generation_comparison_table -- the same-statement
@@ -54,9 +54,9 @@ collapsed to one (issue #11: a single-representative-date approach
 overstates the bundled comparison by $1.63 across four affected periods).
 
 THIS FIGURE'S SCOPE IS NARROWER THAN "was switching to the CCA a win" -- it is the answer for
-the net-import cells only. A materially larger, genuinely unpriceable net-export effect sits
-outside it: 14 (period, cell) rows are billed as net exports and carry a real CEA credit of
-several hundred dollars (over 4.5x the priced-cell delta), but SDG&E's bill prints no same-date
+the net-import cells only. A genuinely unpriceable net-export effect sits outside it: the
+(period, cell) rows billed as net exports carry a real CEA credit (its size against the
+priced-cell delta is computed and stated in the artifact), but SDG&E's bill prints no same-date
 bundled comparison for a net-export bucket at all -- not a zero, a genuine absence, because
 NEM 2.0 defers that dollar to the annual true-up (see direction_a's own
 excluded_net_export_cca_credit_usd / excluded_net_export_note in the committed artifact, and
@@ -80,7 +80,7 @@ bundled_comparison_kwh) blended a real, same-date printed rate together with a $
 energy no bundled comparison exists for at all -- a rate no tariff SDG&E ever printed. Checked
 directly against every generation-section row in data/bill_tou_detail.csv (not assumed, not
 special-cased to the one cell a review first flagged): exactly 4 (period, season, TOU) cells in
-the whole 75-cell CCA corpus carry mixed-sign segments. Two have positive whole-period
+the whole CCA corpus carry mixed-sign segments. Two have positive whole-period
 kWh and two have negative whole-period kWh. All 4 are detected before ANY disposition decision, by
 checking the raw segments for mixed sign (see `_mixed_sign()`) regardless of which way the
 period's own net kWh happens to fall.
@@ -116,7 +116,7 @@ Four-way disposition of each (period, season, TOU) cell for Direction A, decided
 its printed generation-comparison segments carry mixed signs, checked first and unconditionally,
 then (2) whether it was billed as a net import (kWh > 0) and (3) whether a same-date bundled
 figure exists -- (2) and (3) mirror provider_effect_whole_period()'s own net-import/net-export
-split (adapted here across all 22 periods rather than one):
+split (adapted here across every CCA period rather than one):
   MIXED-SIGN (segments carry both signs)  excluded regardless of the period-total's own sign;
                                           see MIXED-SIGN CELLS above.
   PRICED (kWh > 0, comparison present, single-sign segments)   the only cells "energy-only"
@@ -191,16 +191,24 @@ provider_vs_vintage_split.cells_with_no_vintage_baseline for the current count) 
 fully toward Direction A's own headline (which needs no g0), they are simply excluded from the
 vintage/provider split and disclosed as such.
 
-AC6 -- THE TWO DIRECTIONS DISAGREE BY WELL OVER 20%, AND THE REASON IS NAMED, NOT AVERAGED
-AWAY. Direction A (modeled -- same-date bill rates, 638 days, spans two summers and two
-winters) finds the CCA
-premium at roughly $10/yr on the net-import cells it can price. Direction B (modeled, 216 days,
-May-Dec 2024 only -- one summer and one partial winter, no Jan-Apr) finds about $136/yr
-(see the committed artifact for the current exact figures on both sides).
-The provider/vintage split above supplies the mechanism: SDG&E's own
-bundled generation rate ROSE substantially
-across the observed CCA era (the printed comparison table documents summer on-peak alone
-moving 0.38826 -> 0.40592 -> 0.47019 -- data/rate_vintages.csv), while CEA's charged rate did
+AC6 -- THE TWO DIRECTIONS ARE RECONCILED, NOT AVERAGED. reconciliation() words its text from
+the signs it computed, and refuses the cases it has no sentences for:
+  * a percent difference (B - A over |A|) is published only when the two annualized figures
+    share a sign and |A| is at least PCT_BASE_FLOOR_USD_PER_YEAR; otherwise the field is null
+    and pct_difference_not_stated_reason says why, and agree_within_20pct is false;
+  * a ratio between the vintage effect and the provider effect ("more than double", "larger
+    than") is published only when both are positive. With a zero or negative provider effect
+    the text states both signed amounts and that they have opposite signs (or that one is
+    zero), and it no longer calls vintage the most plausible dominant driver: it says the
+    vintage effect is positive and acts in the gap's direction, and that its share of the
+    gap is not established;
+  * it fails closed when the vintage effect is not positive, when Direction B is not above
+    Direction A, or when a positive provider effect is not smaller than the vintage effect.
+The committed artifact carries the current figures for both directions.
+The provider/vintage split above supplies the mechanism the text names: SDG&E's own
+bundled generation rate moved
+across the observed CCA era (data/rate_vintages.csv carries the summer on-peak path the text
+quotes), while CEA's charged rate did
 not move at all. Direction A prices CEA against the SAME-DATE bundled rate, so this vintage
 drift nets out of its headline by construction. Direction B has no such same-date anchor for
 2024 usage -- there is no 2024 CCA rate to use, so it necessarily compares 2024's cheaper
@@ -215,7 +223,7 @@ averaged with Direction A.
 
 Inputs (read-only, never re-derived):
   data/cca_generation_rates.csv       Phase 1: CEA's own per-(period, season, TOU) charged
-                                      kWh/rate/usd for all 22 CCA periods, plus its product
+                                      kWh/rate/usd for every CCA period, plus its product
                                       adders (Clean Impact Plus, State Surcharge Tax).
   data/bill_periods_electric.csv      the period universe, days, generation_provider.
   data/bill_tou_detail.csv            bundled-era per-(period, section, season, segment, TOU)
@@ -533,6 +541,95 @@ def _times_phrase(big, small):
     return "more than double" if big > 2 * small else "larger than"
 
 
+def _abs_size(x, ref):
+    """How |x| compares with |ref|: 'larger', 'equally large' or 'smaller'. Signed
+    amounts on the two sides of a comparison (a credit against a charge, a discount
+    against a premium) are compared by absolute size, and the text says so."""
+    if abs(x) > abs(ref):
+        return "larger"
+    return "equally large" if abs(x) == abs(ref) else "smaller"
+
+
+def _than(x, ref):
+    """'larger in absolute size than' / 'equal in absolute size to' / 'smaller in
+    absolute size than' -- _abs_size as a phrase that takes its object."""
+    word = _abs_size(x, ref)
+    return ("equal in absolute size to" if word == "equally large"
+            else f"{word} in absolute size than")
+
+
+def _cost_direction(delta):
+    """'more', 'less' or 'the same' -- which way a CCA-minus-bundled delta points."""
+    if delta > 0:
+        return "more"
+    return "less" if delta < 0 else "the same"
+
+
+# A percent difference needs a base. Below this size Direction A's annualized figure is
+# not used as one: the percent would restate how close the base is to zero, not how far
+# apart the two directions are.
+PCT_BASE_FLOOR_USD_PER_YEAR = 1.0
+
+
+def _pct_difference(ann_a, ann_b):
+    """(percent, None) when B can be stated as a percent of A's size, else
+    (None, reason). The percent is (B - A) over |A|, so its sign is the sign of B - A
+    whichever side of zero the two figures sit on."""
+    if ann_a == 0 and ann_b == 0:
+        return 0.0, None
+    if ann_a * ann_b < 0:
+        return None, (
+            f"Direction A ({_money(ann_a)}/yr) and Direction B ({_money(ann_b)}/yr) have "
+            "opposite signs, so a percent difference between them has no meaningful base")
+    if abs(ann_a) < PCT_BASE_FLOOR_USD_PER_YEAR:
+        return None, (
+            f"Direction A's annualized figure ({_money(ann_a)}/yr) is smaller in absolute "
+            f"size than the ${PCT_BASE_FLOOR_USD_PER_YEAR:.2f}/yr floor this script sets "
+            "for the base of a percent difference")
+    return _r(100.0 * (ann_b - ann_a) / abs(ann_a), 1), None
+
+
+def _vintage_vs_provider(vintage, provider):
+    """The three clauses of the reconciliation text that compare the vintage effect with
+    the provider effect, worded from their signs. The caller has already refused a
+    non-positive vintage effect. A ratio ('more than double', 'larger than') is stated
+    only when both are positive; _times_phrase refuses a positive provider effect the
+    vintage effect does not exceed."""
+    if provider > 0:
+        times = _times_phrase(vintage, provider)
+        return {
+            "headline": ("Rate vintage is a REAL, LARGE, and LIKELY MAJOR contributor to "
+                         "this gap"),
+            "comparison": (f"{times} the {_money(provider)} provider effect over the same "
+                           "sample"),
+            "conclusion": (
+                "the vintage effect is verified, real, and large enough relative to the "
+                "provider effect to be the most plausible dominant driver of the gap -- "
+                "but the gap is NOT PROVEN to be fully attributable to rate vintage alone"),
+        }
+    if provider == 0:
+        comparison = ("against a provider effect of $0.00 over the same sample; the "
+                      "provider effect is zero, so no ratio between the two is stated")
+        other = "the provider effect over the same sample is zero"
+    else:
+        size = {"larger": "the larger of the two", "smaller": "the smaller of the two",
+                "equally large": "equal to it"}[_abs_size(vintage, provider)]
+        comparison = (f"against a provider effect of {_money(provider)} over the same "
+                      "sample; the two have opposite signs, so no ratio between them is "
+                      f"stated, and in absolute size the vintage effect is {size}")
+        other = "the provider effect over the same sample is negative"
+    return {
+        "headline": ("Rate vintage is a REAL contributor to this gap, and it acts in the "
+                     "gap's direction"),
+        "comparison": comparison,
+        "conclusion": (
+            f"the vintage effect is verified, real, and positive, and {other}. That is "
+            "consistent with rate vintage driving the gap, but the share of the gap it "
+            "accounts for is not established, and the gap is NOT PROVEN to be fully "
+            "attributable to rate vintage alone"),
+    }
+
+
 def _rep_date(season, start, end):
     """A date inside `season`'s own block of [start, end]. A billing period straddles at
     most one season boundary (rates_history._season_blocks's own invariant), so either the
@@ -626,7 +723,7 @@ def _mixed_sign(segs):
 
 
 # ---------------------------------------------------------------------------
-# Direction A -- 22 CCA periods repriced at SDG&E's same-date bundled comparison
+# Direction A -- the CCA periods repriced at SDG&E's same-date bundled comparison
 # (MODELED -- same-date bill rates; see the module docstring's CONFIDENCE LABEL section)
 # ---------------------------------------------------------------------------
 def direction_a(cca_cells):
@@ -763,15 +860,20 @@ def direction_a(cca_cells):
     # it rather than instead of it.
     excluded_all = absent + carried_export
     excluded_net_export_cca_credit_usd = _c(sum(r["cca_usd"] for r in excluded_all))
+    if excluded_net_export_cca_credit_usd > 0:
+        raise SystemExit(
+            f"the excluded net-export cells sum to {excluded_net_export_cca_credit_usd}, a "
+            "net charge; every string that reports this sum calls it a CEA credit, which "
+            "a positive sum is not")
     excluded_vs_priced_ratio = (
-        _r(abs(excluded_net_export_cca_credit_usd) / delta, 1) if delta else None)
+        _r(abs(excluded_net_export_cca_credit_usd) / abs(delta), 1) if delta else None)
     excluded_net_export_note = (
         f"these {len(excluded_all)} ({len(absent)} excluded-absent + "
         f"{len(carried_export)} excluded-carried-export) cells were billed as NET "
         "EXPORTS in their CCA period, so CEA's own bill shows a real credit here -- "
         f"{_money(excluded_net_export_cca_credit_usd)} total"
-        + (f", {excluded_vs_priced_ratio}x the size of the {_money(delta)} priced-cell "
-           "delta above" if excluded_vs_priced_ratio is not None else "") +
+        + (f", {excluded_vs_priced_ratio}x the absolute size of the {_money(delta)} "
+           "priced-cell delta above" if excluded_vs_priced_ratio is not None else "") +
         ". But there is no same-date SDG&E bundled "
         "counterfactual to compare it against: under NEM 2.0 a net-export bucket's dollar "
         "value is deferred to the annual true-up, so SDG&E's bill prints no bundled "
@@ -839,8 +941,10 @@ def direction_a(cca_cells):
         "n_statements": len({p["statement_date"] for p in periods_by_provider()["CCA"]}),
         "days": days,
         "scope": ("energy-only, the net-import cells this analysis CAN price -- no "
-                  "product adders, no riders, and excluding both a materially larger "
-                  "net-export effect (see excluded_net_export_cca_credit_usd / "
+                  "product adders, no riders, and excluding both a net-export effect "
+                  f"{_than(excluded_net_export_cca_credit_usd, delta)} the priced-cell "
+                  "delta "
+                  "(see excluded_net_export_cca_credit_usd / "
                   "excluded_net_export_note) and a small number of mixed-sign cells that "
                   "cannot be priced as one blended figure (see "
                   "excluded_mixed_sign_cca_usd / excluded_mixed_sign_note)"),
@@ -978,7 +1082,8 @@ def direction_b(flat_rate):
         "annual true-up under NEM 2.0, not a comparison this analysis chose to omit). "
         "What CEA's flat charged rate would have credited this same exported energy, had "
         "CEA served this household in 2024, is a MODELED figure -- "
-        f"{_money(excluded_net_export_hypothetical_cca_credit_usd)} total, larger than "
+        f"{_money(excluded_net_export_hypothetical_cca_credit_usd)} total, "
+        f"{_than(excluded_net_export_hypothetical_cca_credit_usd, delta)} "
         f"the {_money(delta)} priced-cell delta above -- but it is a hypothetical on top of a "
         "hypothetical (CEA never charged anything in 2024) and is not compared against a "
         "real bundled-side price, because none exists for a deferred export bucket. Not "
@@ -1118,35 +1223,64 @@ def provider_vs_vintage(direction_a_result):
 # ---------------------------------------------------------------------------
 def reconciliation(a, b, pv):
     ann_a, ann_b = a["delta_usd_per_year"], b["delta_usd_per_year"]
-    pct_diff = _r(100.0 * (ann_b - ann_a) / ann_a, 1) if ann_a else None
+    pct_diff, pct_reason = _pct_difference(ann_a, ann_b)
     agree = pct_diff is not None and abs(pct_diff) <= 20.0
     explanation = None
     if not agree:
+        vintage, provider = pv["vintage_effect_usd"], pv["provider_effect_usd"]
+        # Every sentence below names rate vintage as a contributor to a gap in which
+        # Direction B sits ABOVE Direction A, through a bundled rate that ROSE while
+        # CEA's stayed flat. Each of those three premises is checked before the text is
+        # built; a sample that breaks one needs different sentences, not these.
+        if vintage <= 0:
+            raise SystemExit(
+                f"vintage effect {vintage} is not positive; the reconciliation text states "
+                "that SDG&E's bundled generation rate rose and names that rise as a "
+                "contributor to the gap, which this sample does not support")
+        if ann_b <= ann_a:
+            raise SystemExit(
+                f"Direction B ({ann_b}/yr) is not above Direction A ({ann_a}/yr); the "
+                "reconciliation text explains a gap in which Direction B is the larger "
+                "figure, which this sample does not show")
+        cca_flat_rate()     # "CEA's charged rate never moved": fails closed if it did
         facts = corpus_facts()
         cal_a, cal_b = facts["cca_calendar"], facts["bundled_calendar"]
         seasons_a = _seasons_phrase(cal_a, " and ")
         missing_b = _month_runs(cal_b["missing_months"])
         rate_path = " -> ".join(summer_on_peak_rate_path())
-        times = _times_phrase(pv["vintage_effect_usd"], pv["provider_effect_usd"])
+        vp = _vintage_vs_provider(vintage, provider)
+        if pct_diff is not None:
+            gap_stated = f"{pct_diff:+.1f}% different"
+            gap_name = f"{pct_diff:+.1f}% gap"
+        elif ann_a * ann_b < 0:
+            gap_stated = ("and the two directions disagree in sign, so no percent "
+                          "difference is stated")
+            gap_name = "gap between the two directions"
+        else:
+            gap_stated = ("and Direction A's figure is too close to zero to be the base "
+                          "of a percent difference, so none is stated")
+            gap_name = "gap between the two directions"
         explanation = (
             f"Direction A (modeled -- same-date bill rates, {a['days']} days spanning "
-            f"{seasons_a}) finds ${ann_a}/yr; Direction B (modeled, {b['days']} days, "
-            f"{_month_span(cal_b)} only -- {_seasons_phrase(cal_b, ', ')}, no {missing_b}) finds "
-            f"${ann_b}/yr, {pct_diff:+.1f}% different. Rate vintage is a REAL, LARGE, and "
-            "LIKELY MAJOR contributor to this gap: SDG&E's own bundled generation rate rose "
+            f"{seasons_a}) finds {_money(ann_a)}/yr; Direction B (modeled, {b['days']} "
+            f"days, {_month_span(cal_b)} only -- {_seasons_phrase(cal_b, ', ')}, no "
+            f"{missing_b}) finds {_money(ann_b)}/yr, {gap_stated}. A positive figure means "
+            "the CCA arrangement costs more than bundled generation on the priced cells; "
+            f"a negative figure means it costs less. {vp['headline']}: SDG&E's own "
+            "bundled generation rate rose "
             "substantially across the observed span (see data/rate_vintages.csv's "
             "generation and generation_printed_comparison rows -- summer on-peak alone "
             f"moved {rate_path}) while CEA's charged rate never moved (the flat rate in "
             "data/cca_generation_rates.csv), and this script's own provider_vs_vintage "
             "split measures that vintage "
-            f"effect at ${pv['vintage_effect_usd']} over the Direction-A sample -- {times} "
-            f"the ${pv['provider_effect_usd']} provider effect over the same sample. "
+            f"effect at {_money(vintage)} over the Direction-A sample -- "
+            f"{vp['comparison']}. "
             "Direction A nets this vintage drift out by construction, because it always "
             "compares CEA against the bundled rate ON THE SAME DATE; Direction B cannot, "
             "because there is no 2024 CCA rate to anchor to, so it necessarily compares "
             "2024's cheaper bundled rate against CEA's rate as observed in 2025-2026. "
             "WHAT THIS DOES NOT ESTABLISH: the "
-            f"${pv['vintage_effect_usd']} vintage-effect figure is computed entirely from "
+            f"{_money(vintage)} vintage-effect figure is computed entirely from "
             f"Direction A's own {a['n_periods']}-period, {a['days']}-day sample and its own "
             "priced cells -- there is no mathematical identity tying it to Direction B's "
             "own result, because Direction A and Direction B differ in more than rate "
@@ -1156,10 +1290,8 @@ def reconciliation(a, b, pv):
             "weights, and a partly "
             "different set of included cells -- none of this has been separately "
             "decomposed, so it is NOT RULED OUT as a contributor to the "
-            f"{pct_diff:+.1f}% gap. So: the vintage effect is verified, real, and large "
-            "enough relative to the provider effect to be the most plausible dominant "
-            "driver of the gap -- but the gap is NOT PROVEN to be fully attributable to "
-            "rate vintage alone; a rigorous common-weight, common-cell decomposition across "
+            f"{gap_name}. So: {vp['conclusion']}; a rigorous common-weight, common-cell "
+            "decomposition across "
             "Direction A and Direction B has not been performed. This does not change the "
             "recommendation basis: Direction A's same-date comparison avoids vintage drift "
             "by construction, while Direction B has no 2024 CCA rate to anchor to and "
@@ -1170,6 +1302,7 @@ def reconciliation(a, b, pv):
         "direction_a_annualized_usd": ann_a,
         "direction_b_annualized_usd": ann_b,
         "pct_difference_b_vs_a": pct_diff,
+        "pct_difference_not_stated_reason": pct_reason,
         "agree_within_20pct": agree,
         "explanation_if_disagreeing": explanation,
     }
@@ -1226,6 +1359,15 @@ def pcia_and_franchise_evidence():
     base_franchise = _franchise_line(BASE_STMT)
     current_franchise = _franchise_line(CURRENT_STMT)
     facts = corpus_facts()
+    if not (current_franchise["base_usd"] > base_franchise["base_usd"]
+            and current_franchise["result_usd"] > base_franchise["result_usd"]):
+        raise SystemExit(
+            f"the franchise-fee line on {CURRENT_STMT} (base "
+            f"{current_franchise['base_usd']}, fee {current_franchise['result_usd']}) is not "
+            f"larger than the one on {BASE_STMT} (base {base_franchise['base_usd']}, fee "
+            f"{base_franchise['result_usd']}); the franchise-fee finding describes a larger "
+            "CCA-era base and fee, which these two statements do not show")
+    franchise_diff = current_franchise["result_usd"] - base_franchise["result_usd"]
 
     return {
         "pcia": {
@@ -1282,7 +1424,7 @@ def pcia_and_franchise_evidence():
                 "the dollar difference is small on these two anchor statements "
                 f"(${base_franchise['result_usd']:.2f} bundled vs "
                 f"${current_franchise['result_usd']:.2f} CCA, "
-                f"${current_franchise['result_usd'] - base_franchise['result_usd']:+.2f}) "
+                f"a difference of {_money(franchise_diff)}) "
                 "but the underlying BASE is not proportional to the same quantity in both "
                 "eras, so the simplification that the franchise fee tracks whatever "
                 "moves gross imports, and so needs no separate term, does not hold as "
@@ -1291,8 +1433,8 @@ def pcia_and_franchise_evidence():
                 f"committed artifact extracts this line for all {facts['n_periods_total']} "
                 "periods, so its "
                 "systematic dollar contribution across the whole corpus is not determined "
-                "here; on these two anchor statements it is a few dollars per period, far "
-                "smaller than the generation-rate terms above"),
+                f"here; on these two anchor statements the CCA-era fee is "
+                f"{_money(franchise_diff)} higher than the bundled-era fee"),
         },
     }
 
@@ -1300,19 +1442,78 @@ def pcia_and_franchise_evidence():
 # ---------------------------------------------------------------------------
 # AC5 -- recommendation
 # ---------------------------------------------------------------------------
-def recommendation(a, b, recon):
+def recommendation(a, b, recon, pv, pcia_franchise):
     ann_a = a["delta_usd_per_year"]
+    delta = a["delta_usd"]
     excl_usd = a["excluded_net_export_cca_credit_usd"]
     excl_n = a["excluded_net_export_cells"]
     mixed_usd = a["excluded_mixed_sign_cca_usd"]
     mixed_n = a["excluded_mixed_sign_cells"]
+
+    # The strings below state an order or a direction in six places. Each is worded from
+    # the values, or refused here when no wording for the case exists.
+    if pv["vintage_effect_usd"] <= 0:
+        raise SystemExit(
+            f"vintage effect {pv['vintage_effect_usd']} is not positive; the "
+            "recommendation text states that SDG&E's bundled generation rate moved up, "
+            "which this sample does not support")
+    if a["days"] <= b["days"]:
+        raise SystemExit(
+            f"Direction A's sample ({a['days']} days) is not longer than Direction B's "
+            f"({b['days']} days); the recommendation text gives the longer sample as a "
+            "reason to prefer Direction A")
+    fee = pcia_franchise["franchise_fee"]
+    fee_diff = _c(fee["cca"]["result_usd"] - fee["bundled"]["result_usd"])
+    if fee_diff <= 0:
+        raise SystemExit(
+            f"the CCA-era franchise-fee line is not higher than the bundled-era one "
+            f"(difference {fee_diff}); the recommendation text describes it as a cost on "
+            "the CCA side that the priced-cell delta leaves out")
+    longer = "a much longer" if a["days"] >= 2 * b["days"] else "a longer"
+    facts = corpus_facts()
+    # "more representative" rests on calendar coverage: fewer calendar months with no day.
+    if (len(facts["cca_calendar"]["missing_months"])
+            < len(facts["bundled_calendar"]["missing_months"])):
+        longer += ", more representative"
+    direction = _cost_direction(delta)
+    # "small" / "slightly" are stated only against the excluded net-export credit.
+    small = abs(delta) < abs(excl_usd)
+    if direction == "the same":
+        priced_answer = ("staying on CEA's CCA would have cost this household the same as "
+                         "bundled SDG&E generation")
+        verdict = "CCA and bundled cost the same"
+        if_continues = "the priced cells would likely move to a CCA discount"
+    else:
+        priced_answer = (f"staying on CEA's CCA would have cost this household about "
+                         f"{_money(abs(ann_a))}/yr {direction} than bundled SDG&E generation")
+        verdict = f"CCA costs {'slightly ' if small else ''}{direction}"
+        if_continues = (
+            f"the {'small ' if small else ''}current CCA premium on the priced cells would "
+            "likely shrink or reverse" if direction == "more" else
+            "the current CCA discount on the priced cells would likely widen")
+    if delta == 0:
+        credit_size = "set against a priced-cell delta of zero"
+    else:
+        ratio = abs(excl_usd) / abs(delta)
+        credit_size = ("several times the absolute size of the priced-cell delta"
+                       if ratio >= 3 else f"{_than(excl_usd, delta)} the priced-cell delta")
+    if direction == "more":
+        fee_fact = (
+            "so the priced-cell gap could be marginally larger than stated, by an amount "
+            "too small on the evidence available to change this reading")
+    else:
+        fee_fact = (
+            f"and on the two anchor statements the CCA-era fee is {_money(fee_diff)} higher "
+            "than the bundled-era fee, a cost on the CCA side that the priced-cell delta "
+            "leaves out; its total across the corpus is not determined, so whether it "
+            "offsets the priced-cell result is not determined either")
     return {
         "headline_basis": "direction_a (modeled -- same-date bill rates)",
         "why_not_direction_b": (
             "Direction B mixes two years of bundled-side rate inflation into what looks "
             "like a provider effect (see reconciliation.explanation_if_disagreeing); "
-            "Direction A's same-date comparison does not, and covers a much longer, more "
-            f"representative sample ({a['days']} days vs {b['days']})"),
+            f"Direction A's same-date comparison does not, and covers {longer} "
+            f"sample ({a['days']} days vs {b['days']})"),
         "annual_dollar_result_usd": ann_a,
         "confidence": "modeled",
         "confidence_detail": (
@@ -1338,14 +1539,14 @@ def recommendation(a, b, recon):
         "text": (
             "On the same-date, energy-only comparison (Direction A, modeled from this "
             "household's own billed kWh and SDG&E's own same-date printed bundled "
-            f"comparison rate), staying on CEA's CCA would have cost this household about "
-            f"${ann_a}/yr more than bundled SDG&E generation -- but ONLY on the net-import "
-            "cells this analysis can price. That priced-cell answer is well-evidenced and "
-            "it is small; direction_a.priced_detail gives each cell's provider_delta_usd. "
+            f"comparison rate), {priced_answer} -- but ONLY on the net-import "
+            "cells this analysis can price. That priced-cell answer is well-evidenced"
+            + (" and it is small" if small else "") +
+            "; direction_a.priced_detail gives each cell's provider_delta_usd. "
             "It is NOT the full answer to "
             f"whether switching to the CCA was a win for this household: {excl_n} cells "
             f"were billed as net exports and carry a real CEA credit of {_money(excl_usd)} -- "
-            "several times the size of the priced-cell delta -- and SDG&E's bill prints "
+            f"{credit_size} -- and SDG&E's bill prints "
             "no same-date bundled comparison for those cells at all, because a "
             "net-export bucket's dollar value defers to the annual true-up under NEM "
             "2.0 rather than pricing monthly (direction_a.excluded_net_export_note). "
@@ -1358,24 +1559,23 @@ def recommendation(a, b, recon):
             "blended figure would average a real per-kWh rate together with a genuine "
             "non-price into an effective rate no tariff ever printed -- see "
             "direction_a.excluded_mixed_sign_note. So: the priced-cell answer "
-            f"(${ann_a}/yr, CCA costs slightly "
-            "more) is a modeled, same-date-bill-rate figure with strong evidentiary "
-            "backing, but the LARGER, unresolved net-export effect (and the smaller, "
-            "unpriceable mixed-sign one) means the true "
+            f"({_money(ann_a)}/yr, {verdict}) is a modeled, same-date-bill-rate figure "
+            "with strong evidentiary "
+            f"backing, but the unresolved net-export effect, {_than(excl_usd, delta)} the "
+            "priced-cell delta (and the unpriceable mixed-sign one, "
+            f"{_than(mixed_usd, excl_usd)} the net-export effect), means the true "
             "whole-household comparison is NOT FULLY DETERMINED by this analysis -- "
-            f"stated honestly rather than letting the ${ann_a}/yr figure stand in for a "
+            f"stated honestly rather than letting the {_money(ann_a)}/yr figure stand in for a "
             "conclusion it does not support. Two smaller facts bear on the PRICED "
             "portion of the decision, neither of which changes that number: (1) CEA's "
             "own charged rate did not change across the parsed corpus, while SDG&E's "
             "bundled generation rate has moved up substantially over the same span "
             "(provider_vs_vintage_split.vintage_effect_usd) -- if that pattern "
-            "continues, the small current CCA premium on the priced cells would likely "
-            "shrink or reverse, but this is a directional observation about the past, "
+            f"continues, {if_continues}, "
+            "but this is a directional observation about the past, "
             "not a projection; (2) the franchise-fee base changed with the provider "
             "switch in a way this script cannot fully price (see "
-            "pcia_and_franchise_fee.franchise_fee), so the priced-cell gap could be "
-            "marginally larger than stated, by an amount too small on the evidence "
-            "available to change this reading."),
+            f"pcia_and_franchise_fee.franchise_fee), {fee_fact}."),
     }
 
 
@@ -1392,7 +1592,7 @@ def build():
     pv = provider_vs_vintage(a)
     recon = reconciliation(a, b, pv)
     pcia_franchise = pcia_and_franchise_evidence()
-    rec = recommendation(a, b, recon)
+    rec = recommendation(a, b, recon, pv, pcia_franchise)
 
     cip_total = _c(sum(v.get("clean_impact_plus", 0.0) for v in cca_adders.values()))
     sst_total = _c(sum(v.get("state_surcharge_tax", 0.0) for v in cca_adders.values()))
@@ -1418,8 +1618,10 @@ def build():
             "state_surcharge_tax_usd": sst_total,
             "note": ("CEA's own period-level product adders, actual and reconciled to the "
                      "bills (data/cca_generation_rates.csv), summed over all "
-                     f"{a['n_periods']} CCA periods -- small next to the "
-                     "generation-rate terms above and not part of either direction's "
+                     f"{a['n_periods']} CCA periods -- {_money(_c(cip_total + sst_total))} "
+                     f"together, against {_money(a['cca_charged_usd'])} of CEA generation "
+                     "charges on Direction A's priced cells, and not part of either "
+                     "direction's "
                      "energy-only headline; no bundled-side equivalent exists because "
                      "Clean Impact Plus is CEA's own optional product tier"),
         },
@@ -1490,10 +1692,12 @@ def main():
     recon = out["reconciliation"]
     print(f"wrote {path}")
     print(f"Direction A (modeled -- same-date bill rates): "
-          f"${a['delta_usd_per_year']}/yr over {a['days']} days")
-    print(f"Direction B (modeled):  ${b['delta_usd_per_year']}/yr over {b['days']} days")
+          f"{_money(a['delta_usd_per_year'])}/yr over {a['days']} days")
+    print(f"Direction B (modeled):  {_money(b['delta_usd_per_year'])}/yr over {b['days']} days")
+    pct = recon["pct_difference_b_vs_a"]
     print(f"agree within 20%: {recon['agree_within_20pct']} "
-          f"({recon['pct_difference_b_vs_a']}% difference)")
+          + (f"({pct}% difference)" if pct is not None
+             else f"(no percent stated: {recon['pct_difference_not_stated_reason']})"))
     return 0
 
 
