@@ -10451,6 +10451,7 @@ $7,500 assumed cost	$7,500 assumed cost
 + DSGS VPP revenue $97–$213 across 14 aggregatio	It is not an annual figure; a full-season or annual figure is not determined.
 1.2 kW is instantaneous power. Held from 4pm to 	The table gives illustrative frozen June 2026 tariff arithmetic.
 100% (whole floor, unverified — a live possibili	100% (whole floor, unverified — a live possibility if this household has neither a gas dryer nor gas cooking)
+8%/yr (assumed scenario)	8%/yr (assumed scenario)
 A different increment can support more cost: the	This holds the same generic connection and power assumptions; it is not an installed expansion quote.
 A hypothetical PW3 bought in 2026 reaches its te	A hypothetical PW3 bought in 2026 reaches its ten-year warranty end around 2036, three years before NEM expiry.
 A qualifying receptacle-PV system needs no prior	The legal evidence states the effective date and sunset; battery-only qualification and actual export treatment remain undetermined.
@@ -10507,7 +10508,7 @@ Coverage gaps and unknown sensing location and a	The study does not establish ze
 DSGS VPP backtest (§6): analysis/dsgs_vpp_backte	DSGS VPP backtest (§6): analysis/dsgs_vpp_backtest.py replays the real 2025 DSGS event calendar against measured household load and a hypothetical Powerwall 3.
 Daily range: mean 45.2 kWh · best ~63 · worst 2.	Daily range: mean 45.2 kWh · best ~63 · worst 2.0; the daily total does not establish its cause
 Defer rooftop expansion pending connection, sett	The array exports 60% of production, with $2,106–2,458/yr of pre-settlement NEM 2.0 grandfathering
-Direction B prices seven bundled-era periods, 21	Its ten excluded net-export cells carry a hypothetical CEA credit of −$472.80.
+Direction B prices seven bundled-era periods, 21	Ten more cells are excluded as net exports; their hypothetical CEA credit of −$472.80 is also one side alone.
 Does a home battery pay for itself: which one, d	Controller value, program revenue, and backup use separate assumptions.
 EV charging discipline: $1,222/yr at 100% compli	EV charging discipline: $1,222/yr at 100% compliance, $1,010 at 80%: compliance scenarios with no trip deadline or vehicle-availability check; the 80% figure is one seeded draw (delays in §9).
 EV charging discipline: $1,222/yr at 100% compli	The dollar share of each time band is not determined.
@@ -10528,6 +10529,7 @@ Fix EV charging timing. Moving all of it to supe	Both are modeled compliance sce
 Fix EV charging timing. Moving all of it to supe	Shifting an assumed 25% of on-peak house load adds about $479/yr as a separate stretch case; the model identifies no appliance.
 Fix EV charging timing. Moving all of it to supe	The dollar share of each time band is not determined.
 For larger additions, SC 9(b) offers separate in	Whether exceeding the limit ends the existing array's legacy treatment is not determined; it depends on the proposed connection.
+Fourteen net-export cells are excluded. Their ac	The bundled credit for the same exports is not determined, and a bundled credit equal to CEA's gives a $0 provider difference on these cells.
 Free win: fully super-off-peak EV charging (sess	The free-change saving is an unrestricted compliance scenario: the model applies no trip deadline and no vehicle-availability check.
 Free win: fully super-off-peak EV charging (sess	The saving from a specific charging schedule with actual departures is not determined.
 Generic home storage alone saves $1,964/yr at 13	Generic home storage alone saves $1,964/yr at 13.5 kWh or $2,490/yr at 27 kWh on this study's schedule and assumptions.
@@ -10584,6 +10586,7 @@ No aligned 2024 hourly shape is available to che	Both cases assign under 30 kWh 
 No aligned 2024 hourly shape is available to che	No aligned 2024 hourly shape is available to check the assumption.
 No battery is installed. Every battery result be	Projections use rates effective June 1, 2026, not a forecast of future rates.
 No furnace heat-pump model or nameplate MCA is s	No furnace heat-pump model or nameplate MCA is selected, so that remaining capacity does not establish a pass.
+On priced net-import energy, the CCA (Clean Ener	The bundled credit for them is not determined, which leaves the whole-household answer unsettled.
 On the furnace's standalone install-cost basis, 	That crossover ranks standalone paybacks; it does not establish an installation order.
 On the furnace's standalone install-cost basis, 	The actual share is not verified.
 On the furnace's standalone install-cost basis, 	The installation order is not determined at any illustrated share, because the record lacks the installation dates, a discount rate and the decision objective.
@@ -10632,6 +10635,7 @@ Supporting costs: assumed complete prices and ad	Supporting costs: assumed compl
 Supporting operation: controls, output ratings a	Supporting operation: controls, output ratings and connection assumptions
 Supporting prices: component sources and assumed	Supporting prices: component sources and assumed US premiums
 Tesla Powerwall 3 (PW3): 11.5 kW discharge capac	The assumed cost difference is roughly −$1,500; the −$270/yr savings difference belongs to the on-peak-only table above.
+The $10.85/yr estimate averages 24 CCA-era billi	Those are CEA's amounts alone; the bundled amounts for the same cells are not determined (§10).
 The $136.35 interval-based saving is $68.65/yr b	No matched calculation changes one input at a time between the two, so the split of the gap between those differences is not determined.
 The $4,901 modeled annual balance before settlem	It is not a payable bill, and the settled amount is not determined.
 The $4,901 modeled annual balance before settlem	The $4,901 modeled annual balance before settlement already includes $289.60 of fixed daily charges, 5.9% of that balance.
@@ -10702,6 +10706,7 @@ The remaining −$1,236.21, about 76.3% of the gap	The remaining −$1,236.21, a
 The saved SAM8760 load series totals 29,857 kWh,	The export does not establish where its sensor sits or whether it uses an independent instrument.
 The separate flat-price midday-timer calculation	No matched calculation moves from one estimate to the other one input at a time, so the split of the gap is not determined.
 The shared-cap comparison uses the same post-fre	A quoted product must support its assumed load access and schedule.
+The simulation in data/deep_results.json uses th	Its escalation range is an assumption, as each row of the table is; no artifact derives either from this household's bills.
 The study also prices unchanged physical flows u	The study also prices unchanged physical flows under current NBT assumptions.
 The summer battery chart combines a hypothetical	The summer battery chart combines a hypothetical price-aware battery with the measured grid profile.
 The summer-extension case is hypothetical. No ad	Evidence of a longer fire/heat season motivates the case, but does not establish a tariff change.
@@ -10748,7 +10753,7 @@ hypothetical	hypothetical
 modeled estimated costs European designs provide	The comparison can price those assumptions now; US release, electrical ratings and complete-system certification remain purchase checks.
 “Not priced” means the statement prints Rate/kWh	This settlement outcome does not establish a zero tariff.
 −$23.01 — each cell's printed comparison segment	−$23.01 — each cell's printed comparison segments carry BOTH signs within one billing period (part net-exported, part net-imported), so pricing the whole cell as one blended figure would average a real rate with a non-price (not determined)
-−$338.87, 16.3× the absolute size of the priced-	−$338.87, 16.3× the absolute size of the priced-cell delta — no same-date bundled comparison is printed to compare it against (not determined)
+−$338.87 — CEA's credit alone. No same-date bund	No same-date bundled comparison is printed for these cells, so the bundled credit and the provider difference on them are not determined
 """
 
 
@@ -12237,49 +12242,97 @@ def _signed_interval_323(pair):
     return f"{end(pair[0])} to {end(pair[1])}%"
 
 
-def _spread_sign_failures_323(html):
-    """Where §13's spread paragraphs disagree with data/tou_spread.json about
-    the SIGN of an interval end, or about whether an interval includes zero.
+_INTERVAL_323 = re.compile(r"([−+]?\d+\.\d+) to ([−+]?\d+\.\d+)%")
+_BLANKET_ZERO_323 = re.compile(
+    r"\b(?:both|all|all three|the two|these|neither|either)\b[^.]*\bintervals?\b[^.]*"
+    r"\b(?:includes?|excludes?|rules? out|contains?)\b", re.I)
+_SAYS_INCLUDES_323 = re.compile(r"\bincludes? (?:no growth|zero)\b", re.I)
+_SAYS_EXCLUDES_323 = re.compile(
+    r"\b(?:excludes?|rules? out|does not include|do not include) (?:no growth|zero)\b", re.I)
+# Each fitted interval §13 prints, and the words that open ITS OWN clause.
+_INTERVAL_ROLES_323 = (
+    ("full-window interval", re.compile(r"with a 95% interval of\b"),
+     lambda fit: (fit["escalation_ci95_pct_yr"], fit["excludes_zero"])),
+    ("post-break interval", re.compile(r"^Its 95% interval is\b"),
+     lambda fit: (fit["post_break"]["escalation_ci95_pct_yr"],
+                  fit["post_break"]["excludes_zero"])),
+    ("selection-adjusted interval", re.compile(r"^After allowing for the selected break\b"),
+     lambda fit: (fit["post_break"]["escalation_ci95_pct_yr_selection_adjusted"],
+                  fit["post_break"]["excludes_zero_selection_adjusted"])),
+)
 
-    The figure pins above compare magnitudes: '6.89%' is found whether the page
-    prints −6.89 or +6.89. For an interval the sign is the finding, because it
-    decides whether the interval includes no growth (issue #323: a refreshed
-    corpus moved winter's full-window interval from one that excluded zero to
-    one that includes it). Each paragraph must print its season's intervals
-    with the artifact's signs, and must say that an interval includes no growth
-    exactly when the artifact's fit does not exclude zero."""
-    spread = json.loads((ROOT / "data" / "tou_spread.json").read_text())["delivery_spread"]
-    failures = []
+
+def _spread_paragraphs_323(html):
     section = html[html.index('<h3 id="spreadesc">'):]
     section = section[:section.index("<h3", 10)]
-    paragraphs = [htmlmod.unescape(re.sub(r"<[^>]+>", "", p))
-                  for p in re.findall(r"<p\b[^>]*>(.*?)</p>", section, re.S)]
-    for season, opening, with_full_window in (("winter", "Winter's full-window fit", True),
-                                              ("summer", "Summer's full-window trend", False)):
+    return [htmlmod.unescape(re.sub(r"<[^>]+>", "", p))
+            for p in re.findall(r"<p\b[^>]*>(.*?)</p>", section, re.S)]
+
+
+def _spread_sign_failures_323(html):
+    """Where §13's spread paragraphs disagree with data/tou_spread.json about an
+    interval, its signs, or whether it includes zero.
+
+    THE PROPERTY, per interval and per clause. Each season prints up to three
+    fitted intervals: the full window, the refit after the largest step, and
+    that refit widened for having chosen the step from the data. Each has its
+    own sentence, opened by its own words. In that sentence:
+
+      * exactly one interval is printed, and it is that role's interval from
+        the artifact, each end with its sign;
+      * the sentence says the interval includes no growth exactly when the
+        artifact's flag for THAT fit says it does not exclude zero, and says it
+        excludes zero exactly when the flag says it does.
+
+    Nothing is checked at paragraph level, so the right numbers in the wrong
+    clauses fail (the raw and the adjusted interval swapped), and so does one
+    statement about several intervals at once ("Both intervals exclude zero."):
+    a blanket statement belongs to no clause and is refused whatever it says.
+    An interval printed outside the three clauses is refused as well."""
+    spread = json.loads((ROOT / "data" / "tou_spread.json").read_text())["delivery_spread"]
+    failures = []
+    paragraphs = _spread_paragraphs_323(html)
+    for season, opening, roles in (
+            ("winter", "Winter's full-window fit", _INTERVAL_ROLES_323),
+            ("summer", "Summer's full-window trend", _INTERVAL_ROLES_323[1:])):
         para = [p for p in paragraphs if p.startswith(opening)]
         if len(para) != 1:
             failures.append(f"{season}: {len(para)} paragraphs open with {opening!r}")
             continue
         para, fit = para[0], spread[season]
-        post = fit["post_break"]
-        wanted = [("post-break interval", post["escalation_ci95_pct_yr"]),
-                  ("selection-adjusted interval", post["escalation_ci95_pct_yr_selection_adjusted"])]
-        zero_free = [post["excludes_zero"], post["excludes_zero_selection_adjusted"]]
-        if with_full_window:
-            wanted.append(("full-window interval", fit["escalation_ci95_pct_yr"]))
-            zero_free.append(fit["excludes_zero"])
-        for label, pair in wanted:
-            if _signed_interval_323(pair) not in para:
-                failures.append(f"{season}: the {label} is {_signed_interval_323(pair)} in the "
-                                "artifact, and the paragraph does not print it with those signs")
-        for (label, pair), free in zip(wanted, zero_free):
+        sentences = _SENTENCE_BREAK_321.split(para)
+        claimed = set()
+        for label, opens, read in roles:
+            pair, free = read(fit)
             assert free == (pair[0] > 0 or pair[1] < 0), (
                 f"{season} {label}: the artifact's excludes_zero flag disagrees with its interval")
-        says_includes = bool(re.search(r"\binclude[s]? no growth\b", para))
-        if with_full_window and says_includes != (not all(zero_free)):
-            failures.append(
-                f"{season}: the paragraph {'says' if says_includes else 'does not say'} that an "
-                f"interval includes no growth; the artifact's fits exclude zero: {zero_free}")
+            own = [i for i, sentence in enumerate(sentences) if opens.search(sentence)]
+            if len(own) != 1:
+                failures.append(f"{season}: {len(own)} sentences open the {label}'s clause")
+                continue
+            claimed.add(own[0])
+            sentence = sentences[own[0]]
+            printed = [m.group(0) for m in _INTERVAL_323.finditer(sentence)]
+            if printed != [_signed_interval_323(pair)]:
+                failures.append(
+                    f"{season}: the {label} is {_signed_interval_323(pair)} in the artifact, "
+                    f"and its own clause prints {printed}")
+            includes = bool(_SAYS_INCLUDES_323.search(sentence))
+            excludes = bool(_SAYS_EXCLUDES_323.search(sentence))
+            if includes != (not free) or excludes != free:
+                failures.append(
+                    f"{season}: the {label} {'excludes' if free else 'includes'} zero in the "
+                    f"artifact, and its own clause "
+                    f"{'says it includes no growth' if includes else ''}"
+                    f"{' and ' if includes and excludes else ''}"
+                    f"{'says it excludes zero' if excludes else ''}"
+                    f"{'makes no zero statement' if not (includes or excludes) else ''}")
+        for i, sentence in enumerate(sentences):
+            if i not in claimed and _INTERVAL_323.search(sentence):
+                failures.append(f"{season}: an interval stands outside the three clauses: "
+                                f"{sentence!r}")
+            if _BLANKET_ZERO_323.search(sentence):
+                failures.append(f"{season}: one statement covers several intervals: {sentence!r}")
         if "not determined" not in para and fit["verdict"] == "not determined":
             failures.append(f"{season}: the artifact's verdict is 'not determined' and the "
                             "paragraph does not say so")
@@ -12287,38 +12340,497 @@ def _spread_sign_failures_323(html):
 
 
 def case_spread_intervals_carry_the_artifacts_signs():
-    """§13 prints each season's fitted intervals with the signs
-    data/tou_spread.json gives, and says an interval includes no growth only
-    when the artifact's fit does not exclude zero (issue #323)."""
+    """§13 prints each fitted interval in its own clause with the signs
+    data/tou_spread.json gives, and each clause states whether ITS interval
+    includes zero as the artifact's flag for that fit says (issues #323)."""
     failures = _spread_sign_failures_323(HTML)
     assert not failures, "§13 spread intervals:\n  " + "\n  ".join(failures)
-    # The guard must fail on a flipped sign, a dropped zero statement and an
-    # interval that claims to exclude zero.
     spread = json.loads((ROOT / "data" / "tou_spread.json").read_text())["delivery_spread"]
+
+    def must_fail(mutant, what, needle):
+        assert mutant != HTML, f"the mutation did not change the page: {what}"
+        got = _spread_sign_failures_323(mutant)
+        assert any(needle in f for f in got), f"the guard passed with {what}: {got}"
+
     checked = 0
     for season in ("winter", "summer"):
         post = spread[season]["post_break"]
+        raw = _signed_interval_323(post["escalation_ci95_pct_yr"])
+        adj = _signed_interval_323(post["escalation_ci95_pct_yr_selection_adjusted"])
         for pair in (post["escalation_ci95_pct_yr"],
                      post["escalation_ci95_pct_yr_selection_adjusted"]):
             printed = _signed_interval_323(pair)
             flipped = _signed_interval_323([-pair[0], pair[1]])
             assert HTML.count(printed) == 1, f"{printed!r} is not on the page exactly once"
-            assert _spread_sign_failures_323(HTML.replace(printed, flipped)), (
-                f"the guard passed with {printed!r} printed as {flipped!r}")
+            must_fail(HTML.replace(printed, flipped), f"{printed!r} printed as {flipped!r}",
+                      f"{season}: the ")
             checked += 1
+        # The two intervals in each other's clauses: every number is on the page.
+        swapped = HTML.replace(raw, "\0").replace(adj, raw).replace("\0", adj)
+        must_fail(swapped, f"{season}'s raw and adjusted intervals swapped",
+                  f"{season}: the post-break interval is {raw}")
+        assert any(f"{season}: the selection-adjusted interval is {adj}" in f
+                   for f in _spread_sign_failures_323(swapped))
+        # One clause loses its zero statement; the other keeps its own.
+        for clause, tail in ((f"Its 95% interval is {raw}", ", which includes no growth"),
+                             (f"the interval is {adj}", ", which also includes no growth")):
+            assert HTML.count(clause + tail) == 1, f"{clause + tail!r} is not on the page once"
+            must_fail(HTML.replace(clause + tail, clause),
+                      f"{season}: {clause!r} without its zero statement",
+                      "makes no zero statement")
+            must_fail(HTML.replace(clause + tail, clause + ", which excludes zero"),
+                      f"{season}: {clause!r} said to exclude zero", "says it excludes zero")
+            checked += 2
+        checked += 1
+    # A blanket statement, true or false, after the last clause.
+    for blanket in ("Both intervals exclude zero.", "Both intervals include no growth.",
+                    "All three intervals rule out no growth."):
+        must_fail(HTML.replace("Winter growth is not determined.",
+                               f"{blanket} Winter growth is not determined.", 1),
+                  f"the blanket statement {blanket!r}", "one statement covers several intervals")
+        checked += 1
+    full_pair = spread["winter"]["escalation_ci95_pct_yr"]
+    full = _signed_interval_323(full_pair)
+    assert HTML.count(full) == 1, f"{full!r} is not on the page exactly once"
+    for flipped in (_signed_interval_323([-full_pair[0], full_pair[1]]),
+                    _signed_interval_323([full_pair[0], -full_pair[1]])):
+        must_fail(HTML.replace(full, flipped), f"winter's full-window {full!r} printed as "
+                  f"{flipped!r}", f"winter: the full-window interval is {full}")
+        checked += 1
+    raw = _signed_interval_323(spread["winter"]["post_break"]["escalation_ci95_pct_yr"])
+    must_fail(HTML.replace(full, "\0").replace(raw, full).replace("\0", raw),
+              "winter's full-window and post-break intervals swapped",
+              f"winter: the full-window interval is {full}")
     if not spread["winter"]["excludes_zero"]:
         phrase = " that includes no growth"
         assert HTML.count(phrase) == 1, f"{phrase!r} is not on the page exactly once"
-        dropped = HTML.replace(phrase, "").replace("Both intervals include no growth. ", "")
-        assert _spread_sign_failures_323(dropped), (
-            "the guard passed with winter's zero statements removed")
+        must_fail(HTML.replace(phrase, ""), "winter's full-window zero statement removed",
+                  "winter: the full-window interval includes zero")
         checked += 1
     return (f"§13 prints the winter full-window, post-break and selection-adjusted intervals and "
-            f"the summer post-break and selection-adjusted intervals with the artifact's signs; "
-            f"{checked} sign and zero-statement mutations each fail")
+            f"the summer post-break and selection-adjusted intervals each in its own clause, "
+            f"with the artifact's signs and that fit's own zero statement; {checked + 1} "
+            f"mutations (flipped signs, swapped intervals, dropped, inverted and blanket zero "
+            f"statements) each fail")
 
 
 CASES.append(case_spread_intervals_carry_the_artifacts_signs)
+
+
+# ---------------------------------------------------------------------------
+# Issue #323 review: eight classes of claim, each scan-built over the page, the
+# template and the documents, each held to the artifact that derives it.
+# ---------------------------------------------------------------------------
+_DOCS_323 = ("index.html", "report-template.html", "README.md", "TECHNICAL.md",
+             "GLOSSARY.md", "reusable-prompt.md")
+_SENTENCE_BREAK_323 = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(§$−+*`\[])")
+_WORD_323 = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven",
+             8: "eight", 9: "nine", 10: "ten"}
+
+
+def _doc_texts_323():
+    texts = {name: (ROOT / name).read_text() for name in _DOCS_323}
+    for path in sorted((ROOT / "research").glob("*.md")):
+        texts[f"research/{path.name}"] = path.read_text()
+    return texts
+
+
+def _doc_sentences_323(name, text):
+    """Every sentence of a document, block by block. HTML: scripts and styles
+    dropped, comment text KEPT (the template's instructions live in comments),
+    tags removed. Markdown: a blank line or a table row ends a block."""
+    if name.endswith(".html"):
+        text = re.sub(r"<script\b.*?</script>|<style\b.*?</style>", "\n\n", text, flags=re.S)
+        text = text.replace("<!--", "\n\n").replace("-->", "\n\n")
+        text = re.sub(r"</?(?:p|li|tr|td|th|h\d|div|ul|ol|table|summary|details)\b[^>]*>",
+                      "\n\n", text)
+        text = htmlmod.unescape(re.sub(r"<[^>]+>", "", text))
+    else:
+        text = re.sub(r"(?m)^(\|.*)$", r"\n\1\n", text)
+    out = []
+    for block in re.split(r"\n\s*\n", text):
+        block = re.sub(r"\s+", " ", block).strip()
+        if block:
+            out += _SENTENCE_BREAK_323.split(block)
+    return out
+
+
+def _season_days_323():
+    """{provider: {(season, start year): billed days}} counted from the period
+    bounds in data/bill_periods_electric.csv: June-October is summer, any other
+    day is winter, and a winter is named by the year it starts in."""
+    counts, bounds = {}, {}
+    with open(ROOT / "data" / "bill_periods_electric.csv", newline="") as fh:
+        for row in csv.DictReader(fh):
+            first, last = (dt.datetime.strptime(x, "%m/%d/%y").date()
+                           for x in row["period"].split(" - "))
+            prov = row["generation_provider"]
+            bounds.setdefault(prov, []).extend([first, last])
+            day = first
+            while day <= last:
+                key = ("summer", day.year) if 6 <= day.month <= 10 else (
+                    "winter", day.year if day.month > 10 else day.year - 1)
+                counts.setdefault(prov, {})[key] = counts.setdefault(prov, {}).get(key, 0) + 1
+                day += dt.timedelta(days=1)
+    return counts, bounds
+
+
+def _season_phrase_323(counts):
+    """'two summers of 153 and 153 days and three winters of 156, 212 and 25 days'."""
+    parts = []
+    for season in ("summer", "winter"):
+        days = [n for (s, _y), n in sorted(counts.items()) if s == season]
+        listed = (str(days[0]) if len(days) == 1 else
+                  ", ".join(map(str, days[:-1])) + f" and {days[-1]}")
+        parts.append(f"{_WORD_323[len(days)]} {season}{'' if len(days) == 1 else 's'} "
+                     f"of {listed} days")
+    return " and ".join(parts)
+
+
+_EXPORT_SUBJECT_323 = re.compile(
+    r"net-export|export credit|export effect|export-side|excluded (?:\w+ )?cells"
+    r"|CEA(?:'s)?(?: actual| own| real)? credit|hypothetical CEA", re.I)
+_SIZE_WORD_323 = re.compile(
+    r"\b(?:materially |much |far )?(?:larger|smaller|bigger|greater)\b|\bdwarfs?\b"
+    r"|\boutweighs?\b|\btimes the\b|\d(?:\.\d+)?\s*[x×](?:\s|$)|\d(?:\.\d+)? times\b", re.I)
+_PRICED_OBJECT_323 = re.compile(
+    r"priced|delta|provider (?:difference|effect)|unpriced|headline", re.I)
+_HISTORY_WORD_323 = re.compile(
+    r"\brecent(?:ly)?\b|\bhistor\w*|\btrajectory\b|\bhas run\b|\bcited\b|\bpast (?:decade|years)\b",
+    re.I)
+_ESCALATION_323 = re.compile(r"escalat|rate growth|rates? (?:have|has) (?:risen|grown)", re.I)
+_SAME_DATE_323 = re.compile(r"\bsame[- ]dates?\b", re.I)
+_B_SCOPE_323 = re.compile(
+    r"Direction B|both directions|two-directional|bidirectional|other provider"
+    r"|bundled-era (?:billing )?periods?", re.I)
+_NO_SAME_DATE_323 = re.compile(
+    r"Direction A|\bno\b[^.]*\bsame[- ]date|\bno CCA rate of the same date|not of the same date",
+    re.I)
+_NO_CEA_323 = re.compile(
+    r"did not serve|never served|never charged|charged nothing|charged none|had CEA served"
+    r"|no 2024 CCA rate|CEA's 2024", re.I)
+_STALE_SEASONS_323 = re.compile(
+    r"\w+ summers? and \w+ winters?(?! of \d| \()|a partial winter|spanning \w+ summers?", re.I)
+_COUNTED_CHANGES_323 = re.compile(
+    r"\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten)\s+(?:[\w-]+\s+){0,3}changes\b", re.I)
+_CELL_COUNT_323 = re.compile(
+    r"\b(\d+) of (?:the )?(\d+) (?:\(period, cell\) rows|cells)\b")
+_RATE_CHAIN_323 = re.compile(r"(\d?\.\d{5})(?:\s*(?:→|->)\s*\d?\.\d{5})+")
+
+
+def _claim_class_failures_323(texts):
+    """Every sentence in the page, the template and the documents that makes one
+    of eight kinds of claim, checked against the artifact that derives it. The
+    property of each class is stated where it is checked."""
+    cf = json.loads((ROOT / "data" / "cca_bundled_counterfactual.json").read_text())
+    a, b = cf["direction_a_cca_repriced_at_bundled"], cf["direction_b_bundled_repriced_at_cca"]
+    spread = json.loads((ROOT / "data" / "tou_spread.json").read_text())["delivery_spread"]
+    counts, bounds = _season_days_323()
+    with open(ROOT / "data" / "rate_vintages.csv", newline="") as fh:
+        vintages = list(csv.DictReader(fh))
+    failures = []
+    sentences = {name: _doc_sentences_323(name, text) for name, text in texts.items()}
+
+    def flag(cls, name, sentence):
+        failures.append(f"{cls}: {name}: {sentence[:220]!r}")
+
+    for name, sents in sentences.items():
+        for sentence in sents:
+            # (1) THE EXCLUDED CREDIT IS ONE SIDE. The priced delta is CEA minus
+            # bundled; the excluded amount is CEA alone and the bundled amount is
+            # not determined, so the provider difference there is (credit - B),
+            # zero at B = credit. No sentence may size the credit against the
+            # priced delta or call the export effect larger or smaller.
+            if (_EXPORT_SUBJECT_323.search(sentence) and _SIZE_WORD_323.search(sentence)
+                    and _PRICED_OBJECT_323.search(sentence)
+                    and "undertaking" not in sentence):
+                flag("one-sided credit sized against the priced delta", name, sentence)
+            # (2) NO ARTIFACT DERIVES AN ESCALATION RATE FROM HISTORY. A sentence
+            # about escalation may not lean on recent or historical experience
+            # unless it names the artifact that computes it or denies the link.
+            if (_ESCALATION_323.search(sentence) and _HISTORY_WORD_323.search(sentence)
+                    and not re.search(r"data/\w+\.(?:json|csv)|analysis/\w+\.py|"
+                                      r"\b(?:unless|do not|never|not)\b", sentence)):
+                flag("escalation presented as recent or historical", name, sentence)
+            # (3) DIRECTION B HAS NO SAME-DATE PRICE. Its CEA rate is the one
+            # charged after every bundled period ends.
+            if (_SAME_DATE_323.search(sentence) and _B_SCOPE_323.search(sentence)
+                    and not _NO_SAME_DATE_323.search(sentence)):
+                flag("same-date pricing claimed for Direction B", name, sentence)
+            # (7) CEA SERVICE STARTS IN 2024. No sentence may deny CEA service or
+            # charges for the whole of 2024, and seasonal coverage is billed days.
+            if _NO_CEA_323.search(sentence) and re.search(
+                    r"\bin 2024\b|\b2024 CCA rate\b|CEA's 2024", sentence):
+                flag("CEA service denied for all of 2024", name, sentence)
+            if name != "report-template.html" and _STALE_SEASONS_323.search(sentence) \
+                    and re.search(r"Direction|days|sample", sentence):
+                flag("seasons counted without their billed days", name, sentence)
+    if min(bounds["CCA"]).year != 2024:
+        failures = [f for f in failures if not f.startswith("CEA service denied")]
+    if not all(e < min(bounds["CCA"]) for e in bounds["bundled"]):
+        failures.append("same-date: a bundled period does not end before CEA service starts")
+
+    index, technical, readme = texts["index.html"], texts["TECHNICAL.md"], texts["README.md"]
+    flat = lambda text: re.sub(r"\s+", " ", htmlmod.unescape(re.sub(r"<[^>]+>", "", text)))
+    index_flat, technical_flat = flat(index), re.sub(r"\s+", " ", technical)
+
+    # (1) positive: the page states the measured credit and the unknown bundled one.
+    credit = f"−${abs(a['excluded_net_export_cca_credit_usd']):,.2f}"
+    for needle in (f"Their actual CEA credit is {credit}. That amount is CEA's side alone",
+                   "The bundled credit for the same exports is not determined",
+                   f"The CCA credited ${abs(a['excluded_net_export_cca_credit_usd']):,.2f} on "
+                   f"{a['excluded_net_export_cells']} excluded net-export cells. The bundled "
+                   "credit for them is not determined"):
+        if needle not in index_flat:
+            failures.append(f"one-sided credit: index.html does not state {needle!r}")
+
+    # (2) positive: the marked ladder row is an assumed scenario with the rung's figures.
+    rung = DISPATCH["escalation_published_pw3_post_behavior"]["8%"]
+    row = (f'<tr class="win"><td>8%/yr (assumed scenario)</td><td>{rung["payback"]:.1f} yr</td>'
+           f'<td>+${rung["npv10"]:,.0f}</td></tr>')
+    if row not in index:
+        failures.append(f"escalation: index.html does not carry the ladder row {row!r}")
+    if "{{ESCALATION_HISTORICAL}}/yr (assumed scenario)</td>" not in texts["report-template.html"]:
+        failures.append("escalation: the template's ladder row is not labelled an assumed scenario")
+    for name in ("index.html", "report-template.html"):
+        for label in re.findall(r"<td>[^<]*%/yr \(([^)]*)\)</td>", texts[name]):
+            if label != "assumed scenario":
+                failures.append(f"escalation: {name} labels a ladder row {label!r}")
+
+    # (3) positive: the README row names both price sources.
+    row = [ln for ln in readme.splitlines() if ln.startswith("| `data/cca_bundled_counterfactual.json`")]
+    if len(row) != 1 or "printed on the same statement" not in row[0] \
+            or "the flat rate CEA charged later" not in row[0]:
+        failures.append("same-date: README's artifact row does not name Direction A's "
+                        "same-statement comparison and Direction B's later CEA rate")
+
+    # (4) THE METHODOLOGY SENTENCE FOLLOWS THE ARTIFACT. It says which checks
+    # winter passes and how many of its three growth intervals include zero.
+    winter = spread["winter"]
+    zero_in = [not winter["excludes_zero"], not winter["post_break"]["excludes_zero"],
+               not winter["post_break"]["excludes_zero_selection_adjusted"]]
+    para = [p for p in re.findall(r"<p\b[^>]*>(.*?)</p>", index, re.S)
+            if p.startswith("The pre-fit adequacy rule")]
+    if len(para) != 1:
+        failures.append(f"adequacy: {len(para)} paragraphs open 'The pre-fit adequacy rule'")
+    else:
+        para = flat(para[0])
+        cells_ok = all(winter["cells_adequate"].values())
+        if ("In winter, both cells pass the adequacy rule." in para) != cells_ok:
+            failures.append(f"adequacy: winter's cells adequate = {winter['cells_adequate']}, "
+                            "and the methodology paragraph does not say that")
+        all_three = ("All three winter growth intervals include zero: the full window, the "
+                     "fit after the step, and that fit after the selection adjustment.")
+        if (all_three in para) != all(zero_in):
+            failures.append(f"adequacy: winter's intervals include zero = {zero_in} (full, "
+                            "post-break, selection-adjusted), and the paragraph does not say that")
+        for wrong in ("passes the first checks", "fails the last", "fails only"):
+            if wrong in para:
+                failures.append(f"adequacy: the paragraph says winter {wrong!r}")
+        if not all(zero_in) and re.search(r"winter growth intervals include zero", para):
+            failures.append("adequacy: the paragraph says intervals include zero that exclude it")
+    template = texts["report-template.html"]
+    for field in ("excludes_zero", "post_break.excludes_zero",
+                  "post_break.excludes_zero_selection_adjusted"):
+        if f"({field})" not in template:
+            failures.append(f"adequacy: the template does not ask for {field}")
+    if re.search(r"that one correction|apparently solid winter trend", template):
+        failures.append("adequacy: the template attributes the result to the selection "
+                        "adjustment alone")
+
+    # (5) CELL COUNTS ARE (part, whole) PAIRS OF ONE DIRECTION. Direction A:
+    # priced + absent + carried + mixed. Direction B: priced + excluded.
+    a_total = (a["priced_cells"] + a["excluded_absent_cells"]
+               + a["excluded_carried_export_cells"] + a["excluded_mixed_sign_cells"])
+    b_total = b["priced_cells"] + b["excluded_net_export_cells"]
+    allowed = {(n, a_total) for n in (a["priced_cells"], a["excluded_absent_cells"],
+                                       a["excluded_carried_export_cells"],
+                                       a["excluded_mixed_sign_cells"],
+                                       a["excluded_net_export_cells"])}
+    allowed |= {(b["priced_cells"], b_total), (b["excluded_net_export_cells"], b_total)}
+    section = technical_flat[technical_flat.index("### 3.21 "):technical_flat.index("### 3.22 ")]
+    s10 = index_flat[index_flat.index("10 · Actual bills"):index_flat.index("11 · ")]
+    for name, text in (("TECHNICAL.md §3.21", section), ("index.html §10", s10)):
+        for m in _CELL_COUNT_323.finditer(text):
+            if (int(m.group(1)), int(m.group(2))) not in allowed:
+                failures.append(f"cell counts: {name}: {m.group(0)!r} is not a count of a "
+                                f"direction's cells over that direction's total "
+                                f"(A {a_total}, B {b_total})")
+    needle = (f"of {b_total} cells, {b['priced_cells']} are priced and "
+              f"{b['excluded_net_export_cells']} are excluded as net exports")
+    if needle not in section:
+        failures.append(f"cell counts: TECHNICAL.md §3.21 does not state {needle!r}")
+    if f"on {b['priced_cells']} priced cells" not in s10:
+        failures.append(f"cell counts: index.html §10 does not state Direction B's "
+                        f"{b['priced_cells']} priced cells")
+
+    # (6) A RATE BELONGS TO THE STATEMENTS THAT EVIDENCE IT. A summer on-peak
+    # generation rate that only bundled statements charged is not part of the
+    # CCA statements' printed-comparison series.
+    direct = [r for r in vintages if r["season"] == "summer" and r["tou_period"] == "on_peak"
+              and r["evidence"] == "direct" and r["section"].startswith("generation")]
+    charged = {r["rate_per_kwh"] for r in direct if r["section"] == "generation"}
+    printed = [r["comparison_rate_per_kwh"]
+               for r in sorted(direct, key=lambda r: r["vintage_start"])
+               if r["section"] == "generation_printed_comparison"]
+    charged_only = charged - set(printed)
+    for name, sents in sentences.items():
+        for sentence in sents:
+            for rate in charged_only:
+                if rate in sentence or rate.lstrip("0") in sentence.replace("0.", "."):
+                    if not ("bundled" in sentence and "charged" in sentence):
+                        flag("a bundled-charged rate without its source", name, sentence)
+            for m in _RATE_CHAIN_323.finditer(sentence):
+                if m.group(1) in charged_only or ("0" + m.group(1)) in charged_only:
+                    flag("a CCA-era rate series headed by a bundled-charged rate", name, sentence)
+    series = " → ".join(dict.fromkeys(printed))
+    if f"(summer on-peak {series})" not in technical_flat:
+        failures.append(f"rate series: TECHNICAL.md does not give the CCA statements' printed "
+                        f"comparison series {series}")
+
+    # (7) positive: TECHNICAL.md gives both directions' billed days per season.
+    for prov in ("CCA", "bundled"):
+        if _season_phrase_323(counts[prov]) not in technical_flat:
+            failures.append(f"seasons: TECHNICAL.md does not state "
+                            f"{_season_phrase_323(counts[prov])!r}")
+
+    # (8) N DISTINCT LEVELS HOLD N - 1 CHANGES, AND A BREAK DATE IS A MIDPOINT.
+    # The artifact counts distinct spread levels and dates a step at the
+    # midpoint of the first segment at the new level.
+    start = index.index('<h3 id="spreadesc">')
+    spread_html = index[start:index.index("<h3", start + 10)]
+    spread_text = flat(spread_html)
+    for m in _COUNTED_CHANGES_323.finditer(spread_text):
+        failures.append(f"spread levels: §13 counts {m.group(0)!r}; the artifact counts "
+                        "distinct levels")
+    pill = f"estimated · {spread['winter']['n_independent']} distinct winter spread levels"
+    if pill not in spread_text:
+        failures.append(f"spread levels: §13's pill is not {pill!r}")
+    for season, opening in (("winter", "Winter's full-window fit"),
+                            ("summer", "Summer's full-window trend")):
+        fit = spread[season]
+        para = [p for p in _spread_paragraphs_323(index) if p.startswith(opening)]
+        if len(para) != 1:
+            failures.append(f"spread levels: {season} paragraph not found")
+            continue
+        para = para[0]
+        want = [f"over {_WORD_323[fit['post_break']['distinct_levels']]} distinct levels"]
+        if season == "winter":
+            want.append(f"Across {_WORD_323[fit['n_independent']]} distinct spread levels")
+        for needle in want:
+            if needle not in para:
+                failures.append(f"spread levels: {season} paragraph does not say {needle!r}")
+        day = dt.date.fromisoformat(fit["post_break"]["break_date"])
+        printed_day = f"{day:%B} {day.day}, {day.year}"
+        cited = [s for s in _SENTENCE_BREAK_321.split(para) if printed_day in s]
+        if not cited:
+            failures.append(f"break date: {season} paragraph does not give {printed_day}")
+        for sentence in cited:
+            if "midpoint" not in sentence:
+                failures.append(f"break date: {printed_day} is a segment midpoint, and this "
+                                f"sentence does not say so: {sentence!r}")
+        starts = {r["vintage_start"] for r in vintages
+                  if r["section"] == "delivery" and r["season"] == season}
+        assert fit["post_break"]["break_date"] not in starts, (
+            f"{season}: the break date is a tariff vintage start; 'midpoint' no longer fits")
+    if '("n_independent", "distinct spread levels")' not in (
+            ROOT / "analysis" / "report_tokens.py").read_text():
+        failures.append("spread levels: the spread-trend token does not call n_independent "
+                        "distinct spread levels")
+    return failures
+
+
+def case_review_323_claim_classes_follow_their_artifacts():
+    """Eight classes of claim from the issue #323 review, each scanned across
+    index.html, report-template.html, README.md, TECHNICAL.md, GLOSSARY.md,
+    reusable-prompt.md and research/*.md, and each mutated back to the reviewed
+    wording to prove that the scan fails on it."""
+    texts = _doc_texts_323()
+    failures = _claim_class_failures_323(texts)
+    assert not failures, "issue #323 claim classes:\n  " + "\n  ".join(failures)
+
+    def must_fail(name, old, new, needle):
+        assert texts[name].count(old) >= 1, f"{name} no longer carries {old[:60]!r}"
+        mutant = dict(texts, **{name: texts[name].replace(old, new, 1)})
+        got = _claim_class_failures_323(mutant)
+        assert any(needle in f for f in got), (
+            f"the scan passed with {new[:80]!r} in {name}: {got}")
+
+    mutations = (
+        ("index.html", "The CCA credited $338.87 on 14 excluded net-export cells.",
+         "A materially larger, unpriced net-export effect leaves the answer open.",
+         "one-sided credit sized"),
+        ("index.html", "Their actual CEA credit is −$338.87.",
+         "Their actual CEA credit is −$338.87, 16.3 times the absolute size of the "
+         "priced-cell difference.", "one-sided credit sized"),
+        ("TECHNICAL.md", "a real CEA credit of −$338.87 on the household's own bills.",
+         "a real CEA credit of −$338.87 on the household's own bills, 16.3× the absolute "
+         "size of the −$20.77 priced-cell delta.", "one-sided credit sized"),
+        ("index.html", "8%/yr (assumed scenario)", "8%/yr (historical index illustration)",
+         "escalation: index.html"),
+        ("report-template.html", "/yr (assumed scenario)", "/yr (≈ recent history)",
+         "escalation: the template"),
+        ("index.html", "Its escalation range is an assumption, as each row of the table is;",
+         "At the cited recent 8 to 10% escalation trajectory, every tested variant has "
+         "positive NPV;", "escalation presented as recent or historical"),
+        ("GLOSSARY.md", "Each escalation percentage in this report is an assumed scenario;",
+         "SDG&E's recent escalation has run in the high single digits per year;",
+         "escalation presented as recent or historical"),
+        ("README.md", "Two repricings that test whether switching to the CCA was a net win",
+         "Two-directional repricing of every CCA-era and bundled-era billing period against "
+         "the other provider's own same-date printed rate. It tests the switch",
+         "same-date pricing claimed for Direction B"),
+        ("TECHNICAL.md", "This script reprices in two directions, and the two do not share",
+         "This script pairs that with what the other provider would have cost on the same "
+         "dates and the same usage, in both directions. They do not share",
+         "same-date pricing claimed for Direction B"),
+        ("index.html", "In winter, both cells pass the adequacy rule. All three winter growth "
+         "intervals include zero: the full window, the fit after the step, and that fit after "
+         "the selection adjustment.", "Winter passes the first checks but fails the last.",
+         "adequacy:"),
+        ("index.html", "All three winter growth intervals include zero: the full window, the "
+         "fit after the step, and that fit after the selection adjustment.",
+         "Only the selection-adjusted winter interval includes zero.", "adequacy:"),
+        ("index.html", "In winter, both cells pass the adequacy rule. ", "", "adequacy:"),
+        ("report-template.html", "Attribute a \"not determined\" result to the",
+         "On this household's corpus that one correction is what turns an apparently solid "
+         "winter trend into \"not determined\". Attribute a result to the", "adequacy: the template"),
+        ("TECHNICAL.md", "of 27 cells, 17 are priced and 10 are excluded as net exports",
+         "10 of 17 cells excluded as net exports", "cell counts:"),
+        ("TECHNICAL.md", "(summer on-peak 0.40592 → 0.47019 → 0.48396)",
+         "(summer on-peak 0.38826 → 0.40592 → 0.47019 → 0.48396)", "rate series"),
+        ("TECHNICAL.md", "0.38826 is the summer on-peak rate SDG&E charged on the 2024 "
+         "bundled statements", "0.38826 is the first summer on-peak rate on the 23 CCA "
+         "statements", "a bundled-charged rate without its source"),
+        ("TECHNICAL.md", "CEA did not serve this household during the bundled periods "
+         "(its service", "CEA did not serve this household in 2024 (its service",
+         "CEA service denied for all of 2024"),
+        ("index.html", "CEA did not serve the household during the bundled periods, so",
+         "It has no 2024 CCA rate to anchor the comparison, so",
+         "CEA service denied for all of 2024"),
+        ("TECHNICAL.md", "(billed days: two summers of 153 and 153 days and three winters of "
+         "156, 212 and 25 days, vs", "(two summers and two winters of days, vs", "seasons"),
+        ("index.html", "estimated · 6 distinct winter spread levels",
+         "estimated · 6 winter rate changes", "spread levels"),
+        ("index.html", "Across six distinct spread levels", "Across six independent rate changes",
+         "spread levels"),
+        ("index.html", "over four distinct levels", "over three remaining changes",
+         "spread levels"),
+        ("index.html", "The study dates the step at February 14, 2025, the midpoint of the "
+         "first rate segment at the new level.", "The step fell on February 14, 2025.",
+         "break date"),
+    )
+    for mutation in mutations:
+        must_fail(*mutation)
+    return (f"8 claim classes scanned over {len(texts)} files hold: the excluded credit is one "
+            "side, no escalation rate is called recent or historical, Direction B claims no "
+            "same-date price, the winter adequacy sentence and Direction B's cell counts and "
+            "the rate series follow their artifacts, seasons carry billed days, and spread "
+            f"levels and break midpoints are named as such; {len(mutations)} reviewed wordings "
+            "each fail")
+
+
+CASES.append(case_review_323_claim_classes_follow_their_artifacts)
 
 
 def main():

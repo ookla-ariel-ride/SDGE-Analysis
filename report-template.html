@@ -928,8 +928,8 @@
 <table>
 <thead><tr><th>Annual rate escalation</th><th>Battery-alone payback</th><th>10-yr NPV ({{DISCOUNT_RATE}} discount)</th></tr></thead>
 <tbody>
-<tr class="win"><td>{{ESCALATION_HISTORICAL}}/yr (≈ recent history)</td><td>{{PAYBACK_AT_HISTORICAL_ESCALATION}}</td><td>{{NPV_AT_HISTORICAL_ESCALATION}}</td></tr>
-<!-- TODO: one <tr> per escalation scenario tested (low / medium / high). -->
+<tr class="win"><td>{{ESCALATION_HISTORICAL}}/yr (assumed scenario)</td><td>{{PAYBACK_AT_HISTORICAL_ESCALATION}}</td><td>{{NPV_AT_HISTORICAL_ESCALATION}}</td></tr>
+<!-- TODO: one <tr> per escalation scenario tested (low / medium / high). Every row is an ASSUMED scenario. Do not label a row as recent or historical escalation unless a committed artifact derives that rate; if one does, name its dates and its calculation. -->
 </tbody>
 </table>
 <p class="small"><!-- TODO: base-case assumptions and the downside bracket (conservative dispatch, Monte Carlo median). State the Monte Carlo median net present value ({{MC_NPV10_MEDIAN}}) and name the inputs it varies (escalation, fade, installed price). Dispatch is fixed in that simulation: do not attribute its result to dispatch policy. --></p>
@@ -949,11 +949,18 @@
        1. A season whose full-window slope is carried by one tariff step is not determined, however
           good the fit looks. tou_spread.py refits after the largest step and publishes only if both
           windows agree.
-       2. Count rate CHANGES, not statements. A tariff reprinted unchanged is not a new observation,
-          and fitting every print shrinks the interval without adding evidence.
+       2. Count distinct spread LEVELS, not statements. A tariff reprinted unchanged is not a new
+          observation, and fitting every print shrinks the interval without adding evidence. N
+          distinct levels hold N - 1 changes: report the count the artifact gives (n_independent,
+          post_break.distinct_levels) as levels, never as that many changes.
        3. If the breakpoint was chosen by looking at the data, widen the interval for that choice
-          before testing it. On this household's corpus that one correction is what turns an
-          apparently solid winter trend into "not determined".
+          before testing it. Then say, from data/tou_spread.json, which of the three intervals
+          include zero: the full window (excludes_zero), the post-break refit
+          (post_break.excludes_zero) and the selection-adjusted refit
+          (post_break.excludes_zero_selection_adjusted). Attribute a "not determined" result to the
+          selection adjustment alone only when the other two intervals exclude zero.
+     The artifact dates a step at the MIDPOINT of the first rate segment at the new level
+     (post_break.break_date). Call that date a segment midpoint, never the date the rate changed.
      Expect "not determined" to be the honest answer on a two-year corpus, and say what would
      settle it: more rate changes, a breakpoint fixed in advance from published tariff dates, or a
      longer pre-break window. The per-season results, verdict and reason and corpus together, are

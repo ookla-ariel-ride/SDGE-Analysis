@@ -96,7 +96,7 @@ file. `tests` means the generator's own `analysis/test_<name>.py` suite.
 | `soiling_results.json` | Events | Yes: cleaning date, rain-event start and end dates | The date the array was cleaned | `soiling_analysis.py`, `uncertainty_propagation.py`, `gross_import_decomposition.py` |
 | `service_voltage.json` | Daily coverage rows, 89 days; voltage distributions | Yes | Per-day sample counts for each collector (which days each device reported); service voltage percentiles by generation bin | `service_voltage.py`, tests |
 | `dsgs_vpp_backtest.json` | Event hours, 46 rows | Yes, date and hour | Modeled battery state and discharge in each event hour. The battery is hypothetical; the discharge is bounded by measured load in that hour | `dsgs_vpp_backtest.py`, tests |
-| `nbc_bill_reconciliation.json` | Per bill period; 27 listed days | Yes | Period start and end, interval-row counts, kWh per period; SHA-256 and byte size of each raw input file | `nbc_bill_reconciliation.py`, `rates.py`, `irreducible_bill.py` |
+| `nbc_bill_reconciliation.json` | Per bill period: 16 reconciled and 15 excluded; 2 listed daylight-saving days; no unbilled interval day is listed | Yes | Period start and end, interval-row counts, kWh per period; SHA-256 and byte size of each raw input file | `nbc_bill_reconciliation.py`, `rates.py`, `irreducible_bill.py` |
 | `carbon_fullyear_results.json` | Annual results; 364 listed dates | Yes (coverage dates of the grid series, not household data) | Annual import, export and detected EV kWh | `carbon_fullyear.py` |
 | `monthly.csv` | Monthly, 13 rows | Month only | Import, export and net kWh per month | `analyze.py`, `analyze_norelief.py` |
 | `gas_monthly_therms.csv` | Monthly, 13 rows | Month only | Gas use per month | No script reads it |

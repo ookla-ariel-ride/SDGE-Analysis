@@ -316,9 +316,20 @@ SITES = (
      r"on every one of the (?P<g1>\d+) statements\. `test_cca",
      {"g1": "cca_statements"}),
     ("TECHNICAL.md:cca_statements:this-what-the", _T, "corpus",
-     r"not move once\. This is what the (?P<g1>\d+) statements on file show, "
-     r"not a",
+     r"not a figure from the (?P<g1>\d+) CCA statements\. This is what the "
+     r"(?P<g2>\d+) statements on file show, not a",
+     {"g1": "cca_statements", "g2": "cca_statements"}),
+    ("TECHNICAL.md:cca_statements:moving-the-same", _T, "corpus",
+     r"comparison table moving on the same (?P<g1>\d+) statements \(summer",
      {"g1": "cca_statements"}),
+    ("TECHNICAL.md:bundled_periods:direction-b-two-sources", _T, "corpus",
+     r"Direction B prices the (?P<g1>\d+) bundled periods' usage \((?P<g2>\d+) "
+     r"days, (?P<g3>\d+/\d+/\d+)–(?P<g4>\d+/\d+/\d+)\) at the flat rate CEA "
+     r"charged later \((?P<g5>\d+/\d+/\d+)–(?P<g6>\d+/\d+/\d+)\); no CCA rate of "
+     r"the same date exists for any of those (?P<g7>\d+) days\.",
+     {"g1": "bundled_periods", "g2": "bundled_days", "g3": "e_period_first_mdy",
+      "g4": "bundled_period_last_mdy", "g5": "cca_period_first_mdy",
+      "g6": "e_period_last_mdy", "g7": "bundled_days"}),
     ("TECHNICAL.md:cca_periods:every-one-the", _T, "corpus",
      r"TOU\) cell, on every one of the (?P<g1>\d+) CCA\-era billing periods, "
      r"and found",
@@ -344,12 +355,9 @@ SITES = (
      r"entirely from Direction A's own (?P<g1>\d+)\-day sample, its own",
      {"g1": "cca_days"}),
     ("TECHNICAL.md:cca_days:date-bill-rates", _T, "corpus",
-     r"\(modeled · same\-date bill rates, (?P<g1>\d+) days spanning two "
-     r"summers and",
-     {"g1": "cca_days"}),
-    ("TECHNICAL.md:bundled_days:two-winters-direction", _T, "corpus",
-     r"and two winters, vs Direction B's (?P<g1>\d+) days of one summer and a",
-     {"g1": "bundled_days"}),
+     r"\(modeled · same\-date bill rates, (?P<g1>\d+) billed days against "
+     r"Direction B's (?P<g2>\d+), with",
+     {"g1": "cca_days", "g2": "bundled_days"}),
     ("TECHNICAL.md:cca_periods:itself-one-direction", _T, "corpus",
      r"is itself one of Direction A's (?P<g1>\d+) sampled periods: summing",
      {"g1": "cca_periods"}),
@@ -567,7 +575,7 @@ SITES = (
      r"\d{4})–(?P<g2>[A-Z][a-z]+ \d{1,2}, \d{4}), and is not",
      {"g1": "audit_first", "g2": "audit_last"}),
     ("index.html:cca_days:bill-rates-across", _I, "corpus",
-     r"comparison uses same\-date bill rates across (?P<g1>\d+) days\. A",
+     r"comparison uses same\-date bill rates across (?P<g1>\d+) days\. The CCA",
      {"g1": "cca_days"}),
     ("index.html:audit_statements:baseline-uses", _I, "audit",
      r"baseline uses (?P<g1>\d+) detailed electric statements covering "
@@ -602,6 +610,9 @@ SITES = (
     ("index.html:audit_periods:rates-history", _I, "audit",
      r"rates_history\.py, (?P<g1>\d+) periods</span></p>",
      {"g1": "audit_periods"}),
+    ("index.html:bundled_periods:direction-b-row", _I, "corpus",
+     r"Direction B — the (?P<g1>\d+) bundled\-era periods on file \(May",
+     {"g1": "bundled_periods"}),
     ("index.html:cca_periods:cells-only", _I, "corpus",
      r"cells only</td><td>(?P<g1>\d+) periods, (?P<g2>\d+) days <span "
      r"class=\"pill y\">modeled · same\-date bill rates",
@@ -622,7 +633,7 @@ SITES = (
      {"g1": "cca_periods", "g2": "cca_days"}),
     ("index.html:bundled_periods:excluded-direction-prices", _I, "corpus",
      r"excluded\.</p> <p>Direction B prices (?P<g1>\w+) bundled\-era periods,"
-     r" (?P<g2>\d+) days in 2024, at CEA's",
+     r" (?P<g2>\d+) days from May",
      {"g1": "bundled_periods", "g2": "bundled_days"}),
     ("index.html:cca_statements:stayed-flat-across", _I, "corpus",
      r"is stated\. CEA's charged rate stayed flat across (?P<g1>\d+) "
@@ -1048,10 +1059,10 @@ ARTIFACT_SITES = (
      r"Direction A's own (?P<p>\d+)-period, (?P<d>\d+)-day sample",
      {"p": "cca_periods", "d": "cca_days"}),
     ("cca_bundled_counterfactual.json:string:direction-a-days", _CF, "corpus",
-     r"same-date bill rates, (?P<d>\d+) days spanning two summers",
+     r"same-date bill rates, (?P<d>\d+) billed days in two summers \(",
      {"d": "cca_days"}),
     ("cca_bundled_counterfactual.json:string:direction-b-days", _CF, "corpus",
-     r"Direction B \(modeled, (?P<d>\d+) days, May-Dec",
+     r"Direction B \(modeled, (?P<d>\d+) billed days, May-Dec",
      {"d": "bundled_days"}),
     ("cca_bundled_counterfactual.json:string:bundled-era-span", _CF, "corpus",
      rf"bundled-era corpus \((?P<a>{ISO}) \.\. (?P<b>{ISO})\) ever went",
@@ -1317,6 +1328,15 @@ def corpus_facts(root):
 
     def days(rows):
         return str(sum(int(r["days"]) for r in rows))
+
+    def period_start(row):
+        return dt.datetime.strptime(row["period"].split(" - ")[0], "%m/%d/%y").date()
+
+    def period_end(row):
+        return dt.datetime.strptime(row["period"].split(" - ")[1], "%m/%d/%y").date()
+
+    def mdy(day):
+        return f"{day.month}/{day.day}/{day:%y}"
 
     def month_abbr(iso):
         return f"{dt.date.fromisoformat(iso):%b %Y}"
@@ -1585,6 +1605,11 @@ def corpus_facts(root):
         **extra,
         "gas_audit_dates": gas_audit_dates,
         "e_period_first_mdy": f"{first.month}/{first.day}/{first:%y}",
+        "e_period_last_mdy": mdy(max(period_end(r) for r in electric)),
+        "bundled_period_last_mdy": (mdy(max(period_end(r) for r in bundled))
+                                    if bundled else "none"),
+        "cca_period_first_mdy": (mdy(min(period_start(r) for r in cca))
+                                 if cca else "none"),
         "e_period_last_iso": m["published_period_span"][1],
         "manifest": m,
         "electric_rows": electric,

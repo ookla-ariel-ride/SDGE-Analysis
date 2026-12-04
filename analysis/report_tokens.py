@@ -7142,24 +7142,19 @@ def _s10_verdict(ctx):
     else:
         direction = "more than" if delta > 0 else "less than"
         comparison = f"{_usd0(abs(delta))}/yr {direction} bundled {utility} generation"
-    # Both qualitative claims are computed, not asserted. "materially larger"
-    # compares the EXCLUDED net-export credit against the priced delta this
-    # sentence quotes. Only the SIZE adjective turns on that comparison: the
-    # caveat itself ("not fully settled") rests on the artifact's own
-    # excluded_net_export_note, which says the priced delta is not the full
-    # answer whatever the excluded side weighs. So the adjective inverts and
-    # the sentence still renders -- refusing here withheld the section from
-    # any household whose unpriced side happened not to dominate, which is the
-    # BETTER-evidenced household of the two.
+    # The excluded net-export credit is CEA's side ALONE. The priced delta this
+    # sentence quotes is CEA minus bundled, and for the excluded cells the
+    # bundled credit is not determined: a bundled credit equal to CEA's leaves
+    # a provider difference of zero there. So the sentence states the measured
+    # credit and the unknown bundled one side by side, and never sizes the
+    # credit against the priced delta -- no "larger", no ratio. The caveat
+    # ("unsettled") rests on the artifact's own excluded_net_export_note, which
+    # says the priced delta is not the full answer.
     #
-    # The size adjective had no ZERO branch, so an excluded net-export credit
-    # of exactly $0 still published "a smaller, unpriced net-export effect
-    # means the whole-household answer is not fully settled" -- asserting that
-    # an effect exists while the artifact says nothing at all was excluded
-    # (issue #131 review round 2, finding 6). Whether anything is excluded is
-    # its own three-state question, asked before the adjective: at zero there
-    # is no effect to size, and the caveat that rests on its existence goes
-    # with it.
+    # Whether anything is excluded is its own three-state question, asked
+    # first: at an excluded credit of exactly $0 there are no excluded cells
+    # to describe, and the caveat that rests on their existence goes with it
+    # (issue #131 review round 2, finding 6).
     unpriced = abs(a["excluded_net_export_cca_credit_usd"])
     priced = abs(a["delta_usd"])
     if not _finite(unpriced, priced):
@@ -7176,13 +7171,17 @@ def _s10_verdict(ctx):
         f"{a['excluded_net_export_cca_credit_usd']!r} against a priced delta_usd of "
         f"{a['delta_usd']!r}")
     if has_unpriced:
-        if unpriced > priced:
-            size = "a materially larger, unpriced net-export effect"
-        elif unpriced == priced:
-            size = "an equally large, unpriced net-export effect"
-        else:
-            size = "a smaller, unpriced net-export effect"
-        tail = f" {size[0].upper() + size[1:]} leaves the whole-household answer unsettled."
+        credit = a["excluded_net_export_cca_credit_usd"]
+        if credit > 0:
+            raise SystemExit(
+                "report_tokens: S10_VERDICT calls the excluded net-export amount a CEA "
+                f"credit, and data/cca_bundled_counterfactual.json reports {credit!r}, "
+                "a net charge")
+        cells, = _quantities("S10_VERDICT", "how many net-export cells are excluded",
+                             excluded_net_export_cells=a["excluded_net_export_cells"])
+        tail = (f" The CCA credited {_usd2(unpriced)} on {cells:,.0f} excluded net-export "
+                "cells. The bundled credit for them is not determined, which leaves the "
+                "whole-household answer unsettled.")
     else:
         tail = " No net-export credit is excluded from this comparison."
     return (f"On priced net-import energy, the CCA ({cca_name}) costs {comparison}. "
@@ -8869,7 +8868,7 @@ def _spread_corpus(token, season, s):
     KeyError."""
     parts = []
     for key, unit in (("n", "priced observations"),
-                      ("n_independent", "independent rate changes"),
+                      ("n_independent", "distinct spread levels"),
                       ("span_days", "days")):
         if s.get(key) is None:
             continue

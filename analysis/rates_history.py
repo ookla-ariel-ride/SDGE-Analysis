@@ -115,8 +115,9 @@ HOW A CELL'S TIMELINE IS BUILT
   rates_on(date) never raises for an in-corpus date: it returns a RateSet in
   which every component is either a sourced value or a flagged absence, and
   reading an absent cell raises SystemExit naming the date and the cell.
-  Outside the corpus (before 2024-05-25 or after 2026-09-25) rates_on itself
-  raises — this engine never extrapolates.
+  Outside the corpus (before its first billed day, 2024-05-25, or after the last
+  day of the newest committed billing period — coverage() returns both) rates_on
+  itself raises — this engine never extrapolates.
 
 RE-BILLING
   rebill_statement(period, mode=...) re-prices ONE statement's printed TOU
@@ -155,7 +156,7 @@ THE RESIDUAL ARTIFACT: A RECONSTRUCTION CHECK, NOT A DOLLAR TIE-OUT
   TOU energy lines, nothing external. timeline_energy_usd prices those same kWh
   through the timeline built out of those same rows. Every observation lands
   inside its own span, so the difference is zero as an algebraic identity — on
-  all 29 periods and for ANY rate values whatsoever. It proves the timeline
+  every period and for ANY rate values whatsoever. It proves the timeline
   reconstruction is self-consistent (segment dating, span merging, cell
   lookup); it CANNOT detect a parser that misread a rate, a column or a
   segment, and it is not an independent validation of dollars.

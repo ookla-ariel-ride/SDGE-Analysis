@@ -127,9 +127,25 @@ def case_four_bucket_arithmetic_check_passes_every_period():
     bad = [r for r in result["periods"] if not r["four_bucket_arithmetic_check_pass"]]
     assert not bad, f"{len(bad)} period(s) failed the four-bucket arithmetic check: " \
         f"{[(r['statement_date'], r['period'], r['four_bucket_arithmetic_diff_usd']) for r in bad]}"
-    assert result["period_count"] == 29, \
-        f"expected 29 periods (27 single-period statements + 1 two-period), got " \
-        f"{result['period_count']}"
+    # The expected count is read from two committed outputs of the bill parser,
+    # not stored here: one period per row of data/bill_periods_electric.csv, which
+    # must hold bill_corpus_boundary.json's statements_published statements, and
+    # the 2025-10-31 statement is the only one that carries two periods.
+    with open(ROOT / "data" / "bill_periods_electric.csv", newline="") as fh:
+        committed = [(r["statement_date"], r["period"]) for r in csv.DictReader(fh)]
+    boundary = json.loads((ROOT / "data" / "bill_corpus_boundary.json").read_text())
+    statements = sorted({s for s, _ in committed})
+    assert len(statements) == boundary["statements_published"], \
+        (len(statements), boundary["statements_published"])
+    two_period = [s for s in statements if sum(1 for x, _ in committed if x == s) > 1]
+    assert two_period == ["2025-10-31"], two_period
+    want = boundary["statements_published"] + 1
+    assert len(committed) == len(set(committed)) == want, (len(committed), want)
+    assert result["period_count"] == want, \
+        f"expected {want} periods ({want - 2} single-period statements + 1 " \
+        f"two-period), got {result['period_count']}"
+    assert sorted((r["statement_date"], r["period"]) for r in result["periods"]) \
+        == sorted(committed), "the built periods are not the committed period table"
     return f"all {result['period_count']} periods pass the tautological four-bucket " \
         f"arithmetic check (a coding-error guard, not independent verification) " \
         f"within ${irr.RECON_TOLERANCE_USD}"

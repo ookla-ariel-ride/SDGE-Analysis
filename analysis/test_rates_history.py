@@ -63,6 +63,7 @@ Run from the repo root:  ./.venv/bin/python analysis/test_rates_history.py
 import contextlib
 import csv
 import datetime as dt
+import json
 import pathlib
 import shutil
 import sys
@@ -132,8 +133,10 @@ def _corrupted_corpus(mutate):
 
 # One statement can print more than one billing period (CLAUDE.md §1: one PDF can
 # contain several billing cycles, so periods are parsed, not files). On this corpus
-# 29 periods come off 28 statements, and exactly one statement carries two of them.
-# Pinned so a new multi-period statement has to be noticed rather than absorbed.
+# exactly one statement carries two periods, so the periods outnumber the statements
+# by one. The statement count itself is not stored here: _bill_corpus() reads it from
+# data/bill_corpus_boundary.json. Pinned so a new multi-period statement has to be
+# noticed rather than absorbed.
 MULTI_PERIOD_STATEMENTS = {
     "2025-10-31": ("9/26/25 - 9/30/25", "10/1/25 - 10/27/25"),
 }
@@ -144,8 +147,10 @@ MULTI_PERIOD_STATEMENTS = {
 # of these tuples and fails the gate — the regression an aggregate coverage
 # percentage would have absorbed. The uncorroborated counts are the honest half:
 # the corpus cannot corroborate them, so they are pinned WITH their reason instead
-# of being dropped, and 0 of the 29 periods is recorded as fully validated when
-# it is not.
+# of being dropped, and no period is recorded as fully validated when it is not.
+# The table is a pin, and it is not copied from the engine: the corroboration case
+# asserts it equals _expected_corroboration(), which derives every tuple from the
+# two bill CSVs without calling rates_history.
 CORROBORATION = {
     "5/25/24 - 6/25/24":   (0, 0, 0, 6, "first_witness_is_later_than_this_statement:6"),
     "6/26/24 - 7/25/24":   (4, 4, 0, 0, ""),
@@ -184,14 +189,16 @@ CORROBORATION = {
     "3/28/26 - 4/28/26":   (0, 0, 0, 10,
                             "flanking_witnesses_disagree_the_change_is_undated:10"),
     "4/29/26 - 5/28/26":   (4, 4, 0, 2,
-                            "last_witness_is_earlier_than_this_statement:2"),
-    "5/29/26 - 6/26/26":   (0, 0, 0, 10,
+                            "flanking_witnesses_disagree_the_change_is_undated:2"),
+    "5/29/26 - 6/26/26":   (1, 1, 0, 9,
                             "first_witness_is_later_than_this_statement:2;"
-                            "flanking_witnesses_disagree_the_change_is_undated:4;"
-                            "last_witness_is_earlier_than_this_statement:4"),
+                            "flanking_witnesses_disagree_the_change_is_undated:7"),
     "6/27/26 - 7/28/26": (4, 4, 0, 2, "flanking_witnesses_disagree_the_change_is_undated:2"),
     "7/29/26 - 8/26/26": (2, 2, 0, 8, "flanking_witnesses_disagree_the_change_is_undated:8"),
-    "8/27/26 - 9/25/26": (0, 0, 0, 6, "last_witness_is_earlier_than_this_statement:6"),
+    "8/27/26 - 9/25/26": (6, 6, 0, 0, ""),
+    "9/26/26 - 10/27/26": (6, 6, 0, 0, ""),
+    "10/28/26 - 11/25/26": (0, 0, 0, 12,
+                            "last_witness_is_earlier_than_this_statement:12"),
 }
 # The mid-cycle change on each split statement, pinned separately:
 # (differing cells, their corroborated lines, their uncorroborated lines).
@@ -203,6 +210,193 @@ SPLIT_DIFFERING = {
     "3/28/26 - 4/28/26":   (4, 0, 8),
     "7/29/26 - 8/26/26":   (3, 0, 6),
 }
+
+
+# ---------------------------------------------------------------------------
+# THE INDEPENDENT READING OF THE BILL CORPUS
+# ---------------------------------------------------------------------------
+# Every corpus-sized expectation below (the coverage window, the day, period and
+# statement counts, the per-day classification counts, the vintage row counts, the
+# latest printed rates, the corroboration table) is derived here from
+# data/bill_corpus_boundary.json, data/bill_periods_electric.csv and
+# data/bill_tou_detail.csv. Nothing in this block calls rates_history: it shares
+# only the directory (H.DATA) and the season calendar in rates.py. So a case that
+# compares the engine to these values compares two derivations, and a new
+# statement moves both without an edit here.
+_CELLS = tuple((sec, sea, tp) for sec in ("delivery", "generation")
+               for sea in ("summer", "winter")
+               for tp in ("on_peak", "off_peak", "super_off_peak"))
+
+
+def _mdy(text):
+    m, d, y = text.strip().split("/")
+    return dt.date(2000 + int(y), int(m), int(d))
+
+
+def _bill_corpus():
+    """The committed bill corpus, read directly.
+
+    Returns a dict:
+      start, end        the published period span, from bill_corpus_boundary.json
+      statements        statements_published, from the same file
+      periods           [(start, end, period, statement_date, provider)], in date
+                        order, from bill_periods_electric.csv
+      lines             {cell: [(start, end, rate, statement_date, period)]}: one
+                        entry per positive-kWh row of bill_tou_detail.csv, dated
+                        from the period dates, the season calendar and the row's
+                        segment_days
+
+    The boundary file and the period table are two outputs of the bill parser. They
+    must agree, and this refuses when they do not: the span ends must match, the
+    periods must tile the span with no gap, the printed days must sum to the span,
+    and the statements must number what the boundary file says."""
+    boundary = json.loads((H.DATA / "bill_corpus_boundary.json").read_text())
+    start, end = (dt.date.fromisoformat(x) for x in boundary["published_period_span"])
+    periods, printed_days = [], 0
+    for row in csv.DictReader(open(H.DATA / "bill_periods_electric.csv", newline="")):
+        a, b = (_mdy(x) for x in row["period"].split(" - "))
+        periods.append((a, b, row["period"], row["statement_date"],
+                        row["generation_provider"]))
+        printed_days += int(float(row["days"]))
+    periods.sort()
+    assert (periods[0][0], periods[-1][1]) == (start, end), (periods[0], periods[-1])
+    for one, two in zip(periods, periods[1:]):
+        assert two[0] == one[1] + dt.timedelta(days=1), (one, two)
+    assert printed_days == (end - start).days + 1, printed_days
+    assert len({p[3] for p in periods}) == boundary["statements_published"], \
+        boundary["statements_published"]
+    tou = list(csv.DictReader(open(H.DATA / "bill_tou_detail.csv", newline="")))
+    lines = {cell: [] for cell in _CELLS}
+    for a, b, name, stmt, _ in periods:
+        days = [a + dt.timedelta(days=n) for n in range((b - a).days + 1)]
+        for section in ("delivery", "generation"):
+            for season in ("summer", "winter"):
+                block = [d for d in days
+                         if (d.month in R.SUMMER_MONTHS) == (season == "summer")]
+                rows = [r for r in tou if (r["period"], r["section"], r["season"])
+                        == (name, section, season)]
+                seg_days = {int(r["segment"]): int(r["segment_days"]) for r in rows}
+                assert sum(seg_days.values()) == len(block), (name, section, season)
+                bounds, at = {}, 0
+                for seg in sorted(seg_days):
+                    bounds[seg] = (block[at], block[at + seg_days[seg] - 1])
+                    at += seg_days[seg]
+                for r in rows:
+                    if float(r["kwh"]) > 0:
+                        lines[(section, season, r["tou_period"])].append(
+                            bounds[int(r["segment"])]
+                            + (float(r["rate_per_kwh"]), stmt, name))
+    for cell in lines:
+        lines[cell].sort()
+    return dict(start=start, end=end, statements=boundary["statements_published"],
+                periods=periods, lines=lines)
+
+
+def _expected_tier(corpus, cell, day, without_statement=None):
+    """(tier, rate, earlier line, later line) for one cell on one day, from the
+    printed lines alone. direct: a positive-kWh line covers the day. carried: the
+    nearest lines before and after print the same rate. absent: anything else."""
+    pool = [x for x in corpus["lines"][cell] if x[3] != without_statement]
+    for line in pool:
+        if line[0] <= day <= line[1]:
+            return "direct", line[2], line, line
+    before = max((x for x in pool if x[1] < day), key=lambda x: x[1], default=None)
+    after = min((x for x in pool if x[0] > day), key=lambda x: x[0], default=None)
+    if before and after and before[2] == after[2]:
+        return "carried", before[2], before, after
+    return "absent", None, before, after
+
+
+def _expected_day_classes(corpus):
+    """({classification: cell-days}, CCA days) over every day of the corpus."""
+    classes, cca_days = {}, 0
+    for a, b, _, _, provider in corpus["periods"]:
+        for n in range((b - a).days + 1):
+            day = a + dt.timedelta(days=n)
+            cca_days += provider == "CCA"
+            for cell in _CELLS:
+                tier = _expected_tier(corpus, cell, day)[0]
+                name = ("absent" if tier == "absent" else "comparison"
+                        if cell[0] == "generation" and provider == "CCA" else tier)
+                classes[name] = classes.get(name, 0) + 1
+    return classes, cca_days
+
+
+def _expected_corroboration(corpus):
+    """{period: CORROBORATION tuple}: each printed line asked of the lines every
+    OTHER statement printed. No other statement bills the same dates, so the line
+    is corroborated only when the nearest other lines on both sides print one
+    rate, and it agrees when that rate is its own."""
+    out = {}
+    for _, _, name, stmt, _ in corpus["periods"]:
+        corr = agree = unc = 0
+        reasons = {}
+        for cell in _CELLS:
+            for a, b, rate, _, period in corpus["lines"][cell]:
+                if period != name:
+                    continue
+                tier, witness, before, after = _expected_tier(corpus, cell, a, stmt)
+                assert _expected_tier(corpus, cell, b, stmt)[2:] == (before, after)
+                if tier == "carried":
+                    corr += 1
+                    agree += witness == rate
+                    continue
+                unc += 1
+                reason = (
+                    "no_witness_anywhere_for_this_cell" if not (before or after)
+                    else "first_witness_is_later_than_this_statement" if not before
+                    else "last_witness_is_earlier_than_this_statement" if not after
+                    else "flanking_witnesses_disagree_the_change_is_undated")
+                reasons[reason] = reasons.get(reason, 0) + 1
+        out[name] = (corr, agree, corr - agree, unc,
+                     ";".join(f"{k}:{v}" for k, v in sorted(reasons.items())))
+    return out
+
+
+def _expected_vintage_counts(corpus):
+    """{(section, authority): rows} of data/rate_vintages.csv. A cell's timeline is
+    its maximal constant-rate runs of printed lines plus one row per hole (before
+    the first line, between two runs that do not touch, after the last line). A
+    generation row is counted once per provider era it overlaps; the base services
+    charge and the provider label carry one row per billing period."""
+    eras = {}
+    for a, b, _, _, provider in corpus["periods"]:
+        lo, hi = eras.get(provider, (a, b))
+        eras[provider] = (min(lo, a), max(hi, b))
+    counts = {("base_services_charge", H.CHARGED_TARIFF): len(corpus["periods"]),
+              ("provider", H.NOT_A_RATE): len(corpus["periods"])}
+    for cell in _CELLS:
+        runs = []
+        for a, b, rate, _, _ in corpus["lines"][cell]:
+            if runs and runs[-1][2] == rate and runs[-1][1] + dt.timedelta(days=1) == a:
+                runs[-1][1] = b
+            else:
+                runs.append([a, b, rate])
+        spans = [(a, b) for a, b, _ in runs]
+        day = dt.timedelta(days=1)
+        if runs[0][0] > corpus["start"]:
+            spans.append((corpus["start"], runs[0][0] - day))
+        if runs[-1][1] < corpus["end"]:
+            spans.append((runs[-1][1] + day, corpus["end"]))
+        spans += [(one[1] + day, two[0] - day) for one, two in zip(runs, runs[1:])
+                  if one[1] + day < two[0]]
+        for a, b in spans:
+            if cell[0] == "delivery":
+                keys = [("delivery", H.CHARGED_TARIFF)]
+            else:
+                keys = [("generation", H.CHARGED_TARIFF) if provider == "bundled"
+                        else ("generation_printed_comparison", H.COMPARISON_ONLY)
+                        for provider, (lo, hi) in eras.items() if lo <= b and hi >= a]
+            for key in keys:
+                counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def _latest_printed(corpus, section):
+    """{(season, tou_period): (rate, statement_date, period)}: the last
+    positive-kWh row bill_tou_detail.csv carries for each cell of one section."""
+    return {cell[1:]: corpus["lines"][cell][-1][2:] for cell in _CELLS
+            if cell[0] == section}
 
 
 def _corroboration_snapshot():
@@ -225,26 +419,41 @@ def _corroboration_snapshot():
 
 
 def case_coverage_window_is_derived_from_the_artifacts():
+    """The engine's window is the published period span the bill parser recorded in
+    data/bill_corpus_boundary.json, and the period table tiles exactly that span
+    (_bill_corpus refuses otherwise). The first day is also pinned: the corpus
+    grows at its end, and an earlier start is a different corpus."""
+    corpus = _bill_corpus()
     start, end = H.coverage()
-    assert start == dt.date(2024, 5, 25), start
-    assert end == dt.date(2026, 9, 25), end
-    return "coverage is 2024-05-25..2026-09-25, read off the 29 committed periods"
+    assert corpus["start"] == dt.date(2024, 5, 25), corpus["start"]
+    assert start == corpus["start"], (start, corpus["start"])
+    assert end == corpus["end"], (end, corpus["end"])
+    return (f"coverage is {start}..{end}, the published period span of the "
+            f"{len(corpus['periods'])} committed periods")
 
 
 def case_out_of_coverage_dates_raise_and_name_themselves():
-    for day in (dt.date(2024, 5, 24), dt.date(2026, 9, 26), dt.date(2020, 1, 1)):
-        _raises(lambda d=day: H.rates_on(d), str(day), "2024-05-25", "2026-09-25")
+    corpus = _bill_corpus()
+    one = dt.timedelta(days=1)
+    for day in (corpus["start"] - one, corpus["end"] + one, dt.date(2020, 1, 1)):
+        _raises(lambda d=day: H.rates_on(d), str(day), str(corpus["start"]),
+                str(corpus["end"]))
+    # the two edge days themselves are inside the corpus and answer
+    for day in (corpus["start"], corpus["end"]):
+        assert H.rates_on(day).provider in ("bundled", "CCA"), day
     return "rates_on refuses dates outside the corpus, naming the date and the window"
 
 
 def case_every_corpus_day_yields_a_fully_classified_rate_set():
-    """AC: a complete rate set for every day 5/25/24-9/25/26, sourced only from
+    """AC: a complete rate set for every day of the corpus, sourced only from
     the artifacts. 'Complete' means all 12 cells come back with an explicit
     classification — a bill-sourced CHARGED tariff (direct or carried), a printed
     CCA-generation COMPARISON labelled as not-a-tariff, or a flagged absence —
     never a silent hole, never an invented number, and never a comparison number
-    in the .rate slot. The four-way counts over 854 days × 12 cells are pinned
-    here, so a cell that changes authority or falls out of coverage fails.
+    in the .rate slot. The four-way counts over every day × 12 cells are checked
+    against _expected_day_classes(), which classifies each cell-day from the two
+    bill CSVs without the engine, so a cell that changes authority or falls out of
+    coverage fails. The day count is the published period span.
 
     For the cells that bill the day (its own season) the absences are pinned
     exactly: the buckets whose printed rate is $0.00000 because they netted
@@ -291,14 +500,17 @@ def case_every_corpus_day_yields_a_fully_classified_rate_set():
                 absent[(sec, tp)] = absent.get((sec, tp), 0) + 1
         days += 1
         day += dt.timedelta(days=1)
-    assert days == 854, days
-    assert classes == {"direct": 2372, "carried": 336, "absent": 5473,
-                       "comparison": 2067}, classes
+    corpus = _bill_corpus()
+    assert days == (corpus["end"] - corpus["start"]).days + 1, days
+    want_classes, _ = _expected_day_classes(corpus)
+    assert set(want_classes) == {"direct", "carried", "absent", "comparison"}, \
+        want_classes
+    assert classes == want_classes, (classes, want_classes)
     assert sum(classes.values()) == 12 * days, classes
     want = {("delivery", "off_peak"): 306 + 272,
             ("generation", "off_peak"): 306 + 216,
             ("delivery", "on_peak"): 7, ("generation", "on_peak"): 7}
-    assert absent == want, absent                  # sop: sourced on all 854 days
+    assert absent == want, absent                  # sop: sourced on every day
     frac = 1 - sum(absent.values()) / (6 * days)
     return (f"all {days} days return 12 classified cells "
             f"({classes['direct']} direct, {classes['carried']} carried, "
@@ -433,11 +645,13 @@ def case_the_aggregations_never_hand_out_a_cca_generation_tariff():
         else:
             assert entry.authority == H.CHARGED_TARIFF, entry
             assert entry.rate is not None and entry.comparison_rate is None, entry
-    assert comparisons == {
-        ("summer", "on_peak"): 0.48396, ("summer", "off_peak"): 0.17818,
-        ("summer", "super_off_peak"): 0.08385, ("winter", "on_peak"): 0.19990,
-        ("winter", "off_peak"): 0.14337, ("winter", "super_off_peak"): 0.07410,
-    }, comparisons
+    # the numbers are the last positive-kWh generation row bill_tou_detail.csv
+    # carries for each cell, read from that file and not from the engine
+    corpus = _bill_corpus()
+    latest = _latest_printed(corpus, "generation")
+    assert len(latest) == 6 and all(v[0] > 0 for v in latest.values()), latest
+    assert comparisons == {cell: v[0] for cell, v in latest.items()}, (
+        comparisons, latest)
     # no charged generation rate is reachable from either aggregation, on any date
     leaked, cca_days = [], 0
     day, end = H.coverage()
@@ -450,7 +664,10 @@ def case_the_aggregations_never_hand_out_a_cca_generation_tariff():
                     leaked.append((day, cell, cv_.rate))
         day += dt.timedelta(days=1)
     assert not leaked, leaked[:5]
-    assert cca_days == 638, cca_days               # 2024-12-27..2026-09-25
+    # the CCA days are the printed days of the CCA rows of bill_periods_electric.csv
+    want_cca_days = sum((b - a).days + 1 for a, b, _, _, provider
+                        in corpus["periods"] if provider == "CCA")
+    assert want_cca_days > 0 and cca_days == want_cca_days, (cca_days, want_cca_days)
     # the retired tuple shapes must not silently unpack
     for fn in (lambda: [x for x in gen],
                lambda: gen[0],
@@ -519,13 +736,12 @@ def case_the_vintage_artifact_separates_charged_tariffs_from_comparisons():
                 assert not row["rate_per_kwh"], row
         counts[(row["section"], row["authority"])] = \
             counts.get((row["section"], row["authority"]), 0) + 1
-    assert counts == {
-        ("delivery", H.CHARGED_TARIFF): 50,
-        ("generation", H.CHARGED_TARIFF): 13,
-        ("generation_printed_comparison", H.COMPARISON_ONLY): 40,
-        ("base_services_charge", H.CHARGED_TARIFF): 29,
-        ("provider", H.NOT_A_RATE): 29,
-    }, counts
+    # the row count of every section, derived from the two bill CSVs. The charged
+    # generation rows end with the bundled era, which is closed, so that count is
+    # also pinned: a new statement cannot add one.
+    want_counts = _expected_vintage_counts(_bill_corpus())
+    assert counts == want_counts, (counts, want_counts)
+    assert counts[("generation", H.CHARGED_TARIFF)] == 13, counts
     # the split at the provider break, both halves, same printed number
     def find(section, season, tp, start):
         hits = [r for r in rows if (r["section"], r["season"], r["tou_period"],
@@ -559,13 +775,11 @@ def case_the_vintage_artifact_separates_charged_tariffs_from_comparisons():
 def case_current_vintage_and_frozen_projection_rates_are_distinct():
     """New bills change the historical rate, not the frozen June projection."""
     cv = H.current_vintage()
-    expected = {("summer", "on_peak"): 0.29710,
-                ("summer", "off_peak"): 0.29710,
-                ("summer", "super_off_peak"): 0.02606,
-                ("winter", "on_peak"): 0.31174,
-                ("winter", "off_peak"): 0.31174,
-                ("winter", "super_off_peak"): 0.02606}
-    for (season, tp), want in expected.items():
+    # each cell's current delivery rate is the last positive-kWh delivery row
+    # bill_tou_detail.csv carries for it, read from that file and not the engine
+    expected = _latest_printed(_bill_corpus(), "delivery")
+    assert len(expected) == 6, expected
+    for (season, tp), (want, _, _) in expected.items():
         entry = cv[("delivery", season, tp)]
         assert entry.authority == H.CHARGED_TARIFF, entry
         assert entry.rate == want and entry.comparison_rate is None, entry
@@ -585,13 +799,19 @@ def case_rebilling_reproduces_all_billing_periods_within_1pct():
     """AC: each statement re-billed from its own per-TOU kWh within ±1%. Note what
     that gate does and does not prove. The reference is the statement's OWN printed
     TOU energy lines and the timeline is built from those same rows, so the
-    piecewise residual is zero as an identity — exactly 0 on all 29, and it would
+    piecewise residual is zero as an identity — exactly 0 on every period, and it would
     stay 0 with corrupted rates (case_a_perturbed_rate_... proves that). The check
     with teeth is the corroboration gate in the next case; the share of dollars the
     holdout can price is reported here as a descriptive figure and is deliberately
     NOT asserted against a threshold (see that case's docstring)."""
     periods = [p["period"] for p in H._engine().periods]
-    assert len(periods) == 29, len(periods)
+    # every committed period is re-billed: the same names as the period table,
+    # which holds one period per published statement plus the extra periods of
+    # the multi-period statements
+    corpus = _bill_corpus()
+    assert sorted(periods) == sorted(p[2] for p in corpus["periods"]), periods
+    assert len(periods) == corpus["statements"] + sum(
+        len(v) - 1 for v in MULTI_PERIOD_STATEMENTS.values()), len(periods)
     for period in periods:
         r = H.rebill_statement(period)
         assert _is_zero(r["residual"]), (period, r)  # identity, not just ±1%
@@ -605,7 +825,8 @@ def case_rebilling_reproduces_all_billing_periods_within_1pct():
         if h["residual_pct"] is not None:
             assert abs(h["residual_pct"]) <= 1.0, (period, h)
             worst = max(worst, abs(h["residual_pct"]))
-    return (f"29/29 periods re-bill to exactly $0.000000 residual (an identity); "
+    return (f"{len(periods)}/{len(periods)} periods re-bill to exactly $0.000000 "
+            f"residual (an identity); "
             f"the holdout re-bill prices {100 * priced / printed:.1f}% of printed "
             f"dollars from the OTHER statements' rates, worst |residual| {worst:.4f}%")
 
@@ -614,10 +835,10 @@ def case_every_corroborable_line_agrees_and_the_rest_is_pinned_as_uncorroborated
     """THE HOLDOUT GATE. Two halves, and the second one is the honest half.
 
     (1) Every printed line the rest of the corpus can independently witness must
-        agree with that witness EXACTLY — not to the cent, to the digit. 81 lines
-        qualify and 81 agree, so the corroborated dollars reconcile to $0.00 on
-        every statement.
-    (2) The 77 lines that cannot be witnessed are uncorroborated BY CONSTRUCTION,
+        agree with that witness EXACTLY — not to the cent, to the digit. Every
+        line that qualifies agrees, so the corroborated dollars reconcile to
+        $0.00 on every statement.
+    (2) The lines that cannot be witnessed are uncorroborated BY CONSTRUCTION,
         and this pins their count and reason per statement rather than averaging
         them away. A rate whose first appearance in the corpus is the line under
         test has no second opinion to appeal to; saying otherwise would be
@@ -635,8 +856,17 @@ def case_every_corroborable_line_agrees_and_the_rest_is_pinned_as_uncorroborated
     rather than implying a stronger kind of evidence than exists."""
     got, exact = _corroboration_snapshot()
     assert exact, "a corroborated line disagrees with its witness"
-    assert got == CORROBORATION, {k: (CORROBORATION[k], v)
-                                  for k, v in got.items() if CORROBORATION[k] != v}
+    # the pin names exactly the committed periods, and each tuple is what the two
+    # bill CSVs give when read without the engine
+    corpus = _bill_corpus()
+    derived = _expected_corroboration(corpus)
+    assert list(CORROBORATION) == [p[2] for p in corpus["periods"]], (
+        sorted(set(CORROBORATION) ^ {p[2] for p in corpus["periods"]}))
+    assert derived == CORROBORATION, {k: (CORROBORATION.get(k), v)
+                                      for k, v in derived.items()
+                                      if CORROBORATION.get(k) != v}
+    assert got == CORROBORATION, {k: (CORROBORATION.get(k), v)
+                                  for k, v in got.items() if CORROBORATION.get(k) != v}
     corr = unc = direct = 0
     providers = {p["period"]: p["provider"] for p in H._engine().periods}
     for period in CORROBORATION:
@@ -657,12 +887,21 @@ def case_every_corroborable_line_agrees_and_the_rest_is_pinned_as_uncorroborated
         corr += c["corroborated_rows"]
         unc += c["uncorroborated_rows"]
         direct += c["direct_witness_rows"]
-    assert (corr, unc, direct) == (87, 93, 0), (corr, unc, direct)
+    # one row per positive-kWh line of bill_tou_detail.csv, each in one bucket
+    printed_lines = sum(len(v) for v in corpus["lines"].values())
+    assert corr + unc == printed_lines and corr > 0 and unc > 0, (
+        corr, unc, printed_lines)
+    assert (corr, unc, direct) == (sum(t[0] for t in CORROBORATION.values()),
+                                   sum(t[3] for t in CORROBORATION.values()), 0), (
+        corr, unc, direct)
     _raises(lambda: H.corroboration("1/1/26 - 1/2/26"), "no billing period")
     # the committed artifact carries the same five numbers per statement, so the
     # published table is gated too, not just the API behind it
-    for row in csv.DictReader(open(H.DATA / "rate_rebilling_residuals.csv",
-                                   newline="")):
+    published = list(csv.DictReader(open(H.DATA / "rate_rebilling_residuals.csv",
+                                         newline="")))
+    assert [row["period"] for row in published] == list(CORROBORATION), \
+        [row["period"] for row in published]
+    for row in published:
         assert (int(row["holdout_corroborated_rows"]),
                 int(row["holdout_corroborated_agree_rows"]),
                 int(row["holdout_corroborated_disagree_rows"]),
@@ -670,7 +909,8 @@ def case_every_corroborable_line_agrees_and_the_rest_is_pinned_as_uncorroborated
                 row["holdout_uncorroborated_reasons"]) == \
             CORROBORATION[row["period"]], row
     return (f"{corr} printed lines are corroborated by the rest of the corpus and "
-            f"all {corr} agree exactly (holdout residual $0.00 on 29/29); the other "
+            f"all {corr} agree exactly (holdout residual $0.00 on "
+            f"{len(CORROBORATION)}/{len(CORROBORATION)}); the other "
             f"{unc} are pinned per statement as uncorroborated-by-construction with "
             f"their reason, and no witness is stronger than a carried span")
 
@@ -713,14 +953,15 @@ def case_the_holdout_unit_is_the_statement_not_the_billing_period():
 
     So corroboration() exposes which statements are behind each witness, and this
     pins three things:
-      * the inventory: 29 periods, 28 statements, one of them carrying two periods;
+      * the inventory: the published statement count, one statement carrying two
+        periods, and so one more period than statements;
       * on EVERY statement, no corroborated line's witness includes the held-out
         statement (the universal form, so a second multi-period statement is
         covered the day it arrives);
       * the difference is real: under the retired period-level unit, 4 lines on the
         2025-10-31 statement listed 2025-10-31 itself among their witnesses. Their
         verdict does not change here — the flanking statements print the same
-        generation rates either way, so the pinned counts stay 81/77 — but the
+        generation rates either way, so the pinned counts do not move — but the
         witness list does, and the fixture below shows a corpus where the verdict
         changes too."""
     eng = H._engine()
@@ -728,9 +969,14 @@ def case_the_holdout_unit_is_the_statement_not_the_billing_period():
     for p in eng.periods:
         by_stmt.setdefault(p["statement_date"], []).append(p["period"])
     multi = {s: tuple(v) for s, v in by_stmt.items() if len(v) > 1}
-    assert len(eng.periods) == 29 and len(by_stmt) == 28, (len(eng.periods),
-                                                           len(by_stmt))
+    # the statement count is the bill parser's own (bill_corpus_boundary.json's
+    # statements_published), and each extra period belongs to a pinned statement
+    corpus = _bill_corpus()
+    assert len(by_stmt) == corpus["statements"], (len(by_stmt), corpus["statements"])
     assert multi == MULTI_PERIOD_STATEMENTS, multi
+    assert len(eng.periods) == corpus["statements"] + sum(
+        len(v) - 1 for v in MULTI_PERIOD_STATEMENTS.values()), len(eng.periods)
+    assert [p["period"] for p in eng.periods] == [p[2] for p in corpus["periods"]]
     # every TOU row's statement_date agrees with bill_periods_electric (the loader
     # refuses otherwise — see below), so "the statement" is a well-defined unit
     assert {r["statement_date"] for r in eng.tou} == set(by_stmt), "statement mismatch"
@@ -852,7 +1098,7 @@ def case_a_shared_statement_error_cannot_corroborate_its_sibling_period():
 
 
 def case_split_statement_mid_cycle_changes_are_recorded_as_uncorroborated():
-    """The five split statements are where the corpus is weakest, so the artifact has
+    """The six split periods are where the corpus is weakest, so the artifact has
     to say so line by line rather than let a statement look validated.
 
     A split statement prints two rate segments; the cells whose rate actually MOVED
@@ -1019,7 +1265,7 @@ def case_a_perturbed_rate_is_invisible_to_the_identity_but_caught_by_the_holdout
     return (f"a +$0.05/kWh corruption leaves the reconstruction residual at $0, "
             f"moves the holdout residual to ${hold['residual']:.2f} "
             f"({hold['residual_pct']:.2f}% of the priced lines), and moves 3 of the "
-            f"29 pinned corroboration tuples")
+            f"{len(CORROBORATION)} pinned corroboration tuples")
 
 
 def case_a_common_mode_shift_of_one_repeated_vintage_is_invisible_to_the_holdout():
@@ -1089,11 +1335,25 @@ def case_a_corruption_on_an_uncorroborable_line_is_reported_as_uncorroborated():
     Later statements supply this cell, but no earlier witness dates its first
     rate. A corruption here stays outside the holdout's priced basis and must
     stay explicitly uncorroborated in the API and written artifact.
+
+    "Outside the priced basis" is measured against the clean run: the dollars the
+    holdout prices, what it re-bills them to, and its residual are the same with
+    and without the corruption, and the published row carries the clean priced
+    dollars. The statement's other lines keep the verdicts CORROBORATION pins.
     """
     period, cell = "5/29/26 - 6/26/26", ("delivery", "summer", "off_peak")
     before = [r for r in H.corroboration(period)["rows"] if r["cell"] == cell]
     assert len(before) == 1 and before[0]["status"] == "uncorroborated", before
     assert before[0]["reason"] == "first_witness_is_later_than_this_statement", before
+    clean = H.rebill_holdout(period)
+    assert _is_zero(clean["residual"]), clean
+    clean_row = {r["period"]: r for r in csv.DictReader(
+        open(H.DATA / "rate_rebilling_residuals.csv", newline=""))}[period]
+    assert clean_row["holdout_printed_priced_usd"] == \
+        f"{clean['printed_priced']:.2f}", (clean_row, clean)
+    clean_printed = H.corroboration(period)["printed_usd"]
+    bump = 0.05 * before[0]["kwh"]                   # dollars the corruption adds
+    assert bump > 0, before
 
     def mutate(rows):
         hits = [r for r in rows if r["period"] == period
@@ -1105,7 +1365,12 @@ def case_a_corruption_on_an_uncorroborable_line_is_reported_as_uncorroborated():
     with _corrupted_corpus(mutate):
         assert _is_zero(H.rebill_statement(period)["residual"])
         hold = H.rebill_holdout(period)
-        assert (hold["residual_pct"], hold["priced_pct"]) == (None, 0.0), hold
+        # the printed total moved by the whole corruption, the priced basis by none
+        assert abs(H.corroboration(period)["printed_usd"]
+                   - clean_printed - bump) < 1e-9, bump
+        for key in ("printed_priced", "rebilled", "uncorroborated_rows"):
+            assert hold[key] == clean[key], (key, hold, clean)
+        assert _is_zero(hold["residual"]), hold
         got, exact = _corroboration_snapshot()
         assert exact, "no corroborated line is touched by this corruption"
         assert got == CORROBORATION, {k: v for k, v in got.items()
@@ -1119,12 +1384,19 @@ def case_a_corruption_on_an_uncorroborable_line_is_reported_as_uncorroborated():
         with tempfile.TemporaryDirectory() as d:
             written = {r["period"]: r for r in csv.DictReader(
                 open(H._write_artifacts(d)[1], newline=""))}[period]
-        assert written["holdout_corroborated_rows"] == "0", written
-        assert written["holdout_uncorroborated_reasons"] == (
-            "first_witness_is_later_than_this_statement:2;"
-            "flanking_witnesses_disagree_the_change_is_undated:4;"
-            "last_witness_is_earlier_than_this_statement:4"), written
-        assert written["holdout_priced_pct"] == "0.00", written
+        assert written["holdout_corroborated_rows"] == \
+            str(CORROBORATION[period][0]), written
+        assert written["holdout_uncorroborated_rows"] == \
+            str(CORROBORATION[period][3]), written
+        assert written["holdout_uncorroborated_reasons"] == \
+            CORROBORATION[period][4], written
+        assert "first_witness_is_later_than_this_statement" in \
+            written["holdout_uncorroborated_reasons"], written
+        # the published priced dollars are the clean row's, to the cent
+        assert written["holdout_printed_priced_usd"] == \
+            clean_row["holdout_printed_priced_usd"], (written, clean_row)
+        assert float(written["printed_tou_energy_usd"]) > \
+            float(clean_row["printed_tou_energy_usd"]), (written, clean_row)
     return ("a corruption on a line no other statement witnesses moves nothing, and "
             "is reported as uncorroborated (first_witness_is_later_than_this_statement) in "
             "both the API and the artifact — never as agreement")
@@ -1259,7 +1531,12 @@ def case_cca_generation_gap_is_recorded_as_data():
     Bundled statements have no CCA charge and the columns stay empty there."""
     rows = list(csv.DictReader(
         open(H.DATA / "rate_rebilling_residuals.csv", newline="")))
-    assert len(rows) == 29, len(rows)
+    # one row per committed period, and a gap on every CCA period: both sets are
+    # read from bill_periods_electric.csv
+    corpus = _bill_corpus()
+    assert [row["period"] for row in rows] == [p[2] for p in corpus["periods"]], \
+        len(rows)
+    cca_periods = {p[2] for p in corpus["periods"] if p[4] == "CCA"}
     gaps = {}
     for row in rows:
         got = H.cca_generation_gap(row["period"])
@@ -1271,12 +1548,12 @@ def case_cca_generation_gap_is_recorded_as_data():
         gaps[row["period"]] = (float(row["printed_generation_usd"]),
                                float(row["cca_billed_generation_usd"]),
                                float(row["cca_generation_gap_pct"]))
-    assert len(gaps) == 22, len(gaps)
+    assert cca_periods and set(gaps) == cca_periods, set(gaps) ^ cca_periods
     assert gaps["1/28/26 - 2/26/26"] == (116.09, 56.82, 104.32), gaps["1/28/26 - 2/26/26"]
     worst = max(gaps.values(), key=lambda t: abs(t[2]))
     span = (min(t[2] for t in gaps.values()), max(t[2] for t in gaps.values()))
     assert worst[2] > 100 and span[0] < 0, (worst, span)
-    return (f"all 22 CCA periods carry the printed-vs-billed generation gap "
+    return (f"all {len(gaps)} CCA periods carry the printed-vs-billed generation gap "
             f"({span[0]:.1f}% to {span[1]:.1f}%; 1/28/26-2/26/26 prints $116.09 "
             f"against a $56.82 charge)")
 
@@ -1593,9 +1870,11 @@ def case_bill_nem_prices_bundled_dates_and_refuses_cca_ones():
     assert abs(cca_udc - 20.0 * H.rates_on(dt.date(2025, 8, 1))
                .delivery("summer", "on_peak")) < 1e-9, cca_udc
     # and it fails closed when the frame reaches a date the corpus cannot price
-    bad = frame.assign(dt=[pd.Timestamp("2026-09-26 17:00")] * 2)
-    _raises(lambda: H.bill_nem(bad), "2026-09-26")
-    _raises(lambda: H.bill_nem(bad, delivery_only=True), "2026-09-26")
+    # (the first day after the published period span)
+    off = _bill_corpus()["end"] + dt.timedelta(days=1)
+    bad = frame.assign(dt=[pd.Timestamp(f"{off} 17:00")] * 2)
+    _raises(lambda: H.bill_nem(bad), str(off))
+    _raises(lambda: H.bill_nem(bad, delivery_only=True), str(off))
     return ("bill_nem prices bundled dates per historical vintage, refuses CCA "
             "dates unless delivery_only=True, and fails closed off-corpus")
 

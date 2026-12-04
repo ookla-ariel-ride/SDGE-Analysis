@@ -222,6 +222,35 @@ def case_a_pure_step_is_not_a_trend():
             "-- pseudoreplication was the whole of that apparent trend")
 
 
+def _successive_levels(values):
+    """The values with each run of equal neighbours reduced to one entry."""
+    out = []
+    for v in values:
+        if not out or v != out[-1]:
+            out.append(v)
+    return out
+
+
+def _bill_delivery_spreads(season):
+    """The delivery on-peak minus super-off-peak rate of every printed segment
+    that priced both cells, in statement order, read from
+    data/bill_tou_detail.csv. A cell is priced when its row bills positive kWh.
+    This reads the bill artifact directly and calls nothing in tou_spread."""
+    segments = {}
+    with open(ROOT / "data" / "bill_tou_detail.csv", newline="") as fh:
+        for row in csv.DictReader(fh):
+            if (row["section"], row["season"]) == ("delivery", season) \
+                    and float(row["kwh"]) > 0:
+                key = (row["statement_date"], row["period"], int(row["segment"]))
+                segments.setdefault(key, {})[row["tou_period"]] = \
+                    float(row["rate_per_kwh"])
+    order = [(k[0], k[2]) for k in segments]
+    assert order == sorted(order), "bill_tou_detail.csv is not in statement order"
+    return [round(cells["on_peak"] - cells["super_off_peak"], 5)
+            for cells in segments.values()
+            if "on_peak" in cells and "super_off_peak" in cells]
+
+
 @case
 def case_inference_counts_rate_changes_not_reprints():
     """A tariff reprinted unchanged is not a new observation of the price.
@@ -245,13 +274,35 @@ def case_inference_counts_rate_changes_not_reprints():
     width = lambda f: f["slope_ci95"][1] - f["slope_ci95"][0]
     assert width(fd) >= width(fs) * 0.99, (
         f"reprinting narrowed the interval: {width(fd)} vs {width(fs)}")
-    # and the published winter figure is built on levels, not prints
+    # and the published winter figure is built on levels, not prints. The level
+    # count is not taken from the artifact's own n_independent: it is counted
+    # here, twice, from dated series the fit did not produce.
     result = json.loads((ROOT / "data" / "tou_spread.json").read_text())
-    post = result["delivery_spread"]["winter"]["post_break"]
-    assert 2 < post["n_independent"] < post["n"], post
-    assert post["fit_df"] == post["n_independent"] - 2, post
+    winter = result["delivery_spread"]["winter"]
+    post = winter["post_break"]
+    published = [v for _, v in winter["series"]]
+    from_bills = _bill_delivery_spreads("winter")
+    assert from_bills == published, (
+        "winter's published spread series is not the on-peak minus "
+        "super-off-peak delivery rate of data/bill_tou_detail.csv, segment by "
+        f"segment: bills {from_bills}, artifact {published}")
+    # the post-break window is the series from the break date on
+    tail = [(d, v) for d, v in winter["series"] if d >= post["break_date"]]
+    assert tail and tail[0][0] == post["break_date"] == post["first"], (tail[:1], post)
+    assert len(tail) == post["n"], (len(tail), post["n"])
+    levels = _successive_levels([v for _, v in tail])
+    assert _successive_levels(from_bills[-len(tail):]) == levels, levels
+    assert post["n_independent"] == len(levels), (
+        f"the post-break winter series steps through {len(levels)} successive "
+        f"levels {levels}, the artifact says n_independent "
+        f"{post['n_independent']}")
+    assert post["fit_df"] == len(levels) - 2, (
+        f"{len(levels)} levels leave {len(levels) - 2} degrees of freedom, the "
+        f"artifact says fit_df {post['fit_df']}")
+    assert post["distinct_levels"] == len(set(levels)), (post, levels)
+    assert 2 < len(levels) < post["n"], (levels, post["n"])
     return ("reprints do not narrow the interval; winter's published CI is "
-            f"built on {post['n_independent']} rate changes, not {post['n']} "
+            f"built on {post['n_independent']} spread levels, not {post['n']} "
             "statement prints")
 
 

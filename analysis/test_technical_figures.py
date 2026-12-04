@@ -224,7 +224,32 @@ def _import_rates_outside_super_off_peak(tree):
             for season in ("S", "W") for period in ("on", "off")]
 
 
+def _largest_absolute_cross_check_residual(tree):
+    """The largest |netted_energy_cross_check_diff_usd| over every period row of
+    data/irreducible_bill.json, recomputed from the rows and not read from the
+    artifact's own worst_residual_period summary. The sentence that states it also
+    says which period the artifact names and how many periods tie it, so those are
+    checked against the rows here: the named period must hold the largest value, be
+    the earliest that does, and exactly two later periods must equal it."""
+    import json
+    doc = json.loads(tree.text("data/irreducible_bill.json"))
+    rows = sorted(doc["periods"], key=lambda r: r["statement_date"])
+    worst = max(abs(Decimal(repr(r["netted_energy_cross_check_diff_usd"]))) for r in rows)
+    ties = [r for r in rows
+            if abs(Decimal(repr(r["netted_energy_cross_check_diff_usd"]))) == worst]
+    named = doc["worst_residual_period"]
+    assert ties[0]["period"] == named["period"] == "9/26/24 - 10/25/24", (
+        f"the earliest period at the largest residual is {ties[0]['period']!r} and the "
+        f"artifact names {named['period']!r}; {DOC} names 9/26/24 - 10/25/24")
+    assert len(ties) == 3, (
+        f"{len(ties)} periods hold the largest residual; {DOC} says the same absolute "
+        "size occurs twice more after the named period")
+    assert len(rows) == 31, f"{len(rows)} period rows; {DOC} says 31 periods"
+    return worst
+
+
 CALLS = {
+    "largest_absolute_cross_check_residual": _largest_absolute_cross_check_residual,
     "fixture_boundary_gap": _fixture_boundary_gap,
     "lowest_import_cents_outside_super_off_peak":
         lambda tree: min(_import_rates_outside_super_off_peak(tree)),
@@ -395,6 +420,8 @@ SECTIONS = [
     S("3.31", "### 3.31 ", ["marginal_capacity_value.json"]),
     S("3.32", "### 3.32 ", ["portable_solar_storage.json"]),
     S("3.33", "### 3.33 ", ["service_voltage.json"]),
+    S("12-cross-check", "**The independent cross-check.**", ["irreducible_bill.json"],
+      stop="**Two parsing gaps found while building this.**", marker=True),
 ]
 
 
@@ -1019,12 +1046,26 @@ def case_a_flipped_sign_is_reported():
         if p["expr"] is None:
             continue
         refs = leaves(p["expr"])
+        if not refs:
+            # A pin on a recomputation alone has no leaf to negate. Its figure is an
+            # absolute size, so the equivalent change is to its input rows, below.
+            assert p["id"] == "irreducible-worst-residual", (
+                f"pin {p['id']} reads no leaf and has no input mutation in this case")
+            continue
         ref = refs[0]
         tree = Tree(values={ref: -Tree().number(ref)})
         problems, _ = check(tree, {p["section"]})
         assert f"pin:{p['id']}" in _ids(problems), (
             f"pin {p['id']}: negating {ref} was not reported")
         n += 1
+    # The recomputed pin: one period row's cross-check residual moved from its stored
+    # value to -$0.03 makes the largest absolute residual $0.03, not the $0.01 stated.
+    import json as _json
+    doc = _json.loads(Tree().text(_IB))
+    doc["periods"][5]["netted_energy_cross_check_diff_usd"] = -0.03
+    problems, _ = check(Tree(files={_IB: _json.dumps(doc)}), {"12-cross-check"})
+    assert "pin:irreducible-worst-residual" in _ids(problems), _report(problems)
+    n += 1
     for figure, wrong in (("-$1,619.16", True), ("+$1,619.16", False), ("$1,619.16", False)):
         got = _check_entry(Tree(), "3.27", figure, {"kind": "derived", "expr": _VINTAGE_GAP})
         assert bool(got) == wrong, (figure, got)
@@ -1037,6 +1078,16 @@ def case_a_flipped_sign_is_reported():
             f"flips; all {n} value pins fail when their first input changes sign; "
             f"derived, other-artifact and constant entries each reject a figure of "
             f"the opposite sign")
+
+
+_IB = "data/irreducible_bill.json"
+pin("irreducible-worst-residual", "12-cross-check",
+    r"worst observed residual is (\$[\d.]+) in absolute",
+    expr=CALL("largest_absolute_cross_check_residual", _IB))
+pin("irreducible-named-residual", "12-cross-check", r"\((−\$[\d.]+) on the 9/26/24",
+    expr=J(_IB, "worst_residual_period", "cross_check_diff_usd"))
+pin("irreducible-tolerance", "12-cross-check", r"agree to within \*\*(\$[\d.]+)\*\*",
+    expr=J(_IB, "reconciliation_tolerance_usd"))
 
 
 def case_every_pin_reports_a_changed_figure():

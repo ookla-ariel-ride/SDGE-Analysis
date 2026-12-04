@@ -376,7 +376,8 @@ def _independent_units(pairs):
     observation of the price. Fitting every print treats one rate change as
     several independent draws, which shrinks the standard error without adding
     any evidence, and the shrinkage is large here: winter's post-break window
-    prints 15 statement segments carrying only 4 distinct spreads.
+    prints several statement segments for each distinct spread (see
+    delivery_spread.winter.post_break n and n_independent in the artifact).
 
     The adequacy gate already counts DISTINCT VINTAGES as the unit of evidence.
     Inference is fitted on the same unit, so the two cannot disagree about what
@@ -944,7 +945,7 @@ def build():
                 "AND the post-break CI still excludes zero after being widened "
                 "for having chosen the breakpoint from the data"),
             "inference_unit": (
-                "distinct rate CHANGES, not statement prints: a tariff reprinted "
+                "distinct spread LEVELS, not statement prints: a tariff reprinted "
                 "unchanged is not a second observation of the price"),
             "fitted_scale": (
                 "ln(spread), so the rate that _payback compounds is the rate "

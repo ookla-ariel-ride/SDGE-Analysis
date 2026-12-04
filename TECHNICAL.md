@@ -2444,10 +2444,13 @@ Plus product-adder rate is 0.001/kWh on every one of the 23 statements.
 `test_cca_rate_extraction.py`'s
 `case_cca_rate_is_flat_across_the_whole_corpus` asserts it against the extracted rows. This
 contrasts with `data/rate_vintages.csv`'s `generation_printed_comparison` rows,
-which show SDG&E's printed bundled-generation (EECC) comparison table moving repeatedly
-over the same the captured period (e.g. summer on-peak 0.38826 → 0.40592 → 0.47019 → 0.48396): the bundled
+which show SDG&E's printed bundled-generation (EECC) comparison table moving on the same
+23 statements (summer on-peak 0.40592 → 0.47019 → 0.48396): the bundled
 comparison table moved with the tariff vintage while the CCA's own charged rate this
-household paid did not move once. This is what the 23 statements on
+household paid did not move once. The earlier bundled baseline is a different kind of
+evidence: 0.38826 is the summer on-peak rate SDG&E charged on the 2024 bundled statements
+(that file's `generation` rows), not a figure from the 23 CCA statements. This is what the
+23 statements on
 file show, not a property of the CCA tariff going forward; a later statement
 could break the pattern.
 
@@ -2490,8 +2493,11 @@ when this checkout lacks `private/`.
 
 **Purpose (issue #11, Phase 2/3).** §3.20 established what CEA itself charged, per
 (period, season, TOU) cell, on every one of the 24 CCA-era billing periods, and found the
-charged rate never moved. This script pairs that with what SDG&E's own bundled generation
-would have cost on the same dates and the same usage, in both directions, so the answer is
+charged rate never moved. This script reprices in two directions, and the two do not share
+a price source. Direction A prices the CCA periods' usage at the bundled comparison SDG&E
+printed on the same statements, a same-date price. Direction B prices the 7 bundled periods'
+usage (216 days, 5/25/24–12/26/24) at the flat rate CEA charged later (12/27/24–11/25/26);
+no CCA rate of the same date exists for any of those 216 days. So the answer is
 not anchored to one hand-picked pair of statements the way
 `bill_decomposition.py`'s `provider_effect_whole_period()` is (that function answers
 exactly this trade-off for exactly one CCA statement, 2026-07-02, against exactly one
@@ -2578,8 +2584,12 @@ fails closed if one is ever found (0 of the 7 bundled-era periods' cells mix sig
 
 **This figure is narrower than "was switching to the CCA a win": it prices only the
 net-import, single-sign cells.** The 14 excluded (11 ABSENT + 3 CARRIED-EXPORT) cells carry
-a real CEA credit of −$338.87 on the household's own bills, 16.3× the absolute size of the
-−$20.77 priced-cell delta, but there is no same-date SDG&E bundled counterfactual to compare
+a real CEA credit of −$338.87 on the household's own bills. That is CEA's side alone, not a
+provider difference: the −$20.77 priced-cell delta is CEA minus bundled, and for these cells
+the bundled credit is not determined. A bundled credit equal to CEA's gives a provider
+difference of $0.00 on them, so the credit establishes neither the size nor the direction of
+the export-side provider effect and is not compared with the priced-cell delta. There is no
+same-date SDG&E bundled counterfactual to compare
 it against: NEM 2.0 defers a net-export bucket's dollar value to the annual true-up, so
 SDG&E's bill prints no bundled comparison for these cells at all (an absence, not a
 bundled rate of zero, the same Settlement-is-not-a-price distinction
@@ -2595,23 +2605,26 @@ estimated. `data/cca_bundled_counterfactual.json` carries both live
 `.excluded_mixed_sign_cca_usd` / `.excluded_mixed_sign_note`), computed from the same
 committed CSV as every other Direction-A figure. Direction B carries the
 analogous, modeled disclosure for its own excluded net-export cells (10 cells, a hypothetical
-−$472.80 CEA-side credit, smaller in evidentiary weight since CEA never served this household
-in 2024) in `direction_b.excluded_net_export_hypothetical_cca_credit_usd`. The practical
+−$472.80 CEA-side credit, weaker evidence since CEA did not serve this household during the
+bundled periods) in
+`direction_b.excluded_net_export_hypothetical_cca_credit_usd`. The practical
 consequence: the whole-household answer to whether switching to the CCA was a win is **not
-fully determined** by this analysis; the −$10.85/yr figure is the small answer for the
+fully determined** by this analysis; the −$10.85/yr figure is the answer for the
 net-import, single-sign cells, and `recommendation.text` states this scope.
 
 **Direction B — the 7 bundled periods repriced at CCA rates (MODELED).** For each
 bundled-era period's actual generation kWh (summed from `data/bill_tou_detail.csv`'s
 `section='generation'` rows), this asks what CEA's own flat charged rate (§3.20's finding:
 one value per season × TOU cell across the whole observed CCA era) would have billed. This
-is modeled: CEA did not serve this household in 2024, so applying its
-2025–2026 rate to 2024 usage is an explicit, labeled assumption. The same net-import/
-net-export split applies (10 of 17 cells excluded as net exports, for the same NEM 2.0
-reason). Direction B publishes an energy-only figure only: a "whole period arrangement"
-figure matching `provider_effect_whole_period()`'s second scope would need CEA's 2024
+is modeled: CEA did not serve this household during the bundled periods (its service starts
+the day after the last one ends), so applying the rate it charged later to
+that usage is an explicit, labeled assumption. The same net-import/
+net-export split applies: of 27 cells, 17 are priced and 10 are excluded as net exports,
+for the same NEM 2.0
+reason. Direction B publishes an energy-only figure only: a "whole period arrangement"
+figure matching `provider_effect_whole_period()`'s second scope would need CEA's
 product adders and CCA-only unbundling riders (PCIA-equivalent, ICA, EDP credit) that no
-committed artifact carries and that CEA never charged in 2024; inventing one
+committed artifact carries and that CEA did not charge for the bundled periods; inventing one
 would be the guess CLAUDE.md §0 forbids, so it is reported as not determined. **Result: SDG&E charged $934.19 against $1,014.44 CEA's flat rate would
 have billed over the 216 days on file: $80.25 more, $135.70/yr.**
 
@@ -2642,8 +2655,9 @@ vintage contributes to the gap, but the share of the gap it explains is not dete
 Direction A (−$10.85/yr) and Direction B
 (+$135.70/yr) are not two readings of the same question. Direction A prices CEA against the
 same-date bundled rate, so the vintage drift above nets out of it by construction. Direction
-B has no 2024 CCA rate to anchor to, so it necessarily compares 2024's cheaper bundled rate
-against CEA's rate as observed in 2025–2026, the "one rate vintage per projection"
+B has no CCA rate from its own periods to anchor to, so it necessarily
+compares the bundled rate charged in those periods
+against CEA's rate as charged later, the "one rate vintage per projection"
 trap CLAUDE.md §9 names elsewhere in this repo. **What is known**: the
 provider/vintage split above measures the vintage effect at $377.60 over the Direction-A
 sample, against a provider effect of −$20.77 over the same sample (−$18.16 on the cells that
@@ -2655,18 +2669,20 @@ gap between the two directions. **What is not known**: the $377.60 figure is com
 from Direction A's own 699-day sample, its own weights, and its own set of priced cells;
 there is no mathematical identity tying it to Direction B's independently computed $135.70
 result.
-Direction A and Direction B also differ in period count (24 vs 7), seasonal composition (two
-summers and two winters vs one summer and a partial winter missing Jan–Apr), usage weights,
+Direction A and Direction B also differ in period count (24 vs 7), seasonal composition
+(billed days: two summers of 153 and 153 days and three winters of 156, 212 and 25 days, vs
+one summer of 153 days and two winters of 7 and 56 days with no day in Jan–Apr), usage weights,
 and a partly different set of included cells; none of this has been separately decomposed
 from the vintage effect, so it is not ruled out as an additional contributor to the gap. A common-weight, common-cell decomposition across Direction A and Direction B
 has not been performed; this reconciliation names the vintage effect as verified and positive,
 not as a complete accounting of the gap. This does not weaken the recommendation: **Direction
-A is the recommendation basis** (modeled · same-date bill rates, 699 days spanning two
-summers and two winters, vs Direction B's 216 days of one summer and a partial winter) on
+A is the recommendation basis** (modeled · same-date bill rates, 699 billed days against
+Direction B's 216, with the seasonal coverage above) on
 its own terms, because its same-date comparison avoids vintage drift by construction,
-while Direction B has no 2024 CCA rate to anchor to and necessarily mixes multiple effects,
+while Direction B has no CCA rate from its own periods to anchor to and necessarily mixes
+multiple effects,
 and that reasoning holds whether or not the full gap is ever decomposed. Direction B's
-larger figure is not averaged with Direction A's.
+figure (+$135.70/yr against −$10.85/yr) is not averaged with Direction A's.
 
 **Reconciliation with the existing single-statement figures (`bill_decomposition.py`,
 §10).** That script's `provider_effect_whole_period()` runs exactly this same comparison
@@ -2709,8 +2725,8 @@ per-kWh charge on gross imports); on the CCA statement it is 1.10% of a much lar
 under the renamed line, consistent with California CCAs collecting a franchise-fee-
 equivalent surcharge on generation revenue specifically because that revenue no longer
 flows through the utility once a customer enrolls in a CCA (cities would otherwise lose the
-franchise fee on it). The dollar difference is small on these two anchor statements (+$2.00)
-but the base is not proportional to the same quantity in both eras, so it is real and
+franchise fee on it). On these two anchor statements the CCA-era fee is $2.00 higher,
+and the base is not proportional to the same quantity in both eras, so it is real and
 provider-attributable, and not captured by either direction's per-TOU-cell energy-only
 repricing. What the CCA-era statement's $189.93 base is could not be reconciled to
 any single printed subtotal on the statement; it is reported as **not determined**.
@@ -8068,8 +8084,10 @@ bundled-generation comparison table plus a matching credit that cancels it to th
 checked per period as `generation_credit_cancel_usd` and excluded from the supply term (it
 nets to zero by construction; the CCA page total is the actual charge). The two
 computations must agree to within **$0.50** (the issue's own stated tolerance, never
-widened) on every one of the 31 periods; the worst observed residual is $0.02, on the
-9/26/24 – 10/25/24 period, so the tolerance was never tested against its own edge.
+widened) on every one of the 31 periods; the worst observed residual is $0.01 in absolute
+size (−$0.01 on the 9/26/24 – 10/25/24 period, which the artifact names as
+`worst_residual_period`; the same absolute size occurs twice more, later), so the tolerance was never tested
+against its own edge.
 
 **Two parsing gaps found while building this.** `bill_decomposition._LINE_PATTERNS`
 anchored its per-kWh-rate lines on a literal `x $`, with no allowance for a minus sign
