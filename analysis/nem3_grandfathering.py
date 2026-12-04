@@ -156,6 +156,7 @@ Run from private/verify with usage.csv, behavior_rebuild.py and rates.py beside 
       # private/1-raw-data/sdge_nbt_export_rates/ (needs that private archive; the
       # normal run above needs only the COMMITTED csv, not the 38 MB raw files)
 """
+import datetime as dt
 import hashlib
 import json
 import os
@@ -515,6 +516,21 @@ def actual_billed_anchor():
             "source": str(BILL_SUMMARY_CSV.relative_to(ROOT))}
 
 
+def _audit_window_phrase():
+    """`<first day> through <last day>` of the bill-audit window, read from the
+    committed bill summary (first period's start, last period's end), never
+    typed. States that no summary is present when there is none."""
+    if not BILL_SUMMARY_CSV.exists():
+        return "not present in this checkout"
+    periods = pd.read_csv(BILL_SUMMARY_CSV)["period"]
+
+    def day(text):
+        return dt.datetime.strptime(text.strip(), "%m/%d/%y").date().isoformat()
+
+    return (f"{day(periods.iloc[0].split(' - ')[0])} through "
+            f"{day(periods.iloc[-1].split(' - ')[1])}")
+
+
 def load_nbt_2039_reference():
     """Read-only load of extended_findings.py's committed nbt_2039 battery-marginal
     figures (data/extended_results.json) -- NEVER recomputed here (issue #34 owns
@@ -728,8 +744,9 @@ def main():
         "nem2": {
             "annual_bill_usd_modeled": round(nem2_model_bill, 2),
             "label": "modeled (rates.bill_nem, the canonical NEM 2.0 engine; see "
-                     "actual_billed_anchor for the separate 2025-06-27 through 2026-06-26 "
-                     f"bill-audit window; this model uses {MW.START_ISO} through {MW.END_ISO}. "
+                     "actual_billed_anchor for the bill-audit window, "
+                     f"{_audit_window_phrase()}; this model uses {MW.START_ISO} "
+                     f"through {MW.END_ISO}. "
                      "Use the modeled DELTA below, not an identity with that audit)",
         },
         "quantity_label": QUANTITY_LABEL,

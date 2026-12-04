@@ -4,49 +4,49 @@
  "power_kw": 11.5,
  "charge_kw": 5.0,
  "eta": 0.9486832980505138,
- "baseline_bill_current_rates": 4901,
- "perfect_foresight_bill": 2357.91,
- "perfect_foresight_save_usd": 2543.47,
+ "baseline_bill_current_rates": 4431,
+ "perfect_foresight_bill": 1943.73,
+ "perfect_foresight_save_usd": 2487.48,
  "lp_info": {
   "lp_status": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
-  "lp_objective_usd": 2068.3038603676127,
+  "lp_objective_usd": 1654.1267701345632,
   "n_intervals": 35040,
   "n_buckets": 39,
-  "charge_kwh_total": 5490.49,
-  "discharge_kwh_total": 4941.44,
-  "soc_init_kwh": -0.0,
+  "charge_kwh_total": 5445.81,
+  "discharge_kwh_total": 4901.23,
+  "soc_init_kwh": 0.0,
   "soc_final_kwh": -0.0,
-  "cycles_per_day": 1.0571
+  "cycles_per_day": 1.0485
  },
  "verification": {
-  "lp_objective_usd_excl_bsc": 2068.3038603676127,
+  "lp_objective_usd_excl_bsc": 1654.1267701345632,
   "n_days": 365,
-  "lp_objective_plus_bsc_usd": 2357.91,
-  "rebilled_via_rates_bill_nem_usd": 2357.91,
-  "agreement_usd": 5.9117155615240335e-12
+  "lp_objective_plus_bsc_usd": 1943.73,
+  "rebilled_via_rates_bill_nem_usd": 1943.73,
+  "agreement_usd": 1.5916157281026244e-12
  },
  "published_comparison": {
   "published_policy": "value",
-  "published_save_usd": 2464,
-  "perfect_foresight_save_usd": 2543.47,
-  "optimality_gap_usd": 79.47,
-  "optimality_gap_pct_of_published": 3.23
+  "published_save_usd": 2406,
+  "perfect_foresight_save_usd": 2487.48,
+  "optimality_gap_usd": 81.48,
+  "optimality_gap_pct_of_published": 3.39
  },
  "day_ahead_forecast": {
   "perfect": false,
   "forecast_method": "persistence: yesterday's actual house-net profile (Consumption - Generation), time-of-day aligned, used as tomorrow's forecast; day 0 (no real prior day exists within a single year) and DST-length-mismatched days fall back to their own actual data and are disclosed separately as leaked, not counted as genuine persistence",
-  "forecast_mae_kw_equivalent_kwh_per_interval": 0.6682,
-  "forecast_rmse_kwh_per_interval": 1.1766,
+  "forecast_mae_kw_equivalent_kwh_per_interval": 0.6413,
+  "forecast_rmse_kwh_per_interval": 1.1457,
   "n_days": 365,
   "n_days_with_dst_length_mismatch": 4,
   "n_days_with_leaked_future_information": 5,
-  "soc_start_kwh": -0.0,
-  "soc_end_kwh": 5.4918,
-  "bill_usd": 3187.26,
-  "save_usd": 1714.12,
+  "soc_start_kwh": 0.0,
+  "soc_end_kwh": 2.1345,
+  "bill_usd": 2690.96,
+  "save_usd": 1740.25,
   "energy_conservation_check_passed": true,
-  "leak_sensitivity_usd": 28.22,
-  "leak_sensitivity_note": "5 of 365 days (1.4%) used real (not forecast) same-day data because no genuine prior day exists for them within a single year; replacing just those days' dispatch with no battery action at all changes the reported day-ahead save by $28.22 -- the maximum this leak could plausibly be inflating the headline figure by."
+  "leak_sensitivity_usd": 30.87,
+  "leak_sensitivity_note": "5 of 365 days (1.4%) used real (not forecast) same-day data because no genuine prior day exists for them within a single year; replacing just those days' dispatch with no battery action at all changes the reported day-ahead save by $30.87 -- the maximum this leak could plausibly be inflating the headline figure by."
  },
  "day_ahead_perfect_horizon": {
   "perfect": true,
@@ -56,22 +56,22 @@
   "n_days": 365,
   "n_days_with_dst_length_mismatch": 0,
   "n_days_with_leaked_future_information": 0,
-  "soc_start_kwh": -0.0,
+  "soc_start_kwh": 0.0,
   "soc_end_kwh": 0.0,
-  "bill_usd": 2366.2,
-  "save_usd": 2535.18,
+  "bill_usd": 1952.64,
+  "save_usd": 2478.57,
   "energy_conservation_check_passed": true,
   "note": "same day-by-day architecture as day_ahead_forecast (SOC fixed at the real start-of-day level, free at day's end, real bucket offsets carried forward) but with PERFECT same-day information instead of a persistence forecast -- isolates the myopic single-day horizon effect (no value placed on SOC held past midnight) from forecast quality"
  },
  "purchasing_statement": {
-  "published_save_usd": 2464,
-  "day_ahead_save_usd": 1714.12,
-  "day_ahead_perfect_horizon_save_usd": 2535.18,
-  "perfect_foresight_save_usd": 2543.47,
-  "day_ahead_value_over_published_usd": -749.88,
-  "remaining_gap_day_ahead_to_perfect_usd": 829.35,
-  "gap_attributed_to_forecast_error_usd": 821.06,
-  "gap_attributed_to_myopic_horizon_usd": 8.29,
-  "note": "the shipping policy already captures the large majority of the theoretical maximum at this hardware (the optimality gap above is the full remaining upside from ANY controller, however smart). Day-ahead's shortfall versus the true optimum splits into two isolated effects: $821.06/yr from imperfect (persistence) forecasting, holding the single-day planning horizon fixed, and $8.29/yr from that single-day horizon itself (each day's local plan places no value on SOC held past midnight, so it has no incentive to preserve charge for tomorrow morning), holding forecast quality fixed at perfect -- neither a better forecast alone nor a longer planning horizon alone would close the whole gap to the true optimum; no shipping product changes the controller, only the hardware, so closing the remaining gap is a software/firmware question, not a purchasing one, and this data does not show day-ahead forecasting alone is the answer"
+  "published_save_usd": 2406,
+  "day_ahead_save_usd": 1740.25,
+  "day_ahead_perfect_horizon_save_usd": 2478.57,
+  "perfect_foresight_save_usd": 2487.48,
+  "day_ahead_value_over_published_usd": -665.75,
+  "remaining_gap_day_ahead_to_perfect_usd": 747.23,
+  "gap_attributed_to_forecast_error_usd": 738.32,
+  "gap_attributed_to_myopic_horizon_usd": 8.91,
+  "note": "the shipping policy already captures the large majority of the theoretical maximum at this hardware (the optimality gap above is the full remaining upside from ANY controller, however smart). Day-ahead's shortfall versus the true optimum splits into two isolated effects: $738.32/yr from imperfect (persistence) forecasting, holding the single-day planning horizon fixed, and $8.91/yr from that single-day horizon itself (each day's local plan places no value on SOC held past midnight, so it has no incentive to preserve charge for tomorrow morning), holding forecast quality fixed at perfect -- neither a better forecast alone nor a longer planning horizon alone would close the whole gap to the true optimum; no shipping product changes the controller, only the hardware, so closing the remaining gap is a software/firmware question, not a purchasing one, and this data does not show day-ahead forecasting alone is the answer"
  }
 }

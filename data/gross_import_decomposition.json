@@ -9,12 +9,12 @@
   "normalization_basis": "No measured plane-of-array irradiance exists anywhere in this repo -- a true weather-normalized Performance Ratio is NOT DETERMINED. Normalization actually used: (a) a deterministic Haurwitz clear-sky model for solar GEOMETRY (reused from analysis/soiling_analysis.py), (b) day-matched calendar-window comparison using each year's own measured data, which controls for the typical seasonal irradiance pattern without needing a raw irradiance series, and (c) an empirically fitted ambient-temperature sensitivity as a magnitude check (see temperature_sensitivity block). See GLOSSARY.md 'Performance ratio (PR)'.",
   "data_sources": [
    "data/bill_periods_electric.csv (bill ground truth)",
-   "data/pvoutput_daily.csv, data/enphase_daily_production.csv (2025-07-24..2026-07-23 daily production)",
+   "data/pvoutput_daily.csv, data/enphase_daily_production.csv (2025-11-26..2026-11-25 daily production)",
    "data/pvoutput_yearly_2020-2025.csv (6-year annual production)",
    "data/weather_daily_tmean.csv (Open-Meteo daily mean temperature, same trailing year)",
    "data/soiling_results.json (soiling validation target, reused read-only)",
    "private/1-raw-data/enphase_sam8760_{2025,2026}.csv via samA.csv/samB.csv (SAM hourly load; physical provenance unresolved)",
-   "private raw Green Button 15-min export (usage.csv, 2025-06-27..2026-07-26)",
+   "private raw Green Button 15-min export (usage.csv, 2025-11-02..2026-11-30)",
    "analysis/behavior_rebuild.py detect_sessions() (EV attribution, reused read-only)"
   ]
  },
@@ -44,19 +44,19 @@
   "period_2026_enphase_days_covered": 29,
   "period_2026_pvoutput_vs_enphase_pct_diff": 1.91,
   "trailing_year_window": [
-   "2025-07-24",
-   "2026-07-23"
+   "2025-11-26",
+   "2026-11-25"
   ],
-  "trailing_year_total_pvoutput_kwh": 16839.38,
+  "trailing_year_total_pvoutput_kwh": 16956.609,
   "trailing_year_days_covered": 365,
   "period_2024_days": 32,
-  "seasonal_fraction_empirical": 1.26643,
+  "seasonal_fraction_empirical": 1.25767,
   "seasonal_fraction_clearsky_geometric": 1.39805,
   "clearsky_geometric_note": "Pure Haurwitz clear-sky solar geometry (day length/sun angle only, no cloud cover) predicts this window should carry a ~10% LARGER per-day share of the year's output than the empirical record shows -- consistent with San Diego's real, well-documented late-May/June 'June gloom' marine layer depressing actual output below what day-length alone would predict for this specific calendar window. This divergence is evidence FOR using the EMPIRICAL ratio (it captures the real regional cloud pattern) rather than evidence against it; the clear-sky figure is reported for transparency, not averaged in.",
-  "period_2024_estimated_kwh_empirical_basis": 1844.1,
+  "period_2024_estimated_kwh_empirical_basis": 1831.3,
   "period_2024_estimated_kwh_clearsky_basis": 2035.7,
   "yearly_2024_calendar_total_kwh": 16654.44,
-  "estimate_basis": "ESTIMATED, not measured for this comparison window: pvoutput_daily.csv and enphase_daily_production.csv both start 2025-07-24. Earlier daily samples in cleaning_study_daily.csv support the cleaning study but do not cover May-June 2024. Estimated as a PER-DAY seasonal-rate index: (this 29-day 2026 window's own average daily output) / (the trailing year's own average daily output) -- a dimensionless ratio, computed from the SAME 29 measured days used for the 2026 figures above, not a different window (a differently-dated 32-day window chosen to match 2024's day count introduces MORE noise than it removes: shifting which specific days are sampled swings the ratio enough to flip the decomposition's two endpoint errors to opposite signs, which amplifies rather than shrinks the error on the resulting delta). That ratio is then applied to 2024's OWN average daily output (2024's exact calendar-year PVOutput total / 2024's own day count, data/pvoutput_yearly_2020-2025.csv) times PERIOD_2024's exact 32-day count -- correctly scaling for day count without resampling different, noisier calendar days. This still assumes the SEASONAL RATE (including the real regional cloud pattern, not just day length -- see seasonal_fraction_clearsky_geometric, which diverges from the empirical ratio by ~10% for exactly that reason) is stable year to year, and cannot fully verify that assumption from this study\u2019s daily inputs. Other collected history needs aligned quality checks before this comparison.",
+  "estimate_basis": "ESTIMATED, not measured for this comparison window: pvoutput_daily.csv and enphase_daily_production.csv both start 2025-11-26. Earlier daily samples in cleaning_study_daily.csv support the cleaning study but do not cover May-June 2024. Estimated as a PER-DAY seasonal-rate index: (this 29-day 2026 window's own average daily output) / (the trailing year's own average daily output) -- a dimensionless ratio, computed from the SAME 29 measured days used for the 2026 figures above, not a different window (a differently-dated 32-day window chosen to match 2024's day count introduces MORE noise than it removes: shifting which specific days are sampled swings the ratio enough to flip the decomposition's two endpoint errors to opposite signs, which amplifies rather than shrinks the error on the resulting delta). That ratio is then applied to 2024's OWN average daily output (2024's exact calendar-year PVOutput total / 2024's own day count, data/pvoutput_yearly_2020-2025.csv) times PERIOD_2024's exact 32-day count -- correctly scaling for day count without resampling different, noisier calendar days. This still assumes the SEASONAL RATE (including the real regional cloud pattern, not just day length -- see seasonal_fraction_clearsky_geometric, which diverges from the empirical ratio by ~10% for exactly that reason) is stable year to year, and cannot fully verify that assumption from this study\u2019s daily inputs. Other collected history needs aligned quality checks before this comparison.",
   "limitation": "NOT DETERMINED to better precision than this transfer estimate. What would settle it: quality-checked daily PVOutput/Enphase production covering May-June 2024, or an irradiance dataset (e.g. NREL NSRDB) for the site coordinates spanning 2024."
  },
  "consumption": {
@@ -65,7 +65,7 @@
   "period_2026_identity_check_kwh": 2681.4,
   "period_2026_identity_check_basis": "Net_kwh (exact, bill) + measured PVOutput production for the window: an arithmetic check against SAM. The saved export does not establish SAM sensing point or acquisition independence.",
   "period_2026_ct_vs_identity_agreement_pct_diff": 1.44,
-  "period_2024_estimated_kwh": 2190.1,
+  "period_2024_estimated_kwh": 2177.3,
   "period_2024_basis": "ESTIMATED: Net_kwh_2024 (346.0, exact bill figure) + the ESTIMATED 2024 production for this window (see production block). This study has no quality-checked 2024 hourly load input. The saved SAM exports do not establish sensing provenance, so a directly measured 2024 gross-load figure is not determined.",
   "limitation": "A trend 'over the same window' is only fully achievable for the 2026 side (saved SAM series). The 2024 side is bill-identity-estimated, not measured. What would settle it: a 2024 SAM 8760 load series with checked sensing provenance and aligned timestamps."
  },
@@ -85,11 +85,11 @@
   "method": "Hourly counterfactual against a SHARED REAL 32-day template (TEMPLATE_START..TEMPLATE_END, May 25-June 25 2026 -- matching PERIOD_2024's own day count and calendar span exactly; scaling the ACTUAL 29-day 2026 billed window's hourly vector to represent a 32-day total would compress 3 missing days into 29 real hours and distort the nonlinear max(0, load-production) overlap the whole method depends on). BOTH years -- not just 2024 -- are back-solved relative to this SAME neutral template: for each year, consumption is PINNED by an exact accounting identity (year's gross consumption = year's bill-exact net_kwh + production_scale * the template's own total production), so production_scale is the one free parameter per year, solved so the simulated corner matches THAT year's bill exactly. Neither year is special-cased as 'the exact one' -- the 2024-relative-to-2026 ratio is what the report calls production_scale_2024_over_2026. The whole simulation is corrected by a small factor calibrated to the 2026 printed NBC endpoint. Its transfer to other corners is assumed; the fit does not isolate a resolution-only cause. The Separate weather/seasonal-rate-based production estimate (production_block) is reported separately, not as an input the decomposition's accuracy depends on -- and NOT as a numeric cross-check on the solved ratio (that ratio is fit against unequal-length bill targets and is not a day-count-clean rate quantity; see production_scale_backsolved_not_a_clean_rate_comparison for why). A Shapley/telescoping two-factor decomposition then splits the corrected 2026-to-2024 change into a consumption term and a production term that sum to it EXACTLY by construction. See TECHNICAL.md 3.26.",
   "hourly_resolution_correction_factor": 1.0206,
   "hourly_resolution_correction_basis": "Legacy name: this factor calibrates the hourly positive-part model to the 2026 printed NBC-usage target. Its endpoint discrepancy is 2.02%. Hourly aggregation can affect positive-part sums, but this fit does not isolate its cause. Applying the factor to other corners is an assumption. SAM provenance, bill rounding and NBC residuals remain limits.",
-  "production_scale_estimated_from_weather": 1.08836,
+  "production_scale_estimated_from_weather": 1.08081,
   "production_scale_backsolved_from_bill": 1.0242,
   "production_scale_backsolved_not_a_clean_rate_comparison": "production_scale_2026_vs_template and production_scale_2024_vs_template are each fit so a NONLINEAR modeled NBC-usage equation (sum(max(0, load-production))) matches that year's OWN bill total, using the SAME 32-day template shape -- but 2026's bill target is only 29 days while 2024's is the full 32. Fitting a 32-day-shaped simulation to a shorter 29-day target mechanically pulls production_scale_2026 toward roughly (29/32 =~ 0.906) independent of any genuine production change (confirmed: production_scale_2026_vs_template = 0.917, suspiciously close to that ratio) -- 2024's own scale is NOT diluted this way, since its target already matches the template's 32-day length exactly. Their RATIO (production_scale_backsolved_from_bill, reported above for full transparency and reproducibility) therefore conflates a real day-count-fitting artifact with genuine year-over-year production change and should NOT be read as an interpretable production-rate comparison, or cross-checked numerically against production_scale_estimated_from_weather (which IS already day-count-normalized, via a different, rate-based method) -- this contamination makes any 'agreement' percentage from such a cross-check meaningless. The Shapley DECOMPOSITION itself (consumption_term_kwh, production_term_kwh below) is NOT affected by this: it is computed directly from the four well-defined corners, each exact by construction against its own bill, and does not depend on the scale ratio being independently interpretable.",
-  "production_scale_cross_check_pct_diff_DO_NOT_INTERPRET": -5.9,
-  "production_scale_cross_check_note": "This field is diagnostic-only, not a validated cross-check (see production_scale_backsolved_not_a_clean_rate_comparison above): the raw percentage difference (5.9%) is retained in the artifact for full transparency, but neither this specific number nor its sign should be read as evidence of agreement or disagreement between the two estimation methods, because the back-solved value is not a day-count-clean rate quantity to begin with.",
+  "production_scale_cross_check_pct_diff_DO_NOT_INTERPRET": -5.24,
+  "production_scale_cross_check_note": "This field is diagnostic-only, not a validated cross-check (see production_scale_backsolved_not_a_clean_rate_comparison above): the raw percentage difference (5.2%) is retained in the artifact for full transparency, but neither this specific number nor its sign should be read as evidence of agreement or disagreement between the two estimation methods, because the back-solved value is not a day-count-clean rate quantity to begin with.",
   "consumption_scale_2026_vs_template": 0.91859,
   "production_scale_2026_vs_template": 0.91682,
   "consumption_scale_2024_vs_template": 0.70736,
@@ -135,7 +135,7 @@
   "upper_bound_pct_of_consumption_increase": 100.0,
   "upper_bound_basis": "Both vehicles (Tesla Model 3 since Aug 2021, Model Y since Jun 2022) were already owned in the 2024 comparison period, so EV charging existed in BOTH windows -- this is an upper bound (assumes zero EV charging in the 2024 window, which is known false), not a point estimate.",
   "true_share_of_increase": "NOT DETERMINED",
-  "caveat": "The canonical usage.csv input used by this study covers 2025-06-27..2026-07-26. It does not reach May/June 2024, so detect_sessions cannot run on the 2024 comparison period at all. Because measured EV charging in the 2026 window (1253.0 kWh) is itself larger than the entire observed consumption increase, the true EV share of the INCREASE (as opposed to of 2026's total consumption) cannot be bounded usefully tighter than 0-100% from these study inputs. What would settle it: a Green Button export or Tesla Charge Stats history covering May-June 2024."
+  "caveat": "The canonical usage.csv input used by this study covers 2025-11-02..2026-11-30. It does not reach May/June 2024, so detect_sessions cannot run on the 2024 comparison period at all. Because measured EV charging in the 2026 window (1253.0 kWh) is itself larger than the entire observed consumption increase, the true EV share of the INCREASE (as opposed to of 2026's total consumption) cannot be bounded usefully tighter than 0-100% from these study inputs. What would settle it: a Green Button export or Tesla Charge Stats history covering May-June 2024."
  },
  "degradation": {
   "annual_efficiency_kwh_per_kw_day": {
@@ -183,10 +183,10 @@
   }
  },
  "temperature_sensitivity": {
-  "n_clear_days_used": 176,
+  "n_clear_days_used": 183,
   "window": [
-   "2025-07-24",
-   "2026-07-23"
+   "2025-11-26",
+   "2026-11-25"
   ],
   "regressors": [
    "intercept",
@@ -197,11 +197,11 @@
    "days_since_rain",
    "tmean_degF"
   ],
-  "coef_pct_change_per_degF": -0.1173,
-  "coef_pct_change_per_degC": -0.2111,
-  "t_stat": -2.016,
-  "p_value": 0.0454,
-  "dof": 169,
+  "coef_pct_change_per_degF": -0.1496,
+  "coef_pct_change_per_degC": -0.2692,
+  "t_stat": -3.681,
+  "p_value": 0.000309,
+  "dof": 176,
   "basis": "OLS on log(clear-sky-normalized daily performance) over the one trailing year with both daily production AND daily ambient temperature (Open-Meteo, data/weather_daily_tmean.csv), controlling for calendar season (harmonics) and days-since-rain (soiling) the same way analysis/soiling_analysis.py's own regression does -- reused method (ols(), t_pvalue(), days_since_rain(), build_table(), flag_clear_days() are all imported read-only from that module), one added regressor.",
   "caveat": "This is AMBIENT daily-MEAN temperature, not measured cell temperature, and the magnitude is smaller than the commonly cited manufacturer cell-temperature coefficient (~-0.35%/degC above 25degC STC) for exactly that reason -- ambient tmean damps the true midday cell-temperature swing. Same DIRECTION (negative), different magnitude scale; do not compare the two numbers as if they measured the same physical quantity. This regression uses the fixed daily study inputs. Other collected weather history needs aligned quality checks before use, so this is a magnitude check for the study year, not a correction applied to the multi-year degradation trend."
  }

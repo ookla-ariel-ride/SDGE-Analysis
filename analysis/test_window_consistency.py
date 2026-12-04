@@ -71,6 +71,12 @@ here. It is listed with its evidence, reported in the run, and counted; the
 entry fails when the tree stops showing the inconsistency, so it cannot outlive
 its cause.
 
+BLOCKED_ON_INPUT. A study that cannot be rerun for the current model year
+because an input for that year does not exist yet keeps the window it was last
+run on. Its entries are classed under that study's own named window, and the
+study is listed here, reported by name and counted on every run; the entry
+fails when the artifact carries the model window again.
+
 WHAT THIS CANNOT CATCH. (1) A window written with no date, day count or
 interval count ("the trailing year"), and an artifact that holds no date at
 all: data/hourly_profile.csv is 24 hour-of-day rows over the window and
@@ -333,6 +339,30 @@ OTHER_WINDOWS = {
                                   _parse_date(b["dated_through"])))(
                 _json(r, "data/lifetime_payback.json")["crossover"]["net_itc"]
                 ["date_bounds"])),
+    # Three studies that are records of THEIR OWN period (issue #325): they
+    # are not rerun when the model year moves, and each artifact is the source
+    # of its own window.
+    "dsgsstudy": ("the DSGS backtest's own study period: the meter record it "
+                  "replayed the 2025 event season against. A record of that "
+                  "study, not rerun for a later model year",
+                  "data/dsgs_vpp_backtest.json measured_window.start/end",
+                  lambda r: (lambda w: (_parse_date(w["start"]),
+                                        _parse_date(w["end"])))(
+                      _json(r, "data/dsgs_vpp_backtest.json")
+                      ["measured_window"])),
+    "sample": ("the retired sample-day carbon study's own analysis year "
+               "(carbon_timing.py, archived in data/carbon_results.json)",
+               "data/carbon_results.json household_inputs.window",
+               lambda r: (lambda t: (_parse_date(t[0]), _parse_date(t[1])))(
+                   re.findall(r"\d{4}-\d\d-\d\d",
+                              _json(r, "data/carbon_results.json")
+                              ["household_inputs"]["window"]))),
+    "soil": ("the soiling study's own window. BLOCKED ON RAINFALL: the study "
+             "is not regenerated for the current model year until a rain "
+             "record for that year exists (BLOCKED_ON_INPUT)",
+             "data/soiling_results.json meta.window",
+             lambda r: (lambda w: (_parse_date(w[0]), _parse_date(w[1])))(
+                 _json(r, "data/soiling_results.json")["meta"]["window"])),
     "spread": ("the dated rate prints of the TOU-spread study",
                "data/tou_spread.json window.first/last",
                lambda r: (lambda w: (_parse_date(w["first"]),
@@ -763,28 +793,38 @@ ARTIFACT_RULES = (
           ("source.fetched", NOT("the day the four sample days were fetched"),
            _FETCH),
           ("household_inputs.window",
-           EQ("<<start|iso>> .. <<end|iso>> (<<days>> days)"), _WIN),
-          ("caveats", RANGE(_S, _E), "names one of the four sample days"),
-          ("source.sample_days", RANGE(_S, _E),
-           "the four seasonal sample days, chosen inside the model window"))
+           HAS("<<sample.start|iso>> .. <<sample.end|iso>>"),
+           "source of the retired sample-day study's own analysis year"),
+          ("caveats", RANGE("<<sample.start|iso>>", "<<sample.end|iso>>"),
+           "names one of the four sample days"),
+          ("source.sample_days",
+           RANGE("<<sample.start|iso>>", "<<sample.end|iso>>"),
+           "the four seasonal sample days, chosen inside that study's year"))
     + _in("dsgs_vpp_backtest.json",
-          ("events_in_window.dates", RANGE(_S, _E),
-           "the DSGS event days inside the model window"),
+          ("events_in_window.dates",
+           RANGE("<<dsgsstudy.start|iso>>", "<<dsgsstudy.end|iso>>"),
+           "the DSGS event days inside the backtest's own study period"),
           ("events_outside_window.pre_window_dates",
-           RANGE("<<dsgs.start|iso>>", "<<start-1|iso>>"),
-           "the DSGS event days before the model window"),
-          ("hour_detail", RANGE(_S, _E),
-           "the DSGS event hours inside the model window"),
-          ("measured_window.start", EQ(_S), _WIN),
-          ("measured_window.end", EQ(_E), _WIN),
-          ("events_outside_window.season_2026_note", HAS("(through <<end|iso>>)"),
-           "names the last day of the model window"),
+           RANGE("<<dsgs.start|iso>>", "<<dsgsstudy.start-1|iso>>"),
+           "the DSGS event days before the backtest's own study period"),
+          ("hour_detail",
+           RANGE("<<dsgsstudy.start|iso>>", "<<dsgsstudy.end|iso>>"),
+           "the DSGS event hours inside the backtest's own study period"),
+          ("measured_window.start", EQ("<<dsgsstudy.start|iso>>"),
+           "source of the backtest's own study period"),
+          ("measured_window.end", EQ("<<dsgsstudy.end|iso>>"),
+           "source of the backtest's own study period"),
+          ("events_outside_window.season_2026_note",
+           HAS("(through <<dsgsstudy.end|iso>>)"),
+           "names the last day of the backtest's own study period"),
           ("partial_season_caveat",
-           HAS("ONLY <<start|iso>> through <<dsgs.end|iso>>",
-               "before <<start|iso>> are excluded"),
-           "the part of the 2025 DSGS season inside the model window"),
+           HAS("ONLY <<dsgsstudy.start|iso>> through <<dsgs.end|iso>>",
+               "before <<dsgsstudy.start|iso>> are excluded"),
+           "the part of the 2025 DSGS season inside the backtest's own study "
+           "period"),
           ("second_program_year_event_list_2024.replayable_note",
-           HAS("(starts <<start|iso>>)"), "names the first model-window day"),
+           HAS("(starts <<dsgsstudy.start|iso>>)"),
+           "names the first day of the backtest's own study period"),
           ("grandfathering_interaction_finding", NOT(), _CITE),
           ("second_program_year_event_list_2024.source", NOT(), _CITE),
           ("second_program_year_event_list_2024.statewide_2hr_event_dates",
@@ -806,9 +846,9 @@ ARTIFACT_RULES = (
            "the day of the 2024 panel cleaning"),
           ("temperature_sensitivity.window", SERIES(_S, _E), _WIN))
     + _in("lifetime_payback.json",
-          ("basis", HAS("rolling <<days>> days ending <<end+1|iso>>",
+          ("basis", HAS("rolling <<days>> days ending <<end|iso>>",
                         "production before 2026-03-01"),
-           "the model window, stated by its day count and exclusive end"),
+           "the model window, stated by its day count and last day"),
           ("*data_through", EQ(_E), "last day of the model window"),
           ("tou_change", NOT(), "the day the TOU windows changed"),
           ("*crossing_date_*", NOT("a computed crossover date"),
@@ -851,8 +891,10 @@ ARTIFACT_RULES = (
            "one bill per calendar month of the model window"))
     + _in("extended_results.json",
           ("tornado_battery.dsgs_excluded_note",
-           HAS("<<start|iso>>..<<dsgs.end|iso>> window"),
-           "the part of the 2025 DSGS season inside the model window"))
+           HAS("<<dsgsstudy.start|iso>>..<<dsgs.end|iso>>",
+               "(<<start|iso>>..<<end|iso>>)"),
+           "the backtest's own study period, read from its record, and the "
+           "model window it ends before"))
     + _in("portable_solar_storage.json",
           ("present_2026_nbt_sensitivity.observation_window.start", EQ(_S), _WIN),
           ("present_2026_nbt_sensitivity.observation_window.end", EQ(_E), _WIN),
@@ -884,8 +926,7 @@ ARTIFACT_RULES = (
            SERIES(_S, _E, "<<days>>", field="date"),
            "one night per model-window day"),
           ("window.start", EQ(_S), _WIN),
-          ("window.end", EQ("<<end+1|iso>>"),
-           "the model window, recorded by its EXCLUSIVE end"),
+          ("window.end", EQ(_E), _WIN),
           ("night_floor.issue_114_investigation.july_boundary_nights", NOT(),
            "two nights named in an investigation of the July boundary"),
           ("pricing.reconciliation.sign_flip_buckets", NOT(),
@@ -906,11 +947,13 @@ ARTIFACT_RULES = (
           ("notes.residual_concentration.note", NOT(),
            "the day the TOU windows changed"))
     + _in("soiling_results.json",
-          ("meta.window", SERIES(_S, _E), _WIN),
-          ("*.events", RANGE(_S, _E),
-           "the rain events inside the model window"),
-          ("*.monthly_median_clearday_perf_kwh_per_kwhm2", MONTHSET(),
-           "one figure per calendar month of the model window"),
+          ("meta.window", SERIES("<<soil.start|iso>>", "<<soil.end|iso>>"),
+           "source of the soiling study's own window (blocked on rainfall)"),
+          ("*.events", RANGE("<<soil.start|iso>>", "<<soil.end|iso>>"),
+           "the rain events inside the soiling study's own window"),
+          ("*.monthly_median_clearday_perf_kwh_per_kwhm2",
+           MONTHSET("<<soil.start|ym>>", "<<soil.end|ym>>"),
+           "one figure per calendar month of the soiling study's own window"),
           ("annual_economics.caveat", NOT(),
            "the day of the 2024 panel cleaning"),
           ("sanity_check_2024_cleaning.cleaning_date", NOT(),
@@ -941,13 +984,12 @@ ARTIFACT_RULES = (
           ("price_basis.*.electricity", NOT(), "tariff effective date"),
           ("price_basis.matched_june2026_basis.gas", NOT(),
            "tariff effective date and the gas statement that carries it"),
-          ("therm_allocation.water_heater_electric_schedule."
-           "placed_on_electric_days", SERIES(None, _E),
-           "statement days before the model window, placed at its end"),
-          ("therm_allocation.water_heater_electric_schedule."
-           "statement_days_outside_the_electric_window",
-           SERIES(None, "<<start-1|iso>>"),
-           "statement days before the first model-window day"),
+          # No entry for water_heater_electric_schedule.placed_on_electric_days
+          # or .statement_days_outside_the_electric_window: both are empty
+          # lists while the audit year and the model window are the same
+          # days. If they diverge again the dates there are reported as
+          # unlisted, and the entries return (statement days outside the
+          # model window, and the window days they are placed on).
           ("therm_allocation.water_heater_electric_schedule.statement_days",
            NOT(), "day count of the audited gas statements"),
           ("meter_removal_research", NOT(), _CITE),
@@ -1009,6 +1051,9 @@ ARTIFACT_RULES = (
           ("dst_days", NOT(), "the daylight-saving days inside the interval "
                               "union, which is wider than the model window"),
           ("excluded_periods", BILL, _STMT), ("periods", BILL, _STMT),
+          ("unbilled_interval_days",
+           RANGE("<<union.start|iso>>", "<<union.end|iso>>"),
+           "interval days inside the union that no parsed statement covers"),
           ("interval_union.first_date", EQ("<<union.start|iso>>"),
            "source of the interval-union span"),
           ("interval_union.last_date", EQ("<<union.end|iso>>"),
@@ -1035,8 +1080,9 @@ ARTIFACT_RULES = (
           ("gross_reconstruction.conservation.last_day", EQ(_E),
            "last day the meter export and the production record overlap"),
           ("gross_reconstruction.conservation.dst_days_excluded",
-           SERIES("<<dst1|iso>>", "<<dst2|iso>>", "2"),
-           "the daylight-saving days inside the overlap"),
+           RANGE("<<export.start|iso>>", "<<export.end|iso>>"),
+           "the daylight-saving days inside the meter export, excluded from "
+           "the hourly join"),
           ("gross_reconstruction.conservation.reading",
            HAS("(<<start|iso>> to <<end|iso>>)"),
            "names the overlap of the meter export and the production record"),
@@ -1052,28 +1098,19 @@ ARTIFACT_RULES = (
           ("*binding_interval.timestamp_local", HAS("<<binding.start|iso>>"),
            "the interval that sets the conservative basis"),
           ("*what_would_settle_it",
-           HAS("(<<binding.start|iso>> ", "stops at <<enphase.end|iso>>"),
-           "restates the binding interval and the Enphase series end"),
-          ("cases.#*.*", HAS("interval at <<binding.start|iso>>",
-                             "stops at <<enphase.end|iso>>",
-                             "runs to <<export.end|iso>>"),
-           "restates the binding interval, the Enphase series end and the "
-           "meter-export end"),
+           HAS("(<<binding.start|iso>> "),
+           "restates the binding interval"),
+          ("cases.#*.*", HAS("interval at <<binding.start|iso>>"),
+           "restates the binding interval"),
           ("gross_reconstruction.honesty",
-           HAS("interval at <<binding.start|iso>>",
-               "stops at <<enphase.end|iso>>", "runs to <<export.end|iso>>"),
-           "restates the binding interval, the Enphase series end and the "
-           "meter-export end"),
+           HAS("interval at <<binding.start|iso>>"),
+           "restates the binding interval"),
           ("*binding_interval.reading",
-           HAS("interval at <<binding.start|iso>>",
-               "stops at <<enphase.end|iso>>", "runs to <<export.end|iso>>"),
-           "restates the binding interval, the Enphase series end and the "
-           "meter-export end"),
+           HAS("interval at <<binding.start|iso>>"),
+           "restates the binding interval"),
           ("nec_220_87.sensitivity_on_the_upper_bound.why",
-           HAS("interval at <<binding.start|iso>>",
-               "stops at <<enphase.end|iso>>", "runs to <<export.end|iso>>"),
-           "restates the binding interval, the Enphase series end and the "
-           "meter-export end"),
+           HAS("interval at <<binding.start|iso>>"),
+           "restates the binding interval"),
           ("noncoincident_loads.evidence_on_where_the_credit_sits."
            "annual_peak_month", NOT(), "the month of the measured peak"),
           ("maximum_demand", NOT(), "timestamps of measured demand peaks"))
@@ -1102,12 +1139,21 @@ ARTIFACT_RULES = (
           ("dst_days", NOT(), "the daylight-saving days inside the meter export"),
           ("midday_sop_changeover.statement_period", BILL, _STMT),
           ("midday_sop_changeover.*", NOT(), "the day the TOU windows changed"),
-          ("holiday_evidence", NOT(), "tariff holidays and the periods they fall in"),
+          ("holiday_evidence",
+           NOT("a tariff holiday or the first or last day of the audited "
+               "bill period it falls in. The audit year and the model window "
+               "are the same 365 days, so the first audited period starts on "
+               "the window's first day and the last ends on its last day, and "
+               "Thanksgiving 2026 is the day after the window's last day; "
+               "each is a holiday or a statement date, verified by the bill "
+               "audit, not a statement of the window"),
+           "tariff holidays and the periods they fall in"),
           ("weekend_holiday_shift_evidence", NOT(), "a tariff holiday"),
           ("period_totals", BILL, _STMT), ("rules", BILL, _STMT),
           ("declared_range",
-           SERIES("<<export.start|iso>>", "<<export.end|iso>>"),
-           "the meter-export span"))
+           RANGE("<<export.start|iso>>", "<<export.end+1|iso>>"),
+           "the range the meter export declares; its final day can be a "
+           "placeholder day that the coverage record drops"))
     + _in("tou_spread.json",
           ("window.first", EQ("<<spread.start|iso>>"),
            "source of the rate-print span"),
@@ -1376,8 +1422,15 @@ def check_literals(root, f, entries=None):
 _W = "SETS the model window: a code site the move must change"
 _ONE = "; the ONE place a generator types a window date"
 _WT = ("states, in a comment or docstring, the date ranges the typed rainfall "
-       "table (PRECIP_IN) was fetched for; it moves by hand with that table")
+       "table (PRECIP_IN) was fetched for: the soiling study's own window, "
+       "blocked on rainfall; it moves by hand with that table")
 _IN = {"within": ("<<start|iso>>", "<<end|iso>>")}
+_SOIL_IN = {"within": ("<<soil.start|iso>>", "<<soil.end|iso>>")}
+_SOIL_INWHY = ("a hard-coded rain-event date inside the soiling study's own "
+               "window (blocked on rainfall)")
+_SAMPLE_IN = {"within": ("<<sample.start|iso>>", "<<sample.end|iso>>")}
+_SAMPLE_INWHY = ("a sample day inside the retired sample-day study's own "
+                 "analysis year")
 _INWHY = "a hard-coded date that must lie inside the model window"
 _B = {"bill": True}
 _BILLFIX = "a fixed bill statement or service period"
@@ -1394,12 +1447,15 @@ LITERALS = [
     ("all_electric_endgame.py", "gas-bills/sdge_gas_2025-12-30.pdf", _BILLFIX, _B),
     ("all_electric_endgame.py", '"statement_date": "2025-12-30",', _BILLFIX, _B),
     ("all_electric_endgame.py", '"period": "Nov 26, 2025 - Dec 26, 2025",',
-     _BILLFIX, _B),
+     _BILLFIX,
+     {"bill": True,
+      "window_date_is": "the first service day of one gas statement the "
+                        "minimum-bill evidence cites; the audit year and the "
+                        "model window both start on that statement's first "
+                        "day, and the statement is fixed evidence either way"}),
     ("all_electric_endgame.py", '"2025-12-31 regardless of appliance type',
      _CITE),
     ("all_electric_endgame.py", "disconnections as of 2020-06-20 ", _CITE),
-    ("battery_backup_sims.py", "(as run Jul 24, 2026)",
-     "the day the script was first run", _RUN),
     ("battery_backup_sims.py", 'idx25=pd.date_range("2025-01-01",', _SAM),
     ("battery_backup_sims.py", 'idx26=pd.date_range("2026-01-01",', _SAM),
     ("bill_decomposition.py",
@@ -1414,15 +1470,19 @@ LITERALS = [
     ("bill_decomposition.py", "corpus starts <<periods.start|us>>, so",
      "prints the first published service day"),
     ("billing_model_nem.py", "model baseline at 6/1/2026 rates", _TARIFF),
-    ("carbon_fullyear.py", '"fetched": "2026-08-01",', _FETCH),
-    ("carbon_timing.py", "this script fetched on 2026-07-24, and", _FETCH, _RUN),
-    ("carbon_timing.py", "history endpoints, fetched 2026-07-24:", _FETCH, _RUN),
-    ("carbon_timing.py", '"20260115": ("DJF"', _INWHY, _IN),
-    ("carbon_timing.py", '"20260415": ("MAM"', _INWHY, _IN),
-    ("carbon_timing.py", '"20260715": ("JJA"', _INWHY, _IN),
-    ("carbon_timing.py", '"20251015": ("SON"', _INWHY, _IN),
+    ("carbon_fullyear.py", '"fetched": "2026-08-01 and 2026-12-04",',
+     "the two days the grid-carbon day files were fetched"),
+    ("carbon_timing.py",
+     'STUDY_WINDOW = "<<sample.start|iso>> .. <<sample.end|iso>> (365 days)"',
+     "the retired study's own recorded analysis year, typed as a record; it "
+     "does not move with the model window"),
+    ("carbon_timing.py", '"20260115": ("DJF"', _SAMPLE_INWHY, _SAMPLE_IN),
+    ("carbon_timing.py", '"20260415": ("MAM"', _SAMPLE_INWHY, _SAMPLE_IN),
+    ("carbon_timing.py", '"20260715": ("JJA"', _SAMPLE_INWHY, _SAMPLE_IN),
+    ("carbon_timing.py", '"20251015": ("SON"', _SAMPLE_INWHY, _SAMPLE_IN),
     ("carbon_timing.py", '"fetched": "2026-07-24",', _FETCH, _RUN),
-    ("carbon_timing.py", "2026-07-15 was a hot, gas-heavy", _INWHY, _IN),
+    ("carbon_timing.py", "2026-07-15 was a hot, gas-heavy", _SAMPLE_INWHY,
+     _SAMPLE_IN),
     ("cca_bundled_counterfactual.py", 'BASE_STMT = "2024-06-27"', _BILLFIX, _B),
     ("cca_bundled_counterfactual.py", 'CURRENT_STMT = "2026-07-02"', _BILLFIX, _B),
     ("cca_bundled_counterfactual.py",
@@ -1436,9 +1496,6 @@ LITERALS = [
     ("dsgs_vpp_backtest.py", "effective February 14, 2024, governs", _CITE),
     ("dsgs_vpp_backtest.py", "effective September 3, 2024, preserves", _CITE),
     ("dsgs_vpp_backtest.py", '"June 4, 2024 require', _CITE),
-    ("extended_findings.py", "}..<<dsgs.end|iso>> window, not a ",
-     "prints the last 2025 DSGS event day, the end of the partial season; the "
-     "start beside it comes from model_window"),
     ("gross_import_decomposition.py", 'PERIOD_2024 = "5/25/24 - 6/25/24"',
      _BILLFIX, _B),
     ("gross_import_decomposition.py", 'PERIOD_2026 = "5/29/26 - 6/26/26"',
@@ -1457,20 +1514,9 @@ LITERALS = [
      'idx25 = pd.date_range("2025-01-01", periods=8760, freq="h")', _SAM),
     ("gross_import_decomposition.py",
      'idx26 = pd.date_range("2026-01-01", periods=8760, freq="h")', _SAM),
-    ("gross_import_decomposition.py",
-     '"<<export.start|iso>>..<<export.end|iso>>. It does not reach',
-     "prints the meter-export span"),
     ("gross_import_decomposition.py", "after the 2024-08-12 cleaning",
      "the day of the 2024 panel cleaning"),
-    ("gross_import_decomposition.py",
-     "(usage.csv, <<export.start|iso>>..<<export.end|iso>>)",
-     "prints the meter-export span"),
     ("heat_pump_conversion.py", 'INCENTIVE_VERIFIED_DATE = "2026-08-06"', _CITE),
-    ("heat_pump_conversion.py", "2025-07-25 through 2026-07-24. Every day",
-     "extent of the gas meter record (gas.csv)",
-     {"window_date_is": "the gas meter export is its own record; it starts the "
-                        "day after the first window day and ends the day after "
-                        "the last"}),
     ("heat_pump_conversion.py", '"after 2025-12-31 under P.L. 119-21', _CITE),
     ("heat_pump_conversion.py", "closed statewide 2025-11-14 -- ", _CITE),
     ("heat_pump_conversion.py", '"2026-02-24 -- techcleanca.com', _CITE),
@@ -1496,9 +1542,6 @@ LITERALS = [
     ("nbc_bill_reconciliation.py", "effective 2023-03-01; consumption", _CITE),
     ("nem3_grandfathering.py", "fetched 2026-08-01: ", _FETCH),
     ("nem3_grandfathering.py", "PTO 2019-12-27)", "permission-to-operate date"),
-    ("nem3_grandfathering.py",
-     "separate <<audit.start|iso>> through <<audit.end|iso>> ",
-     "prints the audited-bill window"),
     ("model_window.py", "START = dt.date(<<start|args>>)", _W + _ONE),
     ("model_window.py", "END = dt.date(<<end|args>>)", _W + _ONE),
     ("package_results.py", "at 6/1/2026 rates; ", _TARIFF),
@@ -1525,20 +1568,13 @@ LITERALS = [
     ("private_egress.py", '"2026-08-13 incident shape', "the day of an incident"),
     ("private_egress.py", "half of the 2026-08-13 incident",
      "the day of an incident"),
-    ("quiet_night_floor.py", "and 2025-07-25 at 6.64 kW",
-     "a night named in an investigation",
-     {"window_date_is": "one investigated night; it is the day after the first "
-                        "window day"}),
-    ("quiet_night_floor.py", "(2026-07-09, 2025-07-25)",
-     "two nights named in an investigation",
-     {"window_date_is": "one investigated night; it is the day after the first "
-                        "window day"}),
     ("quiet_night_floor.py", "target = dt.date(2026, 5, 3)", _INWHY, _IN),
     ("quiet_night_floor.py", 'startswith("2026-05")', _INWHY, _IN),
     ("quiet_night_floor.py", '"2026-07-09": night_max_1_5am("2026-07-09"),',
      _INWHY, _IN),
     ("quiet_night_floor.py", '"2025-07-25": night_max_1_5am("2025-07-25"),',
-     _INWHY, _IN),
+     "a night named in an investigation of an earlier model year; it lies "
+     "before the current model window, so the artifact records null for it"),
     ("rates.py", "RATES_EFFECTIVE_DATE = _dt.date(2026, 6, 1)", _TARIFF),
     ("rates_history.py", "holds the 6/1/2026 value", _TARIFF),
     ("rates_history.py", "10/1/25–10/27/25 period", _BILLFIX, _B),
@@ -1547,42 +1583,34 @@ LITERALS = [
      "last bundled service day"),
     ("rates_history.py", "did not exist before 2025-10-01, when", _TARIFF),
     ("report_tokens.py", "checked 2026-10-23; equipment", _FETCH),
-    ("report_tokens.py", "# 2026-07-24 and recorded in research/",
-     "the day a plan comparison was captured", _RUN),
     ("reprice_by_vintage.py", "_TOU_WINDOW_CHANGE_DATE = dt.date(2026, 3, 1)",
      "the day the TOU windows changed"),
     ("reprice_by_vintage.py", "Fee before 2025-10-01, Base Services", _TARIFF),
     ("service_voltage.py", "'2026-07-25; all voltage channels",
      "the day a sensor was deployed"),
-    ("soiling_analysis.py", "fetched 2026-07-24 via web_fetch", _FETCH, _RUN),
-    ("soiling_analysis.py",
-     "2025-01-01..<<start-1|iso>> and <<start|iso>>..<<end|iso>>. Values", _WT),
     ("soiling_analysis.py", "PRECIP_IN",
      "the embedded rain-gauge record; its last block was fetched for the "
      "model window, so a moved window needs the record extended",
      {"assign": "PRECIP_IN", "dates": 106}),
-    ("soiling_analysis.py", "# 2025-01-01..<<start-1|iso>>", _WT),
-    ("soiling_analysis.py", "# <<start|iso>>..<<end|iso>> (analysis window)",
-     _WT),
     ("soiling_analysis.py", 'fetched 2026-07-24"),', _FETCH, _RUN),
     ("soiling_analysis.py",
-     '"E1_2025-10-14", "wet_start": date(2025, 10, 14),', _INWHY, _IN),
-    ("soiling_analysis.py", '"wet_end": date(2025, 10, 14),', _INWHY, _IN),
+     '"E1_2025-10-14", "wet_start": date(2025, 10, 14),', _SOIL_INWHY, _SOIL_IN),
+    ("soiling_analysis.py", '"wet_end": date(2025, 10, 14),', _SOIL_INWHY, _SOIL_IN),
     ("soiling_analysis.py",
-     '"E2_2025-11-15_22", "wet_start": date(2025, 11, 15),', _INWHY, _IN),
-    ("soiling_analysis.py", '"wet_end": date(2025, 11, 22),', _INWHY, _IN),
+     '"E2_2025-11-15_22", "wet_start": date(2025, 11, 15),', _SOIL_INWHY, _SOIL_IN),
+    ("soiling_analysis.py", '"wet_end": date(2025, 11, 22),', _SOIL_INWHY, _SOIL_IN),
     ("soiling_analysis.py", "precip_mm(date(2025, 11, 15) + timedelta(k))",
-     _INWHY, _IN),
+     _SOIL_INWHY, _SOIL_IN),
     ("soiling_analysis.py",
-     '"E3_2025-12-23_2026-01-05", "wet_start": date(2025, 12, 23),', _INWHY, _IN),
-    ("soiling_analysis.py", '"wet_end": date(2026, 1, 5),', _INWHY, _IN),
+     '"E3_2025-12-23_2026-01-05", "wet_start": date(2025, 12, 23),', _SOIL_INWHY, _SOIL_IN),
+    ("soiling_analysis.py", '"wet_end": date(2026, 1, 5),', _SOIL_INWHY, _SOIL_IN),
     ("soiling_analysis.py", "precip_mm(date(2025, 12, 23) + timedelta(k))",
-     _INWHY, _IN),
+     _SOIL_INWHY, _SOIL_IN),
     ("soiling_analysis.py",
-     '"E4_2026-02-11_19", "wet_start": date(2026, 2, 11),', _INWHY, _IN),
-    ("soiling_analysis.py", '"wet_end": date(2026, 2, 19),', _INWHY, _IN),
+     '"E4_2026-02-11_19", "wet_start": date(2026, 2, 11),', _SOIL_INWHY, _SOIL_IN),
+    ("soiling_analysis.py", '"wet_end": date(2026, 2, 19),', _SOIL_INWHY, _SOIL_IN),
     ("soiling_analysis.py", "precip_mm(date(2026, 2, 11) + timedelta(k))",
-     _INWHY, _IN),
+     _SOIL_INWHY, _SOIL_IN),
     ("soiling_analysis.py", 'MEASURED_CLEANING = "2024-08-12"',
      "the day of the 2024 panel cleaning"),
     ("soiling_analysis.py", '"last_ge5mm_rain_before": "2024-03-31 (8.6 mm)",',
@@ -2006,28 +2034,37 @@ def _leaf(root, rel, *path):
 KNOWN_INCONSISTENCIES = [
     # (id, what is wrong, how to read the value, the value the convention
     #  would print, the form it prints instead)
-    ("quiet-night-window-end",
-     "data/quiet_night_floor.json window.end records the EXCLUSIVE end of the "
-     "model window under the key `end`. Every other artifact that records the "
-     "window's end records its last day (INCLUSIVE_END_SITES), so two "
-     "artifacts print different dates for the same window end.",
-     lambda root: _leaf(root, "data/quiet_night_floor.json", "window", "end"),
-     "<<end|iso>>", "<<end+1|iso>>"),
-    ("lifetime-payback-basis-end",
-     "data/lifetime_payback.json basis says the rolling window is 'ending' on "
-     "the day AFTER the last window day, while data_through in the same "
-     "artifact gives the last day.",
-     lambda root: re.search(r"days ending (\S+);",
-                            _leaf(root, "data/lifetime_payback.json",
-                                  "basis")).group(1),
-     "<<end|iso>>", "<<end+1|iso>>"),
+    # None on this tree. The two that issue #325 recorded (the exclusive
+    # window end in data/quiet_night_floor.json and the "ending" date in
+    # data/lifetime_payback.json basis) were corrected in their generators.
+]
+
+# BLOCKED ON AN INPUT. A study whose generator cannot be rerun for the current
+# model year because an input for that year does not exist yet. Its artifact
+# keeps the window it was last run on, every one of its entries is classed
+# under that study's own named window (never silently passed as the model
+# window), and the entry here is counted and reported on every run. The entry
+# FAILS when the artifact's window equals the model window, so it cannot
+# outlive its cause: remove it, and re-class the study's entries as model.
+BLOCKED_ON_INPUT = [
+    # (id, what is blocked and on what, the OTHER_WINDOWS name it is classed
+    #  under, how to read the artifact's own window start)
+    ("soiling-blocked-on-rainfall",
+     "analysis/soiling_analysis.py holds a typed rain-gauge table (PRECIP_IN) "
+     "and rain events for the model year it was last run on. No rain record "
+     "for the current model year is staged, so the generator and "
+     "data/soiling_results.json are left as that earlier study; "
+     "data/gross_import_decomposition.json reads that artifact as its "
+     "soiling validation target.",
+     "soil",
+     lambda root: _leaf(root, "data/soiling_results.json", "meta", "window")[0]),
 ]
 
 # Artifact fields that record the window's last day, inclusive. The count is
 # the evidence beside each KNOWN_INCONSISTENCIES entry.
 INCLUSIVE_END_SITES = (
     "data/marginal_capacity_value.json::window.end",
-    "data/dsgs_vpp_backtest.json::measured_window.end",
+    "data/quiet_night_floor.json::window.end",
     "data/portable_equipment.json::window.window_end",
     "data/portable_solar_storage.json::provenance.window_end",
     "data/lifetime_payback.json::data_through",
@@ -2045,12 +2082,9 @@ WINDOW_LITERAL_DATES = 2
 
 # Comments and docstrings outside WINDOW_MODULE that still print a window date,
 # each for a stated reason. Prose only: none of these is a code site.
-WINDOW_PROSE_LEFT = {
-    ("soiling_analysis.py",
-     "2025-01-01..<<start-1|iso>> and <<start|iso>>..<<end|iso>>. Values"),
-    ("soiling_analysis.py", "# 2025-01-01..<<start-1|iso>>"),
-    ("soiling_analysis.py", "# <<start|iso>>..<<end|iso>> (analysis window)"),
-}
+WINDOW_PROSE_LEFT = set()
+# None on this tree: the three soiling_analysis.py comments that printed the
+# model window print the soiling study's own window (BLOCKED_ON_INPUT).
 
 
 def misplaced_window_literals(table):
@@ -2294,6 +2328,43 @@ def case_known_inconsistencies_are_still_present_and_reported():
             f"record the inclusive last day): " + " | ".join(lines))
 
 
+def case_studies_blocked_on_an_input_are_named_counted_and_still_blocked():
+    """Every BLOCKED_ON_INPUT study is reported by name on every run. Its
+    artifact must still carry a window that is NOT the model window (when it
+    carries the model window the study was regenerated: the entry must go and
+    the study's entries become model class), its named window must load from
+    the artifact, and at least one artifact entry and one generator entry must
+    be classed under that window, so the study is never passed silently."""
+    f = facts(ROOT)
+    _, sites, _ = check_artifacts(ROOT, f)
+    lines = []
+    for name, what, window, read in BLOCKED_ON_INPUT:
+        assert window in OTHER_WINDOWS, f"{name}: no OTHER_WINDOWS[{window!r}]"
+        got = str(read(ROOT))
+        assert got != render("<<start|iso>>", f), (
+            f"{name}: the artifact now starts on the model window's first day "
+            f"({got}). The study was regenerated: remove its BLOCKED_ON_INPUT "
+            "entry and class its entries as the model window.")
+        assert got == render(f"<<{window}.start|iso>>", f), (
+            f"{name}: the artifact starts {got}, not its named window's start")
+        tag = f"<<{window}."
+        in_rules = [r[0] for r in ARTIFACT_RULES
+                    if any(tag in str(t) for t in r[1][1])]
+        in_literals = [e[1] for e in LITERALS
+                       if tag in e[1] or (len(e) > 3 and any(
+                           tag in str(t) for t in e[3].get("within", ())))]
+        assert in_rules and in_literals, (
+            f"{name}: no artifact entry or no generator entry is classed "
+            f"under {window!r} ({len(in_rules)} artifact, {len(in_literals)} "
+            "generator)")
+        lines.append(f"{name}: artifact window starts {got}, model window "
+                     f"starts {render('<<start|iso>>', f)}; "
+                     f"{len(in_rules)} artifact and {len(in_literals)} "
+                     f"generator entries classed under {window!r}")
+    return (f"{len(BLOCKED_ON_INPUT)} STUDY BLOCKED ON AN INPUT on this tree, "
+            "not regenerated for the model year: " + " | ".join(lines))
+
+
 # ---------------------------------------------------------------------------
 # Cases: the checker itself
 # ---------------------------------------------------------------------------
@@ -2500,6 +2571,7 @@ CASES = [
     case_every_tracked_document_is_scanned,
     case_every_other_window_is_read_from_its_source_and_used,
     case_known_inconsistencies_are_still_present_and_reported,
+    case_studies_blocked_on_an_input_are_named_counted_and_still_blocked,
     case_a_moved_window_is_reported_at_every_model_site,
     case_a_wrong_or_new_artifact_value_is_reported,
     case_a_new_generator_literal_is_reported,

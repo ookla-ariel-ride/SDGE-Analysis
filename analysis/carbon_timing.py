@@ -25,7 +25,8 @@ Carbon-intensity source (REAL DATA, no synthetic curves):
   CAISO "Today's Outlook" official history endpoints, fetched 2026-07-24:
     https://www.caiso.com/outlook/history/YYYYMMDD/co2.csv     (5-min CO2 by source, metric tonnes/hour)
     https://www.caiso.com/outlook/history/YYYYMMDD/demand.csv  (5-min actual CAISO demand, MW)
-  Four seasonal sample days inside the household's analysis year (analysis/model_window.py):
+  Four seasonal sample days inside the analysis year this retired study was run on
+  (STUDY_WINDOW below: its own recorded period, not analysis/model_window.py):
     2025-10-15 (SON), 2026-01-15 (DJF), 2026-04-15 (MAM), 2026-07-15 (JJA)
   Hourly grid-average consumption intensity:
     kg CO2 / MWh = 1000 * mean_5min(total CO2 mT/h) / mean_5min(demand MW)
@@ -52,7 +53,12 @@ import numpy as np
 import pandas as pd
 
 import behavior_rebuild as br  # reuse load() and detect_sessions() exactly
-import model_window as MW      # the model window, set in ONE place
+
+# This retired study's OWN recorded period: the analysis year it was run on.
+# It is a record, not the current model window (analysis/model_window.py), and
+# it does not move when the model year moves.
+STUDY_WINDOW = "2025-07-24 .. 2026-07-23 (365 days)"
+STUDY_DAYS = 365
 
 DATA = "caiso_data"
 # sample day -> months it represents (meteorological season)
@@ -168,7 +174,7 @@ def _unreachable_original_main():
                 "solar_midday_10_14": round(float(np.mean(annual[MIDDAY])), 1),
                 "on_peak_16_21": round(float(np.mean(annual[16:21])), 1)}},
         "household_inputs": {
-            "window": MW.SPAN_WITH_DAYS,
+            "window": STUDY_WINDOW,
             "imports_kwh": round(float(imp.sum()), 1),
             "exports_kwh": round(float(exp.sum()), 1),
             "ev_kwh_detected": round(float(ev.sum()), 1),
@@ -194,7 +200,7 @@ def _unreachable_original_main():
             "simple_reprice_saving_usd": round(mis_cost_now - mis_cost_sop, 2),
             "netting_correct_saving_usd_scenario_a": 1179.93},
         "caveats": [
-            f"Intensity built from 4 real CAISO days (one per season), not all {MW.DAYS}; day-to-day weather/hydro/outage variation is not captured.",
+            f"Intensity built from 4 real CAISO days (one per season), not all {STUDY_DAYS}; day-to-day weather/hydro/outage variation is not captured.",
             "Grid-AVERAGE intensity, not marginal; marginal overnight emissions (usually gas on the margin) would widen the overnight-vs-midday gap.",
             "Export credit uses the same grid-average intensity at export hours (standard displacement assumption).",
             "CAISO CO2 includes estimated import emissions (can be negative when exporting); 2026-07-15 was a hot, gas-heavy day (demand peaked ~43.3 GW) - summer overnight intensity reflects that.",

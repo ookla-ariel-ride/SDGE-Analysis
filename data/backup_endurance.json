@@ -8,27 +8,27 @@
   "p10_h": 1
  },
  "IQ 10C|t1": {
-  "median_h": 36,
+  "median_h": 37,
   "p10_h": 13
  },
  "IQ 10C|t2": {
-  "median_h": 5,
+  "median_h": 6,
   "p10_h": 2
  },
  "PW3|t1": {
   "median_h": 336,
-  "p10_h": 90
+  "p10_h": 104
  },
  "PW3|t2": {
-  "median_h": 7,
+  "median_h": 8,
   "p10_h": 3
  },
  "PW3+Exp|t1": {
   "median_h": 336,
-  "p10_h": 241
+  "p10_h": 336
  },
  "PW3+Exp|t2": {
-  "median_h": 30,
+  "median_h": 32,
   "p10_h": 9
  }
 }

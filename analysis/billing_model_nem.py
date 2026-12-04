@@ -32,4 +32,9 @@ if __name__=="__main__":
     R.validate_interval_coverage(zip(d.dt.dt.date, d.dt.dt.hour + d.dt.dt.minute / 60),
                                  MW.START, MW.END)
     print("model baseline at 6/1/2026 rates: $%.0f/yr"%bill(d))
-    print("(actual billed, 365-day audit largely on 2025 tariffs: $3,282)")
+    # The audited actual is DERIVED from the committed bill summary, never typed.
+    import behavior_rebuild as _br
+    _amount, _win = _br.actual_billed_from_summary()
+    print("(actual billed, %d-day audit %s through %s, on the tariffs in force "
+          "when billed: $%s)" % (_win["days"], _win["start"], _win["end"],
+                                 format(_amount, ",")))

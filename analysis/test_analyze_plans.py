@@ -9,9 +9,9 @@ intervals, so every expected dollar below is paper arithmetic on the published
 scripts or from data/plan_results.csv.
 
 THE FIXTURE (all dates are non-holiday Wednesdays; kWh per 15-minute interval)
-  A  2025-08-13 17:00  import 4            summer, on-peak
-  B  2025-08-13 12:00  import 1, export 3  summer, super-off-peak (2-period: off)
-  E  2025-09-10 02:00..02:45  import 100 x 4 = 400   summer, super-off-peak
+  A  2026-08-12 17:00  import 4            summer, on-peak
+  B  2026-08-12 12:00  import 1, export 3  summer, super-off-peak (2-period: off)
+  E  2026-09-09 02:00..02:45  import 100 x 4 = 400   summer, super-off-peak
   C  2026-01-14 02:00..03:00  import 100 x 5 = 500   winter, super-off-peak
   D  2026-02-11 12:00  export 5            winter, super-off-peak
   Imports total 905 kWh; exports total 8 kWh.
@@ -60,12 +60,12 @@ THE NBC ALGEBRA (issue #321; two more one-cell years, EV-TOU-5 / CEA, no relief)
   Summer on-peak cell: r = 0.31711 + 0.00591 + 0.02828 + 0.51684 = 0.86814,
   n = 0.02099, r - n = 0.84715. The code prices a cell as I x r - E x (r - n).
 
-  ONE_KWH   2025-08-13 17:00  import 1, no export anywhere in the year.
+  ONE_KWH   2026-08-12 17:00  import 1, no export anywhere in the year.
     energy 1 x 0.86814 = 0.86814 -> 0.87; total 0.86814 + 289.60195 = 290.47
     "Net at the full rate plus NBC on every imported kWh" gives
     1 x 0.86814 + 1 x 0.02099 = 0.88913 -> 0.89. The description is wrong.
 
-  ONE_CELL  2025-08-13 17:00  import 100;  2025-08-14 17:00  export 40
+  ONE_CELL  2026-08-12 17:00  import 100;  2026-08-13 17:00  export 40
     (two Wednesday/Thursday intervals of the same month and TOU period)
     code:                 100 x 0.86814 - 40 x 0.84715 = 86.814 - 33.886 = 52.928
     (I-E)(r-n) + I n:     60 x 0.84715 + 100 x 0.02099 = 50.829 + 2.099  = 52.928
@@ -91,24 +91,25 @@ import rates as R  # noqa: E402  (slot scaffolding for the coverage check only)
 
 ANALYSIS = pathlib.Path(__file__).resolve().parent
 ROOT = ANALYSIS.parent
-WINDOW_START = dt.date(2025, 7, 24)
+import model_window as MW  # noqa: E402  (the fixture moves with the model window)
+WINDOW_START = MW.START
 WINDOW_DAYS = 365
 
 # (date, hour) -> (import kWh, export kWh)
 FIXTURE = {
-    (dt.date(2025, 8, 13), 17.0): (4.0, 0.0),
-    (dt.date(2025, 8, 13), 12.0): (1.0, 3.0),
+    (dt.date(2026, 8, 12), 17.0): (4.0, 0.0),
+    (dt.date(2026, 8, 12), 12.0): (1.0, 3.0),
     (dt.date(2026, 2, 11), 12.0): (0.0, 5.0),
 }
 for _h in (2.0, 2.25, 2.5, 2.75):
-    FIXTURE[(dt.date(2025, 9, 10), _h)] = (100.0, 0.0)
+    FIXTURE[(dt.date(2026, 9, 9), _h)] = (100.0, 0.0)
 for _h in (2.0, 2.25, 2.5, 2.75, 3.0):
     FIXTURE[(dt.date(2026, 1, 14), _h)] = (100.0, 0.0)
 
 # The two NBC-algebra years (module docstring, THE NBC ALGEBRA).
-ONE_KWH = {(dt.date(2025, 8, 13), 17.0): (1.0, 0.0)}
-ONE_CELL = {(dt.date(2025, 8, 13), 17.0): (100.0, 0.0),
-            (dt.date(2025, 8, 14), 17.0): (0.0, 40.0)}
+ONE_KWH = {(dt.date(2026, 8, 12), 17.0): (1.0, 0.0)}
+ONE_CELL = {(dt.date(2026, 8, 12), 17.0): (100.0, 0.0),
+            (dt.date(2026, 8, 13), 17.0): (0.0, 40.0)}
 
 COASTAL_CREDIT = -77.17
 INLAND_CREDIT = -84.12

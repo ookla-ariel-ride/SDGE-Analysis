@@ -537,14 +537,43 @@ def main():
     # year, from the calendar; the sentences below name them.
     fall_back = MW.fall_back_day().isoformat()
     spring_forward = MW.spring_forward_day().isoformat()
+    # The sources can hold days outside the analysis year (a raw cache or a
+    # committed table built for an earlier year). Only this year's own days
+    # are used: they alone feed the month-hour means that fill an uncovered
+    # day, and they alone are written to the public intensity table.
+    covered = {k: v for k, v in covered.items() if days[0] <= k <= days[-1]}
     n_cov = sum(1 for dt_ in days if dt_ in covered)
     missing_dates = [dt_.strftime("%Y-%m-%d") for dt_ in days if dt_ not in covered]
 
+    # Uncovered dates other than the spring-forward day: this run reports what
+    # it can see (no stored day file) and the committed fetch path's rule for
+    # not storing a day. It states no further cause.
+    other_missing = [m for m in missing_dates if m != spring_forward]
+    other_missing_note = (
+        f" The {len(other_missing)} other date(s) listed in missing_dates "
+        "have no usable day in this run's sources. The committed fetch path "
+        "(analysis/fetch_caiso_days.py) stores a day only when the published "
+        "co2 and demand files hold every interval, so a day published with "
+        "blank intervals is not stored; each such date uses its own calendar "
+        "month's month-hour mean like any other uncovered day."
+        if other_missing else "")
+
     # ---------- FAIL CLOSED: never rebuild with less coverage than committed ----
+    # The comparison is between two builds of the SAME analysis year: the
+    # committed artifact records its own year (coverage.analysis_year), and a
+    # count of covered days of another year says nothing about this one. When
+    # the model window has moved, the committed count is not comparable, the
+    # run says so, and the COVERAGE_MIN gate below is the bar.
     if RESULTS_JSON.exists():
-        prev_cov = json.load(open(RESULTS_JSON)).get("coverage", {}) \
-                                                .get("days_covered", 0)
-        if n_cov < prev_cov:
+        prev = json.load(open(RESULTS_JSON)).get("coverage", {})
+        prev_cov = prev.get("days_covered", 0)
+        same_year = prev.get("analysis_year") == MW.SPAN_WITH_DAYS
+        if not same_year:
+            print(f"NOTICE: the committed {RESULTS_JSON.name} covers analysis year "
+                  f"{prev.get('analysis_year')!r}, not {MW.SPAN_WITH_DAYS!r}; its "
+                  f"{prev_cov} covered day(s) are not compared with this run's "
+                  f"{n_cov}.")
+        if same_year and n_cov < prev_cov:
             raise SystemExit(
                 f"FAIL-CLOSED: available coverage is {n_cov} day(s) but the "
                 f"committed {RESULTS_JSON.name} was built from {prev_cov}; "
@@ -633,7 +662,7 @@ def main():
             "endpoints": [
                 "https://www.caiso.com/outlook/history/YYYYMMDD/co2.csv",
                 "https://www.caiso.com/outlook/history/YYYYMMDD/demand.csv"],
-            "fetched": "2026-08-01",
+            "fetched": "2026-08-01 and 2026-12-04",
             "method": ("per covered day: hourly kg CO2/MWh = 1000 * mean(total CO2 mT/h, "
                        "all sources incl. imports) / mean(CAISO demand MW); uncovered days "
                        "use the month-hour mean of covered days in the same calendar month; "
@@ -666,7 +695,8 @@ def main():
                 "whole day rather than just the one hour that is actually bad, and "
                 "it falls back to that March's month-hour mean like any other "
                 "uncovered day; the other 23 real hours of that date go unused as "
-                "a result. This is read from this run's own raw files.")},
+                "a result. This is read from this run's own raw files."
+                + other_missing_note)},
         "label": label,
         "intensity_kg_per_mwh": {
             "annual_avg_by_hour": [round(x, 1) for x in annual],

@@ -46,7 +46,7 @@
    "payback_yr": 6.2,
    "npv10": 6973
   },
-  "basis": "ARCHIVED variant, not the published ladder: $14,500 installed, an archived $1,743/yr evening-only base saving (TECHNICAL.md section 3.8/3.11: a dated constant that the live pipeline does not reproduce. behavior_rebuild.py's own evening-only-dispatch-after-EV-behavior-shift marginal is $1,753/yr, not $1,743, and this is NOT battery_dispatch_policies.json's own, different, pw3.evening.save scenario, which has no EV-behavior shift applied first. The constant is frozen, not re-derived, so the ladder below does not move), 1%/yr capacity fade, 5% discount. The CURRENT published ladder (report section 13) is data/battery_dispatch_policies.json -> escalation_published_pw3_post_behavior, rebased on the post-behavior $2,378/yr marginal -- the two ladders disagree by design, not by drift; see TECHNICAL.md section 3.11."
+  "basis": "ARCHIVED variant, not the published ladder: $14,500 installed, an archived $1,743/yr evening-only base saving (TECHNICAL.md section 3.8/3.11: a dated constant that the live pipeline does not reproduce. behavior_rebuild.py's own evening-only-dispatch-after-EV-behavior-shift marginal is $1,753/yr, not $1,743, and this is NOT battery_dispatch_policies.json's own, different, pw3.evening.save scenario, which has no EV-behavior shift applied first. The constant is frozen, not re-derived, so the ladder below does not move), 1%/yr capacity fade, 5% discount. The CURRENT published ladder (report section 13) is data/battery_dispatch_policies.json -> escalation_published_pw3_post_behavior, rebased on the post-behavior $2,339/yr marginal -- the two ladders disagree by design, not by drift; see TECHNICAL.md section 3.11."
  },
  "price_map": {
   "S_on": {
@@ -260,13 +260,13 @@
    "files": {
     "battery_dispatch_policies.json": {
      "read_from": "data/battery_dispatch_policies.json",
-     "sha256": "f679cb6740bba9e527bbf1f611d3e22c7700f48a74003ecbdec815cf18f6d21e",
+     "sha256": "b64063c98a8e98a124aaf504c5c90dcf8f7a39ba273f073cbbad6f8a32350fae",
      "matches_committed_copy": true,
      "written_by": "battery_dispatch_policies.py"
     },
     "behavior_rebuild.json": {
      "read_from": "data/behavior_rebuild.json",
-     "sha256": "984a966a72cf2dd961bd1cdf016b02183cb607542b569b8abe50b761c91d201c",
+     "sha256": "182f75bea278c47eeaf791e32869b1a439fb16f180cb2964344454abd6500cf2",
      "matches_committed_copy": true,
      "written_by": "behavior_rebuild.py"
     }
@@ -281,13 +281,13 @@
    },
    "stored_source": "data/extra_results.json ev_fleet.crosscheck.sessions_app_vs_detector[1] and detector_wall_kwh",
    "current": {
-    "sessions": 563,
-    "wall_kwh": 13806.4
+    "sessions": 561,
+    "wall_kwh": 13705.7
    },
    "current_source": "behavior_rebuild.json detection.sessions and detection.ev_kwh_total; the copy read is recorded in provenance.upstream_artifacts",
    "difference_current_minus_stored": {
-    "sessions": 3,
-    "wall_kwh": 83.4
+    "sessions": 1,
+    "wall_kwh": -17.3
    },
    "archived_record_matches_current_detector": false,
    "wall_to_battery_gap": {
@@ -295,7 +295,7 @@
     "formula": "(detector wall kWh - tesla_home_battery_kwh) / detector wall kWh",
     "archived_implied_charging_loss": 0.065,
     "from_stored_detector": 0.065,
-    "from_current_detector": 0.071,
+    "from_current_detector": 0.064,
     "formula_reproduces_archived_value": true
    },
    "note": "every ratio in ev_fleet.crosscheck (the charging loss, the peak shares, the verdict) was derived from the stored figures and stays as archived; wall_to_battery_gap restates one of them, the charging loss, against the current figures"

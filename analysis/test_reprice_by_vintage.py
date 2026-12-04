@@ -905,8 +905,15 @@ def case_build_runs_end_to_end_on_the_real_archive_and_the_identity_holds():
         rbv.bmn.CSV = saved_csv
 
     assert result["identity_holds"] is True
-    assert abs(result["actual_total_sum"] - 3282.22) < 0.01, result["actual_total_sum"]
-    assert len(result["per_period"]) == 13
+    # The audited total and period count, read from the committed bill
+    # summary (data/electric_bill_summary.csv), not typed.
+    import csv as _csv
+    with open(ROOT / "data" / "electric_bill_summary.csv", newline="") as _fh:
+        _summary = list(_csv.DictReader(_fh))
+    _billed = sum(round(float(r["current_charges"]) * 100) for r in _summary) / 100
+    assert abs(result["actual_total_sum"] - _billed) < 0.01, (
+        result["actual_total_sum"], _billed)
+    assert len(result["per_period"]) == len(_summary) == 12, len(result["per_period"])
     identity = (result["native_window_total"] + result["window_effect"]
                + result["generation_tou_window_effect"]
                + result["cip_adder_usd"] + result["state_surcharge_tax_usd"]

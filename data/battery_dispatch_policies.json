@@ -1,146 +1,146 @@
 {
- "baseline_bill_current_rates": 4901,
+ "baseline_bill_current_rates": 4431,
  "published_policy": "value",
  "inputs": {
-  "nonsop_import_kwh": 8521,
-  "onpeak_import_kwh": 4022,
-  "servable_offpeak_house_kwh": 1950,
-  "serviceable_total_kwh": 5972,
+  "nonsop_import_kwh": 7658,
+  "onpeak_import_kwh": 3635,
+  "servable_offpeak_house_kwh": 1929,
+  "serviceable_total_kwh": 5564,
   "note": "canonical rates.period_at assignment, including the eight bill-confirmed tariff holidays as weekend days"
  },
  "pw3": {
   "evening": {
-   "save": 1718,
-   "kwh_served": 3156,
-   "cycles_per_day": 0.67
+   "save": 1660,
+   "kwh_served": 3067,
+   "cycles_per_day": 0.66
   },
   "twowin": {
-   "save": 1952,
-   "kwh_served": 3778,
-   "cycles_per_day": 0.81
+   "save": 1888,
+   "kwh_served": 3673,
+   "cycles_per_day": 0.78
   },
   "greedy": {
-   "save": 2327,
-   "kwh_served": 4720,
-   "cycles_per_day": 1.01
+   "save": 2266,
+   "kwh_served": 4642,
+   "cycles_per_day": 0.99
   },
   "value": {
-   "save": 2464,
-   "kwh_served": 4710,
-   "cycles_per_day": 1.01
+   "save": 2406,
+   "kwh_served": 4629,
+   "cycles_per_day": 0.99
   },
   "published_profile_S": [
-   15.75,
-   14.38,
-   10.31,
-   3.35,
-   2.83,
-   5.1,
-   2.56,
-   2.74,
-   1.81,
-   1.02,
-   0.7,
-   0.77,
-   0.55,
-   0.39,
-   0.06,
+   16.1,
+   13.96,
+   9.62,
+   3.71,
+   3.26,
+   5.2,
+   1.8,
+   2.66,
+   1.9,
+   1.3,
+   1.61,
+   1.05,
+   0.62,
    0.32,
-   0.03,
-   0.22,
-   0.43,
-   1.24,
-   1.71,
-   2.0,
-   1.92,
-   1.83
+   0.09,
+   0.08,
+   0.0,
+   0.01,
+   0.09,
+   0.58,
+   1.33,
+   1.44,
+   1.62,
+   1.78
   ],
-  "onpeak_after_published": 874,
+  "onpeak_after_published": 577,
   "charge_kw": 5.0
  },
  "pw3x": {
   "evening": {
-   "save": 2064,
-   "kwh_served": 3695,
-   "cycles_per_day": 0.39
+   "save": 1895,
+   "kwh_served": 3449,
+   "cycles_per_day": 0.37
   },
   "twowin": {
-   "save": 2296,
-   "kwh_served": 4336,
-   "cycles_per_day": 0.46
+   "save": 2125,
+   "kwh_served": 4072,
+   "cycles_per_day": 0.44
   },
   "greedy": {
-   "save": 2793,
-   "kwh_served": 5580,
-   "cycles_per_day": 0.6
+   "save": 2629,
+   "kwh_served": 5359,
+   "cycles_per_day": 0.57
   },
   "value": {
-   "save": 2933,
-   "kwh_served": 5579,
-   "cycles_per_day": 0.6
+   "save": 2773,
+   "kwh_served": 5358,
+   "cycles_per_day": 0.57
   },
   "published_profile_S": [
-   18.63,
-   16.01,
-   9.49,
-   4.06,
-   2.83,
-   5.1,
-   2.56,
-   2.74,
-   1.81,
-   1.02,
-   0.72,
-   0.78,
-   0.56,
-   0.39,
-   0.06,
+   18.95,
+   15.41,
+   8.66,
+   4.04,
+   3.26,
+   5.2,
+   1.8,
+   2.66,
+   1.9,
+   1.3,
+   1.65,
+   1.04,
+   0.62,
    0.32,
-   0.03,
+   0.09,
+   0.08,
+   0.0,
+   0.0,
+   0.02,
    0.06,
-   0.16,
-   0.31,
-   0.53,
-   1.55,
-   1.47,
-   1.3
+   0.12,
+   1.04,
+   1.14,
+   1.15
   ],
-  "onpeak_after_published": 330,
+  "onpeak_after_published": 176,
   "charge_kw": 8.0
  },
  "post_behavior": {
-  "behavior_save": 1222,
-  "kwh_moved": 2618,
+  "behavior_save": 813,
+  "kwh_moved": 1883,
   "free_fix_scenario": "a",
   "mid": {
-   "battery_marginal": 2378,
-   "combined_save": 3600,
-   "bill": 1302,
+   "battery_marginal": 2339,
+   "combined_save": 3152,
+   "bill": 1279,
    "charge_kw": 5.0
   },
   "high": {
-   "battery_marginal": 2596,
-   "combined_save": 3818,
-   "bill": 1083,
+   "battery_marginal": 2588,
+   "combined_save": 3402,
+   "bill": 1030,
    "charge_kw": 8.0
   }
  },
  "escalation_published_pw3_post_behavior": {
   "3%": {
-   "payback": 5.8,
-   "npv10": 5422
+   "payback": 5.9,
+   "npv10": 5095
   },
   "5%": {
    "payback": 5.6,
-   "npv10": 7155
+   "npv10": 6800
   },
   "8%": {
    "payback": 5.3,
-   "npv10": 10105
+   "npv10": 9702
   },
   "12%": {
-   "payback": 4.9,
-   "npv10": 14797
+   "payback": 5.0,
+   "npv10": 14316
   }
  },
  "escalation_note": "seeded from the post-EV-fix battery marginal (the decision-relevant figure)",
@@ -164,21 +164,21 @@
    "round_trip": 0.9
   },
   "solar_surplus": {
-   "kwh": 674.2,
-   "value_usd": 71.18,
-   "cost_per_kwh_ac_input": 0.10557,
-   "cost_per_kwh_delivered": 0.1173,
+   "kwh": 623.41,
+   "value_usd": 65.92,
+   "cost_per_kwh_ac_input": 0.10575,
+   "cost_per_kwh_delivered": 0.1175,
    "by_period": {
     "sop": {
-     "kwh": 674.2,
-     "value_usd": 71.18,
-     "cost_per_kwh_ac_input": 0.10557,
-     "cost_per_kwh_delivered": 0.1173,
+     "kwh": 623.41,
+     "value_usd": 65.92,
+     "cost_per_kwh_ac_input": 0.10575,
+     "cost_per_kwh_delivered": 0.1175,
      "share_of_surplus_kwh": 1.0,
      "share_inside_midday_window": 1.0,
      "reconciliation": {
-      "priced_usd": 71.18,
-      "counterfactual_rebill_usd": 71.18,
+      "priced_usd": 65.92,
+      "counterfactual_rebill_usd": 65.92,
       "residual_usd": 0.0,
       "counterfactual": "rates.bill_nem() with only this period's forgone exports put back (imp2, exp2 + surplus where p == 'sop'), minus the dispatch's own bill",
       "residual_pct": 0.0
@@ -188,7 +188,7 @@
    "census": {
     "netting_energy": {
      "buckets": 13,
-     "kwh": 674.2
+     "kwh": 623.41
     },
     "surplus_credit": {
      "buckets": 0,
@@ -197,22 +197,22 @@
     "buckets_split_across_zero": 0
    },
    "reconciliation": {
-    "priced_usd": 71.18,
-    "counterfactual_rebill_usd": 71.18,
+    "priced_usd": 65.92,
+    "counterfactual_rebill_usd": 65.92,
     "residual_usd": 0.0,
     "counterfactual": "rates.bill_nem() on this dispatch's imports with the export series left un-consumed (imp2, gen0), minus the dispatch's own bill",
     "residual_pct": 0.0
    }
   },
   "grid_topup": {
-   "kwh": 4551.91,
-   "value_usd": 574.49,
-   "cost_per_kwh_ac_input": 0.12621,
-   "cost_per_kwh_delivered": 0.14023,
+   "kwh": 4513.35,
+   "value_usd": 569.59,
+   "cost_per_kwh_ac_input": 0.1262,
+   "cost_per_kwh_delivered": 0.14022,
    "census": {
     "netting_energy": {
      "buckets": 13,
-     "kwh": 4551.91
+     "kwh": 4513.35
     },
     "surplus_credit": {
      "buckets": 0,
@@ -222,19 +222,19 @@
    },
    "every_bucket_priced_at_allin": true,
    "reconciliation": {
-    "priced_usd": 574.49,
-    "counterfactual_rebill_usd": 574.49,
+    "priced_usd": 569.59,
+    "counterfactual_rebill_usd": 569.59,
     "residual_usd": 0.0,
     "counterfactual": "rates.bill_nem() on this dispatch with the grid top-up removed from the import series (imp2 - grid, exp2), minus the dispatch's own bill",
     "residual_pct": 0.0
    }
   },
-  "buckets_whose_sign_the_battery_flipped": 11,
+  "buckets_whose_sign_the_battery_flipped": 16,
   "reconciliation": {
-   "discharge_value_usd": 3109.92,
-   "charge_cost_usd": 645.66,
-   "saving_from_marginal_prices_usd": 2464.25,
-   "saving_billed_by_rates_bill_nem_usd": 2464.25,
+   "discharge_value_usd": 3041.52,
+   "charge_cost_usd": 635.52,
+   "saving_from_marginal_prices_usd": 2406.0,
+   "saving_billed_by_rates_bill_nem_usd": 2406.0,
    "residual_usd": 0.0,
    "note": "what is left here is NOT block mispricing -- each stream's own reconciliation above is exact against its counterfactual re-bill. It is the interaction between three modifications made to the same buckets at once: each is valued at the margin of the full dispatch, so a zero crossing inside a bucket is credited to every stream that crosses it and the three need not re-sum to the billed saving. Read a per-stream residual to bound a per-stream price; this bounds only the three-way sum",
    "residual_pct": 0.0
@@ -245,10 +245,10 @@
   "what": "import and export after the free fix, as the post_behavior battery runs read them",
   "rule": "load the free fix adds to an interval first reduces the export recorded in that interval; only the remainder raises import",
   "coincidence_within_interval": "assumed",
-  "kwh_moved": 2618.4,
-  "kwh_met_by_recorded_export": 70.5,
-  "imports_kwh": 23306.0,
-  "exports_kwh": 9893.0,
+  "kwh_moved": 1883.3,
+  "kwh_met_by_recorded_export": 24.6,
+  "imports_kwh": 23034.9,
+  "exports_kwh": 9949.8,
   "source": "behavior_rebuild.physical_channels"
  }
 }

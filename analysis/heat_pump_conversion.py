@@ -102,6 +102,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rates as R
 import household as hh
 import behavior_rebuild as BR
+import model_window as MW
 
 
 def repo_root():
@@ -222,14 +223,34 @@ def _flag(path):
 HAS_GAS = _flag("household.has_gas")
 
 
-def load_gas_daily():
-    """{date: therms} for every day in the gas Green Button export."""
+# THE GAS YEAR. The gas Green Button export holds one daily read per row and
+# may run wider than the model window. The reads this study uses are the
+# model window's own: one per window day, each stamped the morning after the
+# day begins, so the first read used is stamped the day after
+# model_window.START and the last the day after model_window.END. Derived
+# from the window, never typed, so the gas year moves with the model year.
+GAS_READ_FIRST = MW.START + dt.timedelta(days=1)
+GAS_READ_LAST = MW.END_EXCLUSIVE
+
+
+def load_gas_daily(first=None, last=None):
+    """{date: therms} for the daily reads stamped `first` through `last`
+    (default GAS_READ_FIRST through GAS_READ_LAST: the model window's reads).
+    Rows of the export outside that range are not used. Fails closed when a
+    therms value does not parse or when the export holds no read in range."""
+    first = GAS_READ_FIRST if first is None else first
+    last = GAS_READ_LAST if last is None else last
     gas = pd.read_csv(GAS_CSV, skiprows=13)
     gas.columns = [c.strip().lower() for c in gas.columns]
     gas["date"] = pd.to_datetime(gas["date"]).dt.date
     gas["therms"] = pd.to_numeric(gas["consumption"], errors="coerce")
     if gas["therms"].isna().any():
         raise SystemExit("heat_pump_conversion.py: unparseable therms value in gas.csv")
+    gas = gas[(gas["date"] >= first) & (gas["date"] <= last)]
+    if gas.empty:
+        raise SystemExit(
+            "heat_pump_conversion.py: gas.csv holds no daily read stamped "
+            f"{first} through {last} (the model window's gas year)")
     return gas.set_index("date")["therms"]
 
 
@@ -460,12 +481,13 @@ def _capacity_capped_days(period_start, period_end, hdd_by_day, total_hdd, ann_h
     divided evenly across its days, is a uniform split and not a
     measurement; it is the fallback only (a) when `gas_daily` itself is None
     (see below), or (b) for a zero-demand day, where the ceiling cannot
-    matter (`min(0, anything) == 0`). This household's real gas.csv covers
-    2025-07-25 through 2026-07-24. Every day with nonzero heating demand
+    matter (`min(0, anything) == 0`). The reads load_gas_daily() takes
+    from this household's real gas.csv run from GAS_READ_FIRST through
+    GAS_READ_LAST. Every day with nonzero heating demand
     has its own gas reading; that does not mean its whole billing period
-    falls inside this window. The 2026-07-30 statement spans 2026-06-27
-    through 2026-07-28 and has 0.2 HDD, but contributes zero
-    capacity-capped heating. A missing daily gas reading with positive
+    falls inside this window. A statement period with no positive heating
+    demand contributes zero capacity-capped heating whether or not its
+    days have readings. A missing daily gas reading with positive
     demand fails closed below.
 
     `gas_daily` is None in two legitimate cases, each documented at its own

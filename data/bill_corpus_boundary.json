@@ -22,8 +22,8 @@
  "excluded_statements": [],
  "window_coverage": {
   "window": [
-   "2025-07-24",
-   "2026-07-23"
+   "2025-11-26",
+   "2026-11-25"
   ],
   "window_source": "data/behavior_rebuild.json:window",
   "window_days": 365,

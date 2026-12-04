@@ -80,7 +80,10 @@ def _require_archive():
 # Synthetic gas/weather fixtures (mirrors test_heat_pump_conversion.py's own)
 # ---------------------------------------------------------------------------
 def _synthetic_gas_and_weather(tmp_path, floor=0.4, slope=0.15, days=365,
-                               start=dt.date(2025, 1, 1)):
+                               start=None):
+    # The loader keeps the model window's own gas reads (hpc.GAS_READ_FIRST
+    # through hpc.GAS_READ_LAST), so the default fixture year starts there.
+    start = hpc.GAS_READ_FIRST if start is None else start
     dates = [start + dt.timedelta(days=i) for i in range(days)]
     rows_gas = ["Name,Test\nAddress,Test\nAccount Number,0\nDisclaimer,x\n"
                "Title,x\nResource,Gas\nMeter Number,1\nInterval UOM,Day\n"

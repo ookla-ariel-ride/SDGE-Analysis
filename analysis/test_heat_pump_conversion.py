@@ -70,11 +70,14 @@ def _require_archive():
 # no private archive needed for these.
 # ---------------------------------------------------------------------------
 def _synthetic_gas_and_weather(tmp_path, floor=0.4, slope=0.15, days=365,
-                               start=dt.date(2025, 1, 1)):
+                               start=None):
     """A year of gas.csv + weather_daily_tmean.csv whose HDD regression and
     summer-baseline floor are hand-computable: constant floor plus a slope
     times a triangular seasonal HDD wave, so both isolation methods can be
     checked against a known answer, not just against each other."""
+    # The loader keeps the model window's own gas reads (hpc.GAS_READ_FIRST
+    # through hpc.GAS_READ_LAST), so the default fixture year starts there.
+    start = hpc.GAS_READ_FIRST if start is None else start
     dates = [start + dt.timedelta(days=i) for i in range(days)]
     rows_gas = ["Name,Test\nAddress,Test\nAccount Number,0\nDisclaimer,x\n"
                "Title,x\nResource,Gas\nMeter Number,1\nInterval UOM,Day\n"
@@ -2267,14 +2270,19 @@ def case_real_archive_matched_basis_sits_beside_the_published_result():
 @case
 def case_real_archive_baseline_bill_matches_the_canonical_figure():
     """The real household's baseline electric bill, computed inside this
-    script via BR.load() + R.bill_nem(), must match the SAME $4,901.38
-    fixed-window model baseline as rates.bill_nem. This is a regression
+    script via BR.load() + R.bill_nem(), must match the SAME fixed-window
+    model baseline that behavior_rebuild.py publishes in
+    data/behavior_rebuild.json (baseline.model_bill), read here, not typed. This is a regression
     check on the model result, not an independent utility-bill reconciliation."""
     _require_archive()
     out = hpc.build()
     assert out["applicable"], out
-    assert abs(out["baseline_electric_bill_usd"] - 4901.38) < 0.01, out["baseline_electric_bill_usd"]
-    return f"real baseline bill {out['baseline_electric_bill_usd']} matches the canonical $4,901.38"
+    canonical = json.loads((ROOT / "data" / "behavior_rebuild.json").read_text())[
+        "baseline"]["model_bill"]
+    assert abs(out["baseline_electric_bill_usd"] - canonical) < 0.01, (
+        out["baseline_electric_bill_usd"], canonical)
+    return (f"real baseline bill {out['baseline_electric_bill_usd']} matches the "
+            f"canonical model baseline {canonical} in data/behavior_rebuild.json")
 
 
 @case

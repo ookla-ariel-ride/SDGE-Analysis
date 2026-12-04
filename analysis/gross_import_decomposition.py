@@ -120,6 +120,21 @@ TEMPLATE_END = dt.date(2026, 6, 25)
 # it can support a different window.
 # It is the model window, set in ONE place: analysis/model_window.py.
 import model_window as MW  # noqa: E402
+
+
+def _export_span():
+    """`<first day>..<last day>` of the meter export, read from the bill
+    audit's published coverage record (data/tou_audit_summary.json, which
+    reads the same usage.csv), never typed. Fails closed without it."""
+    path = DATA / "tou_audit_summary.json"
+    try:
+        cov = json.loads(path.read_text())["coverage"]
+        return f"{cov['interval_start']}..{cov['interval_end']}"
+    except (OSError, KeyError, ValueError) as e:
+        raise SystemExit(
+            f"gross_import_decomposition.py: cannot read the meter-export span "
+            f"from {path} ({e!r}); run tou_audit.py first")
+
 TRAILING_START = MW.START
 TRAILING_END = MW.END
 
@@ -890,7 +905,7 @@ def ev_block(cons):
         "true_share_of_increase": "NOT DETERMINED",
         "caveat": (
             "The canonical usage.csv input used by this study covers "
-            "2025-06-27..2026-07-26. It does not reach May/June 2024, so "
+            f"{_export_span()}. It does not reach May/June 2024, so "
             "detect_sessions cannot run on the 2024 comparison period at "
             "all. Because measured EV charging in the 2026 window "
             f"({round(ev_total, 0)} kWh) is itself larger than the entire "
@@ -1193,7 +1208,7 @@ def build():
                 "data/weather_daily_tmean.csv (Open-Meteo daily mean temperature, same trailing year)",
                 "data/soiling_results.json (soiling validation target, reused read-only)",
                 "private/1-raw-data/enphase_sam8760_{2025,2026}.csv via samA.csv/samB.csv (SAM hourly load; physical provenance unresolved)",
-                "private raw Green Button 15-min export (usage.csv, 2025-06-27..2026-07-26)",
+                f"private raw Green Button 15-min export (usage.csv, {_export_span()})",
                 "analysis/behavior_rebuild.py detect_sessions() (EV attribution, reused read-only)",
             ],
         },

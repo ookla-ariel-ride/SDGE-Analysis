@@ -1,18 +1,18 @@
 {
  "method": "Price the always-on load: what does the quiet-night floor cost,\nand what is cutting it worth?",
  "window": {
-  "start": "2025-07-24",
-  "end": "2026-07-24"
+  "start": "2025-11-26",
+  "end": "2026-11-25"
  },
  "night_floor": {
   "nights_total": 365,
-  "quiet_nights": 43,
-  "excluded_nights": 322,
-  "excluded_night_fraction": 0.8822,
-  "median_kw": 1.03,
-  "p10_kw": 0.822,
-  "p90_kw": 1.36,
-  "cycling_within_night_std_kw_median": 0.1387,
+  "quiet_nights": 47,
+  "excluded_nights": 318,
+  "excluded_night_fraction": 0.8712,
+  "median_kw": 1.0,
+  "p10_kw": 0.758,
+  "p90_kw": 1.14,
+  "cycling_within_night_std_kw_median": 0.1362,
   "monthly_median_kw": {
    "1": 1.06,
    "2": 1.21,
@@ -21,10 +21,10 @@
    "5": 0.845,
    "6": 1.025,
    "7": 1.04,
-   "8": 1.18,
-   "9": 1.37,
-   "10": 1.37,
-   "11": 0.99,
+   "8": 0.83,
+   "9": 0.895,
+   "10": 1.01,
+   "11": 0.735,
    "12": 1.14
   },
   "window_hours": [
@@ -32,758 +32,8 @@
    5.0
   ],
   "exclusion_gate_kw": 2.0,
-  "selection_caveat": "the floor is measured on the subsample of nights whose 1-5am window never crossed the exclusion gate -- an 88.2% exclusion rate. 'excluded_high_demand' names the MEASURED behavior (a high-power interval occurred), not a cause: an EV charging session is the obvious candidate on this household (see confidence_labels.load_cause), but a dryer, a heat-pump defrost cycle, or a well pump would trip the identical gate. Report the exclusion rate alongside the floor figure rather than treating the kept ~11.8% as the whole story.",
+  "selection_caveat": "the floor is measured on the subsample of nights whose 1-5am window never crossed the exclusion gate -- an 87.1% exclusion rate. 'excluded_high_demand' names the MEASURED behavior (a high-power interval occurred), not a cause: an EV charging session is the obvious candidate on this household (see confidence_labels.load_cause), but a dryer, a heat-pump defrost cycle, or a well pump would trip the identical gate. Report the exclusion rate alongside the floor figure rather than treating the kept ~12.9% as the whole story.",
   "daily_series": [
-   {
-    "date": "2025-07-24",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-07-25",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-07-26",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-07-27",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-07-28",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-07-29",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-07-30",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-07-31",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-01",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-02",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-03",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-04",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-05",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-06",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-07",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-08",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-09",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-10",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-11",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-12",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-13",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-14",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-15",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-16",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-17",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-18",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-19",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-20",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-21",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-22",
-    "excluded_high_demand": false,
-    "median_kw": 1.18,
-    "within_night_std_kw": 0.0335
-   },
-   {
-    "date": "2025-08-23",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-24",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-25",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-26",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-27",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-28",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-29",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-30",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-08-31",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-01",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-02",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-03",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-04",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-05",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-06",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-07",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-08",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-09",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-10",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-11",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-12",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-13",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-14",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-15",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-16",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-17",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-18",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-19",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-20",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-21",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-22",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-23",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-24",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-25",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-26",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-27",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-28",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-09-29",
-    "excluded_high_demand": false,
-    "median_kw": 1.37,
-    "within_night_std_kw": 0.1391
-   },
-   {
-    "date": "2025-09-30",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-01",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-02",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-03",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-04",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-05",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-06",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-07",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-08",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-09",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-10",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-11",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-12",
-    "excluded_high_demand": false,
-    "median_kw": 1.1,
-    "within_night_std_kw": 0.0992
-   },
-   {
-    "date": "2025-10-13",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-14",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-15",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-16",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-17",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-18",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-19",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-20",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-21",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-22",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-23",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-24",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-25",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-26",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-27",
-    "excluded_high_demand": false,
-    "median_kw": 1.47,
-    "within_night_std_kw": 0.1357
-   },
-   {
-    "date": "2025-10-28",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-29",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-30",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-10-31",
-    "excluded_high_demand": false,
-    "median_kw": 1.37,
-    "within_night_std_kw": 0.045
-   },
-   {
-    "date": "2025-11-01",
-    "excluded_high_demand": false,
-    "median_kw": 1.01,
-    "within_night_std_kw": 0.0538
-   },
-   {
-    "date": "2025-11-02",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-03",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-04",
-    "excluded_high_demand": false,
-    "median_kw": 0.98,
-    "within_night_std_kw": 0.0995
-   },
-   {
-    "date": "2025-11-05",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-06",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-07",
-    "excluded_high_demand": false,
-    "median_kw": 1.02,
-    "within_night_std_kw": 0.0808
-   },
-   {
-    "date": "2025-11-08",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-09",
-    "excluded_high_demand": false,
-    "median_kw": 0.98,
-    "within_night_std_kw": 0.0519
-   },
-   {
-    "date": "2025-11-10",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-11",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-12",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-13",
-    "excluded_high_demand": false,
-    "median_kw": 1.0,
-    "within_night_std_kw": 0.1968
-   },
-   {
-    "date": "2025-11-14",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-15",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-16",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-17",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-18",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-19",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-20",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-21",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-22",
-    "excluded_high_demand": false,
-    "median_kw": 0.75,
-    "within_night_std_kw": 0.1885
-   },
-   {
-    "date": "2025-11-23",
-    "excluded_high_demand": false,
-    "median_kw": 0.68,
-    "within_night_std_kw": 0.1387
-   },
-   {
-    "date": "2025-11-24",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
-   {
-    "date": "2025-11-25",
-    "excluded_high_demand": true,
-    "median_kw": null,
-    "within_night_std_kw": null
-   },
    {
     "date": "2025-11-26",
     "excluded_high_demand": true,
@@ -2223,116 +1473,866 @@
     "excluded_high_demand": true,
     "median_kw": null,
     "within_night_std_kw": null
+   },
+   {
+    "date": "2026-07-24",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-07-25",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-07-26",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-07-27",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-07-28",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-07-29",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-07-30",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-07-31",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-01",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-02",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-03",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-04",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-05",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-06",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-07",
+    "excluded_high_demand": false,
+    "median_kw": 0.98,
+    "within_night_std_kw": 0.055
+   },
+   {
+    "date": "2026-08-08",
+    "excluded_high_demand": false,
+    "median_kw": 0.84,
+    "within_night_std_kw": 0.0339
+   },
+   {
+    "date": "2026-08-09",
+    "excluded_high_demand": false,
+    "median_kw": 0.81,
+    "within_night_std_kw": 0.0324
+   },
+   {
+    "date": "2026-08-10",
+    "excluded_high_demand": false,
+    "median_kw": 0.82,
+    "within_night_std_kw": 0.0354
+   },
+   {
+    "date": "2026-08-11",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-12",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-13",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-14",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-15",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-16",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-17",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-18",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-19",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-20",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-21",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-22",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-23",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-24",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-25",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-26",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-27",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-28",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-29",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-30",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-08-31",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-01",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-02",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-03",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-04",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-05",
+    "excluded_high_demand": false,
+    "median_kw": 0.84,
+    "within_night_std_kw": 0.0366
+   },
+   {
+    "date": "2026-09-06",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-07",
+    "excluded_high_demand": false,
+    "median_kw": 0.82,
+    "within_night_std_kw": 0.0401
+   },
+   {
+    "date": "2026-09-08",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-09",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-10",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-11",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-12",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-13",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-14",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-15",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-16",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-17",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-18",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-19",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-20",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-21",
+    "excluded_high_demand": false,
+    "median_kw": 1.02,
+    "within_night_std_kw": 0.1903
+   },
+   {
+    "date": "2026-09-22",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-23",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-24",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-25",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-26",
+    "excluded_high_demand": false,
+    "median_kw": 0.95,
+    "within_night_std_kw": 0.0599
+   },
+   {
+    "date": "2026-09-27",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-28",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-29",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-09-30",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-01",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-02",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-03",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-04",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-05",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-06",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-07",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-08",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-09",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-10",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-11",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-12",
+    "excluded_high_demand": false,
+    "median_kw": 1.02,
+    "within_night_std_kw": 0.1567
+   },
+   {
+    "date": "2026-10-13",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-14",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-15",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-16",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-17",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-18",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-19",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-20",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-21",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-22",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-23",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-24",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-25",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-26",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-27",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-28",
+    "excluded_high_demand": false,
+    "median_kw": 0.98,
+    "within_night_std_kw": 0.0953
+   },
+   {
+    "date": "2026-10-29",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-10-30",
+    "excluded_high_demand": false,
+    "median_kw": 1.01,
+    "within_night_std_kw": 0.1898
+   },
+   {
+    "date": "2026-10-31",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-01",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-02",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-03",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-04",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-05",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-06",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-07",
+    "excluded_high_demand": false,
+    "median_kw": 0.72,
+    "within_night_std_kw": 0.0641
+   },
+   {
+    "date": "2026-11-08",
+    "excluded_high_demand": false,
+    "median_kw": 0.73,
+    "within_night_std_kw": 0.03
+   },
+   {
+    "date": "2026-11-09",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-10",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-11",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-12",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-13",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-14",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-15",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-16",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-17",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-18",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-19",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-20",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-21",
+    "excluded_high_demand": false,
+    "median_kw": 0.84,
+    "within_night_std_kw": 0.1192
+   },
+   {
+    "date": "2026-11-22",
+    "excluded_high_demand": false,
+    "median_kw": 0.74,
+    "within_night_std_kw": 0.1703
+   },
+   {
+    "date": "2026-11-23",
+    "excluded_high_demand": false,
+    "median_kw": 0.72,
+    "within_night_std_kw": 0.1404
+   },
+   {
+    "date": "2026-11-24",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
+   },
+   {
+    "date": "2026-11-25",
+    "excluded_high_demand": true,
+    "median_kw": null,
+    "within_night_std_kw": null
    }
   ],
   "cross_check_extra_results_json": {
    "published_median_kw": 1.025,
-   "this_run_median_kw": 1.03,
-   "gap_kw": 0.005,
+   "this_run_median_kw": 1.0,
+   "gap_kw": -0.025,
    "published_quiet_nights": 44,
-   "this_run_quiet_nights": 43,
+   "this_run_quiet_nights": 47,
    "note": "published in data/extra_results.json's phantom key, an in-session computation with no committed generator (TECHNICAL.md 3.11); this script re-measures independently, with its own independently-designed per-night rule (see night_floor.selection_caveat and the module docstring), rather than reading that figure as an input"
   },
   "issue_114_investigation": {
    "ev_absence_by_window": {
     "1-5h": {
-     "n": 69,
+     "n": 66,
      "n_eligible_nights": 365
     },
     "0-5h": {
-     "n": 49,
+     "n": 41,
      "n_eligible_nights": 365
     },
     "0-6h": {
-     "n": 42,
+     "n": 34,
      "n_eligible_nights": 365,
-     "median_kw": 1.08,
-     "p10_kw": 0.822
+     "median_kw": 0.97,
+     "p10_kw": 0.766
     },
     "1-6h": {
-     "n": 59,
+     "n": 55,
      "n_eligible_nights": 365
     },
     "21-6h(+1d)": {
-     "n": 40,
+     "n": 33,
      "n_eligible_nights": 364
     }
    },
    "july_gate_sweep": [
     {
      "gate_kw": 2.0,
-     "n_total": 43,
-     "median_kw": 1.03,
+     "n_total": 47,
+     "median_kw": 1.0,
      "n_july": 3,
      "median_july_kw": 1.04
     },
     {
      "gate_kw": 2.5,
-     "n_total": 51,
-     "median_kw": 1.03,
+     "n_total": 54,
+     "median_kw": 1.02,
      "n_july": 3,
      "median_july_kw": 1.04
     },
     {
      "gate_kw": 3.0,
-     "n_total": 54,
-     "median_kw": 1.04,
+     "n_total": 58,
+     "median_kw": 1.02,
      "n_july": 3,
      "median_july_kw": 1.04
     },
     {
      "gate_kw": 3.5,
-     "n_total": 57,
-     "median_kw": 1.04,
+     "n_total": 60,
+     "median_kw": 1.02,
      "n_july": 3,
      "median_july_kw": 1.04
     },
     {
      "gate_kw": 4.0,
-     "n_total": 58,
-     "median_kw": 1.045,
+     "n_total": 62,
+     "median_kw": 1.025,
      "n_july": 3,
      "median_july_kw": 1.04
     },
     {
      "gate_kw": 4.4,
-     "n_total": 61,
-     "median_kw": 1.05,
+     "n_total": 67,
+     "median_kw": 1.03,
      "n_july": 3,
      "median_july_kw": 1.04
     },
     {
      "gate_kw": 4.5,
-     "n_total": 62,
-     "median_kw": 1.05,
+     "n_total": 68,
+     "median_kw": 1.03,
      "n_july": 4,
      "median_july_kw": 1.045
     },
     {
      "gate_kw": 5.0,
-     "n_total": 65,
-     "median_kw": 1.06,
-     "n_july": 4,
-     "median_july_kw": 1.045
+     "n_total": 72,
+     "median_kw": 1.03,
+     "n_july": 5,
+     "median_july_kw": 1.05
     },
     {
      "gate_kw": 6.0,
-     "n_total": 72,
-     "median_kw": 1.08,
-     "n_july": 4,
-     "median_july_kw": 1.045
+     "n_total": 75,
+     "median_kw": 1.03,
+     "n_july": 5,
+     "median_july_kw": 1.05
     },
     {
      "gate_kw": 6.64,
-     "n_total": 73,
-     "median_kw": 1.08,
-     "n_july": 4,
-     "median_july_kw": 1.045
+     "n_total": 76,
+     "median_kw": 1.03,
+     "n_july": 5,
+     "median_july_kw": 1.05
     },
     {
      "gate_kw": 7.0,
-     "n_total": 74,
-     "median_kw": 1.085,
+     "n_total": 77,
+     "median_kw": 1.03,
      "n_july": 5,
      "median_july_kw": 1.05
     }
@@ -2349,7 +2349,7 @@
    },
    "july_boundary_nights": {
     "2026-07-09": 4.4,
-    "2025-07-25": 6.64
+    "2025-07-25": null
    }
   }
  },
@@ -2357,156 +2357,156 @@
   "profile": [
    {
     "hour": 0,
-    "p10_kw": 1.341,
+    "p10_kw": 1.952,
     "median_kw": 12.348,
-    "p90_kw": 12.986
+    "p90_kw": 13.0252
    },
    {
     "hour": 1,
-    "p10_kw": 1.077,
-    "median_kw": 12.494,
-    "p90_kw": 12.969
+    "p10_kw": 1.0282,
+    "median_kw": 12.507,
+    "p90_kw": 12.9492
    },
    {
     "hour": 2,
-    "p10_kw": 1.0054,
-    "median_kw": 7.178,
-    "p90_kw": 12.6276
+    "p10_kw": 0.984,
+    "median_kw": 6.841,
+    "p90_kw": 12.611
    },
    {
     "hour": 3,
-    "p10_kw": 0.9768,
-    "median_kw": 1.314,
-    "p90_kw": 9.0396
+    "p10_kw": 0.936,
+    "median_kw": 1.256,
+    "p90_kw": 9.9834
    },
    {
     "hour": 4,
-    "p10_kw": 1.0024,
-    "median_kw": 1.528,
-    "p90_kw": 3.899
+    "p10_kw": 0.944,
+    "median_kw": 1.475,
+    "p90_kw": 6.9872
    },
    {
     "hour": 5,
-    "p10_kw": 1.0272,
-    "median_kw": 1.773,
-    "p90_kw": 11.1242
+    "p10_kw": 1.0146,
+    "median_kw": 1.827,
+    "p90_kw": 10.9056
    },
    {
     "hour": 6,
-    "p10_kw": 1.0634,
-    "median_kw": 1.746,
-    "p90_kw": 8.8522
+    "p10_kw": 1.0222,
+    "median_kw": 1.665,
+    "p90_kw": 4.456
    },
    {
     "hour": 7,
-    "p10_kw": 1.0664,
-    "median_kw": 1.82,
-    "p90_kw": 8.2168
+    "p10_kw": 0.9822,
+    "median_kw": 1.708,
+    "p90_kw": 7.7028
    },
    {
     "hour": 8,
-    "p10_kw": 0.9818,
-    "median_kw": 1.543,
-    "p90_kw": 7.823
+    "p10_kw": 0.9338,
+    "median_kw": 1.381,
+    "p90_kw": 8.148
    },
    {
     "hour": 9,
-    "p10_kw": 0.9588,
-    "median_kw": 1.402,
-    "p90_kw": 4.059
+    "p10_kw": 0.9384,
+    "median_kw": 1.319,
+    "p90_kw": 5.085
    },
    {
     "hour": 10,
-    "p10_kw": 0.9468,
-    "median_kw": 1.455,
-    "p90_kw": 4.3996
+    "p10_kw": 0.917,
+    "median_kw": 1.437,
+    "p90_kw": 5.6228
    },
    {
     "hour": 11,
-    "p10_kw": 0.948,
-    "median_kw": 1.458,
-    "p90_kw": 5.2574
+    "p10_kw": 0.9174,
+    "median_kw": 1.424,
+    "p90_kw": 5.7554
    },
    {
     "hour": 12,
-    "p10_kw": 0.946,
-    "median_kw": 1.411,
-    "p90_kw": 5.0316
+    "p10_kw": 0.9134,
+    "median_kw": 1.34,
+    "p90_kw": 5.232
    },
    {
     "hour": 13,
-    "p10_kw": 0.9414,
-    "median_kw": 1.437,
-    "p90_kw": 5.036
+    "p10_kw": 0.895,
+    "median_kw": 1.375,
+    "p90_kw": 5.111
    },
    {
     "hour": 14,
-    "p10_kw": 0.921,
-    "median_kw": 1.298,
-    "p90_kw": 4.1726
+    "p10_kw": 0.8724,
+    "median_kw": 1.206,
+    "p90_kw": 4.6146
    },
    {
     "hour": 15,
-    "p10_kw": 0.9384,
+    "p10_kw": 0.8902,
     "median_kw": 1.549,
-    "p90_kw": 4.8566
+    "p90_kw": 4.9856
    },
    {
     "hour": 16,
-    "p10_kw": 0.954,
-    "median_kw": 1.778,
-    "p90_kw": 5.138
+    "p10_kw": 0.9234,
+    "median_kw": 1.941,
+    "p90_kw": 5.1166
    },
    {
     "hour": 17,
-    "p10_kw": 1.0124,
-    "median_kw": 1.919,
-    "p90_kw": 5.2164
+    "p10_kw": 0.9568,
+    "median_kw": 2.276,
+    "p90_kw": 5.1442
    },
    {
     "hour": 18,
-    "p10_kw": 1.0038,
-    "median_kw": 1.727,
-    "p90_kw": 4.9618
+    "p10_kw": 0.9774,
+    "median_kw": 1.695,
+    "p90_kw": 4.8986
    },
    {
     "hour": 19,
-    "p10_kw": 1.0504,
-    "median_kw": 1.813,
-    "p90_kw": 4.92
+    "p10_kw": 1.0026,
+    "median_kw": 1.638,
+    "p90_kw": 4.827
    },
    {
     "hour": 20,
-    "p10_kw": 1.1488,
-    "median_kw": 2.066,
-    "p90_kw": 5.1052
+    "p10_kw": 1.0714,
+    "median_kw": 1.9,
+    "p90_kw": 4.9176
    },
    {
     "hour": 21,
-    "p10_kw": 1.047,
-    "median_kw": 1.358,
-    "p90_kw": 3.1724
+    "p10_kw": 1.0008,
+    "median_kw": 1.245,
+    "p90_kw": 2.5956
    },
    {
     "hour": 22,
-    "p10_kw": 0.9938,
-    "median_kw": 1.255,
-    "p90_kw": 2.7008
+    "p10_kw": 0.9558,
+    "median_kw": 1.141,
+    "p90_kw": 2.5708
    },
    {
     "hour": 23,
-    "p10_kw": 0.981,
-    "median_kw": 1.2,
-    "p90_kw": 2.6772
+    "p10_kw": 0.978,
+    "median_kw": 1.222,
+    "p90_kw": 2.7212
    }
   ],
   "source": "Enphase SAM 8760 whole-home consumption (samA.csv/samB.csv)",
-  "midday_10to14_p10_kw": 0.9455,
-  "sam_night_1to5_median_kw_for_reference_only": 5.6285,
+  "midday_10to14_p10_kw": 0.9107,
+  "sam_night_1to5_median_kw_for_reference_only": 5.5198,
   "note": "The midday p10 summarizes the saved SAM hourly load series. Agreement with the utility night floor is arithmetic corroboration. The SAM sensing point and acquisition independence are unresolved. The night median is another summary of the same SAM series; neither summary establishes occupancy or the load's cause."
  },
  "pricing": {
-  "floor_kw_priced": 1.03,
+  "floor_kw_priced": 1.0,
   "floor_kw_basis": "the measured quiet-night median import power (night_floor.median_kw), applied as a constant across all 8,760 hours of the year -- see confidence_labels.pricing",
   "price_map_source": "rates.allin()/rates.credit(), cross-checked against the committed data/extra_results.json price_map to within $0.0005/kWh",
   "price_map": {
@@ -2536,295 +2536,302 @@
    }
   },
   "method_a_price_map": {
-   "nbc_saved_usd": 126.42,
-   "avoided_import_usd": 2387.14,
-   "displaced_export_usd": 767.88,
-   "total_usd": 3155.02
+   "nbc_saved_usd": 122.46,
+   "avoided_import_usd": 2314.58,
+   "displaced_export_usd": 745.74,
+   "total_usd": 3060.32
   },
   "method_b_rebill": {
-   "baseline_bill_usd": 4901.38,
-   "counterfactual_bill_usd": 1706.98,
-   "avoided_import_usd": 2371.33,
-   "displaced_export_usd": 823.07,
-   "total_usd": 3194.4
+   "baseline_bill_usd": 4431.21,
+   "counterfactual_bill_usd": 1344.72,
+   "avoided_import_usd": 2291.8,
+   "displaced_export_usd": 794.69,
+   "total_usd": 3086.49
   },
   "floor_assumption_violations": {
-   "intervals": 4221,
-   "intervals_physically_impossible_as_solar": 2234,
-   "kwh": 219.48,
-   "kwh_physically_impossible_as_solar": 51.99,
-   "usd_dropped_at_export_rate": 85.52,
+   "intervals": 3819,
+   "intervals_physically_impossible_as_solar": 1918,
+   "kwh": 220.19,
+   "kwh_physically_impossible_as_solar": 59.72,
+   "usd_dropped_at_export_rate": 85.44,
    "note": "intervals where Consumption < floor and Generation == 0 in the SAME interval -- the constant-floor assumption implies more energy than this interval's metered import or solar can account for. _split_floor DROPS this shortfall rather than crediting it as freed export, so every pricing figure built from this split is conservative by roughly usd_dropped_at_export_rate, not inflated by it. The physically_impossible_as_solar counts (before 6am or after 7pm, when solar cannot exist) confirm the shortfall is a real limit of assuming a constant floor, not merely daytime self-consumption timing noise."
   },
   "reconciliation": {
-   "gap_usd": -39.38,
-   "gap_pct": -1.23,
-   "avoided_import_gap_usd": 15.81,
-   "displaced_export_gap_usd": -55.19,
+   "gap_usd": -26.17,
+   "gap_pct": -0.85,
+   "avoided_import_gap_usd": 22.78,
+   "displaced_export_gap_usd": -48.95,
    "gap_decomposition": {
-    "leftover_in_still_net_positive_buckets_kwh": 1736.21,
-    "reduce_in_still_net_negative_buckets_kwh": 41.46,
+    "leftover_in_still_net_positive_buckets_kwh": 1665.19,
+    "reduce_in_still_net_negative_buckets_kwh": 0.0,
     "pcia_usd_per_kwh": 0.02828,
-    "pcia_effect_usd": -47.93,
+    "pcia_effect_usd": -47.09,
     "formula": "pcia_effect_usd = -PCIA * leftover_in_still_net_positive_buckets_kwh + PCIA * reduce_in_still_net_negative_buckets_kwh"
    },
-   "sign_flip_residual_usd": 8.55,
+   "sign_flip_residual_usd": 20.92,
    "sign_flip_buckets": [
-    {
-     "year_month": "2025-08",
-     "season": "S",
-     "period": "off",
-     "baseline_net_kwh": 204.15,
-     "counterfactual_net_kwh": -36.06
-    },
-    {
-     "year_month": "2025-09",
-     "season": "S",
-     "period": "off",
-     "baseline_net_kwh": 229.08,
-     "counterfactual_net_kwh": -5.67
-    },
-    {
-     "year_month": "2025-10",
-     "season": "S",
-     "period": "off",
-     "baseline_net_kwh": 220.76,
-     "counterfactual_net_kwh": -28.12
-    },
     {
      "year_month": "2025-11",
      "season": "W",
      "period": "off",
-     "baseline_net_kwh": 105.56,
-     "counterfactual_net_kwh": -112.46
+     "baseline_net_kwh": 8.91,
+     "counterfactual_net_kwh": -23.1
     },
     {
      "year_month": "2025-12",
      "season": "W",
      "period": "off",
      "baseline_net_kwh": 214.84,
-     "counterfactual_net_kwh": -26.15
+     "counterfactual_net_kwh": -19.89
     },
     {
      "year_month": "2026-01",
      "season": "W",
      "period": "off",
      "baseline_net_kwh": 169.47,
-     "counterfactual_net_kwh": -67.91
+     "counterfactual_net_kwh": -61.65
     },
     {
      "year_month": "2026-02",
      "season": "W",
      "period": "off",
      "baseline_net_kwh": 32.03,
-     "counterfactual_net_kwh": -183.48
+     "counterfactual_net_kwh": -177.8
     },
     {
      "year_month": "2026-03",
      "season": "W",
      "period": "off",
      "baseline_net_kwh": 100.5,
-     "counterfactual_net_kwh": -142.42
+     "counterfactual_net_kwh": -135.96
     },
     {
      "year_month": "2026-04",
      "season": "W",
      "period": "off",
      "baseline_net_kwh": 11.38,
-     "counterfactual_net_kwh": -226.58
+     "counterfactual_net_kwh": -220.51
     },
     {
      "year_month": "2026-05",
      "season": "W",
      "period": "off",
      "baseline_net_kwh": 22.77,
-     "counterfactual_net_kwh": -208.52
+     "counterfactual_net_kwh": -202.95
     },
     {
      "year_month": "2026-06",
      "season": "S",
      "period": "off",
      "baseline_net_kwh": 154.02,
-     "counterfactual_net_kwh": -83.88
+     "counterfactual_net_kwh": -77.63
     },
     {
      "year_month": "2026-07",
      "season": "S",
      "period": "off",
-     "baseline_net_kwh": 65.94,
-     "counterfactual_net_kwh": -115.4
+     "baseline_net_kwh": 70.02,
+     "counterfactual_net_kwh": -168.49
+    },
+    {
+     "year_month": "2026-08",
+     "season": "S",
+     "period": "off",
+     "baseline_net_kwh": 122.72,
+     "counterfactual_net_kwh": -109.34
+    },
+    {
+     "year_month": "2026-09",
+     "season": "S",
+     "period": "off",
+     "baseline_net_kwh": 33.98,
+     "counterfactual_net_kwh": -190.72
+    },
+    {
+     "year_month": "2026-10",
+     "season": "S",
+     "period": "off",
+     "baseline_net_kwh": 98.81,
+     "counterfactual_net_kwh": -137.2
+    },
+    {
+     "year_month": "2026-11",
+     "season": "W",
+     "period": "off",
+     "baseline_net_kwh": 17.66,
+     "counterfactual_net_kwh": -163.15
     }
    ],
-   "sign_flip_buckets_kwh": 1530.5,
-   "explanation": "the PRIMARY mechanism is PCIA (rates.PCIA, $0.02828/kWh) being priced differently by the two methods inside buckets whose net sign does NOT change: method (a)'s flat price_map prices every leftover (displaced-export) kWh at the plain export credit rate and every reduce (avoided-import) kWh at the full energy rate plus the exact finite interval NBC change. The energy rate ignores whether that (month, season, period) bucket is a net importer or net exporter for the month; method (b)'s monthly netting instead prices the marginal kWh at whatever the BUCKET's own net sign implies, which folds PCIA into a leftover kWh sitting inside an already net-positive bucket (undervalued by method (a), -PCIA/kWh) and strips PCIA from a reduce kWh sitting inside an already net-negative bucket (overvalued by method (a), +PCIA/kWh) -- see gap_decomposition for the exact kWh on each side. This pcia_effect_usd accounts for $-47.93 of the $-39.38 total gap. The SECONDARY, smaller contributor is the sign_flip_residual_usd ($8.55): buckets where the aggregate net sign genuinely flips between the billed year and the counterfactual are nonlinear and not decomposed further -- see sign_flip_buckets for exactly which 12 bucket(s), totalling 1530.5 kWh, those are. Sign flips are NOT the sole cause of this gap: the sign-flip term alone is smaller than the total gap and can carry the opposite sign. The PCIA mechanism is verified against a fixture with zero sign flips and a nonzero gap the PCIA mechanism alone predicts (test_quiet_night_floor.case_reconciliation_gap_is_explained_by_pcia_not_sign_flips).",
+   "sign_flip_buckets_kwh": 1057.11,
+   "explanation": "the PRIMARY mechanism is PCIA (rates.PCIA, $0.02828/kWh) being priced differently by the two methods inside buckets whose net sign does NOT change: method (a)'s flat price_map prices every leftover (displaced-export) kWh at the plain export credit rate and every reduce (avoided-import) kWh at the full energy rate plus the exact finite interval NBC change. The energy rate ignores whether that (month, season, period) bucket is a net importer or net exporter for the month; method (b)'s monthly netting instead prices the marginal kWh at whatever the BUCKET's own net sign implies, which folds PCIA into a leftover kWh sitting inside an already net-positive bucket (undervalued by method (a), -PCIA/kWh) and strips PCIA from a reduce kWh sitting inside an already net-negative bucket (overvalued by method (a), +PCIA/kWh) -- see gap_decomposition for the exact kWh on each side. This pcia_effect_usd accounts for $-47.09 of the $-26.17 total gap. The SECONDARY, smaller contributor is the sign_flip_residual_usd ($20.92): buckets where the aggregate net sign genuinely flips between the billed year and the counterfactual are nonlinear and not decomposed further -- see sign_flip_buckets for exactly which 13 bucket(s), totalling 1057.11 kWh, those are. Sign flips are NOT the sole cause of this gap: the sign-flip term alone is smaller than the total gap and can carry the opposite sign. The PCIA mechanism is verified against a fixture with zero sign flips and a nonzero gap the PCIA mechanism alone predicts (test_quiet_night_floor.case_reconciliation_gap_is_explained_by_pcia_not_sign_flips).",
    "scope_of_agreement": "what this reconciliation does and does not prove: both methods start from the IDENTICAL _split_floor allocation and draw every rate constant from the SAME rates.py module, so their agreement (or this small, explained gap) validates only the NETTING/AGGREGATION treatment (monthly re-bill vs. flat per-interval pricing) -- it does not independently validate the rate constants themselves (both methods would inherit an error in rates.py identically) and it does NOT validate the physical floor-allocation model in _split_floor, which pricing.floor_assumption_violations shows is where a larger, separately-quantified limitation actually lives."
   }
  },
  "sensitivity_per_100w": {
   "basis": "method b (full monthly re-bill) at 100 W steps from 100 to 1200 W",
-  "measured_floor_w": 1030,
+  "measured_floor_w": 1000,
   "steps": [
    {
     "reduction_w": 100,
-    "annual_savings_usd": 322.66,
-    "marginal_usd_per_100w": 322.66,
+    "annual_savings_usd": 322.79,
+    "marginal_usd_per_100w": 322.79,
     "exceeds_measured_floor": false,
     "requested_kwh": 876.0,
-    "delivered_kwh": 875.93,
-    "dropped_kwh": 0.07,
+    "delivered_kwh": 875.92,
+    "dropped_kwh": 0.08,
     "marginal_delivery_ratio": 0.9999
    },
    {
     "reduction_w": 200,
-    "annual_savings_usd": 643.48,
-    "marginal_usd_per_100w": 320.81,
+    "annual_savings_usd": 642.83,
+    "marginal_usd_per_100w": 320.04,
     "exceeds_measured_floor": false,
     "requested_kwh": 1752.0,
-    "delivered_kwh": 1750.8,
-    "dropped_kwh": 1.2,
+    "delivered_kwh": 1750.75,
+    "dropped_kwh": 1.25,
     "marginal_delivery_ratio": 0.9987
    },
    {
     "reduction_w": 300,
-    "annual_savings_usd": 962.97,
-    "marginal_usd_per_100w": 319.49,
+    "annual_savings_usd": 961.09,
+    "marginal_usd_per_100w": 318.26,
     "exceeds_measured_floor": false,
     "requested_kwh": 2628.0,
-    "delivered_kwh": 2623.6,
-    "dropped_kwh": 4.4,
-    "marginal_delivery_ratio": 0.9964
+    "delivered_kwh": 2623.35,
+    "dropped_kwh": 4.65,
+    "marginal_delivery_ratio": 0.9961
    },
    {
     "reduction_w": 400,
-    "annual_savings_usd": 1280.81,
-    "marginal_usd_per_100w": 317.84,
+    "annual_savings_usd": 1277.14,
+    "marginal_usd_per_100w": 316.05,
     "exceeds_measured_floor": false,
     "requested_kwh": 3504.0,
-    "delivered_kwh": 3493.45,
-    "dropped_kwh": 10.55,
-    "marginal_delivery_ratio": 0.993
+    "delivered_kwh": 3492.83,
+    "dropped_kwh": 11.17,
+    "marginal_delivery_ratio": 0.9925
    },
    {
     "reduction_w": 500,
-    "annual_savings_usd": 1595.67,
-    "marginal_usd_per_100w": 314.85,
+    "annual_savings_usd": 1590.09,
+    "marginal_usd_per_100w": 312.95,
     "exceeds_measured_floor": false,
     "requested_kwh": 4380.0,
-    "delivered_kwh": 4359.28,
-    "dropped_kwh": 20.72,
-    "marginal_delivery_ratio": 0.9884
+    "delivered_kwh": 4358.42,
+    "dropped_kwh": 21.58,
+    "marginal_delivery_ratio": 0.9881
    },
    {
     "reduction_w": 600,
-    "annual_savings_usd": 1907.85,
-    "marginal_usd_per_100w": 312.19,
+    "annual_savings_usd": 1900.12,
+    "marginal_usd_per_100w": 310.03,
     "exceeds_measured_floor": false,
     "requested_kwh": 5256.0,
-    "delivered_kwh": 5220.78,
-    "dropped_kwh": 35.22,
-    "marginal_delivery_ratio": 0.9834
+    "delivered_kwh": 5219.34,
+    "dropped_kwh": 36.66,
+    "marginal_delivery_ratio": 0.9828
    },
    {
     "reduction_w": 700,
-    "annual_savings_usd": 2217.39,
-    "marginal_usd_per_100w": 309.53,
+    "annual_savings_usd": 2207.11,
+    "marginal_usd_per_100w": 306.99,
     "exceeds_measured_floor": false,
     "requested_kwh": 6132.0,
-    "delivered_kwh": 6076.95,
-    "dropped_kwh": 55.05,
-    "marginal_delivery_ratio": 0.9774
+    "delivered_kwh": 6074.49,
+    "dropped_kwh": 57.51,
+    "marginal_delivery_ratio": 0.9762
    },
    {
     "reduction_w": 800,
-    "annual_savings_usd": 2522.75,
-    "marginal_usd_per_100w": 305.36,
+    "annual_savings_usd": 2508.86,
+    "marginal_usd_per_100w": 301.75,
     "exceeds_measured_floor": false,
     "requested_kwh": 7008.0,
-    "delivered_kwh": 6925.12,
-    "dropped_kwh": 82.88,
-    "marginal_delivery_ratio": 0.9682
+    "delivered_kwh": 6918.59,
+    "dropped_kwh": 89.41,
+    "marginal_delivery_ratio": 0.9636
    },
    {
     "reduction_w": 900,
-    "annual_savings_usd": 2822.16,
-    "marginal_usd_per_100w": 299.41,
+    "annual_savings_usd": 2803.05,
+    "marginal_usd_per_100w": 294.19,
     "exceeds_measured_floor": false,
     "requested_kwh": 7884.0,
-    "delivered_kwh": 7758.28,
-    "dropped_kwh": 125.72,
-    "marginal_delivery_ratio": 0.9511
+    "delivered_kwh": 7742.32,
+    "dropped_kwh": 141.68,
+    "marginal_delivery_ratio": 0.9403
    },
    {
     "reduction_w": 1000,
-    "annual_savings_usd": 3111.22,
-    "marginal_usd_per_100w": 289.06,
+    "annual_savings_usd": 3086.49,
+    "marginal_usd_per_100w": 283.44,
     "exceeds_measured_floor": false,
     "requested_kwh": 8760.0,
-    "delivered_kwh": 8569.38,
-    "dropped_kwh": 190.62,
-    "marginal_delivery_ratio": 0.9259
+    "delivered_kwh": 8539.81,
+    "dropped_kwh": 220.19,
+    "marginal_delivery_ratio": 0.9104
    },
    {
     "reduction_w": 1100,
-    "annual_savings_usd": 3380.36,
-    "marginal_usd_per_100w": 269.14,
+    "annual_savings_usd": 3347.65,
+    "marginal_usd_per_100w": 261.16,
     "exceeds_measured_floor": true,
     "requested_kwh": 9636.0,
-    "delivered_kwh": 9326.95,
-    "dropped_kwh": 309.05,
-    "marginal_delivery_ratio": 0.8648
+    "delivered_kwh": 9276.97,
+    "dropped_kwh": 359.03,
+    "marginal_delivery_ratio": 0.8415
    },
    {
     "reduction_w": 1200,
-    "annual_savings_usd": 3629.33,
-    "marginal_usd_per_100w": 248.97,
+    "annual_savings_usd": 3585.03,
+    "marginal_usd_per_100w": 237.38,
     "exceeds_measured_floor": true,
     "requested_kwh": 10512.0,
-    "delivered_kwh": 10031.5,
-    "dropped_kwh": 480.5,
-    "marginal_delivery_ratio": 0.8043
+    "delivered_kwh": 9955.02,
+    "dropped_kwh": 556.98,
+    "marginal_delivery_ratio": 0.774
    }
   ],
   "usd_per_100w_at_current_floor": {
    "reduction_w": 100,
-   "value_usd": 322.66,
-   "note": "the marginal $/100W for the FIRST 100 W removed from the floor as measured (1030 W) -- the rate this household should expect for the next 100 W it strips, which is what a household standing at its own measured floor is asking. `reduction_w` counts watts REMOVED from that floor, not a resulting floor level: this is the ladder's first slice, and the ladder's later rungs price DEEPER removal (the 1000 W rung is the tenth 100 W, priced for a household that already stripped 900 W), not this one. See marginal_range for how far the rate moves across the ladder."
+   "value_usd": 322.79,
+   "note": "the marginal $/100W for the FIRST 100 W removed from the floor as measured (1000 W) -- the rate this household should expect for the next 100 W it strips, which is what a household standing at its own measured floor is asking. `reduction_w` counts watts REMOVED from that floor, not a resulting floor level: this is the ladder's first slice, and the ladder's later rungs price DEEPER removal (the 1000 W rung is the tenth 100 W, priced for a household that already stripped 900 W), not this one. See marginal_range for how far the rate moves across the ladder."
   },
   "marginal_range": {
    "reachable": {
-    "min_usd": 289.06,
+    "min_usd": 283.44,
     "min_at_reduction_w": 1000,
-    "max_usd": 322.66,
+    "max_usd": 322.79,
     "max_at_reduction_w": 100,
     "through_reduction_w": 1000,
-    "min_marginal_delivery_ratio": 0.9259,
+    "min_marginal_delivery_ratio": 0.9104,
     "min_marginal_delivery_ratio_at_reduction_w": 1000
    },
    "full_ladder": {
-    "min_usd": 248.97,
+    "min_usd": 237.38,
     "min_at_reduction_w": 1200,
-    "max_usd": 322.66,
+    "max_usd": 322.79,
     "max_at_reduction_w": 100
    },
-   "note": "the spread of the per-100W marginal, so its fall along the ladder is readable without recomputing it from `steps`. EVERY rung here is clamped to some degree, including any at or below the measured floor -- read each step's own `marginal_delivery_ratio` before reading any spread as a tariff effect. The REACHABLE range covers the rungs at or below the measured floor (1030 W). It is NOT a clamping-free reading of tariff curvature. `_split_floor` clamps each interval's requested reduction to THAT INTERVAL's own metered import, and the measured floor is a MEDIAN, so a reachable rung still exceeds the metered import of every interval drawing less than the median. The direct evidence for that shortfall is each rung's own `marginal_delivery_ratio`, which is measured per INTERVAL; night_floor.p10_kw is a decile of the quiet NIGHTS by their own medians, not of intervals, and cannot stand in for it. Restricting to the reachable rungs NARROWS that dilution; it does not remove it. Size the residual from the reachable rung that delivers least: at 1000 W the rung's own 100 W slice delivers 0.9259 of the energy it asks for (190.62 kWh of its 8760.0 kWh cumulative request is dropped, never credited). Read the per-100 W marginal's fall along EITHER range as mainly a DELIVERY effect -- each successive slice removes less energy than the one before -- not as evidence that deeper removal is worth less per delivered kWh. The FULL LADDER adds the rungs above the measured floor, where the same per-interval clamp bites harder still, so its minimum is the most diluted figure in this section."
+   "note": "the spread of the per-100W marginal, so its fall along the ladder is readable without recomputing it from `steps`. EVERY rung here is clamped to some degree, including any at or below the measured floor -- read each step's own `marginal_delivery_ratio` before reading any spread as a tariff effect. The REACHABLE range covers the rungs at or below the measured floor (1000 W). It is NOT a clamping-free reading of tariff curvature. `_split_floor` clamps each interval's requested reduction to THAT INTERVAL's own metered import, and the measured floor is a MEDIAN, so a reachable rung still exceeds the metered import of every interval drawing less than the median. The direct evidence for that shortfall is each rung's own `marginal_delivery_ratio`, which is measured per INTERVAL; night_floor.p10_kw is a decile of the quiet NIGHTS by their own medians, not of intervals, and cannot stand in for it. Restricting to the reachable rungs NARROWS that dilution; it does not remove it. Size the residual from the reachable rung that delivers least: at 1000 W the rung's own 100 W slice delivers 0.9104 of the energy it asks for (220.19 kWh of its 8760.0 kWh cumulative request is dropped, never credited). Read the per-100 W marginal's fall along EITHER range as mainly a DELIVERY effect -- each successive slice removes less energy than the one before -- not as evidence that deeper removal is worth less per delivered kWh. The FULL LADDER adds the rungs above the measured floor, where the same per-interval clamp bites harder still, so its minimum is the most diluted figure in this section."
   },
   "usd_per_100w_general_average": {
-   "value_usd": 310.72,
-   "note": "linear-fit slope over the reachable 100-1000 W rungs only -- the rungs at or below the measured floor (1030 W) -- a general marginal rate for removal the floor can actually supply, not specific to the current floor level. Lower dilution than the full ladder, NOT zero dilution: the clamp is per interval and the measured floor is a median, so reachable rungs drop energy too (see marginal_range.reachable.min_marginal_delivery_ratio). See usd_per_100w_full_ladder_average for the identical fit over every rung, including the 2 (1100 W, 1200 W) that exceed the measured floor."
+   "value_usd": 308.08,
+   "note": "linear-fit slope over the reachable 100-1000 W rungs only -- the rungs at or below the measured floor (1000 W) -- a general marginal rate for removal the floor can actually supply, not specific to the current floor level. Lower dilution than the full ladder, NOT zero dilution: the clamp is per interval and the measured floor is a median, so reachable rungs drop energy too (see marginal_range.reachable.min_marginal_delivery_ratio). See usd_per_100w_full_ladder_average for the identical fit over every rung, including the 2 (1100 W, 1200 W) that exceed the measured floor."
   },
   "usd_per_100w_full_ladder_average": {
-   "value_usd": 303.64,
-   "note": "linear-fit slope across the full 100-1200 W ladder, all twelve rungs -- a general marginal rate, not specific to the current floor level. This fit spans 2 rung(s) (1100 W, 1200 W) that exceed the measured floor (1030 W), where _split_floor drops the energy the metered load cannot supply, so this value is pulled DOWN by rungs the household cannot reach. See usd_per_100w_general_average for the identical fit restricted to the reachable rungs alone."
+   "value_usd": 300.0,
+   "note": "linear-fit slope across the full 100-1200 W ladder, all twelve rungs -- a general marginal rate, not specific to the current floor level. This fit spans 2 rung(s) (1100 W, 1200 W) that exceed the measured floor (1000 W), where _split_floor drops the energy the metered load cannot supply, so this value is pulled DOWN by rungs the household cannot reach. See usd_per_100w_general_average for the identical fit restricted to the reachable rungs alone."
   },
-  "linearity_note": "max deviation from the linear fit is $25.71 (0.83% of savings at 1000 W) across the reachable 100-1000 W rungs alone -- effectively linear over this range. Read that as a DELIVERY effect, not curvature: the reachable rungs are clamped too (the clamp is per interval, the floor is a median), so read the deviation as incomplete delivery, not residual tariff nonlinearity. See linearity_note_full_ladder for the same reading across every 100-1200 W rung, including the 2 (1100 W, 1200 W) that exceed the measured floor.",
-  "linearity_note_full_ladder": "max deviation from the linear fit is $73.74 (2.03% of total savings at 1200 W) across the full 100-1200 W ladder, all twelve rungs, including 2 (1100 W, 1200 W) that exceed the measured floor (1030 W) -- measurably nonlinear. Read that as a DELIVERY effect, not curvature: the full-ladder figure includes rungs above the measured floor (1030 W), whose marginals are diluted by energy _split_floor drops, and the rungs below the floor are diluted the same way for the same reason (per-interval clamp, median floor). See linearity_note for the same reading restricted to the reachable rungs alone."
+  "linearity_note": "max deviation from the linear fit is $29.84 (0.97% of savings at 1000 W) across the reachable 100-1000 W rungs alone -- effectively linear over this range. Read that as a DELIVERY effect, not curvature: the reachable rungs are clamped too (the clamp is per interval, the floor is a median), so read the deviation as incomplete delivery, not residual tariff nonlinearity. See linearity_note_full_ladder for the same reading across every 100-1200 W rung, including the 2 (1100 W, 1200 W) that exceed the measured floor.",
+  "linearity_note_full_ladder": "max deviation from the linear fit is $84.30 (2.35% of total savings at 1200 W) across the full 100-1200 W ladder, all twelve rungs, including 2 (1100 W, 1200 W) that exceed the measured floor (1000 W) -- measurably nonlinear. Read that as a DELIVERY effect, not curvature: the full-ladder figure includes rungs above the measured floor (1000 W), whose marginals are diluted by energy _split_floor drops, and the rungs below the floor are diluted the same way for the same reason (per-interval clamp, median floor). See linearity_note for the same reading restricted to the reachable rungs alone."
  },
  "battery_interaction": {
   "config": "13.5 kWh Powerwall 3 (bare unit), the published dispatch policy, raw measured year (no EV-shift behavior model stacked on top -- isolates the floor's own effect on the battery)",
-  "baseline_battery_marginal_usd": 2463.36,
-  "reduced_floor_battery_marginal_usd": 1388.1,
-  "delta_usd": -1075.26,
-  "delta_pct": -43.65,
+  "baseline_battery_marginal_usd": 2405.09,
+  "reduced_floor_battery_marginal_usd": 1311.01,
+  "delta_usd": -1094.08,
+  "delta_pct": -45.49,
   "direction": "removing the floor SHRINKS the battery's own marginal saving: the floor persists into the 4-9pm on-peak window the battery discharges into, so a smaller floor leaves less expensive import for the battery to displace",
   "caveat": "small confound: run_batt's published EV-spillover gate (kw = imp*4 >= 2.5 kW is treated as non-battery-servable house/EV load) is evaluated on EACH series' OWN import values, so some intervals become servable ONLY in the floor-removed counterfactual purely because subtracting the floor pushed their import under 2.5 kW -- not because of any real behavioral change. Freezing the gate on the baseline series instead moves this delta by roughly $26/yr in the conservative direction (a smaller magnitude reduction in the battery's marginal saving); not corrected here since the gate is run_batt's own shared, unmodified logic."
  },

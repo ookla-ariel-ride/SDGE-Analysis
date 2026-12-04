@@ -1,36 +1,36 @@
 {
  "wildcard": {
-  "TOU-DR-P + PW3 (15 events dodged)": 6757,
-  "EV-TOU-5 + PW3": 3202,
-  "TOU-DR-P no battery (events hit)": 7527
+  "TOU-DR-P + PW3 (15 events dodged)": 6319,
+  "EV-TOU-5 + PW3": 2785,
+  "TOU-DR-P no battery (events hit)": 7050
  },
  "phantom": {
-  "baseload_kw": 1.02,
-  "annual_kwh": 8935,
+  "baseload_kw": 1.0,
+  "annual_kwh": 8760,
   "note": "25th-pct 3-5am non-EV draw (per-INTERVAL rule: Consumption <= 0.5 kWh per interval), ENERGY ONLY. The report prices the always-on load from data/quiet_night_floor.json (rates.py, two methods) -- a SEPARATE, closely matching estimate of the same physical load under its own per-NIGHT rule (1-5am median, whole night dropped at a 2 kW gate, 43 of 365 nights kept, 1.03 kW), not this block's baseload_kw priced"
  },
  "ev_sessions": {
-  "count": 573,
-  "kwh_total": 13457,
-  "cost_total": 2839,
-  "avg_kwh": 23.5,
-  "sessions_touching_onpeak": 47,
-  "onpeak_kwh_in_sessions": 948,
-  "offpeak_kwh_in_sessions": 1709,
-  "cost_if_all_sop": 1698,
-  "wasted_vs_perfect": 1142
+  "count": 563,
+  "kwh_total": 13299,
+  "cost_total": 2397,
+  "avg_kwh": 23.6,
+  "sessions_touching_onpeak": 28,
+  "onpeak_kwh_in_sessions": 504,
+  "offpeak_kwh_in_sessions": 1321,
+  "cost_if_all_sop": 1678,
+  "wasted_vs_perfect": 719
  },
  "vacation": {
-  "non_ev_daily_median": 37.7,
+  "non_ev_daily_median": 37.0,
   "away_day_threshold": 26.3,
   "away_days_detected": 37,
   "note": "days with non-EV load in bottom decile; away-mode savings depend on what stays on"
  },
  "monte_carlo": {
-  "payback_median": 5.7,
-  "payback_p10": 5.0,
-  "payback_p90": 6.6,
+  "payback_median": 5.8,
+  "payback_p10": 5.1,
+  "payback_p90": 6.7,
   "prob_payback_within_warranty10yr": 1.0,
-  "npv10_at_4pct_median": 7548
+  "npv10_at_4pct_median": 7189
  }
 }

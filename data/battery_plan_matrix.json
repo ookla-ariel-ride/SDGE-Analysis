@@ -3,65 +3,65 @@
  "rates_basis": "published rate tables, CEA generation without relief credit (ranking-only; ties out to data/plan_results.csv, asserted). Canonical TOU assignment via rates.period_at, holidays included.",
  "plans_selection": "EV-TOU-5 + the two nearest competitors in data/plan_results.csv",
  "cells_note": "each modeled total is stored twice: the bare field is the whole-dollar value for display, its _cents twin the same total in integer cents. Rank and difference the cents; a tie is two totals equal to the cent. battery_value_cents and package_save_cents are exact differences of the cents fields they come from",
- "dispatch_note": "all three plans share the same 2026 three-period TOU windows, so one dispatch trace is billed under each plan; kWh served 4710, cycles/day 1.01",
+ "dispatch_note": "all three plans share the same 2026 three-period TOU windows, so one dispatch trace is billed under each plan; kWh served 4629, cycles/day 0.99",
  "plans": {
   "EV-TOU-5": {
-   "no_battery": 4882,
-   "with_battery": 2424,
-   "battery_value": 2458,
-   "no_battery_cents": 488173,
-   "with_battery_cents": 242419,
-   "battery_value_cents": 245754
+   "no_battery": 4413,
+   "with_battery": 2009,
+   "battery_value": 2404,
+   "no_battery_cents": 441340,
+   "with_battery_cents": 200926,
+   "battery_value_cents": 240414
   },
   "EV-TOU-2": {
-   "no_battery": 5843,
-   "with_battery": 4084,
-   "battery_value": 1759,
-   "no_battery_cents": 584296,
-   "with_battery_cents": 408404,
-   "battery_value_cents": 175892
+   "no_battery": 5447,
+   "with_battery": 3730,
+   "battery_value": 1717,
+   "no_battery_cents": 544729,
+   "with_battery_cents": 372981,
+   "battery_value_cents": 171748
   },
   "TOU-ELEC": {
-   "no_battery": 6356,
-   "with_battery": 5308,
-   "battery_value": 1048,
-   "no_battery_cents": 635622,
-   "with_battery_cents": 530793,
-   "battery_value_cents": 104829
+   "no_battery": 6048,
+   "with_battery": 5029,
+   "battery_value": 1019,
+   "no_battery_cents": 604840,
+   "with_battery_cents": 502941,
+   "battery_value_cents": 101899
   }
  },
  "canonical_crosscheck_ev_tou_5": {
-  "no_battery": 4901,
-  "battery_value": 2464,
+  "no_battery": 4431,
+  "battery_value": 2406,
   "basis": "battery_dispatch_policies.json (this run's copy, agrees with data/battery_dispatch_policies.json) \u2014 bill-derived rates, rates.bill_nem monthly NEM netting, canonical holiday rule; the published EV-TOU-5 battery economics"
  },
  "mid_package_on_plans": {
   "method": "integrated mid package: EV shift scenario a (all sessions, behavior_rebuild.shift_ev) FIRST, then the price-aware PW3 dispatch (13.5 kWh, 11.5 kW discharge / 5 kW charge) on the shifted year, and the WHOLE modified year re-billed end-to-end under each plan's own published-table rates \u2014 one pipeline, never a sum of separately modeled deltas. Baseline = the same plan's modeled no-package year (the no_battery column), same published-table rate basis, one rate vintage.",
-  "kwh_moved": 2618,
+  "kwh_moved": 1883,
   "free_fix_scenario": "a",
   "plans": {
    "EV-TOU-5": {
-    "package_bill": 1250,
-    "package_save": 3631,
-    "package_bill_cents": 125029,
-    "package_save_cents": 363144
+    "package_bill": 1227,
+    "package_save": 3186,
+    "package_bill_cents": 122730,
+    "package_save_cents": 318610
    },
    "EV-TOU-2": {
-    "package_bill": 3263,
-    "package_save": 2580,
-    "package_bill_cents": 326329,
-    "package_save_cents": 257967
+    "package_bill": 3200,
+    "package_save": 2247,
+    "package_bill_cents": 319990,
+    "package_save_cents": 224739
    },
    "TOU-ELEC": {
-    "package_bill": 4856,
-    "package_save": 1501,
-    "package_bill_cents": 485551,
-    "package_save_cents": 150071
+    "package_bill": 4763,
+    "package_save": 1286,
+    "package_bill_cents": 476275,
+    "package_save_cents": 128565
    }
   },
   "canonical_crosscheck_ev_tou_5": {
-   "combined_save": 3600,
-   "bill": 1302,
+   "combined_save": 3152,
+   "bill": 1279,
    "basis": "battery_dispatch_policies.json (this run's copy, agrees with data/battery_dispatch_policies.json) post_behavior.mid \u2014 bill-derived rates, rates.bill_nem monthly NEM netting, the same integrated shift-then-battery pipeline; the table-rate EV-TOU-5 package save is asserted against combined_save within $100 (rate-basis gap)"
   }
  }

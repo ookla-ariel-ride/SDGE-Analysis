@@ -1,28 +1,28 @@
 {
- "basis": "integrated pipeline: behavior_rebuild.py EV shift -> battery_dispatch_policies.py price-aware dispatch -> rates.bill_nem (canonical bill-derived rates, NBC on positive physical interval net); baseline $4,901 modeled for 2025-07-24 through 2026-07-23 at 6/1/2026 rates; actual 365-day billed baseline $3,282 for 2025-06-27 through 2026-06-26, a different window, billed at each period's own rates",
+ "basis": "integrated pipeline: behavior_rebuild.py EV shift -> battery_dispatch_policies.py price-aware dispatch -> rates.bill_nem (canonical bill-derived rates, NBC on positive physical interval net); baseline $4,431 modeled for 2025-11-26 through 2026-11-25 at 6/1/2026 rates; actual 365-day billed baseline $3,964 for 2025-11-26 through 2026-11-25, billed at each period's own rates",
  "quantity_label": "Every bill figure here (model_baseline_current_rates, projected_bill_current_rates_yr) is a modeled signed annual balance before settlement: the sum of the signed monthly balances rates.bill_nem returns at the stated rates. Every savings figure (savings_yr, savings_range, battery_alone_*_yr, marginal_vs_mid_yr and each dollar figure in a note) is a modeled change in that balance, and each payback divides a cost estimate by such a change. None is a payable bill or a payable-bill reduction: no annual true-up, credit forfeiture or minimum charge is applied, and the settled amount is not determined. `cost` figures are purchase-price estimates.",
  "settlement_modeled": false,
- "model_baseline_current_rates": 4901,
+ "model_baseline_current_rates": 4431,
  "packages": {
   "LOW": {
    "cost": 0,
-   "savings_yr": 1222,
+   "savings_yr": 813,
    "savings_range": [
-    1010,
-    1701
+    670,
+    1295
    ],
-   "note": "EV-only 100% compliance; 80% = $1,010; +25% flexible house load = $1,701; stretch (50%) = $2,181",
+   "note": "EV-only 100% compliance; 80% = $670; +25% flexible house load = $1,295; stretch (50%) = $1,777",
    "free_fix_scenario": "a",
-   "projected_bill_current_rates_yr": 3679
+   "projected_bill_current_rates_yr": 3618
   },
   "MID": {
    "cost": 14500,
-   "savings_yr": 3600,
-   "battery_alone_yr": 2464,
-   "battery_alone_post_ev_fix_yr": 2378,
-   "battery_alone_payback_yr": 5.9,
-   "battery_alone_payback_post_fix_yr": 6.1,
-   "battery_alone_payback_evening_only_yr": 8.4,
+   "savings_yr": 3152,
+   "battery_alone_yr": 2406,
+   "battery_alone_post_ev_fix_yr": 2339,
+   "battery_alone_payback_yr": 6.0,
+   "battery_alone_payback_post_fix_yr": 6.2,
+   "battery_alone_payback_evening_only_yr": 8.7,
    "payback_load_basis": {
     "battery_alone_payback_yr": "baseline_load_before_free_fix",
     "battery_alone_payback_post_fix_yr": "load_after_free_fix",
@@ -31,23 +31,23 @@
    "dispatch_policy_comparison": {
     "load_basis": "baseline_load_before_free_fix",
     "published_policy": "value",
-    "published_policy_save_yr": 2464,
-    "evening_only_save_yr": 1718,
-    "published_policy_payback_yr": 5.9,
-    "evening_only_payback_yr": 8.4,
+    "published_policy_save_yr": 2406,
+    "evening_only_save_yr": 1660,
+    "published_policy_payback_yr": 6.0,
+    "evening_only_payback_yr": 8.7,
     "evening_only_payback_after_free_fix_yr": null,
     "evening_only_payback_after_free_fix_status": "not_determined",
     "evening_only_payback_after_free_fix_reason": "battery_dispatch_policies.json publishes the evening-only policy on the baseline load only (pw3.evening); its post_behavior block carries the published policy alone. battery_dispatch_policies.py would have to run the evening-only policy on the load after the free fix to settle it"
    },
-   "projected_bill_current_rates_yr": 1302,
+   "projected_bill_current_rates_yr": 1279,
    "note": "single integrated run: EV shift then price-aware PW3 dispatch, re-billed end-to-end"
   },
   "HIGH": {
    "cost": 20400,
-   "savings_yr": 3818,
-   "marginal_vs_mid_yr": 218,
-   "projected_bill_current_rates_yr": 1083,
-   "note": "post-behavior (EV shift) expansion marginal $218/yr (~27-yr marginal payback on $5,900) \u2014 outage endurance is the reason to buy it"
+   "savings_yr": 3402,
+   "marginal_vs_mid_yr": 250,
+   "projected_bill_current_rates_yr": 1030,
+   "note": "post-behavior (EV shift) expansion marginal $250/yr (~24-yr marginal payback on $5,900) \u2014 outage endurance is the reason to buy it"
   }
  },
  "site_constraints": {

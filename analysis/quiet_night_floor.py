@@ -229,6 +229,7 @@ import pandas as pd
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import behavior_rebuild as br
+import model_window as MW
 import battery_dispatch_policies as bdp
 import rates as R
 
@@ -1380,7 +1381,9 @@ def main():
 
     out = {
         "method": __doc__.strip().split("\n\n")[0],
-        "window": {"start": str(window_start), "end": str(window_end)},
+        # `end` is the window's LAST day, inclusive, as every other artifact
+        # records it; window_end above is the exclusive end the slices use.
+        "window": {"start": str(window_start), "end": MW.END_ISO},
         "night_floor": {**night_stats, "daily_series": daily_series,
                         "cross_check_extra_results_json": night_cross_check,
                         "issue_114_investigation": issue_114},

@@ -73,9 +73,11 @@ Absolute model dollars run high vs the audited bills. The audited actual and
 its window are DERIVED at run time from the committed
 data/electric_bill_summary.csv (actual_billed_from_summary): the sum of
 current_charges over its bill periods, the first period's start and the last
-period's end. For the committed file that is 13 periods, 2025-06-27 through
-2026-06-26, $3,282.22 -> $3,282: a DIFFERENT 365-day window from this model's
-(model_window.START through model_window.END). baseline.actual_billed_window records it.
+period's end. For the committed file that is 12 periods summing to
+$3,964.13 -> $3,964, over the SAME 365 days as this model's window
+(model_window.START through model_window.END). baseline.actual_billed_window
+records the audit's window and whether it equals the model's
+(same_window_as_model), compared at run time and never assumed.
 The run fails closed if the file is missing, malformed or not contiguous, or
 if the derived amount is not ACTUAL_BILLED_EXPECTED.
 Use the DELTAS, which are driven by correctly-priced on-peak arbitrage.
@@ -131,7 +133,7 @@ retail = energy  # netted energy rate (NBC applied on positive physical interval
 # pin the derived amount is checked against, so a changed summary stops the run
 # instead of moving a figure the report quotes.
 BILL_SUMMARY_CSV = "electric_bill_summary.csv"      # committed under data/
-ACTUAL_BILLED_EXPECTED = 3282
+ACTUAL_BILLED_EXPECTED = 3964
 
 
 def actual_billed_from_summary(path=None, expected=ACTUAL_BILLED_EXPECTED):

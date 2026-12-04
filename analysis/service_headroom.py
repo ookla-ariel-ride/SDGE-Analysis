@@ -783,6 +783,15 @@ def load_intervals(path):
     if not rows:
         raise SystemExit(f"service_headroom.py: no interval rows parsed from "
                          f"{path.name} -- is this a Green Button 15-minute export?")
+    # A Green Button export's final day can be a placeholder: a full set of
+    # intervals, every one zero in both channels, for a day the utility had
+    # not posted when the file was pulled. It measures nothing, so it is
+    # dropped, by the same rule tou_audit.py applies to its coverage. Only the
+    # FINAL day, and only when every interval is zero: any other all-zero day
+    # stays in and is left to the checks downstream.
+    last = max(r[0] for r in rows)
+    if all(c == 0.0 and g == 0.0 for d, _h, c, g in rows if d == last):
+        rows = [r for r in rows if r[0] != last]
     return rows
 
 

@@ -1,81 +1,81 @@
 {
  "window": {
-  "start": "2025-07-24 00:00:00",
-  "end": "2026-07-23 23:45:00",
+  "start": "2025-11-26 00:00:00",
+  "end": "2026-11-25 23:45:00",
   "days": 365
  },
  "baseline": {
-  "model_bill": 4901.38,
-  "actual_billed": 3282,
-  "month_min": 93.1,
-  "month_max": 705.42,
-  "imports_kwh": 23376.5,
-  "exports_kwh": 9963.5,
-  "onpeak_import_kwh": 4022.4,
+  "model_bill": 4431.21,
+  "actual_billed": 3964,
+  "month_min": 42.47,
+  "month_max": 552.05,
+  "imports_kwh": 23059.5,
+  "exports_kwh": 9974.4,
+  "onpeak_import_kwh": 3635.5,
   "actual_billed_window": {
-   "start": "2025-06-27",
-   "end": "2026-06-26",
+   "start": "2025-11-26",
+   "end": "2026-11-25",
    "days": 365,
-   "bill_periods": 13,
+   "bill_periods": 12,
    "source": "data/electric_bill_summary.csv (sum of current_charges)",
-   "same_window_as_model": false
+   "same_window_as_model": true
   }
  },
  "detection": {
   "rule": "power >= rolling-24h-20th-pct baseline + 2.5 kW, >=30 min contiguous, session peak excess >= 8 kW; EV kWh = clip(excess,0,11.5kW)*0.25h, <= interval import",
-  "sessions": 563,
-  "ev_kwh_total": 13806.4,
+  "sessions": 561,
+  "ev_kwh_total": 13705.7,
   "ev_kwh_expected": 13100,
-  "ev_kwh_onpeak": 911.0,
-  "ev_kwh_offpeak": 1707.5,
-  "ev_kwh_sop_already": 11188.0,
-  "avg_session_kwh": 24.5
+  "ev_kwh_onpeak": 516.2,
+  "ev_kwh_offpeak": 1367.1,
+  "ev_kwh_sop_already": 11822.5,
+  "avg_session_kwh": 24.4
  },
  "scenarios": {
   "a": {
    "label": "a: EV-only, 100% compliance",
-   "bill": 3679.11,
-   "saved": 1222.26,
-   "month_min": 88.41,
-   "month_max": 541.98,
-   "kwh_moved": 2618.4
+   "bill": 3618.2,
+   "saved": 813.01,
+   "month_min": 42.47,
+   "month_max": 545.08,
+   "kwh_moved": 1883.3
   },
   "b": {
    "label": "b: EV-only, 80% compliance (seeded)",
-   "bill": 3891.36,
-   "saved": 1010.01,
-   "month_min": 88.72,
-   "month_max": 544.94,
-   "kwh_moved": 2116.0,
-   "sessions_selected": 456,
-   "sessions_moved": 123
+   "bill": 3761.52,
+   "saved": 669.69,
+   "month_min": 42.47,
+   "month_max": 545.4,
+   "kwh_moved": 1507.1,
+   "sessions_selected": 455,
+   "sessions_moved": 98
   },
   "c": {
    "label": "c: EV + 25% flexible house load",
-   "bill": 3199.96,
-   "saved": 1701.42,
-   "month_min": 71.09,
-   "month_max": 469.79,
-   "kwh_moved": 3396.3,
-   "house_kwh_moved": 777.9
+   "bill": 3136.38,
+   "saved": 1294.83,
+   "month_min": 37.84,
+   "month_max": 471.44,
+   "kwh_moved": 2663.1,
+   "house_kwh_moved": 779.8
   },
   "d": {
    "label": "d: stretch - EV + 50% house load",
-   "bill": 2720.71,
-   "saved": 2180.66,
-   "month_min": 53.77,
-   "month_max": 397.59,
-   "kwh_moved": 4174.1,
-   "house_kwh_moved": 1555.7
+   "bill": 2654.47,
+   "saved": 1776.74,
+   "month_min": 33.2,
+   "month_max": 397.79,
+   "kwh_moved": 3442.9,
+   "house_kwh_moved": 1559.6
   }
  },
  "battery": {
   "spec": "13.5 kWh usable, 11.5 kW discharge / 5 kW charge (Tesla's own datasheet), 90% RTE, export-charge + overnight SOP top-up, on-peak discharge",
-  "marginal_on_baseline": 1886.71,
-  "marginal_after_scenario_a": 1751.91,
-  "double_count_avoided": 134.8
+  "marginal_on_baseline": 1833.84,
+  "marginal_after_scenario_a": 1738.0,
+  "double_count_avoided": 95.84
  },
- "note": "Model absolute bills run high vs audited $3,282/yr (13 bill periods, 2025-06-27 through 2026-06-26, not this model's window; data/electric_bill_summary.csv (sum of current_charges)); report DELTAS. See scenarios for the session-based range.",
+ "note": "Model absolute bills run high vs audited $3,964/yr (12 bill periods, 2025-11-26 through 2026-11-25; data/electric_bill_summary.csv (sum of current_charges)); report DELTAS. See scenarios for the session-based range.",
  "scenario_assumptions": {
   "a": {
    "kind": "compliance scenario",
@@ -95,31 +95,31 @@
     "checked": "after the shift, at every destination interval"
    },
    "selection": "all detected sessions",
-   "sessions_detected": 563,
+   "sessions_detected": 561,
    "shift_delay": {
     "pool": "EV session",
     "pairing": "first in, first out within each pool, in the order the placement rule poured the energy",
     "delay_is": "destination interval start minus source interval start, wall-clock hours",
-    "pools_moved": 152,
-    "kwh_moved": 2618.4,
+    "pools_moved": 127,
+    "kwh_moved": 1883.3,
     "kwh_unplaced": 0.0,
     "delay_hours_per_kwh": {
-     "min": -19.0,
-     "median": 16.5,
+     "min": 0.75,
+     "median": 17.5,
      "p90": 20.5,
-     "max": 27.5
+     "max": 25.25
     },
-    "kwh_delayed_over_12h": 1433.6,
-    "kwh_delayed_over_24h": 33.6,
-    "kwh_placed_earlier_than_source": 50.9,
-    "kwh_placed_by_backward_search": 50.9,
+    "kwh_delayed_over_12h": 1077.7,
+    "kwh_delayed_over_24h": 21.2,
+    "kwh_placed_earlier_than_source": 0.0,
+    "kwh_placed_by_backward_search": 0.0,
     "completion_delay_hours_per_pool": {
-     "median": 18.0,
-     "p90": 20.75,
-     "max": 27.25
+     "median": 17.75,
+     "p90": 20.5,
+     "max": 25.25
     },
-    "pools_completing_over_12h_later": 103,
-    "pools_completing_over_24h_later": 4
+    "pools_completing_over_12h_later": 76,
+    "pools_completing_over_24h_later": 2
    }
   },
   "b": {
@@ -143,32 +143,32 @@
    "selection_seed": 42,
    "selection_probability": 0.8,
    "selection_draws_run": 1,
-   "sessions_detected": 563,
-   "sessions_selected": 456,
+   "sessions_detected": 561,
+   "sessions_selected": 455,
    "shift_delay": {
     "pool": "EV session",
     "pairing": "first in, first out within each pool, in the order the placement rule poured the energy",
     "delay_is": "destination interval start minus source interval start, wall-clock hours",
-    "pools_moved": 123,
-    "kwh_moved": 2116.0,
+    "pools_moved": 98,
+    "kwh_moved": 1507.1,
     "kwh_unplaced": 0.0,
     "delay_hours_per_kwh": {
      "min": 0.75,
-     "median": 16.5,
+     "median": 14.75,
      "p90": 20.5,
-     "max": 27.5
+     "max": 25.25
     },
-    "kwh_delayed_over_12h": 1151.0,
-    "kwh_delayed_over_24h": 33.6,
+    "kwh_delayed_over_12h": 782.3,
+    "kwh_delayed_over_24h": 21.2,
     "kwh_placed_earlier_than_source": 0.0,
     "kwh_placed_by_backward_search": 0.0,
     "completion_delay_hours_per_pool": {
-     "median": 17.75,
-     "p90": 20.75,
-     "max": 27.25
+     "median": 17.25,
+     "p90": 20.5,
+     "max": 25.25
     },
-    "pools_completing_over_12h_later": 79,
-    "pools_completing_over_24h_later": 4
+    "pools_completing_over_12h_later": 58,
+    "pools_completing_over_24h_later": 2
    }
   },
   "c": {
@@ -198,24 +198,24 @@
     "pairing": "first in, first out within each pool, in the order the placement rule poured the energy",
     "delay_is": "destination interval start minus source interval start, wall-clock hours",
     "pools_moved": 365,
-    "kwh_moved": 777.9,
+    "kwh_moved": 779.8,
     "kwh_unplaced": 0.0,
     "delay_hours_per_kwh": {
-     "min": -15.75,
+     "min": -7.0,
      "median": 7.75,
-     "p90": 10.5,
-     "max": 18.75
+     "p90": 10.25,
+     "max": 19.0
     },
-    "kwh_delayed_over_12h": 37.4,
+    "kwh_delayed_over_12h": 21.3,
     "kwh_delayed_over_24h": 0.0,
-    "kwh_placed_earlier_than_source": 0.1,
-    "kwh_placed_by_backward_search": 0.1,
+    "kwh_placed_earlier_than_source": 2.4,
+    "kwh_placed_by_backward_search": 2.4,
     "completion_delay_hours_per_pool": {
      "median": 6.0,
      "p90": 8.0,
-     "max": 16.0
+     "max": 15.75
     },
-    "pools_completing_over_12h_later": 16,
+    "pools_completing_over_12h_later": 9,
     "pools_completing_over_24h_later": 0
    },
    "trip_deadline_enforced": false,
@@ -248,24 +248,24 @@
     "pairing": "first in, first out within each pool, in the order the placement rule poured the energy",
     "delay_is": "destination interval start minus source interval start, wall-clock hours",
     "pools_moved": 365,
-    "kwh_moved": 1555.7,
+    "kwh_moved": 1559.6,
     "kwh_unplaced": 0.0,
     "delay_hours_per_kwh": {
-     "min": -15.75,
+     "min": -7.25,
      "median": 7.75,
-     "p90": 10.5,
-     "max": 18.75
+     "p90": 10.25,
+     "max": 19.0
     },
-    "kwh_delayed_over_12h": 79.3,
+    "kwh_delayed_over_12h": 48.9,
     "kwh_delayed_over_24h": 0.0,
-    "kwh_placed_earlier_than_source": 0.2,
-    "kwh_placed_by_backward_search": 0.2,
+    "kwh_placed_earlier_than_source": 4.9,
+    "kwh_placed_by_backward_search": 4.9,
     "completion_delay_hours_per_pool": {
      "median": 6.25,
      "p90": 8.25,
-     "max": 16.25
+     "max": 16.0
     },
-    "pools_completing_over_12h_later": 17,
+    "pools_completing_over_12h_later": 12,
     "pools_completing_over_24h_later": 0
    },
    "trip_deadline_enforced": false,
@@ -296,33 +296,33 @@
   },
   "a": {
    "source_kwh_by_band": {
-    "on_peak": 911.0,
-    "off_peak_9pm_to_midnight": 312.1,
-    "off_peak_other_hours": 1395.4,
+    "on_peak": 516.2,
+    "off_peak_9pm_to_midnight": 312.9,
+    "off_peak_other_hours": 1054.1,
     "super_off_peak": 0.0
    },
-   "source_kwh_total": 2618.4,
+   "source_kwh_total": 1883.3,
    "destination_kwh_by_group": {
-    "super_off_peak_midnight_to_6am": 2453.4,
-    "super_off_peak_6am_to_2pm": 165.0,
+    "super_off_peak_midnight_to_6am": 1821.0,
+    "super_off_peak_6am_to_2pm": 62.3,
     "not_super_off_peak": 0.0
    },
-   "destination_kwh_total": 2618.4,
+   "destination_kwh_total": 1883.3,
    "kwh_unplaced": 0.0,
    "source_band_to_destination_group_kwh": {
     "on_peak": {
-     "super_off_peak_midnight_to_6am": 817.2,
-     "super_off_peak_6am_to_2pm": 93.7,
+     "super_off_peak_midnight_to_6am": 483.2,
+     "super_off_peak_6am_to_2pm": 33.0,
      "not_super_off_peak": 0.0
     },
     "off_peak_9pm_to_midnight": {
-     "super_off_peak_midnight_to_6am": 288.9,
-     "super_off_peak_6am_to_2pm": 23.2,
+     "super_off_peak_midnight_to_6am": 304.9,
+     "super_off_peak_6am_to_2pm": 8.1,
      "not_super_off_peak": 0.0
     },
     "off_peak_other_hours": {
-     "super_off_peak_midnight_to_6am": 1347.3,
-     "super_off_peak_6am_to_2pm": 48.1,
+     "super_off_peak_midnight_to_6am": 1032.9,
+     "super_off_peak_6am_to_2pm": 21.2,
      "not_super_off_peak": 0.0
     },
     "super_off_peak": {
@@ -332,42 +332,42 @@
     }
    },
    "kwh_placed_earlier_than_source_by_source_band": {
-    "on_peak": 32.9,
-    "off_peak_9pm_to_midnight": 18.0,
+    "on_peak": 0.0,
+    "off_peak_9pm_to_midnight": 0.0,
     "off_peak_other_hours": 0.0,
     "super_off_peak": 0.0
    },
-   "kwh_placed_earlier_than_source": 50.9
+   "kwh_placed_earlier_than_source": 0.0
   },
   "b": {
    "source_kwh_by_band": {
-    "on_peak": 753.5,
-    "off_peak_9pm_to_midnight": 216.1,
-    "off_peak_other_hours": 1146.4,
+    "on_peak": 472.0,
+    "off_peak_9pm_to_midnight": 274.5,
+    "off_peak_other_hours": 760.6,
     "super_off_peak": 0.0
    },
-   "source_kwh_total": 2116.0,
+   "source_kwh_total": 1507.1,
    "destination_kwh_by_group": {
-    "super_off_peak_midnight_to_6am": 2018.0,
-    "super_off_peak_6am_to_2pm": 98.0,
+    "super_off_peak_midnight_to_6am": 1447.7,
+    "super_off_peak_6am_to_2pm": 59.4,
     "not_super_off_peak": 0.0
    },
-   "destination_kwh_total": 2116.0,
+   "destination_kwh_total": 1507.1,
    "kwh_unplaced": 0.0,
    "source_band_to_destination_group_kwh": {
     "on_peak": {
-     "super_off_peak_midnight_to_6am": 713.6,
-     "super_off_peak_6am_to_2pm": 39.9,
+     "super_off_peak_midnight_to_6am": 440.9,
+     "super_off_peak_6am_to_2pm": 31.1,
      "not_super_off_peak": 0.0
     },
     "off_peak_9pm_to_midnight": {
-     "super_off_peak_midnight_to_6am": 206.0,
-     "super_off_peak_6am_to_2pm": 10.1,
+     "super_off_peak_midnight_to_6am": 267.5,
+     "super_off_peak_6am_to_2pm": 7.0,
      "not_super_off_peak": 0.0
     },
     "off_peak_other_hours": {
-     "super_off_peak_midnight_to_6am": 1098.4,
-     "super_off_peak_6am_to_2pm": 48.1,
+     "super_off_peak_midnight_to_6am": 739.3,
+     "super_off_peak_6am_to_2pm": 21.2,
      "not_super_off_peak": 0.0
     },
     "super_off_peak": {
@@ -403,36 +403,36 @@
   },
   "by_band": {
    "on_peak": {
-    "intervals": 1888,
-    "import_kwh": 2606.8,
-    "detected_ev_kwh": 911.0,
-    "intervals_with_no_detected_ev": 1489,
-    "import_kwh_in_intervals_with_no_detected_ev": 1548.2,
-    "import_kwh_not_moved_by_scenario_a": 1695.9
+    "intervals": 1829,
+    "import_kwh": 2236.0,
+    "detected_ev_kwh": 516.2,
+    "intervals_with_no_detected_ev": 1592,
+    "import_kwh_in_intervals_with_no_detected_ev": 1649.5,
+    "import_kwh_not_moved_by_scenario_a": 1719.8
    },
    "off_peak_9pm_to_midnight": {
-    "intervals": 565,
-    "import_kwh": 783.0,
-    "detected_ev_kwh": 312.1,
-    "intervals_with_no_detected_ev": 422,
-    "import_kwh_in_intervals_with_no_detected_ev": 434.6,
-    "import_kwh_not_moved_by_scenario_a": 470.9
+    "intervals": 460,
+    "import_kwh": 651.0,
+    "detected_ev_kwh": 313.0,
+    "intervals_with_no_detected_ev": 296,
+    "import_kwh_in_intervals_with_no_detected_ev": 307.3,
+    "import_kwh_not_moved_by_scenario_a": 338.0
    },
    "off_peak_other_hours": {
-    "intervals": 840,
-    "import_kwh": 1765.2,
-    "detected_ev_kwh": 1395.4,
-    "intervals_with_no_detected_ev": 261,
-    "import_kwh_in_intervals_with_no_detected_ev": 236.1,
-    "import_kwh_not_moved_by_scenario_a": 369.8
+    "intervals": 739,
+    "import_kwh": 1442.6,
+    "detected_ev_kwh": 1054.1,
+    "intervals_with_no_detected_ev": 304,
+    "import_kwh_in_intervals_with_no_detected_ev": 291.7,
+    "import_kwh_not_moved_by_scenario_a": 388.4
    },
    "super_off_peak": {
-    "intervals": 4757,
-    "import_kwh": 12944.4,
-    "detected_ev_kwh": 11188.0,
-    "intervals_with_no_detected_ev": 570,
-    "import_kwh_in_intervals_with_no_detected_ev": 585.7,
-    "import_kwh_not_moved_by_scenario_a": 12944.4
+    "intervals": 5041,
+    "import_kwh": 13641.8,
+    "detected_ev_kwh": 11822.5,
+    "intervals_with_no_detected_ev": 543,
+    "import_kwh_in_intervals_with_no_detected_ev": 576.4,
+    "import_kwh_not_moved_by_scenario_a": 13641.8
    }
   }
  },
@@ -450,84 +450,84 @@
   },
   "scenarios": {
    "a": {
-    "kwh_added_to_destination_intervals": 2618.4,
+    "kwh_added_to_destination_intervals": 1883.3,
     "kwh_added_by_destination_group": {
-     "super_off_peak_midnight_to_6am": 2453.4,
-     "super_off_peak_6am_to_2pm": 165.0,
+     "super_off_peak_midnight_to_6am": 1821.0,
+     "super_off_peak_6am_to_2pm": 62.3,
      "not_super_off_peak": 0.0
     },
-    "kwh_met_by_recorded_export": 70.5,
+    "kwh_met_by_recorded_export": 24.6,
     "kwh_met_by_recorded_export_by_destination_group": {
      "super_off_peak_midnight_to_6am": 0.0,
-     "super_off_peak_6am_to_2pm": 70.5,
+     "super_off_peak_6am_to_2pm": 24.6,
      "not_super_off_peak": 0.0
     },
-    "kwh_added_to_import": 2547.9,
-    "destination_intervals_with_recorded_export": 61,
-    "imports_kwh_after": 23306.0,
-    "exports_kwh_after": 9893.0,
-    "largest_interval_import_kwh_before": 4.49,
-    "largest_interval_import_kwh_after": 5.04
+    "kwh_added_to_import": 1858.7,
+    "destination_intervals_with_recorded_export": 21,
+    "imports_kwh_after": 23034.9,
+    "exports_kwh_after": 9949.8,
+    "largest_interval_import_kwh_before": 4.425,
+    "largest_interval_import_kwh_after": 4.405
    },
    "b": {
-    "kwh_added_to_destination_intervals": 2116.0,
+    "kwh_added_to_destination_intervals": 1507.1,
     "kwh_added_by_destination_group": {
-     "super_off_peak_midnight_to_6am": 2018.0,
-     "super_off_peak_6am_to_2pm": 98.0,
+     "super_off_peak_midnight_to_6am": 1447.7,
+     "super_off_peak_6am_to_2pm": 59.4,
      "not_super_off_peak": 0.0
     },
-    "kwh_met_by_recorded_export": 40.7,
+    "kwh_met_by_recorded_export": 22.8,
     "kwh_met_by_recorded_export_by_destination_group": {
      "super_off_peak_midnight_to_6am": 0.0,
-     "super_off_peak_6am_to_2pm": 40.7,
+     "super_off_peak_6am_to_2pm": 22.8,
      "not_super_off_peak": 0.0
     },
-    "kwh_added_to_import": 2075.3,
-    "destination_intervals_with_recorded_export": 39,
-    "imports_kwh_after": 23335.7,
-    "exports_kwh_after": 9922.8,
-    "largest_interval_import_kwh_before": 4.49,
-    "largest_interval_import_kwh_after": 5.04
+    "kwh_added_to_import": 1484.2,
+    "destination_intervals_with_recorded_export": 20,
+    "imports_kwh_after": 23036.6,
+    "exports_kwh_after": 9951.6,
+    "largest_interval_import_kwh_before": 4.425,
+    "largest_interval_import_kwh_after": 4.405
    },
    "c": {
-    "kwh_added_to_destination_intervals": 3396.3,
+    "kwh_added_to_destination_intervals": 2663.1,
     "kwh_added_by_destination_group": {
-     "super_off_peak_midnight_to_6am": 3196.9,
-     "super_off_peak_6am_to_2pm": 199.3,
+     "super_off_peak_midnight_to_6am": 2581.3,
+     "super_off_peak_6am_to_2pm": 81.8,
      "not_super_off_peak": 0.0
     },
-    "kwh_met_by_recorded_export": 80.9,
+    "kwh_met_by_recorded_export": 30.6,
     "kwh_met_by_recorded_export_by_destination_group": {
      "super_off_peak_midnight_to_6am": 0.0,
-     "super_off_peak_6am_to_2pm": 80.9,
+     "super_off_peak_6am_to_2pm": 30.6,
      "not_super_off_peak": 0.0
     },
-    "kwh_added_to_import": 3315.4,
-    "destination_intervals_with_recorded_export": 73,
-    "imports_kwh_after": 23295.6,
-    "exports_kwh_after": 9882.6,
-    "largest_interval_import_kwh_before": 4.49,
-    "largest_interval_import_kwh_after": 5.04
+    "kwh_added_to_import": 2632.5,
+    "destination_intervals_with_recorded_export": 30,
+    "imports_kwh_after": 23028.8,
+    "exports_kwh_after": 9943.8,
+    "largest_interval_import_kwh_before": 4.425,
+    "largest_interval_import_kwh_after": 5.82
    },
    "d": {
-    "kwh_added_to_destination_intervals": 4174.1,
+    "kwh_added_to_destination_intervals": 3442.9,
     "kwh_added_by_destination_group": {
-     "super_off_peak_midnight_to_6am": 3935.2,
-     "super_off_peak_6am_to_2pm": 238.9,
+     "super_off_peak_midnight_to_6am": 3330.7,
+     "super_off_peak_6am_to_2pm": 112.3,
      "not_super_off_peak": 0.0
     },
-    "kwh_met_by_recorded_export": 96.6,
+    "kwh_met_by_recorded_export": 42.8,
     "kwh_met_by_recorded_export_by_destination_group": {
      "super_off_peak_midnight_to_6am": 0.0,
-     "super_off_peak_6am_to_2pm": 96.6,
+     "super_off_peak_6am_to_2pm": 42.8,
      "not_super_off_peak": 0.0
     },
-    "kwh_added_to_import": 4077.5,
-    "destination_intervals_with_recorded_export": 85,
-    "imports_kwh_after": 23279.9,
-    "exports_kwh_after": 9866.9,
-    "largest_interval_import_kwh_before": 4.49,
-    "largest_interval_import_kwh_after": 5.34
+    "kwh_added_to_import": 3400.2,
+    "destination_intervals_with_recorded_export": 39,
+    "imports_kwh_after": 23016.7,
+    "exports_kwh_after": 9931.6,
+    "largest_interval_import_kwh_before": 4.425,
+    "largest_interval_import_kwh_after": 5.82
    }
   }
  }

@@ -29,14 +29,14 @@
   ]
  },
  "current_figures_usd": {
-  "baseline_bill": 4901.38,
-  "behavior_save": 1222.26,
-  "battery_marginal_save": 2378.3
+  "baseline_bill": 4431.21,
+  "behavior_save": 813.01,
+  "battery_marginal_save": 2338.39
  },
  "current_balance_diagnostics": {
-  "post_package_signed_balance_usd": 1300.81,
+  "post_package_signed_balance_usd": 1279.81,
   "annual_fixed_charge_usd": 289.6,
-  "post_package_balance_minus_fixed_charge_usd": 1011.21,
+  "post_package_balance_minus_fixed_charge_usd": 990.2,
   "post_package_balance_below_fixed_charge": false
  },
  "scenarios": {
@@ -66,16 +66,16 @@
      10
     ]
    },
-   "baseline_bill_usd": 4400.89,
-   "behavior_save_usd": 1244.1,
-   "battery_marginal_save_usd": 2378.91,
-   "baseline_delta_usd": -500.48,
-   "behavior_save_delta_usd": 21.84,
-   "battery_marginal_delta_usd": 0.61,
-   "total_package_impact_usd": -522.93,
-   "post_package_signed_balance_usd": 777.89,
+   "baseline_bill_usd": 3932.05,
+   "behavior_save_usd": 822.32,
+   "battery_marginal_save_usd": 2343.6,
+   "baseline_delta_usd": -499.16,
+   "behavior_save_delta_usd": 9.31,
+   "battery_marginal_delta_usd": 5.21,
+   "total_package_impact_usd": -513.68,
+   "post_package_signed_balance_usd": 766.13,
    "annual_fixed_charge_usd": 289.6,
-   "post_package_balance_minus_fixed_charge_usd": 488.29,
+   "post_package_balance_minus_fixed_charge_usd": 476.52,
    "post_package_balance_below_fixed_charge": false
   },
   "onpeak_shifted_later": {
@@ -104,16 +104,16 @@
      10
     ]
    },
-   "baseline_bill_usd": 5109.93,
-   "behavior_save_usd": 1215.29,
-   "battery_marginal_save_usd": 2457.57,
-   "baseline_delta_usd": 208.55,
-   "behavior_save_delta_usd": -6.97,
-   "battery_marginal_delta_usd": 79.27,
-   "total_package_impact_usd": 136.25,
-   "post_package_signed_balance_usd": 1437.06,
+   "baseline_bill_usd": 4623.25,
+   "behavior_save_usd": 820.97,
+   "battery_marginal_save_usd": 2394.21,
+   "baseline_delta_usd": 192.04,
+   "behavior_save_delta_usd": 7.95,
+   "battery_marginal_delta_usd": 55.82,
+   "total_package_impact_usd": 128.27,
+   "post_package_signed_balance_usd": 1408.07,
    "annual_fixed_charge_usd": 289.6,
-   "post_package_balance_minus_fixed_charge_usd": 1147.46,
+   "post_package_balance_minus_fixed_charge_usd": 1118.47,
    "post_package_balance_below_fixed_charge": false
   },
   "midday_sop_narrowed": {
@@ -138,16 +138,16 @@
      10
     ]
    },
-   "baseline_bill_usd": 3298.14,
-   "behavior_save_usd": 1239.88,
-   "battery_marginal_save_usd": 2155.28,
-   "baseline_delta_usd": -1603.23,
-   "behavior_save_delta_usd": 17.62,
-   "battery_marginal_delta_usd": -223.02,
-   "total_package_impact_usd": -1397.83,
-   "post_package_signed_balance_usd": -97.01,
+   "baseline_bill_usd": 2894.05,
+   "behavior_save_usd": 881.28,
+   "battery_marginal_save_usd": 2134.62,
+   "baseline_delta_usd": -1537.16,
+   "behavior_save_delta_usd": 68.26,
+   "battery_marginal_delta_usd": -203.77,
+   "total_package_impact_usd": -1401.65,
+   "post_package_signed_balance_usd": -121.85,
    "annual_fixed_charge_usd": 289.6,
-   "post_package_balance_minus_fixed_charge_usd": -386.62,
+   "post_package_balance_minus_fixed_charge_usd": -411.45,
    "post_package_balance_below_fixed_charge": true
   },
   "summer_extended": {
@@ -177,16 +177,16 @@
      11
     ]
    },
-   "baseline_bill_usd": 4977.36,
-   "behavior_save_usd": 1238.75,
-   "battery_marginal_save_usd": 2438.61,
-   "baseline_delta_usd": 75.99,
-   "behavior_save_delta_usd": 16.49,
-   "battery_marginal_delta_usd": 60.31,
-   "total_package_impact_usd": -0.81,
-   "post_package_signed_balance_usd": 1300.0,
+   "baseline_bill_usd": 4485.81,
+   "behavior_save_usd": 812.93,
+   "battery_marginal_save_usd": 2394.15,
+   "baseline_delta_usd": 54.6,
+   "behavior_save_delta_usd": -0.08,
+   "battery_marginal_delta_usd": 55.76,
+   "total_package_impact_usd": -1.08,
+   "post_package_signed_balance_usd": 1278.73,
    "annual_fixed_charge_usd": 289.6,
-   "post_package_balance_minus_fixed_charge_usd": 1010.4,
+   "post_package_balance_minus_fixed_charge_usd": 989.12,
    "post_package_balance_below_fixed_charge": false
   }
  },
@@ -196,8 +196,8 @@
  "worst_scenario": {
   "key": "onpeak_shifted_later",
   "label": "On-peak shifted later (16-21 -> 17-22)",
-  "total_package_impact_usd": 136.25,
+  "total_package_impact_usd": 128.27,
   "quantity": "change in signed annual credit balance before settlement",
-  "sentence": "On-peak shifted later (16-21 -> 17-22) raises the signed annual credit balance before settlement the most: by $136.25/yr against the current structure, with the EV shift and the price-aware battery applied and physical usage held at the measured year. This is a change in a signed balance before annual settlement, not a cost to the household; the change in the settled payable amount is not determined."
+  "sentence": "On-peak shifted later (16-21 -> 17-22) raises the signed annual credit balance before settlement the most: by $128.27/yr against the current structure, with the EV shift and the price-aware battery applied and physical usage held at the measured year. This is a change in a signed balance before annual settlement, not a cost to the household; the change in the settled payable amount is not determined."
  }
 }

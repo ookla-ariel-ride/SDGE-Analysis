@@ -10,26 +10,26 @@
   "fixed_charge_sensitivity_per_12_per_mo": 144
  },
  "electrification_dividend": {
-  "home_ev_kwh": 13806,
-  "home_ev_cost_current_rates": 2981,
+  "home_ev_kwh": 13706,
+  "home_ev_cost_current_rates": 2560,
   "supercharge_kwh": 1300,
   "supercharge_cost_est": 585,
-  "total_ev_fuel_cost": 3566,
+  "total_ev_fuel_cost": 3145,
   "gas_counterfactual_cost": 6756,
   "gas_price": 4.65,
   "mpg": 23.4,
   "miles_yr": 34000,
-  "dividend_yr": 3191,
-  "home_ev_cost_if_all_sop": 1742,
-  "dividend_yr_post_fix": 4429,
+  "dividend_yr": 3612,
+  "home_ev_cost_if_all_sop": 1730,
+  "dividend_yr_post_fix": 4442,
   "label": "estimated (gasoline price + mpg + SC price are cited external constants)"
  },
  "away_days": {
-  "n_away": 11,
-  "away_median_import_kwh_day": 19.5,
-  "occupied_median_import_kwh_day": 63.5,
+  "n_away": 14,
+  "away_median_import_kwh_day": 15.8,
+  "occupied_median_import_kwh_day": 63.6,
   "note": "Compatibility keys away_days/n_away/implied_unattended_kw describe days with detected EV energy <0.5 kWh and imports <40% of the median. Occupancy is not established. These are grid imports from the same meter series, not an independently measured unattended load.",
-  "implied_unattended_kw": 0.81
+  "implied_unattended_kw": 0.66
  },
  "supercharge_delta": {
   "sc_kwh": 1300,
@@ -40,9 +40,9 @@
   "note": "upper bound; road-trip supercharging away from home cannot shift"
  },
  "weekend_sop": {
-  "weekend_house_kwh_outside_sop": 1532,
-  "value_if_half_shifts_yr": 415,
-  "value_if_all_shifts_yr": 829,
+  "weekend_house_kwh_outside_sop": 1539,
+  "value_if_half_shifts_yr": 420,
+  "value_if_all_shifts_yr": 837,
   "method": "physically moved: weekend non-EV import in hours >=14 relocated into the same day's 0-14 super-off-peak intervals (uniform spread), baseline and shifted series both billed with rates.bill_nem (monthly per-period NEM netting, NBC on positive physical interval net); deltas, not kWh x rate-difference",
   "note": "weekend 0-14 window is super-off-peak year-round; realistic capture is a fraction (laundry/dish/pool timing), so half-shift is quoted. 'Weekend' means every day taking weekend TOU windows, which under the canonical holiday rule includes the eight tariff holidays; they contribute part of the kWh above"
  },
@@ -54,64 +54,64 @@
  },
  "gas_decomposition": {
   "days_regressed": 364,
-  "floor_therms_day": 0.376,
-  "slope_therms_per_hdd": 0.1812,
-  "annual_floor_therms": 137,
-  "annual_heating_therms": 206,
-  "heating_gas_cost_yr": 557,
-  "hp_heating_kwh": 1726,
-  "hp_heating_cost_at_midday_value": 173,
-  "hp_heating_saving_yr": 384,
-  "hpwh_kwh": 919,
-  "hpwh_saving_yr": 205,
+  "floor_therms_day": 0.345,
+  "slope_therms_per_hdd": 0.1922,
+  "annual_floor_therms": 126,
+  "annual_heating_therms": 197,
+  "heating_gas_cost_yr": 532,
+  "hp_heating_kwh": 1649,
+  "hp_heating_cost_at_midday_value": 165,
+  "hp_heating_saving_yr": 367,
+  "hpwh_kwh": 842,
+  "hpwh_saving_yr": 187,
   "label": "modeled (COP and midday value assumed; gas $/therm from bills)"
  },
  "nbt_2039": {
   "nem2_expiry": "~Dec 2039 (PTO 2019-12-27 + 20 yr)",
-  "battery_marginal_under_nem2": 2464,
+  "battery_marginal_under_nem2": 2406,
   "battery_marginal_under_nbt": {
    "3c": {
-    "battery_marginal_yr": 2534
+    "battery_marginal_yr": 2477
    },
    "5c": {
-    "battery_marginal_yr": 2520
+    "battery_marginal_yr": 2464
    },
    "8c": {
-    "battery_marginal_yr": 2500
+    "battery_marginal_yr": 2445
    }
   },
   "note": "under flat-credit exports the price-aware battery is worth MORE than under NEM 2.0 (stored surplus displaces ~51-87c imports instead of earning 3-8c credits); a 2026 PW3's 10-yr warranty ends 2036, three years before expiry \u2014 sequencing risk is modest and NBT raises, not lowers, its end-of-life value. NEM 2.0 transfers with the property on sale (worth ~$1,772-2,268/yr to a buyer at current rates)."
  },
  "tornado_battery": {
-  "base_payback_yr": 5.9,
+  "base_payback_yr": 6.0,
   "levers": {
    "install_cost": {
     "payback_range_yr": [
-     4.9,
-     6.9
+     5.0,
+     7.1
     ],
-    "swing_yr": 2.0
+    "swing_yr": 2.1
    },
    "dispatch_policy": {
     "payback_range_yr": [
-     5.9,
-     8.4
+     6.0,
+     8.7
     ],
-    "swing_yr": 2.5
+    "swing_yr": 2.7
    },
    "post_behavior": {
     "payback_range_yr": [
-     5.9,
-     6.1
+     6.0,
+     6.2
     ],
     "swing_yr": 0.2
    },
    "escalation_5yr_avg": {
     "payback_range_yr": [
-     5.0,
-     5.9
+     5.2,
+     6.0
     ],
-    "swing_yr": 0.9
+    "swing_yr": 0.8
    }
   },
   "ranked_by_swing": [
@@ -120,6 +120,6 @@
    "escalation_5yr_avg",
    "post_behavior"
   ],
-  "dsgs_excluded_note": "DSGS VPP revenue is NOT one of the levers above: the backtested $138.52 (20% reserve, primary) / $197.70 (0%-reserve sensitivity) union-scenario figures cover only the observed 2025-07-24..2025-10-30 window, not a full year, so folding them into BATT_COST / (G + dsgs_dollars) would misrepresent a partial season as an annual payback input. DSGS would ADD this much on top of the arbitrage savings the base_payback_yr above is computed from, once a full season is measured (see data/dsgs_vpp_backtest.json's per_aggregation_sensitivity field for the range across individual aggregation schedules a real household might belong to) -- an additive dollar statement over the observed window, not a payback-year claim and not an annual figure."
+  "dsgs_excluded_note": "DSGS VPP revenue is NOT one of the levers above: the backtested $138.52 (20% reserve, primary) / $197.70 (0%-reserve sensitivity) union-scenario figures cover only the backtest's own study period, 2025-07-24..2025-10-30, which ends before this report's model window (2025-11-26..2026-11-25) starts, not a full year, so folding them into BATT_COST / (G + dsgs_dollars) would misrepresent a partial season as an annual payback input. DSGS would ADD this much on top of the arbitrage savings the base_payback_yr above is computed from, once a full season is measured (see data/dsgs_vpp_backtest.json's per_aggregation_sensitivity field for the range across individual aggregation schedules a real household might belong to) -- an additive dollar statement over the observed window, not a payback-year claim and not an annual figure."
  }
 }

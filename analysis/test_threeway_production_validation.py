@@ -60,12 +60,14 @@ def _require_archive():
 # ---------------------------------------------------------------------------
 @case
 def case_dst_dates_in_matches_the_canonical_rates_table():
-    dates = [dt.date(2025, 7, 24) + dt.timedelta(days=i) for i in range(365)]
+    # The 365 days from 2025-11-26: one spring-forward and one fall-back day,
+    # read off a 2026 calendar by hand (second Sunday of March, first Sunday
+    # of November) and checked against the canonical rates table.
+    dates = [dt.date(2025, 11, 26) + dt.timedelta(days=i) for i in range(365)]
     got = TPV.dst_dates_in(dates)
-    spring_2026, _fall_2026 = R.dst_transition_sundays(2026)
-    _spring_2025, fall_2025 = R.dst_transition_sundays(2025)
-    assert got == {fall_2025, spring_2026}, got
-    assert got == {dt.date(2025, 11, 2), dt.date(2026, 3, 8)}, got
+    spring_2026, fall_2026 = R.dst_transition_sundays(2026)
+    assert got == {spring_2026, fall_2026}, got
+    assert got == {dt.date(2026, 3, 8), dt.date(2026, 11, 1)}, got
     return f"dst_dates_in found exactly {sorted(got)}, matching rates.dst_transition_sundays"
 
 
@@ -492,7 +494,11 @@ def case_the_two_real_dst_dates_are_null_in_meter_derived_only():
     if not ARTIFACT.exists():
         raise SkipCase(f"{ARTIFACT} not committed in this checkout")
     rows = {r[""]: r for r in _read_artifact_rows()}
-    for iso in ("2025-11-02", "2026-03-08"):
+    # The daylight-saving days inside the model window, from the calendar.
+    import model_window as MW
+    dst = [d.isoformat() for d, _n in MW.dst_days()]
+    assert len(dst) == 2, dst
+    for iso in dst:
         assert iso in rows, f"{iso} missing from the committed artifact entirely"
         r = rows[iso]
         assert r["meter_derived"] == "", (

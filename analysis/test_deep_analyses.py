@@ -47,8 +47,9 @@ class SkipCase(Exception):
     pass
 
 
-END = dt.date(2026, 7, 24)
-START = END - dt.timedelta(days=365)
+import model_window as MW  # noqa: E402  (the fixture moves with the model window)
+END = MW.END_EXCLUSIVE
+START = MW.START
 
 def _declaration(src, name):
     """The single source line of deep_analyses.py that declares `name`.

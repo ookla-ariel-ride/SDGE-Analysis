@@ -1,12 +1,12 @@
 {
- "basis": "blended $/kWh derived from usage.csv + samA/samB over the rolling 365 days ending 2026-07-24; historical years deflated by the published average-rate index; production table from monitoring records; production before 2026-03-01 valued at the old-structure blended $/kWh and production from that date on at the current-structure value, split by day from data/pvoutput_daily.csv",
+ "basis": "blended $/kWh derived from usage.csv + samA/samB over the rolling 365 days ending 2026-11-25; historical years deflated by the published average-rate index; production table from monitoring records; production before 2026-03-01 valued at the old-structure blended $/kWh and production from that date on at the current-structure value, split by day from data/pvoutput_daily.csv",
  "tou_change": {
   "date": "2026-03-01",
   "evidence": "data/tou_audit_summary.json midday_sop_changeover.configured",
   "dated_production": "data/pvoutput_daily.csv",
   "year": 2026,
   "production_before_kwh": 2098,
-  "production_from_kwh": 7795,
+  "production_from_kwh": 13792,
   "unseparated_dates": {
    "rule": "change dates the committed evidence cannot separate, per scenario: from the earliest day the bill audit leaves tied for the changeover (data/tou_audit_summary.json midday_sop_changeover.indistinguishable_days) to the first later day on which the scenario's earlier windows and the current windows put any hour in different TOU periods; every change date in that range gives each metered interval the same period. In the main scenario the range is the set of dates with identical interval assignments; no later change date is scored against the statements, so its last day is not an upper bound that the bills establish. In the scenario without the March and April window the range equals the days the bill audit ties for the best fit; the audit scores every change date in the statement period that spans the changeover, and each later date fits worse",
    "main": {
@@ -22,39 +22,39 @@
  "rounding": "every dollar figure is rounded once, to the nearest dollar, from its unrounded value; a margin is the unrounded cumulative value minus the unrounded target, then rounded, so whole-dollar figures need not add up exactly",
  "gross_recovery": {
   "target_usd": 37845,
-  "data_through": "2026-07-23",
+  "data_through": "2026-11-25",
   "cases_compared": 6,
   "every_case_reaches_gross_cost": true,
-  "margin_usd_min": 16,
-  "margin_usd_max": 2353,
-  "crossing_date_earliest": "2026-03-01",
-  "crossing_date_latest": "2026-07-23",
+  "margin_usd_min": 1836,
+  "margin_usd_max": 4159,
+  "crossing_date_earliest": "2026-02-28",
+  "crossing_date_latest": "2026-07-22",
   "crossing_date_spread_days": 144,
   "thin_margin_days": 7,
-  "thin_margin_usd": 115,
-  "smallest_margin_is_thin": true,
+  "thin_margin_usd": 69,
+  "smallest_margin_is_thin": false,
   "recovery_date_established": false,
   "rule": "recovery_date_established is true only when every stored case reaches the gross cost on a dated day, those days lie within 1 day of each other, and the smallest margin is at least the value of the last 7 days of production at the current-structure blended $/kWh (smallest_margin_is_thin is false)",
   "by_scenario": {
    "main": {
     "cases_compared": 3,
     "every_case_reaches_gross_cost": true,
-    "margin_usd_min": 16,
-    "margin_usd_max": 409,
-    "crossing_date_earliest": "2026-06-29",
-    "crossing_date_latest": "2026-07-23",
+    "margin_usd_min": 1836,
+    "margin_usd_max": 2231,
+    "crossing_date_earliest": "2026-06-28",
+    "crossing_date_latest": "2026-07-22",
     "crossing_date_spread_days": 24,
-    "smallest_margin_is_thin": true,
+    "smallest_margin_is_thin": false,
     "recovery_date_established": false
    },
    "without_march_april_midday": {
     "cases_compared": 3,
     "every_case_reaches_gross_cost": true,
-    "margin_usd_min": 2338,
-    "margin_usd_max": 2353,
-    "crossing_date_earliest": "2026-03-01",
+    "margin_usd_min": 4143,
+    "margin_usd_max": 4159,
+    "crossing_date_earliest": "2026-02-28",
     "crossing_date_latest": "2026-03-01",
-    "crossing_date_spread_days": 0,
+    "crossing_date_spread_days": 1,
     "smallest_margin_is_thin": false,
     "recovery_date_established": true
    }
@@ -70,12 +70,12 @@
      "reached": true,
      "target_usd": 37845,
      "year": 2026,
-     "fraction_through_year": 1.0,
-     "date": "2026-07-23",
+     "fraction_through_year": 0.62,
+     "date": "2026-07-22",
      "date_basis": "first day on which cumulative value reaches the target, from daily production in data/pvoutput_daily.csv",
-     "cumulative_usd": 37861,
-     "margin_usd": 16,
-     "data_through": "2026-07-23"
+     "cumulative_usd": 39681,
+     "margin_usd": 1836,
+     "data_through": "2026-11-25"
     }
    },
    {
@@ -86,12 +86,12 @@
      "reached": true,
      "target_usd": 37845,
      "year": 2026,
-     "fraction_through_year": 0.99,
-     "date": "2026-07-22",
+     "fraction_through_year": 0.62,
+     "date": "2026-07-21",
      "date_basis": "first day on which cumulative value reaches the target, from daily production in data/pvoutput_daily.csv",
-     "cumulative_usd": 37868,
-     "margin_usd": 23,
-     "data_through": "2026-07-23"
+     "cumulative_usd": 39687,
+     "margin_usd": 1842,
+     "data_through": "2026-11-25"
     }
    },
    {
@@ -102,12 +102,12 @@
      "reached": true,
      "target_usd": 37845,
      "year": 2026,
-     "fraction_through_year": 0.87,
-     "date": "2026-06-29",
+     "fraction_through_year": 0.54,
+     "date": "2026-06-28",
      "date_basis": "first day on which cumulative value reaches the target, from daily production in data/pvoutput_daily.csv",
-     "cumulative_usd": 38254,
-     "margin_usd": 409,
-     "data_through": "2026-07-23"
+     "cumulative_usd": 40076,
+     "margin_usd": 2231,
+     "data_through": "2026-11-25"
     }
    }
   ],
@@ -120,12 +120,12 @@
      "reached": true,
      "target_usd": 37845,
      "year": 2026,
-     "fraction_through_year": 0.22,
+     "fraction_through_year": 0.14,
      "date": "2026-03-01",
      "date_basis": "first day on which cumulative value reaches the target, from daily production in data/pvoutput_daily.csv",
-     "cumulative_usd": 40183,
-     "margin_usd": 2338,
-     "data_through": "2026-07-23"
+     "cumulative_usd": 41988,
+     "margin_usd": 4143,
+     "data_through": "2026-11-25"
     }
    },
    {
@@ -136,12 +136,12 @@
      "reached": true,
      "target_usd": 37845,
      "year": 2026,
-     "fraction_through_year": 0.22,
-     "date": "2026-03-01",
+     "fraction_through_year": 0.13,
+     "date": "2026-02-28",
      "date_basis": "first day on which cumulative value reaches the target, from daily production in data/pvoutput_daily.csv",
-     "cumulative_usd": 40191,
-     "margin_usd": 2346,
-     "data_through": "2026-07-23"
+     "cumulative_usd": 41996,
+     "margin_usd": 4151,
+     "data_through": "2026-11-25"
     }
    },
    {
@@ -152,12 +152,12 @@
      "reached": true,
      "target_usd": 37845,
      "year": 2026,
-     "fraction_through_year": 0.22,
-     "date": "2026-03-01",
+     "fraction_through_year": 0.13,
+     "date": "2026-02-28",
      "date_basis": "first day on which cumulative value reaches the target, from daily production in data/pvoutput_daily.csv",
-     "cumulative_usd": 40198,
-     "margin_usd": 2353,
-     "data_through": "2026-07-23"
+     "cumulative_usd": 42004,
+     "margin_usd": 4159,
+     "data_through": "2026-11-25"
     }
    }
   ]
@@ -169,54 +169,54 @@
   "weekend_or_holiday_evidence": "measured for the audited statements before 2026-03-01: analysis/tou_audit.py reproduces their printed TOU quantities with this window (data/tou_audit_summary.json); assumed for earlier years, which have no interval data to score",
   "march_april_midday_evidence": "assumed: no audited statement before 2026-03-01 covers a March or April; sensitivity_without_march_april_midday gives the result without this window"
  },
- "blended_old_tou": 0.4224,
- "blended_new_tou": 0.3011,
- "nosolar_bill_usd": 9853,
- "annual_production_kwh": 16444,
+ "blended_old_tou": 0.4227,
+ "blended_new_tou": 0.3006,
+ "nosolar_bill_usd": 9405,
+ "annual_production_kwh": 16543,
  "invoice_usd": 37845,
- "data_through": "2026-07-23",
+ "data_through": "2026-11-25",
  "years": [
   {
    "year": 2020,
    "production_kwh": 17373,
-   "value_usd": 4892,
-   "cumulative_usd": 4892
+   "value_usd": 4895,
+   "cumulative_usd": 4895
   },
   {
    "year": 2021,
    "production_kwh": 17421,
-   "value_usd": 5213,
-   "cumulative_usd": 10105
+   "value_usd": 5216,
+   "cumulative_usd": 10111
   },
   {
    "year": 2022,
    "production_kwh": 17749,
-   "value_usd": 5779,
-   "cumulative_usd": 15884
+   "value_usd": 5783,
+   "cumulative_usd": 15893
   },
   {
    "year": 2023,
    "production_kwh": 15570,
-   "value_usd": 5618,
-   "cumulative_usd": 21502
+   "value_usd": 5621,
+   "cumulative_usd": 21514
   },
   {
    "year": 2024,
    "production_kwh": 16654,
-   "value_usd": 6449,
-   "cumulative_usd": 27951
+   "value_usd": 6452,
+   "cumulative_usd": 27967
   },
   {
    "year": 2025,
    "production_kwh": 16509,
-   "value_usd": 6683,
-   "cumulative_usd": 34634
+   "value_usd": 6687,
+   "cumulative_usd": 34654
   },
   {
    "year": 2026,
-   "production_kwh": 9893,
-   "value_usd": 3233,
-   "cumulative_usd": 37868
+   "production_kwh": 15890,
+   "value_usd": 5033,
+   "cumulative_usd": 39687
   }
  ],
  "crossover": {
@@ -226,36 +226,36 @@
    "year": 2024,
    "fraction_through_year": 0.77,
    "date": null,
-   "date_basis": "not determined: the committed daily production does not cover 2024 from January 1, so cumulative value cannot be followed to a calendar day; 5,472 kWh of 2024 is dated, from 2024-07-03 to 2024-10-10, and the other 11,182 kWh of the annual total has no dates; the crossing needs 12,885 kWh of 2024 production, so it falls no earlier than 2024-08-01",
+   "date_basis": "not determined: the committed daily production does not cover 2024 from January 1, so cumulative value cannot be followed to a calendar day; 5,472 kWh of 2024 is dated, from 2024-07-03 to 2024-10-10, and the other 11,182 kWh of the annual total has no dates; the crossing needs 12,846 kWh of 2024 production, so it falls no earlier than 2024-07-31",
    "date_bounds": {
     "dated_from": "2024-07-03",
     "dated_through": "2024-10-10",
     "dated_days": 100,
     "dated_kwh": 5472,
     "undated_kwh": 11182,
-    "kwh_at_crossing": 12885,
-    "not_before": "2024-08-01",
+    "kwh_at_crossing": 12846,
+    "not_before": "2024-07-31",
     "not_after": null
    },
-   "cumulative_usd": 37868,
-   "margin_usd": 11376,
-   "data_through": "2026-07-23"
+   "cumulative_usd": 39687,
+   "margin_usd": 13195,
+   "data_through": "2026-11-25"
   },
   "gross": {
    "reached": true,
    "target_usd": 37845,
    "year": 2026,
-   "fraction_through_year": 0.99,
-   "date": "2026-07-22",
+   "fraction_through_year": 0.62,
+   "date": "2026-07-21",
    "date_basis": "first day on which cumulative value reaches the target, from daily production in data/pvoutput_daily.csv",
-   "cumulative_usd": 37868,
-   "margin_usd": 23,
-   "data_through": "2026-07-23"
+   "cumulative_usd": 39687,
+   "margin_usd": 1842,
+   "data_through": "2026-11-25"
   }
  },
  "sensitivity_without_march_april_midday": {
-  "blended_old_tou": 0.45,
-  "cumulative_usd": 40191,
+  "blended_old_tou": 0.4501,
+  "cumulative_usd": 41996,
   "crossover": {
    "net_itc": {
     "reached": true,
@@ -263,31 +263,31 @@
     "year": 2024,
     "fraction_through_year": 0.52,
     "date": null,
-    "date_basis": "not determined: the committed daily production does not cover 2024 from January 1, so cumulative value cannot be followed to a calendar day; 5,472 kWh of 2024 is dated, from 2024-07-03 to 2024-10-10, and the other 11,182 kWh of the annual total has no dates; the crossing needs 8,685 kWh of 2024 production, so the dated part does not bound its day within the year",
+    "date_basis": "not determined: the committed daily production does not cover 2024 from January 1, so cumulative value cannot be followed to a calendar day; 5,472 kWh of 2024 is dated, from 2024-07-03 to 2024-10-10, and the other 11,182 kWh of the annual total has no dates; the crossing needs 8,675 kWh of 2024 production, so the dated part does not bound its day within the year",
     "date_bounds": {
      "dated_from": "2024-07-03",
      "dated_through": "2024-10-10",
      "dated_days": 100,
      "dated_kwh": 5472,
      "undated_kwh": 11182,
-     "kwh_at_crossing": 8685,
+     "kwh_at_crossing": 8675,
      "not_before": null,
      "not_after": null
     },
-    "cumulative_usd": 40191,
-    "margin_usd": 13699,
-    "data_through": "2026-07-23"
+    "cumulative_usd": 41996,
+    "margin_usd": 15505,
+    "data_through": "2026-11-25"
    },
    "gross": {
     "reached": true,
     "target_usd": 37845,
     "year": 2026,
-    "fraction_through_year": 0.22,
-    "date": "2026-03-01",
+    "fraction_through_year": 0.13,
+    "date": "2026-02-28",
     "date_basis": "first day on which cumulative value reaches the target, from daily production in data/pvoutput_daily.csv",
-    "cumulative_usd": 40191,
-    "margin_usd": 2346,
-    "data_through": "2026-07-23"
+    "cumulative_usd": 41996,
+    "margin_usd": 4151,
+    "data_through": "2026-11-25"
    }
   }
  }

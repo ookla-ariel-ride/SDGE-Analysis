@@ -1,24 +1,23 @@
 {
   "coverage": {
-    "interval_start": "2025-06-27",
-    "interval_end": "2026-07-26",
+    "interval_start": "2025-11-02",
+    "interval_end": "2026-11-30",
     "interval_days": 395,
-    "periods_audited": 13,
-    "periods_skipped": 18,
+    "periods_audited": 12,
+    "periods_skipped": 19,
     "audited": [
-      "6/27/25 - 7/28/25",
-      "7/29/25 - 8/26/25",
-      "8/27/25 - 9/25/25",
-      "9/26/25 - 9/30/25",
-      "10/1/25 - 10/27/25",
-      "10/28/25 - 11/25/25",
       "11/26/25 - 12/26/25",
       "12/27/25 - 1/27/26",
       "1/28/26 - 2/26/26",
       "2/27/26 - 3/27/26",
       "3/28/26 - 4/28/26",
       "4/29/26 - 5/28/26",
-      "5/29/26 - 6/26/26"
+      "5/29/26 - 6/26/26",
+      "6/27/26 - 7/28/26",
+      "7/29/26 - 8/26/26",
+      "8/27/26 - 9/25/26",
+      "9/26/26 - 10/27/26",
+      "10/28/26 - 11/25/26"
     ],
     "skipped": [
       {
@@ -100,34 +99,40 @@
         "days_outside_export": 29
       },
       {
-        "period": "6/27/26 - 7/28/26",
-        "reason": "outside interval coverage",
-        "days_in_period": 32,
-        "days_outside_export": 2
-      },
-      {
-        "period": "7/29/26 - 8/26/26",
-        "reason": "outside interval coverage",
-        "days_in_period": 29,
-        "days_outside_export": 29
-      },
-      {
-        "period": "8/27/26 - 9/25/26",
-        "reason": "outside interval coverage",
-        "days_in_period": 30,
-        "days_outside_export": 30
-      },
-      {
-        "period": "9/26/26 - 10/27/26",
+        "period": "6/27/25 - 7/28/25",
         "reason": "outside interval coverage",
         "days_in_period": 32,
         "days_outside_export": 32
       },
       {
-        "period": "10/28/26 - 11/25/26",
+        "period": "7/29/25 - 8/26/25",
         "reason": "outside interval coverage",
         "days_in_period": 29,
         "days_outside_export": 29
+      },
+      {
+        "period": "8/27/25 - 9/25/25",
+        "reason": "outside interval coverage",
+        "days_in_period": 30,
+        "days_outside_export": 30
+      },
+      {
+        "period": "9/26/25 - 9/30/25",
+        "reason": "outside interval coverage",
+        "days_in_period": 5,
+        "days_outside_export": 5
+      },
+      {
+        "period": "10/1/25 - 10/27/25",
+        "reason": "outside interval coverage",
+        "days_in_period": 27,
+        "days_outside_export": 27
+      },
+      {
+        "period": "10/28/25 - 11/25/25",
+        "reason": "outside interval coverage",
+        "days_in_period": 29,
+        "days_outside_export": 5
       }
     ]
   },
@@ -144,6 +149,10 @@
     {
       "date": "2026-03-08",
       "intervals": 92
+    },
+    {
+      "date": "2026-11-01",
+      "intervals": 100
     }
   ],
   "midday_sop_changeover": {
@@ -178,32 +187,20 @@
     {
       "date": "2025-07-04",
       "weekday": "Friday",
-      "inside_an_audited_period": true,
-      "period": "6/27/25 - 7/28/25",
-      "residual_with_holiday_rule_kwh": 0.7,
-      "residual_without_kwh": 53.4,
-      "degradation_kwh": 52.7,
-      "confirmed": true
+      "inside_an_audited_period": false,
+      "confirmed": null
     },
     {
       "date": "2025-09-01",
       "weekday": "Monday",
-      "inside_an_audited_period": true,
-      "period": "8/27/25 - 9/25/25",
-      "residual_with_holiday_rule_kwh": 0.61,
-      "residual_without_kwh": 59.91,
-      "degradation_kwh": 59.31,
-      "confirmed": true
+      "inside_an_audited_period": false,
+      "confirmed": null
     },
     {
       "date": "2025-11-11",
       "weekday": "Tuesday",
-      "inside_an_audited_period": true,
-      "period": "10/28/25 - 11/25/25",
-      "residual_with_holiday_rule_kwh": 1.86,
-      "residual_without_kwh": 33.95,
-      "degradation_kwh": 32.1,
-      "confirmed": true
+      "inside_an_audited_period": false,
+      "confirmed": null
     },
     {
       "date": "2025-11-27",
@@ -258,14 +255,22 @@
     {
       "date": "2026-09-07",
       "weekday": "Monday",
-      "inside_an_audited_period": false,
-      "confirmed": null
+      "inside_an_audited_period": true,
+      "period": "8/27/26 - 9/25/26",
+      "residual_with_holiday_rule_kwh": 0.93,
+      "residual_without_kwh": 24.14,
+      "degradation_kwh": 23.21,
+      "confirmed": true
     },
     {
       "date": "2026-11-11",
       "weekday": "Wednesday",
-      "inside_an_audited_period": false,
-      "confirmed": null
+      "inside_an_audited_period": true,
+      "period": "10/28/26 - 11/25/26",
+      "residual_with_holiday_rule_kwh": 1.33,
+      "residual_without_kwh": 6.0,
+      "degradation_kwh": 4.67,
+      "confirmed": true
     },
     {
       "date": "2026-11-26",
@@ -285,108 +290,30 @@
       "date": "2026-07-04",
       "weekday": "Saturday",
       "documented_rule": "none",
-      "inside_an_audited_period": false,
-      "outcome": "untested",
+      "inside_an_audited_period": true,
+      "periods": [
+        "6/27/26 - 7/28/26"
+      ],
+      "residual_kwh": {
+        "none": 0.84,
+        "friday": 3.19,
+        "monday": 0.59
+      },
+      "margins": {
+        "none": {
+          "margin_kwh": 0.25,
+          "identifiability_bound_kwh": 1.0
+        },
+        "friday": {
+          "margin_kwh": 2.6,
+          "identifiability_bound_kwh": 1.0
+        }
+      },
+      "outcome": "indeterminate",
       "consistent_with_documented": null
     }
   ],
   "period_totals": [
-    {
-      "period": "6/27/25 - 7/28/25",
-      "buckets": 3,
-      "as_billed_billed_total_kwh": 806.0,
-      "as_billed_rebuilt_total_kwh": 806.7,
-      "as_billed_diff_kwh": 0.7,
-      "as_billed_diff_pct": 0.087,
-      "as_billed_tolerance_kwh": 1.61,
-      "as_billed_pass": true,
-      "canonical_billed_total_kwh": 806.0,
-      "canonical_rebuilt_total_kwh": 806.71,
-      "canonical_diff_kwh": 0.71,
-      "canonical_diff_pct": 0.087,
-      "canonical_tolerance_kwh": 1.61,
-      "canonical_pass": true
-    },
-    {
-      "period": "7/29/25 - 8/26/25",
-      "buckets": 3,
-      "as_billed_billed_total_kwh": 1335.0,
-      "as_billed_rebuilt_total_kwh": 1334.92,
-      "as_billed_diff_kwh": -0.08,
-      "as_billed_diff_pct": -0.006,
-      "as_billed_tolerance_kwh": 2.67,
-      "as_billed_pass": true,
-      "canonical_billed_total_kwh": 1335.0,
-      "canonical_rebuilt_total_kwh": 1334.91,
-      "canonical_diff_kwh": -0.09,
-      "canonical_diff_pct": -0.006,
-      "canonical_tolerance_kwh": 2.67,
-      "canonical_pass": true
-    },
-    {
-      "period": "8/27/25 - 9/25/25",
-      "buckets": 3,
-      "as_billed_billed_total_kwh": 1797.0,
-      "as_billed_rebuilt_total_kwh": 1797.15,
-      "as_billed_diff_kwh": 0.15,
-      "as_billed_diff_pct": 0.008,
-      "as_billed_tolerance_kwh": 3.59,
-      "as_billed_pass": true,
-      "canonical_billed_total_kwh": 1797.0,
-      "canonical_rebuilt_total_kwh": 1797.14,
-      "canonical_diff_kwh": 0.14,
-      "canonical_diff_pct": 0.008,
-      "canonical_tolerance_kwh": 3.59,
-      "canonical_pass": true
-    },
-    {
-      "period": "9/26/25 - 9/30/25",
-      "buckets": 3,
-      "as_billed_billed_total_kwh": 224.0,
-      "as_billed_rebuilt_total_kwh": 223.84,
-      "as_billed_diff_kwh": -0.16,
-      "as_billed_diff_pct": -0.074,
-      "as_billed_tolerance_kwh": 1.5,
-      "as_billed_pass": true,
-      "canonical_billed_total_kwh": 224.0,
-      "canonical_rebuilt_total_kwh": 223.84,
-      "canonical_diff_kwh": -0.16,
-      "canonical_diff_pct": -0.074,
-      "canonical_tolerance_kwh": 1.5,
-      "canonical_pass": true
-    },
-    {
-      "period": "10/1/25 - 10/27/25",
-      "buckets": 3,
-      "as_billed_billed_total_kwh": 1204.0,
-      "as_billed_rebuilt_total_kwh": 1204.37,
-      "as_billed_diff_kwh": 0.37,
-      "as_billed_diff_pct": 0.031,
-      "as_billed_tolerance_kwh": 2.41,
-      "as_billed_pass": true,
-      "canonical_billed_total_kwh": 1204.0,
-      "canonical_rebuilt_total_kwh": 1204.38,
-      "canonical_diff_kwh": 0.38,
-      "canonical_diff_pct": 0.031,
-      "canonical_tolerance_kwh": 2.41,
-      "canonical_pass": true
-    },
-    {
-      "period": "10/28/25 - 11/25/25",
-      "buckets": 6,
-      "as_billed_billed_total_kwh": 1002.0,
-      "as_billed_rebuilt_total_kwh": 1000.67,
-      "as_billed_diff_kwh": -1.33,
-      "as_billed_diff_pct": -0.132,
-      "as_billed_tolerance_kwh": 3.0,
-      "as_billed_pass": true,
-      "canonical_billed_total_kwh": 1002.0,
-      "canonical_rebuilt_total_kwh": 1000.67,
-      "canonical_diff_kwh": -1.33,
-      "canonical_diff_pct": -0.132,
-      "canonical_tolerance_kwh": 3.0,
-      "canonical_pass": true
-    },
     {
       "period": "11/26/25 - 12/26/25",
       "buckets": 3,
@@ -498,21 +425,101 @@
       "canonical_diff_pct": -0.028,
       "canonical_tolerance_kwh": 3.0,
       "canonical_pass": true
+    },
+    {
+      "period": "6/27/26 - 7/28/26",
+      "buckets": 3,
+      "as_billed_billed_total_kwh": 1202.0,
+      "as_billed_rebuilt_total_kwh": 1202.13,
+      "as_billed_diff_kwh": 0.13,
+      "as_billed_diff_pct": 0.011,
+      "as_billed_tolerance_kwh": 2.4,
+      "as_billed_pass": true,
+      "canonical_billed_total_kwh": 1202.0,
+      "canonical_rebuilt_total_kwh": 1202.13,
+      "canonical_diff_kwh": 0.13,
+      "canonical_diff_pct": 0.011,
+      "canonical_tolerance_kwh": 2.4,
+      "canonical_pass": true
+    },
+    {
+      "period": "7/29/26 - 8/26/26",
+      "buckets": 3,
+      "as_billed_billed_total_kwh": 1246.0,
+      "as_billed_rebuilt_total_kwh": 1246.24,
+      "as_billed_diff_kwh": 0.24,
+      "as_billed_diff_pct": 0.02,
+      "as_billed_tolerance_kwh": 2.49,
+      "as_billed_pass": true,
+      "canonical_billed_total_kwh": 1246.0,
+      "canonical_rebuilt_total_kwh": 1246.24,
+      "canonical_diff_kwh": 0.24,
+      "canonical_diff_pct": 0.02,
+      "canonical_tolerance_kwh": 2.49,
+      "canonical_pass": true
+    },
+    {
+      "period": "8/27/26 - 9/25/26",
+      "buckets": 3,
+      "as_billed_billed_total_kwh": 1353.0,
+      "as_billed_rebuilt_total_kwh": 1353.33,
+      "as_billed_diff_kwh": 0.33,
+      "as_billed_diff_pct": 0.025,
+      "as_billed_tolerance_kwh": 2.71,
+      "as_billed_pass": true,
+      "canonical_billed_total_kwh": 1353.0,
+      "canonical_rebuilt_total_kwh": 1353.33,
+      "canonical_diff_kwh": 0.33,
+      "canonical_diff_pct": 0.025,
+      "canonical_tolerance_kwh": 2.71,
+      "canonical_pass": true
+    },
+    {
+      "period": "9/26/26 - 10/27/26",
+      "buckets": 3,
+      "as_billed_billed_total_kwh": 1596.0,
+      "as_billed_rebuilt_total_kwh": 1595.39,
+      "as_billed_diff_kwh": -0.61,
+      "as_billed_diff_pct": -0.038,
+      "as_billed_tolerance_kwh": 3.19,
+      "as_billed_pass": true,
+      "canonical_billed_total_kwh": 1596.0,
+      "canonical_rebuilt_total_kwh": 1595.39,
+      "canonical_diff_kwh": -0.61,
+      "canonical_diff_pct": -0.038,
+      "canonical_tolerance_kwh": 3.19,
+      "canonical_pass": true
+    },
+    {
+      "period": "10/28/26 - 11/25/26",
+      "buckets": 6,
+      "as_billed_billed_total_kwh": 956.0,
+      "as_billed_rebuilt_total_kwh": 956.23,
+      "as_billed_diff_kwh": 0.23,
+      "as_billed_diff_pct": 0.024,
+      "as_billed_tolerance_kwh": 3.0,
+      "as_billed_pass": true,
+      "canonical_billed_total_kwh": 956.0,
+      "canonical_rebuilt_total_kwh": 956.23,
+      "canonical_diff_kwh": 0.23,
+      "canonical_diff_pct": 0.024,
+      "canonical_tolerance_kwh": 3.0,
+      "canonical_pass": true
     }
   ],
   "rules": {
     "as_billed": {
-      "buckets": 45,
+      "buckets": 42,
       "buckets_failing": 0,
-      "periods": 13,
+      "periods": 12,
       "period_totals_failing": 0,
       "failing_period_totals": [],
-      "worst_period_total_pct": 0.132,
+      "worst_period_total_pct": 0.107,
       "max_abs_residual_kwh": 0.5,
-      "sum_abs_residual_kwh": 12.4,
-      "net_total_billed_kwh": 13102.0,
-      "net_total_rebuilt_kwh": 13099.4,
-      "net_total_diff_pct": -0.02,
+      "sum_abs_residual_kwh": 11.0,
+      "net_total_billed_kwh": 13087.0,
+      "net_total_rebuilt_kwh": 13085.1,
+      "net_total_diff_pct": -0.015,
       "worst_bucket": {
         "period": "11/26/25 - 12/26/25",
         "season": "winter",
@@ -522,136 +529,24 @@
       "failing_buckets": []
     },
     "canonical": {
-      "buckets": 45,
-      "buckets_failing": 22,
-      "periods": 13,
+      "buckets": 42,
+      "buckets_failing": 8,
+      "periods": 12,
       "period_totals_failing": 0,
       "failing_period_totals": [],
-      "worst_period_total_pct": 0.132,
-      "max_abs_residual_kwh": 382.84,
-      "sum_abs_residual_kwh": 5373.1,
-      "net_total_billed_kwh": 13102.0,
-      "net_total_rebuilt_kwh": 13099.4,
-      "net_total_diff_pct": -0.02,
+      "worst_period_total_pct": 0.107,
+      "max_abs_residual_kwh": 345.24,
+      "sum_abs_residual_kwh": 1891.4,
+      "net_total_billed_kwh": 13087.0,
+      "net_total_rebuilt_kwh": 13085.1,
+      "net_total_diff_pct": -0.015,
       "worst_bucket": {
-        "period": "6/27/25 - 7/28/25",
-        "season": "summer",
-        "tou_period": "off_peak",
-        "diff_kwh": 382.84
+        "period": "1/28/26 - 2/26/26",
+        "season": "winter",
+        "tou_period": "super_off_peak",
+        "diff_kwh": -345.24
       },
       "failing_buckets": [
-        {
-          "period": "6/27/25 - 7/28/25",
-          "season": "summer",
-          "tou_period": "off_peak",
-          "billed_kwh": -329.0,
-          "rebuilt_kwh": 53.84,
-          "diff_kwh": 382.84
-        },
-        {
-          "period": "6/27/25 - 7/28/25",
-          "season": "summer",
-          "tou_period": "super_off_peak",
-          "billed_kwh": 863.0,
-          "rebuilt_kwh": 480.84,
-          "diff_kwh": -382.16
-        },
-        {
-          "period": "7/29/25 - 8/26/25",
-          "season": "summer",
-          "tou_period": "off_peak",
-          "billed_kwh": -165.0,
-          "rebuilt_kwh": 133.95,
-          "diff_kwh": 298.95
-        },
-        {
-          "period": "7/29/25 - 8/26/25",
-          "season": "summer",
-          "tou_period": "super_off_peak",
-          "billed_kwh": 1129.0,
-          "rebuilt_kwh": 830.07,
-          "diff_kwh": -298.93
-        },
-        {
-          "period": "8/27/25 - 9/25/25",
-          "season": "summer",
-          "tou_period": "off_peak",
-          "billed_kwh": -82.0,
-          "rebuilt_kwh": 269.46,
-          "diff_kwh": 351.46
-        },
-        {
-          "period": "8/27/25 - 9/25/25",
-          "season": "summer",
-          "tou_period": "super_off_peak",
-          "billed_kwh": 1379.0,
-          "rebuilt_kwh": 1027.92,
-          "diff_kwh": -351.08
-        },
-        {
-          "period": "9/26/25 - 9/30/25",
-          "season": "summer",
-          "tou_period": "off_peak",
-          "billed_kwh": -3.0,
-          "rebuilt_kwh": 25.39,
-          "diff_kwh": 28.39
-        },
-        {
-          "period": "9/26/25 - 9/30/25",
-          "season": "summer",
-          "tou_period": "super_off_peak",
-          "billed_kwh": 171.0,
-          "rebuilt_kwh": 142.32,
-          "diff_kwh": -28.68
-        },
-        {
-          "period": "10/1/25 - 10/27/25",
-          "season": "summer",
-          "tou_period": "off_peak",
-          "billed_kwh": -140.0,
-          "rebuilt_kwh": 188.73,
-          "diff_kwh": 328.73
-        },
-        {
-          "period": "10/1/25 - 10/27/25",
-          "season": "summer",
-          "tou_period": "super_off_peak",
-          "billed_kwh": 1026.0,
-          "rebuilt_kwh": 697.2,
-          "diff_kwh": -328.8
-        },
-        {
-          "period": "10/28/25 - 11/25/25",
-          "season": "summer",
-          "tou_period": "off_peak",
-          "billed_kwh": -43.0,
-          "rebuilt_kwh": 32.03,
-          "diff_kwh": 75.03
-        },
-        {
-          "period": "10/28/25 - 11/25/25",
-          "season": "summer",
-          "tou_period": "super_off_peak",
-          "billed_kwh": 151.0,
-          "rebuilt_kwh": 75.12,
-          "diff_kwh": -75.88
-        },
-        {
-          "period": "10/28/25 - 11/25/25",
-          "season": "winter",
-          "tou_period": "off_peak",
-          "billed_kwh": -180.0,
-          "rebuilt_kwh": 96.65,
-          "diff_kwh": 276.65
-        },
-        {
-          "period": "10/28/25 - 11/25/25",
-          "season": "winter",
-          "tou_period": "super_off_peak",
-          "billed_kwh": 752.0,
-          "rebuilt_kwh": 474.65,
-          "diff_kwh": -277.35
-        },
         {
           "period": "11/26/25 - 12/26/25",
           "season": "winter",
@@ -721,8 +616,8 @@
   },
   "integrity_skips": [],
   "declared_range": [
-    "2025-06-27",
-    "2026-07-26"
+    "2025-11-02",
+    "2026-12-01"
   ],
   "days_declared_but_not_delivered": [],
   "complete": true,

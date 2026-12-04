@@ -24,8 +24,8 @@ household intake.
 import datetime as dt
 
 # The first and the last local calendar day of the model window, both inclusive.
-START = dt.date(2025, 7, 24)
-END = dt.date(2026, 7, 23)
+START = dt.date(2025, 11, 26)
+END = dt.date(2026, 11, 25)
 
 if END < START:   # pragma: no cover - guards a hand edit of the two lines above
     raise ValueError(f"model window ends {END} before it starts {START}")

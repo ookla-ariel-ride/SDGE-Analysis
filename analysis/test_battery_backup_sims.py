@@ -60,9 +60,10 @@ class SkipCase(Exception):
     pass
 
 
-# The script hardcodes this window: end=2026-07-24, the 365 days before it.
-END = dt.date(2026, 7, 24)
-START = END - dt.timedelta(days=365)   # 2025-07-24, inclusive
+# The script takes its window from model_window; so does this fixture.
+import model_window as MW  # noqa: E402  (the fixture moves with the model window)
+END = MW.END_EXCLUSIVE
+START = MW.START                       # inclusive; END is exclusive
 
 def _generator_constants():
     """EXTRACT battery_backup_sims.py's own hardcoded rate constants and its

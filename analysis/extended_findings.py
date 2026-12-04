@@ -26,7 +26,8 @@ Cited constants (sources in research notes / report prose):
   _load_dsgs_backtest(), never hardcoded here) -- empirically backtested against
   the UNION of ~14 aggregations' real 2025 DSGS event calendars and this
   household's own measured load (analysis/dsgs_vpp_backtest.py, issue #10). This
-  is a PARTIAL-SEASON figure (model_window.START..2025-10-30 only, not the full
+  is a PARTIAL-SEASON figure (the backtest's own study period, read from its
+  artifact as DSGS_STUDY_FIRST..DSGS_STUDY_LAST, not the full
   May-October season) and an upper-bound SCENARIO (the union of aggregations, not
   any single real household's own schedule -- see the artifact's
   per_aggregation_sensitivity field for the range across the 14 individual
@@ -66,6 +67,7 @@ The one EV-dependent input NOT gated here is charger.kw: behavior_rebuild.py
 owns it (it is that module's detection gate) and enforces the same
 both-directions contract on it at import.
 """
+import datetime as dt
 import json, os, pathlib
 import numpy as np, pandas as pd
 # behavior_rebuild is imported at module level, BEFORE the flags below are read,
@@ -203,16 +205,23 @@ def _load_dsgs_backtest():
     try:
         net_20pct = j["revenue"]["reserve_20pct"]["net_usd"]
         net_0pct_sens = j["revenue"]["reserve_0pct_sensitivity"]["net_usd"]
-    except KeyError as e:
-        raise SystemExit(f"{p}: missing expected revenue key {e} — cannot "
-                          "use as a DSGS additive-revenue input")
-    return float(net_20pct), float(net_0pct_sens)
+        # The backtest is a record of ITS OWN study period, which is not the
+        # model window of this run: the first day of the meter record it
+        # replayed and the last 2025 event day it replayed are read from the
+        # record itself, never restated from model_window.
+        study_first = dt.date.fromisoformat(j["measured_window"]["start"])
+        study_last = dt.date.fromisoformat(max(j["events_in_window"]["dates"]))
+    except (KeyError, TypeError, ValueError) as e:
+        raise SystemExit(f"{p}: missing or malformed expected key ({e!r}) — "
+                         "cannot use as a DSGS additive-revenue input")
+    return float(net_20pct), float(net_0pct_sens), study_first, study_last
 
-DSGS_NET_20PCT_USD, DSGS_NET_0PCT_SENS_USD = _load_dsgs_backtest()
+(DSGS_NET_20PCT_USD, DSGS_NET_0PCT_SENS_USD,
+ DSGS_STUDY_FIRST, DSGS_STUDY_LAST) = _load_dsgs_backtest()
                         # Read at runtime, not pinned, so a future rerun of
                         # dsgs_vpp_backtest.py (e.g. a later CEC filing year)
                         # flows through here automatically. Both figures are a
-                        # PARTIAL-SEASON (model_window.START..2025-10-30, not the full
+                        # PARTIAL-SEASON (DSGS_STUDY_FIRST..DSGS_STUDY_LAST, not the full
                         # May-Oct season) upper-bound-scenario observation, not
                         # a fully-annualized single-household measurement --
                         # see dsgs_vpp_backtest.json's partial_season_caveat and
@@ -466,6 +475,11 @@ else:
     gas.columns = [c.strip().lower() for c in gas.columns]
     gas["date"] = pd.to_datetime(gas["date"]).dt.date
     gas["therms"] = pd.to_numeric(gas["consumption"], errors="coerce")
+    # The export may run wider than the model window. Keep the window's own
+    # reads: one per window day, stamped the morning after the day begins
+    # (the same rule as heat_pump_conversion.load_gas_daily).
+    gas = gas[(gas["date"] >= MW.START + dt.timedelta(days=1))
+              & (gas["date"] <= MW.END_EXCLUSIVE)]
     w = pd.read_csv(DATA / "weather_daily_tmean.csv", skiprows=1,
                     names=["date", "tf"])  # index header row, then date,tmean(F)
     w["date"] = pd.to_datetime(w["date"]).dt.date
@@ -542,7 +556,7 @@ out["nbt_2039"] = {
 # DSGS is deliberately NOT a lever here (issue #10 second adversarial review,
 # Finding 1). Every OTHER lever varies a genuinely ANNUAL input (a full year of
 # measured/dispatched savings); DSGS_NET_20PCT_USD/DSGS_NET_0PCT_SENS_USD are
-# PARTIAL-SEASON observations (model_window.START..2025-10-30 only -- see
+# PARTIAL-SEASON observations (DSGS_STUDY_FIRST..DSGS_STUDY_LAST only -- see
 # data/dsgs_vpp_backtest.json's partial_season_caveat), so adding one to G and
 # recomputing BATT_COST / (G + partial_season_dollars) silently treats four
 # months of VPP revenue as if it recurred all year -- exactly the payback-
@@ -573,7 +587,11 @@ out["tornado_battery"] = {
     "dsgs_excluded_note": (
         f"DSGS VPP revenue is NOT one of the levers above: the backtested ${DSGS_NET_20PCT_USD:.2f} (20% reserve, primary) / "
         f"${DSGS_NET_0PCT_SENS_USD:.2f} (0%-reserve sensitivity) union-scenario "
-        f"figures cover only the observed {MW.START_ISO}..2025-10-30 window, not a "
+        f"figures cover only the backtest's own study period, "
+        f"{DSGS_STUDY_FIRST.isoformat()}..{DSGS_STUDY_LAST.isoformat()}"
+        + (", which ends before this report's model window "
+           f"({MW.SPAN_COMPACT}) starts" if DSGS_STUDY_LAST < MW.START else "")
+        + ", not a "
         "full year, so folding them into BATT_COST / (G + dsgs_dollars) would "
         "misrepresent a partial season as an annual payback input. DSGS would "
         "ADD this much on top of the arbitrage savings the base_payback_yr above "

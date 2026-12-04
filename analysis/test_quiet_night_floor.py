@@ -921,7 +921,9 @@ def case_issue_114_investigation_matches_the_committed_artifact():
     # claimed were "12 kW or higher" -- pinned by exact value so that
     # specific error can never be silently reintroduced
     assert fresh["july_boundary_nights"]["2026-07-09"] == 4.4, fresh["july_boundary_nights"]
-    assert fresh["july_boundary_nights"]["2025-07-25"] == 6.64, fresh["july_boundary_nights"]
+    # 2025-07-25 lies before the model window (it starts 2025-11-26), so the
+    # frame holds no interval of that night and the generator records null.
+    assert fresh["july_boundary_nights"]["2025-07-25"] is None, fresh["july_boundary_nights"]
 
     # the EV-absence window counts cited in prose (all computed independently
     # of this module's own HIGH_DEMAND_GATE_KW rule).

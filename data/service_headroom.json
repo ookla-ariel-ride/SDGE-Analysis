@@ -96,23 +96,23 @@
  "cases": [
   {
    "ampacity_verdict": "pass",
-   "ampacity_verdict_basis": "Three-valued because the gross-load reconstruction is a BOUND wherever an interval's own hour is not point-determined -- inside a producing hour, where hourly production is credited to one quarter-hour, and on every hour the production export does not cover, where only the inverters' AC nameplate bounds it. pass = the case fits even on the conservative upper-bound basis; fail = it does not fit even on the measured, point-determined maximum; not_determined = it fits on one basis and not the other, so the answer lies inside the width of the reconstruction and the data does not decide it. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
+   "ampacity_verdict_basis": "Three-valued because the gross-load reconstruction is a BOUND wherever an interval's own hour is not point-determined -- inside a producing hour, where hourly production is credited to one quarter-hour, and on every hour the production export does not cover, where only the inverters' AC nameplate bounds it. pass = the case fits even on the conservative upper-bound basis; fail = it does not fit even on the measured, point-determined maximum; not_determined = it fits on one basis and not the other, so the answer lies inside the width of the reconstruction and the data does not decide it. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
    "case": "heat_pump_only",
    "fixed_added_load_a": 0.0,
    "note": "No heat pump has been selected, so the term is solved for rather than assumed: this is the largest minimum circuit ampacity that fits. MCA is the figure marked on the equipment nameplate (NEC 440.4(B)) and the one its conductors are sized to (NEC 440.35); it already embeds the 125% on the largest motor. Conservative -- it adds the heat pump on top of a measured maximum that already contains the existing A/C.",
    "remaining_headroom_a": {
     "conservative_basis": {
-     "binding": 37.0313,
+     "binding": 44.1146,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": 37.0313,
-     "vs_service_rating": 42.0313
+     "vs_meter_socket": 44.1146,
+     "vs_service_rating": 49.1146
     },
-    "conservative_basis_is": "the top of the gross-load envelope: the largest upper bound over every 15-minute interval in the window, each interval capped at what the inverters can physically deliver in fifteen minutes. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
+    "conservative_basis_is": "the top of the gross-load envelope: the largest upper bound over every 15-minute interval in the window, each interval capped at what the inverters can physically deliver in fifteen minutes. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
     "measured_basis": {
-     "binding": 76.4583,
+     "binding": 77.8125,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": 76.4583,
-     "vs_service_rating": 81.4583
+     "vs_meter_socket": 77.8125,
+     "vs_service_rating": 82.8125
     },
     "measured_basis_is": "the point-determined 15-minute maximum, the headline figure"
    },
@@ -131,23 +131,23 @@
   },
   {
    "ampacity_verdict": "not_determined",
-   "ampacity_verdict_basis": "Three-valued because the gross-load reconstruction is a BOUND wherever an interval's own hour is not point-determined -- inside a producing hour, where hourly production is credited to one quarter-hour, and on every hour the production export does not cover, where only the inverters' AC nameplate bounds it. pass = the case fits even on the conservative upper-bound basis; fail = it does not fit even on the measured, point-determined maximum; not_determined = it fits on one basis and not the other, so the answer lies inside the width of the reconstruction and the data does not decide it. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
+   "ampacity_verdict_basis": "Three-valued because the gross-load reconstruction is a BOUND wherever an interval's own hour is not point-determined -- inside a producing hour, where hourly production is credited to one quarter-hour, and on every hour the production export does not cover, where only the inverters' AC nameplate bounds it. pass = the case fits even on the conservative upper-bound basis; fail = it does not fit even on the measured, point-determined maximum; not_determined = it fits on one basis and not the other, so the answer lies inside the width of the reconstruction and the data does not decide it. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
    "case": "second_evse_only",
    "fixed_added_load_a": 60.0,
    "note": "A second Tesla Wall Connector at 48 A continuous on its own 60 A 2-pole circuit. NEC 625.42 makes EVSE a continuous load, so the code value is 48 x 1.25 = 60 A. What remains is spare headroom, not a heat pump.",
    "remaining_headroom_a": {
     "conservative_basis": {
-     "binding": -22.9687,
+     "binding": -15.8854,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": -22.9687,
-     "vs_service_rating": -17.9687
+     "vs_meter_socket": -15.8854,
+     "vs_service_rating": -10.8854
     },
-    "conservative_basis_is": "the top of the gross-load envelope: the largest upper bound over every 15-minute interval in the window, each interval capped at what the inverters can physically deliver in fifteen minutes. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
+    "conservative_basis_is": "the top of the gross-load envelope: the largest upper bound over every 15-minute interval in the window, each interval capped at what the inverters can physically deliver in fifteen minutes. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
     "measured_basis": {
-     "binding": 16.4583,
+     "binding": 17.8125,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": 16.4583,
-     "vs_service_rating": 21.4583
+     "vs_meter_socket": 17.8125,
+     "vs_service_rating": 22.8125
     },
     "measured_basis_is": "the point-determined 15-minute maximum, the headline figure"
    },
@@ -162,27 +162,27 @@
     "spaces_free": 1,
     "what_would_settle_it": null
    },
-   "what_would_settle_it": "An SAM hourly load export pulled through the end of the meter window. The interval that sets the conservative basis (2026-07-25 01:15) sits in an hour the current export does not cover -- it stops at 2026-07-24 07:00, 64.75 h short of the meter's last interval -- so there is no production measurement of that hour AT ANY RESOLUTION, and 15-minute production data would not settle this case: the hour itself is missing. Covering the tail would put an hourly reading behind that interval and narrow the bound to it. Beyond that, the quarter-hours inside producing hours stay bounds until 15-minute production is metered, which it never was here."
+   "what_would_settle_it": "15-minute PV production, which was never metered here. The SAM export supplies hourly values, so each quarter-hour inside a producing hour is reported as a bound whose upper end credits a whole hour's production to one interval. A 15-minute production series would collapse the bound to a point and decide this case either way. The interval that sets the conservative basis (2026-04-05 16:45) is one of those."
   },
   {
    "ampacity_verdict": "not_determined",
-   "ampacity_verdict_basis": "Three-valued because the gross-load reconstruction is a BOUND wherever an interval's own hour is not point-determined -- inside a producing hour, where hourly production is credited to one quarter-hour, and on every hour the production export does not cover, where only the inverters' AC nameplate bounds it. pass = the case fits even on the conservative upper-bound basis; fail = it does not fit even on the measured, point-determined maximum; not_determined = it fits on one basis and not the other, so the answer lies inside the width of the reconstruction and the data does not decide it. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
+   "ampacity_verdict_basis": "Three-valued because the gross-load reconstruction is a BOUND wherever an interval's own hour is not point-determined -- inside a producing hour, where hourly production is credited to one quarter-hour, and on every hour the production export does not cover, where only the inverters' AC nameplate bounds it. pass = the case fits even on the conservative upper-bound basis; fail = it does not fit even on the measured, point-determined maximum; not_determined = it fits on one basis and not the other, so the answer lies inside the width of the reconstruction and the data does not decide it. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
    "case": "heat_pump_and_second_evse",
    "fixed_added_load_a": 60.0,
    "note": "The second EVSE at its code value, with the heat pump solved for against what is left.",
    "remaining_headroom_a": {
     "conservative_basis": {
-     "binding": -22.9687,
+     "binding": -15.8854,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": -22.9687,
-     "vs_service_rating": -17.9687
+     "vs_meter_socket": -15.8854,
+     "vs_service_rating": -10.8854
     },
-    "conservative_basis_is": "the top of the gross-load envelope: the largest upper bound over every 15-minute interval in the window, each interval capped at what the inverters can physically deliver in fifteen minutes. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
+    "conservative_basis_is": "the top of the gross-load envelope: the largest upper bound over every 15-minute interval in the window, each interval capped at what the inverters can physically deliver in fifteen minutes. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
     "measured_basis": {
-     "binding": 16.4583,
+     "binding": 17.8125,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": 16.4583,
-     "vs_service_rating": 21.4583
+     "vs_meter_socket": 17.8125,
+     "vs_service_rating": 22.8125
     },
     "measured_basis_is": "the point-determined 15-minute maximum, the headline figure"
    },
@@ -197,27 +197,27 @@
     "spaces_free": 1,
     "what_would_settle_it": null
    },
-   "what_would_settle_it": "An SAM hourly load export pulled through the end of the meter window. The interval that sets the conservative basis (2026-07-25 01:15) sits in an hour the current export does not cover -- it stops at 2026-07-24 07:00, 64.75 h short of the meter's last interval -- so there is no production measurement of that hour AT ANY RESOLUTION, and 15-minute production data would not settle this case: the hour itself is missing. Covering the tail would put an hourly reading behind that interval and narrow the bound to it. Beyond that, the quarter-hours inside producing hours stay bounds until 15-minute production is metered, which it never was here."
+   "what_would_settle_it": "15-minute PV production, which was never metered here. The SAM export supplies hourly values, so each quarter-hour inside a producing hour is reported as a bound whose upper end credits a whole hour's production to one interval. A 15-minute production series would collapse the bound to a point and decide this case either way. The interval that sets the conservative basis (2026-04-05 16:45) is one of those."
   },
   {
    "ampacity_verdict": "fail",
-   "ampacity_verdict_basis": "Three-valued because the gross-load reconstruction is a BOUND wherever an interval's own hour is not point-determined -- inside a producing hour, where hourly production is credited to one quarter-hour, and on every hour the production export does not cover, where only the inverters' AC nameplate bounds it. pass = the case fits even on the conservative upper-bound basis; fail = it does not fit even on the measured, point-determined maximum; not_determined = it fits on one basis and not the other, so the answer lies inside the width of the reconstruction and the data does not decide it. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
+   "ampacity_verdict_basis": "Three-valued because the gross-load reconstruction is a BOUND wherever an interval's own hour is not point-determined -- inside a producing hour, where hourly production is credited to one quarter-hour, and on every hour the production export does not cover, where only the inverters' AC nameplate bounds it. pass = the case fits even on the conservative upper-bound basis; fail = it does not fit even on the measured, point-determined maximum; not_determined = it fits on one basis and not the other, so the answer lies inside the width of the reconstruction and the data does not decide it. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
    "case": "heat_pump_second_evse_and_battery",
    "fixed_added_load_a": 86.0417,
    "note": "The battery is counted on the DEMAND side at 26.04 A. 5.0 kW is the Powerwall 3's Maximum Continuous Charge Power for a single unit with no expansions (this household's modeled configuration), read off Tesla's own official 2025 Powerwall 3 Datasheet -- see research/battery-research-notes.md for the citation and retrieval date. This is DIFFERENT from the unit's 11.5 kW continuous DISCHARGE rating (the figure this project already used correctly for the backfeed breaker and busbar source current): the datasheet gives the two directions separately, and the demand-side grid-charging load below is computed from the CHARGE figure, not borrowed from discharge. On that basis the code value is 20.83 A x 1.25 continuous = 26.04 A. The 120% busbar rule fails independently of this arithmetic, so ampacity is not what decides the battery here.",
    "remaining_headroom_a": {
     "conservative_basis": {
-     "binding": -49.0104,
+     "binding": -41.9271,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": -49.0104,
-     "vs_service_rating": -44.0104
+     "vs_meter_socket": -41.9271,
+     "vs_service_rating": -36.9271
     },
-    "conservative_basis_is": "the top of the gross-load envelope: the largest upper bound over every 15-minute interval in the window, each interval capped at what the inverters can physically deliver in fifteen minutes. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
+    "conservative_basis_is": "the top of the gross-load envelope: the largest upper bound over every 15-minute interval in the window, each interval capped at what the inverters can physically deliver in fifteen minutes. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
     "measured_basis": {
-     "binding": -9.5834,
+     "binding": -8.2292,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": -9.5834,
-     "vs_service_rating": -4.5834
+     "vs_meter_socket": -8.2292,
+     "vs_service_rating": -3.2292
     },
     "measured_basis_is": "the point-determined 15-minute maximum, the headline figure"
    },
@@ -236,7 +236,7 @@
   },
   {
    "ampacity_verdict": "pass",
-   "ampacity_verdict_basis": "Three-valued because the gross-load reconstruction is a BOUND wherever an interval's own hour is not point-determined -- inside a producing hour, where hourly production is credited to one quarter-hour, and on every hour the production export does not cover, where only the inverters' AC nameplate bounds it. pass = the case fits even on the conservative upper-bound basis; fail = it does not fit even on the measured, point-determined maximum; not_determined = it fits on one basis and not the other, so the answer lies inside the width of the reconstruction and the data does not decide it. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
+   "ampacity_verdict_basis": "Three-valued because the gross-load reconstruction is a BOUND wherever an interval's own hour is not point-determined -- inside a producing hour, where hourly production is credited to one quarter-hour, and on every hour the production export does not cover, where only the inverters' AC nameplate bounds it. pass = the case fits even on the conservative upper-bound basis; fail = it does not fit even on the measured, point-determined maximum; not_determined = it fits on one basis and not the other, so the answer lies inside the width of the reconstruction and the data does not decide it. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
    "case": "heat_pump_replaces_ac",
    "conductor_ampacity_caveat": "A replacement heat pump reuses the EXISTING branch circuit's conductors, not new ones, so the largest MCA this case can respectably report is capped at the existing branch OCPD's own rating: a heat pump whose solved MCA exceeds it would need larger conductors too, which is no longer 'reusing the circuit' at zero new space and zero new wiring -- the premise this case scores. The cap is itself only an upper bound on the true conductor ampacity (NEC 440.22(A) lets the breaker sit at up to 175-225% of the equipment's own draw, and standard-size rounding can widen it further), never a measurement of the conductors themselves, so a figure the cap actually reduces is reported as conductor-limited rather than panel-limited, and nothing here claims to know the true gauge.",
    "conductor_ampacity_what_would_settle_it": "The existing A/C branch circuit's conductor gauge and ampacity (NEC 310.16), read at the panel or the disconnect -- not recorded in this intake. The branch OCPD's rating bounds it from above but is not a measurement of it.",
@@ -256,19 +256,19 @@
      "measured_basis": null
     },
     "conservative_basis": {
-     "binding": 37.0313,
+     "binding": 40.0,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "capped_by_existing_branch_circuit": false,
-     "vs_meter_socket": 37.0313,
-     "vs_service_rating": 42.0313
+     "capped_by_existing_branch_circuit": true,
+     "vs_meter_socket": 44.1146,
+     "vs_service_rating": 49.1146
     },
-    "conservative_basis_is": "the top of the gross-load envelope: the largest upper bound over every 15-minute interval in the window, each interval capped at what the inverters can physically deliver in fifteen minutes. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
+    "conservative_basis_is": "the top of the gross-load envelope: the largest upper bound over every 15-minute interval in the window, each interval capped at what the inverters can physically deliver in fifteen minutes. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
     "measured_basis": {
      "binding": 40.0,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
      "capped_by_existing_branch_circuit": true,
-     "vs_meter_socket": 76.4583,
-     "vs_service_rating": 81.4583
+     "vs_meter_socket": 77.8125,
+     "vs_service_rating": 82.8125
     },
     "measured_basis_is": "the point-determined 15-minute maximum, the headline figure"
    },
@@ -290,22 +290,22 @@
  ],
  "caveat": "Scoping estimate only. The permit calculation belongs to a licensed electrician. NEC 220.87 permits an existing dwelling's calculated load to be taken from measured maximum demand where its three conditions are met; whether the data satisfies the authority having jurisdiction is the AHJ's call, since Approved means acceptable to the AHJ (NEC 100), and the AHJ may instead require a full NEC 220.82/NEC 220.83 nameplate calculation. Condition (3) -- feeder overcurrent protection to NEC 240.4 and service overload protection to NEC 230.90 -- is not verified here. Conductor sizes, the actual nameplate ratings of the existing equipment, and the panel's listing restrictions were not verified either, and no equipment should be ordered against these figures.",
  "gross_reconstruction": {
-  "bounded_intervals": 20756,
+  "bounded_intervals": 20492,
   "conservation": {
    "against": {
     "enphase_meter": {
      "correlation": 0.99996,
-     "mae_kwh_per_day": 0.1596,
-     "ratio_derived_over_reference": 1.00323,
-     "reference_total_kwh": 16406.3,
-     "residual_pct": 0.323
+     "mae_kwh_per_day": 0.172,
+     "ratio_derived_over_reference": 1.0035,
+     "reference_total_kwh": 16534.1,
+     "residual_pct": 0.35
     },
     "pvoutput": {
-     "correlation": 0.99986,
-     "mae_kwh_per_day": 0.7891,
-     "ratio_derived_over_reference": 0.9831,
-     "reference_total_kwh": 16742.1,
-     "residual_pct": -1.69
+     "correlation": 0.99988,
+     "mae_kwh_per_day": 0.7783,
+     "ratio_derived_over_reference": 0.98333,
+     "reference_total_kwh": 16873.2,
+     "residual_pct": -1.667
     }
    },
    "claims_tested": {
@@ -313,17 +313,18 @@
     "derived_total_sits_inside_the_reference_spread": true,
     "each_reference_is_closer_to_the_reconstruction_than_to_the_other": true,
     "reference_spread_kwh": [
-     16406.3,
-     16742.1
+     16534.1,
+     16873.2
     ]
    },
    "days_compared": 363,
-   "derived_total_kwh": 16459.2,
+   "derived_total_kwh": 16591.9,
    "dst_days_excluded": [
     "2025-11-02",
-    "2026-03-08"
+    "2026-03-08",
+    "2026-11-01"
    ],
-   "first_day": "2025-07-24",
+   "first_day": "2025-11-26",
    "gates": [
     {
      "catches": "a reference export that only partly overlaps the meter window -- a truncated pull or the wrong year -- which shrinks the comparison to a handful of days while every ratio still looks respectable",
@@ -338,7 +339,7 @@
      "catches": "a rescaled series -- DC read for AC, a unit error, a different system -- and a reference from the wrong year",
      "comparison": "<=",
      "gate": "abs_residual_pct_vs_pvoutput",
-     "observed": 1.69,
+     "observed": 1.667,
      "passed": true,
      "requirement": "the derived total must be within 5.0% of pvoutput",
      "threshold": 5.0
@@ -347,7 +348,7 @@
      "catches": "a time-shifted series, which leaves the annual total and the ratio almost unchanged while the day-by-day error jumps",
      "comparison": "<=",
      "gate": "mae_kwh_per_day_vs_pvoutput",
-     "observed": 0.7891,
+     "observed": 0.7783,
      "passed": true,
      "requirement": "the mean absolute daily error against pvoutput must not exceed 5.0 kWh/day",
      "threshold": 5.0
@@ -356,7 +357,7 @@
      "catches": "a stale or misaligned series, which loses the weather-driven day shape long before it loses its total",
      "comparison": ">=",
      "gate": "correlation_vs_pvoutput",
-     "observed": 0.99986,
+     "observed": 0.99988,
      "passed": true,
      "requirement": "daily production must track pvoutput at r >= 0.95",
      "threshold": 0.95
@@ -365,7 +366,7 @@
      "catches": "a rescaled series -- DC read for AC, a unit error, a different system -- and a reference from the wrong year",
      "comparison": "<=",
      "gate": "abs_residual_pct_vs_enphase_meter",
-     "observed": 0.323,
+     "observed": 0.35,
      "passed": true,
      "requirement": "the derived total must be within 5.0% of enphase_meter",
      "threshold": 5.0
@@ -374,7 +375,7 @@
      "catches": "a time-shifted series, which leaves the annual total and the ratio almost unchanged while the day-by-day error jumps",
      "comparison": "<=",
      "gate": "mae_kwh_per_day_vs_enphase_meter",
-     "observed": 0.1596,
+     "observed": 0.172,
      "passed": true,
      "requirement": "the mean absolute daily error against enphase_meter must not exceed 5.0 kWh/day",
      "threshold": 5.0
@@ -392,29 +393,29 @@
    "gates_are": "halting checks. A breach raises SystemExit and the artifact is written atomically, so a failed conservation check publishes nothing.",
    "gates_passed": 7,
    "gates_total": 7,
-   "last_day": "2026-07-23",
-   "reading": "All 7 conservation gates passed on 363 overlapping days (2025-07-24 to 2026-07-23). The derived series differs from enphase_meter by 0.323% and from pvoutput by 1.69%, against a 5.0% threshold, and tracks both at r >= 0.99986. The derived total sits inside the spread between the two reference instruments, which disagree with each other by 2.05%, more than either disagrees with the reconstruction. On this window the reconstruction is not the weakest link in the chain.",
+   "last_day": "2026-11-25",
+   "reading": "All 7 conservation gates passed on 363 overlapping days (2025-11-26 to 2026-11-25). The derived series differs from enphase_meter by 0.35% and from pvoutput by 1.667%, against a 5.0% threshold, and tracks both at r >= 0.99988. The derived total sits inside the spread between the two reference instruments, which disagree with each other by 2.05%, more than either disagrees with the reconstruction. On this window the reconstruction is not the weakest link in the chain.",
    "references_disagree_pct": 2.05
   },
-  "honesty": "Gross load is EXACT only where the containing hour produced no PV and the interval exported none. Everywhere else it is a bound, and the upper end is loose for one of two reasons: inside a producing hour it credits that whole hour's measured production to a single quarter-hour, capped at what the inverters can physically deliver in fifteen minutes; and on an hour the Enphase file does not cover it carries that physical cap with nothing to narrow it. The second is the looser of the two -- see pv_ceiling_basis_split for how many such intervals there are, how far the production record stops short of the meter window, and why no empirical figure is allowed to narrow them. Which of the two sets the published maximum is not assumed: it is read off the binding interval and reported in max_upper_bound_binding_interval. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
+  "honesty": "Gross load is EXACT only where the containing hour produced no PV and the interval exported none. Everywhere else it is a bound, and the upper end is loose for one of two reasons: inside a producing hour it credits that whole hour's measured production to a single quarter-hour, capped at what the inverters can physically deliver in fifteen minutes; and on an hour the Enphase file does not cover it carries that physical cap with nothing to narrow it. The second is the looser of the two -- see pv_ceiling_basis_split for how many such intervals there are, how far the production record stops short of the meter window, and why no empirical figure is allowed to narrow them. Which of the two sets the published maximum is not assumed: it is read off the binding interval and reported in max_upper_bound_binding_interval. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
   "identity": "gross = import - export + pv",
-  "intervals": 37920,
-  "intervals_whose_upper_bound_exceeds_the_peak": 368,
-  "intervals_whose_upper_bound_exceeds_the_peak_pct": 0.97,
-  "max_lower_bound_kw": 17.96,
+  "intervals": 37828,
+  "intervals_whose_upper_bound_exceeds_the_peak": 338,
+  "intervals_whose_upper_bound_exceeds_the_peak_pct": 0.894,
+  "max_lower_bound_kw": 17.7,
   "max_upper_bound_binding_interval": {
-   "hour_has_a_production_measurement": false,
-   "pv_ceiling_basis": "nameplate",
-   "reading": "The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
-   "timestamp_local": "2026-07-25 01:15",
-   "upper_bound_kw": 25.53,
-   "why_the_hour_is_uncovered": "after_the_last_hour_the_enphase_files_measured"
+   "hour_has_a_production_measurement": true,
+   "pv_ceiling_basis": "measured_hour",
+   "reading": "The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
+   "timestamp_local": "2026-04-05 16:45",
+   "upper_bound_kw": 24.17,
+   "why_the_hour_is_uncovered": null
   },
-  "max_upper_bound_is_set_by_an_hour_with_no_production_measurement": true,
-  "max_upper_bound_kw": 25.53,
-  "of_those_with_nonzero_export": 8,
-  "point_determined_fraction_pct": 45.264,
-  "point_determined_intervals": 17164,
+  "max_upper_bound_is_set_by_an_hour_with_no_production_measurement": false,
+  "max_upper_bound_kw": 24.17,
+  "of_those_with_nonzero_export": 10,
+  "point_determined_fraction_pct": 45.828,
+  "point_determined_intervals": 17336,
   "pv_ac_ceiling": {
    "basis": "inverter AC nameplate from intake (solar.kw_ac): 30 x Enphase IQ7X (IQ7X-96-2-US), 9.45 kW AC. The array cannot deliver more than its inverters are rated for, so one quarter-hour carries at most 2.3625 kWh of production. This is a physical bound, not an observation.",
    "ceiling_kw": 9.45,
@@ -448,81 +449,40 @@
   "pv_ceiling_basis_split": {
    "enphase_coverage_first_hour": "2025-01-01 00:00",
    "enphase_coverage_lag": {
-    "enphase_coverage_last_hour": "2026-07-24 07:00",
+    "enphase_coverage_last_hour": "2026-12-03 21:00",
     "gate": {
      "catches": "a STALE Enphase export left in place beside a fresh meter export, which hands a growing tail of the window to the bare nameplate PV cap -- the loosest bound this analysis draws, and the one the conservative verdicts are computed on",
      "comparison": "<=",
      "gate": "enphase_coverage_lag_hours",
-     "observed": 64.75,
+     "observed": -69.25,
      "passed": true,
      "requirement": "the meter window may run at most 168 h past the last hour the SAM hourly load export measured",
      "threshold": 168.0
     },
-    "lag_hours": 64.75,
-    "lag_intervals": 256,
-    "meter_window_last_interval": "2026-07-26 23:45",
-    "what_the_lag_costs": "256 interval(s) with no production measurement behind them. Each is bounded by the inverters' AC nameplate alone, which is the loosest bound in the envelope.",
+    "lag_hours": -69.25,
+    "lag_intervals": 0,
+    "meter_window_last_interval": "2026-11-30 23:45",
+    "what_the_lag_costs": "0 interval(s) with no production measurement behind them. Each is bounded by the inverters' AC nameplate alone, which is the loosest bound in the envelope.",
     "what_would_close_it": "An SAM hourly load export pulled through the end of the meter window, so the tail has hourly production behind it like the rest of the record."
    },
-   "enphase_coverage_last_hour": "2026-07-24 07:00",
+   "enphase_coverage_last_hour": "2026-12-03 21:00",
    "measured_hour_basis": "the containing hour HAS an Enphase reading, so the derived production for that hour is a measurement of it. The upper bound credits the whole hour to this one quarter-hour and is narrowed to the nameplate interval cap where the hour's own output could not physically land inside fifteen minutes -- narrowing by a measurement OF THAT HOUR, never by an observation of some other day.",
-   "measured_hour_intervals": 37472,
-   "measured_hour_pct": 98.819,
+   "measured_hour_intervals": 37536,
+   "measured_hour_pct": 99.228,
    "nameplate_basis": "the containing hour has NO Enphase reading, so the only ceiling that holds is the inverters' AC nameplate. No empirical figure narrows it. The bound is loose on these intervals -- a 01:15 in the uncovered tail is credited with a full quarter-hour of nameplate production, which certainly did not happen -- and loose in the direction an upper bound is allowed to be wrong in.",
-   "nameplate_intervals": 448,
+   "nameplate_intervals": 292,
    "nameplate_intervals_by_reason": {
-    "after_the_last_hour_the_enphase_files_measured": 256,
-    "excluded_dst_day": 192
+    "excluded_dst_day": 292
    },
-   "nameplate_pct": 1.181,
+   "nameplate_pct": 0.772,
    "why_not_the_empirical_hour_of_day_maximum": "For an hour with no reading, the largest production previously OBSERVED at that hour of day is not a ceiling on it: an uncovered hour can legitimately produce more than any hour yet seen at that clock position, through a clearer sky, a cooler cell temperature or a season the window sampled thinly. Taking the smaller of that figure and the nameplate cap selects the empirical one whenever it is lower, and the result is not an upper bound. It errs optimistically, which is the one direction a capacity verdict must never fail in, so the nameplate cap is used alone."
   },
-  "zero_export_fraction_pct": 67.318,
-  "zero_export_intervals": 25527
+  "zero_export_fraction_pct": 67.823,
+  "zero_export_intervals": 25656
  },
  "maximum_demand": {
-  "basis": "15-minute gross load, lower bound, which is exact at the maximum: the peak interval exported nothing and its hour produced nothing",
+  "basis": "15-minute gross load, lower bound, and at the maximum it is a BOUND rather than a point -- the peak interval sits in a producing hour, so the true gross load there is at least this and at most the upper bound reported beside it",
   "by_month": [
-   {
-    "month": "2025-06",
-    "peak_a": 64.3333,
-    "peak_kw": 15.44,
-    "point_determined": true,
-    "timestamp_local": "2025-06-29 01:30",
-    "upper_bound_kw": 15.44
-   },
-   {
-    "month": "2025-07",
-    "peak_a": 67.8333,
-    "peak_kw": 16.28,
-    "point_determined": false,
-    "timestamp_local": "2025-07-10 06:00",
-    "upper_bound_kw": 16.616
-   },
-   {
-    "month": "2025-08",
-    "peak_a": 74.8333,
-    "peak_kw": 17.96,
-    "point_determined": true,
-    "timestamp_local": "2025-08-22 05:45",
-    "upper_bound_kw": 17.96
-   },
-   {
-    "month": "2025-09",
-    "peak_a": 71.25,
-    "peak_kw": 17.1,
-    "point_determined": true,
-    "timestamp_local": "2025-09-04 19:00",
-    "upper_bound_kw": 17.1
-   },
-   {
-    "month": "2025-10",
-    "peak_a": 70.0,
-    "peak_kw": 16.8,
-    "point_determined": true,
-    "timestamp_local": "2025-10-08 06:45",
-    "upper_bound_kw": 16.8
-   },
    {
     "month": "2025-11",
     "peak_a": 64.25,
@@ -594,11 +554,43 @@
     "point_determined": false,
     "timestamp_local": "2026-07-08 19:00",
     "upper_bound_kw": 17.204
+   },
+   {
+    "month": "2026-08",
+    "peak_a": 72.8333,
+    "peak_kw": 17.48,
+    "point_determined": true,
+    "timestamp_local": "2026-08-28 04:00",
+    "upper_bound_kw": 17.48
+   },
+   {
+    "month": "2026-09",
+    "peak_a": 70.5833,
+    "peak_kw": 16.94,
+    "point_determined": true,
+    "timestamp_local": "2026-09-15 03:45",
+    "upper_bound_kw": 16.94
+   },
+   {
+    "month": "2026-10",
+    "peak_a": 68.5833,
+    "peak_kw": 16.46,
+    "point_determined": true,
+    "timestamp_local": "2026-10-06 00:00",
+    "upper_bound_kw": 16.46
+   },
+   {
+    "month": "2026-11",
+    "peak_a": 67.3333,
+    "peak_kw": 16.16,
+    "point_determined": true,
+    "timestamp_local": "2026-11-13 02:15",
+    "upper_bound_kw": 16.16
    }
   ],
   "dst_guard": {
-   "corrected_max_at": "2025-09-02 19:00",
-   "corrected_max_kw": 16.81,
+   "corrected_max_at": "2026-04-05 18:00",
+   "corrected_max_kw": 16.425,
    "irregular_hours": [
     {
      "corrected_kw": 10.687,
@@ -606,6 +598,13 @@
      "hour": "2025-11-02 01:00",
      "intervals": 8,
      "naive_kw": 21.375
+    },
+    {
+     "corrected_kw": 1.095,
+     "elapsed_hours": 2.0,
+     "hour": "2026-11-01 01:00",
+     "intervals": 8,
+     "naive_kw": 2.19
     }
    ],
    "naive_max_at": "2025-11-02 01:00",
@@ -615,47 +614,47 @@
    "series": "metered import (net), hourly mean"
   },
   "independent_corroboration": {
-   "at": "2025-07-03 16:00",
+   "at": "2026-08-30 10:00",
    "checks": [
     {
      "catches": "a shifted, rescaled or wrong-year SAM hourly load export -- this one is physics, not a convention",
      "comparison": "<=",
      "gate": "enphase_hourly_max_within_the_envelope",
-     "observed": 17.819,
+     "observed": 17.391,
      "passed": true,
      "requirement": "the hourly gross maximum cannot exceed the top of the 15-minute gross-load envelope",
-     "threshold": 25.53
+     "threshold": 24.17
     },
     {
      "catches": "a headline maximum demand contradicted from above by an SAM reference series with unresolved sensing provenance, which would make every headroom figure and every case verdict optimistic",
      "comparison": "<=",
      "gate": "enphase_hourly_max_within_the_headline_peak",
-     "observed": 17.819,
+     "observed": 17.391,
      "passed": true,
      "requirement": "the hourly gross maximum must not exceed the point-determined 15-minute maximum this artifact publishes as maximum demand",
-     "threshold": 17.96
+     "threshold": 17.7
     }
    ],
    "instrument": "SAM hourly load series; sensing point and acquisition independence unresolved",
-   "margin_below_the_envelope_top_kw": 7.711,
-   "margin_below_the_headline_peak_kw": 0.141,
-   "max_hourly_mean_kw": 17.819,
-   "reading": "An hourly mean can only understate a 15-minute peak. This one sits 0.141 kW below the point-determined 15-minute maximum and 7.711 kW below the top of the envelope, which is the direction consistency requires. Both comparisons are enforced: a SAM load value above either one stops the run rather than being published beside a sentence saying the instruments agree."
+   "margin_below_the_envelope_top_kw": 6.779,
+   "margin_below_the_headline_peak_kw": 0.309,
+   "max_hourly_mean_kw": 17.391,
+   "reading": "An hourly mean can only understate a 15-minute peak. This one sits 0.309 kW below the point-determined 15-minute maximum and 6.779 kW below the top of the envelope, which is the direction consistency requires. Both comparisons are enforced: a SAM load value above either one stops the run rather than being published beside a sentence saying the instruments agree."
   },
-  "peak_a": 74.8333,
+  "peak_a": 73.75,
   "peak_coincident": {
-   "derived_pv_that_hour_kwh": 0.0,
+   "derived_pv_that_hour_kwh": 0.277,
    "export_kwh": 0.0,
-   "hour_of_day": 5,
-   "month": "2025-08",
-   "point_determined": true,
-   "tariff_season": "summer",
-   "tou_period": "sop",
-   "upper_bound_kw": 17.96,
-   "weekday": "Friday"
+   "hour_of_day": 18,
+   "month": "2026-04",
+   "point_determined": false,
+   "tariff_season": "winter",
+   "tou_period": "on",
+   "upper_bound_kw": 18.808,
+   "weekday": "Sunday"
   },
-  "peak_kw": 17.96,
-  "peak_timestamp_local": "2025-08-22 05:45",
+  "peak_kw": 17.7,
+  "peak_timestamp_local": "2026-04-05 18:00",
   "what_was_running": {
    "reading": "Which loads were running at the annual maximum cannot be determined from this data. The revenue meter and the consumption CT both read the WHOLE HOUSE; neither separates one circuit from another, and no quantity in this artifact identifies an appliance. Nothing here names one.",
    "verdict": "not_determined",
@@ -663,36 +662,36 @@
     "existing_evse_rated_kw": 11.5,
     "intervals_around_the_peak": [
      {
-      "gross_kw_lower_bound": 2.06,
-      "point_determined": true,
-      "timestamp_local": "2025-08-22 05:15"
-     },
-     {
-      "gross_kw_lower_bound": 7.1,
-      "point_determined": true,
-      "timestamp_local": "2025-08-22 05:30"
-     },
-     {
-      "gross_kw_lower_bound": 17.96,
-      "point_determined": true,
-      "timestamp_local": "2025-08-22 05:45"
-     },
-     {
-      "gross_kw_lower_bound": 6.7,
+      "gross_kw_lower_bound": 13.54,
       "point_determined": false,
-      "timestamp_local": "2025-08-22 06:00"
+      "timestamp_local": "2026-04-05 17:30"
      },
      {
-      "gross_kw_lower_bound": 5.84,
+      "gross_kw_lower_bound": 13.74,
       "point_determined": false,
-      "timestamp_local": "2025-08-22 06:15"
+      "timestamp_local": "2026-04-05 17:45"
+     },
+     {
+      "gross_kw_lower_bound": 17.7,
+      "point_determined": false,
+      "timestamp_local": "2026-04-05 18:00"
+     },
+     {
+      "gross_kw_lower_bound": 16.68,
+      "point_determined": false,
+      "timestamp_local": "2026-04-05 18:15"
+     },
+     {
+      "gross_kw_lower_bound": 14.6,
+      "point_determined": false,
+      "timestamp_local": "2026-04-05 18:30"
      }
     ],
-    "largest_neighbouring_interval_kw": 7.1,
-    "peak_kw": 17.96,
-    "peak_minus_existing_evse_rated_kw": 6.46,
-    "peak_minus_largest_neighbour_kw": 10.86,
-    "reading": "The maximum is a single-interval spike: the quarter-hours around it run 2.06 -> 7.1 -> 17.96 -> 6.7 -> 5.84 kW, so the peak stands 10.86 kW above its largest neighbour. It also stands 6.46 kW above the 11.5 kW rating of the home EV charger (charger.kw), so the charger drawing its full rated power does not account for the interval on its own -- something else was drawing at the same time. WHAT else is not determined."
+    "largest_neighbouring_interval_kw": 16.68,
+    "peak_kw": 17.7,
+    "peak_minus_existing_evse_rated_kw": 6.2,
+    "peak_minus_largest_neighbour_kw": 1.02,
+    "reading": "The maximum is a single-interval spike: the quarter-hours around it run 13.54 -> 13.74 -> 17.7 -> 16.68 -> 14.6 kW, so the peak stands 1.02 kW above its largest neighbour. It also stands 6.2 kW above the 11.5 kW rating of the home EV charger (charger.kw), so the charger drawing its full rated power does not account for the interval on its own -- something else was drawing at the same time. WHAT else is not determined."
    },
    "what_would_settle_it": "Circuit-level submetering on the panel's branch circuits, or a whole-house feed sampled fast enough to disaggregate loads by their switching signatures. Either one attributes the peak; 15-minute whole-house energy cannot."
   }
@@ -706,32 +705,32 @@
    "case_both_heat_pump_mca_a": {
     "ampacity_verdict": "pass",
     "conservative_basis": {
-     "binding": 37.0313,
+     "binding": 44.1146,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": 37.0313,
-     "vs_service_rating": 42.0313
+     "vs_meter_socket": 44.1146,
+     "vs_service_rating": 49.1146
     },
     "measured_basis": {
-     "binding": 76.4583,
+     "binding": 77.8125,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": 76.4583,
-     "vs_service_rating": 81.4583
+     "vs_meter_socket": 77.8125,
+     "vs_service_rating": 82.8125
     },
     "what_would_settle_it": null
    },
    "case_second_evse_only_headroom_a": {
     "ampacity_verdict": "pass",
     "conservative_basis": {
-     "binding": 37.0313,
+     "binding": 44.1146,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": 37.0313,
-     "vs_service_rating": 42.0313
+     "vs_meter_socket": 44.1146,
+     "vs_service_rating": 49.1146
     },
     "measured_basis": {
-     "binding": 76.4583,
+     "binding": 77.8125,
      "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-     "vs_meter_socket": 76.4583,
-     "vs_service_rating": 81.4583
+     "vs_meter_socket": 77.8125,
+     "vs_service_rating": 82.8125
     },
     "what_would_settle_it": null
    },
@@ -746,13 +745,14 @@
   {
    "basis": "The connector's output is settable; the code value follows it directly at 125% (NEC 625.42), and the minimum circuit is the smallest standard OCPD (NEC 240.6(A)) carrying that output at 80%.",
    "mitigation": "Charge-rate limit on the second EVSE",
-   "reading": "4 of 7 selectable settings fit on the conservative basis as well as the measured one -- up to 24 A. A row's headroom on the measured basis is not by itself a verdict: the settings above that band fit on the measured maximum and not on the conservative one, which is the same not_determined the second_evse_only case reports.",
+   "reading": "5 of 7 selectable settings fit on the conservative basis as well as the measured one -- up to 32 A. A row's headroom on the measured basis is not by itself a verdict: the settings above that band fit on the measured maximum and not on the conservative one, which is the same not_determined the second_evse_only case reports.",
    "reduction_a_at_lowest_setting": 45.0,
    "settings_that_pass_on_both_bases_a": [
     12.0,
     16.0,
     20.0,
-    24.0
+    24.0,
+    32.0
    ],
    "table": [
     {
@@ -760,19 +760,19 @@
      "code_load_a": 15.0,
      "evse_output_a": 12.0,
      "headroom_left_conservative_basis": {
-      "binding": 22.0313,
+      "binding": 29.1146,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": 22.0313,
-      "vs_service_rating": 27.0313
+      "vs_meter_socket": 29.1146,
+      "vs_service_rating": 34.1146
      },
      "headroom_left_measured_basis": {
-      "binding": 61.4583,
+      "binding": 62.8125,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": 61.4583,
-      "vs_service_rating": 66.4583
+      "vs_meter_socket": 62.8125,
+      "vs_service_rating": 67.8125
      },
-     "headroom_left_vs_meter_socket_a": 61.4583,
-     "headroom_left_vs_service_a": 66.4583,
+     "headroom_left_vs_meter_socket_a": 62.8125,
+     "headroom_left_vs_service_a": 67.8125,
      "min_circuit_a": 15.0,
      "what_would_settle_it": null
     },
@@ -781,19 +781,19 @@
      "code_load_a": 20.0,
      "evse_output_a": 16.0,
      "headroom_left_conservative_basis": {
-      "binding": 17.0313,
+      "binding": 24.1146,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": 17.0313,
-      "vs_service_rating": 22.0313
+      "vs_meter_socket": 24.1146,
+      "vs_service_rating": 29.1146
      },
      "headroom_left_measured_basis": {
-      "binding": 56.4583,
+      "binding": 57.8125,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": 56.4583,
-      "vs_service_rating": 61.4583
+      "vs_meter_socket": 57.8125,
+      "vs_service_rating": 62.8125
      },
-     "headroom_left_vs_meter_socket_a": 56.4583,
-     "headroom_left_vs_service_a": 61.4583,
+     "headroom_left_vs_meter_socket_a": 57.8125,
+     "headroom_left_vs_service_a": 62.8125,
      "min_circuit_a": 20.0,
      "what_would_settle_it": null
     },
@@ -802,19 +802,19 @@
      "code_load_a": 25.0,
      "evse_output_a": 20.0,
      "headroom_left_conservative_basis": {
-      "binding": 12.0313,
+      "binding": 19.1146,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": 12.0313,
-      "vs_service_rating": 17.0313
+      "vs_meter_socket": 19.1146,
+      "vs_service_rating": 24.1146
      },
      "headroom_left_measured_basis": {
-      "binding": 51.4583,
+      "binding": 52.8125,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": 51.4583,
-      "vs_service_rating": 56.4583
+      "vs_meter_socket": 52.8125,
+      "vs_service_rating": 57.8125
      },
-     "headroom_left_vs_meter_socket_a": 51.4583,
-     "headroom_left_vs_service_a": 56.4583,
+     "headroom_left_vs_meter_socket_a": 52.8125,
+     "headroom_left_vs_service_a": 57.8125,
      "min_circuit_a": 25.0,
      "what_would_settle_it": null
     },
@@ -823,84 +823,84 @@
      "code_load_a": 30.0,
      "evse_output_a": 24.0,
      "headroom_left_conservative_basis": {
-      "binding": 7.0313,
+      "binding": 14.1146,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": 7.0313,
-      "vs_service_rating": 12.0313
+      "vs_meter_socket": 14.1146,
+      "vs_service_rating": 19.1146
      },
      "headroom_left_measured_basis": {
-      "binding": 46.4583,
+      "binding": 47.8125,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": 46.4583,
-      "vs_service_rating": 51.4583
+      "vs_meter_socket": 47.8125,
+      "vs_service_rating": 52.8125
      },
-     "headroom_left_vs_meter_socket_a": 46.4583,
-     "headroom_left_vs_service_a": 51.4583,
+     "headroom_left_vs_meter_socket_a": 47.8125,
+     "headroom_left_vs_service_a": 52.8125,
      "min_circuit_a": 30.0,
      "what_would_settle_it": null
     },
     {
-     "ampacity_verdict": "not_determined",
+     "ampacity_verdict": "pass",
      "code_load_a": 40.0,
      "evse_output_a": 32.0,
      "headroom_left_conservative_basis": {
-      "binding": -2.9687,
+      "binding": 4.1146,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": -2.9687,
-      "vs_service_rating": 2.0313
+      "vs_meter_socket": 4.1146,
+      "vs_service_rating": 9.1146
      },
      "headroom_left_measured_basis": {
-      "binding": 36.4583,
+      "binding": 37.8125,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": 36.4583,
-      "vs_service_rating": 41.4583
+      "vs_meter_socket": 37.8125,
+      "vs_service_rating": 42.8125
      },
-     "headroom_left_vs_meter_socket_a": 36.4583,
-     "headroom_left_vs_service_a": 41.4583,
+     "headroom_left_vs_meter_socket_a": 37.8125,
+     "headroom_left_vs_service_a": 42.8125,
      "min_circuit_a": 40.0,
-     "what_would_settle_it": "An SAM hourly load export pulled through the end of the meter window. The interval that sets the conservative basis (2026-07-25 01:15) sits in an hour the current export does not cover -- it stops at 2026-07-24 07:00, 64.75 h short of the meter's last interval -- so there is no production measurement of that hour AT ANY RESOLUTION, and 15-minute production data would not settle this case: the hour itself is missing. Covering the tail would put an hourly reading behind that interval and narrow the bound to it. Beyond that, the quarter-hours inside producing hours stay bounds until 15-minute production is metered, which it never was here."
+     "what_would_settle_it": null
     },
     {
      "ampacity_verdict": "not_determined",
      "code_load_a": 50.0,
      "evse_output_a": 40.0,
      "headroom_left_conservative_basis": {
-      "binding": -12.9687,
+      "binding": -5.8854,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": -12.9687,
-      "vs_service_rating": -7.9687
+      "vs_meter_socket": -5.8854,
+      "vs_service_rating": -0.8854
      },
      "headroom_left_measured_basis": {
-      "binding": 26.4583,
+      "binding": 27.8125,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": 26.4583,
-      "vs_service_rating": 31.4583
+      "vs_meter_socket": 27.8125,
+      "vs_service_rating": 32.8125
      },
-     "headroom_left_vs_meter_socket_a": 26.4583,
-     "headroom_left_vs_service_a": 31.4583,
+     "headroom_left_vs_meter_socket_a": 27.8125,
+     "headroom_left_vs_service_a": 32.8125,
      "min_circuit_a": 50.0,
-     "what_would_settle_it": "An SAM hourly load export pulled through the end of the meter window. The interval that sets the conservative basis (2026-07-25 01:15) sits in an hour the current export does not cover -- it stops at 2026-07-24 07:00, 64.75 h short of the meter's last interval -- so there is no production measurement of that hour AT ANY RESOLUTION, and 15-minute production data would not settle this case: the hour itself is missing. Covering the tail would put an hourly reading behind that interval and narrow the bound to it. Beyond that, the quarter-hours inside producing hours stay bounds until 15-minute production is metered, which it never was here."
+     "what_would_settle_it": "15-minute PV production, which was never metered here. The SAM export supplies hourly values, so each quarter-hour inside a producing hour is reported as a bound whose upper end credits a whole hour's production to one interval. A 15-minute production series would collapse the bound to a point and decide this case either way. The interval that sets the conservative basis (2026-04-05 16:45) is one of those."
     },
     {
      "ampacity_verdict": "not_determined",
      "code_load_a": 60.0,
      "evse_output_a": 48.0,
      "headroom_left_conservative_basis": {
-      "binding": -22.9687,
+      "binding": -15.8854,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": -22.9687,
-      "vs_service_rating": -17.9687
+      "vs_meter_socket": -15.8854,
+      "vs_service_rating": -10.8854
      },
      "headroom_left_measured_basis": {
-      "binding": 16.4583,
+      "binding": 17.8125,
       "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-      "vs_meter_socket": 16.4583,
-      "vs_service_rating": 21.4583
+      "vs_meter_socket": 17.8125,
+      "vs_service_rating": 22.8125
      },
-     "headroom_left_vs_meter_socket_a": 16.4583,
-     "headroom_left_vs_service_a": 21.4583,
+     "headroom_left_vs_meter_socket_a": 17.8125,
+     "headroom_left_vs_service_a": 22.8125,
      "min_circuit_a": 60.0,
-     "what_would_settle_it": "An SAM hourly load export pulled through the end of the meter window. The interval that sets the conservative basis (2026-07-25 01:15) sits in an hour the current export does not cover -- it stops at 2026-07-24 07:00, 64.75 h short of the meter's last interval -- so there is no production measurement of that hour AT ANY RESOLUTION, and 15-minute production data would not settle this case: the hour itself is missing. Covering the tail would put an hourly reading behind that interval and narrow the bound to it. Beyond that, the quarter-hours inside producing hours stay bounds until 15-minute production is metered, which it never was here."
+     "what_would_settle_it": "15-minute PV production, which was never metered here. The SAM export supplies hourly values, so each quarter-hour inside a producing hour is reported as a bound whose upper end credits a whole hour's production to one interval. A 15-minute production series would collapse the bound to a point and decide this case either way. The interval that sets the conservative basis (2026-04-05 16:45) is one of those."
     }
    ],
    "table_verdict_vocabulary": "Three-valued because the gross-load reconstruction is a BOUND wherever an interval's own hour is not point-determined -- inside a producing hour, where hourly production is credited to one quarter-hour, and on every hour the production export does not cover, where only the inverters' AC nameplate bounds it. pass = the case fits even on the conservative upper-bound basis; fail = it does not fit even on the measured, point-determined maximum; not_determined = it fits on one basis and not the other, so the answer lies inside the width of the reconstruction and the data does not decide it."
@@ -916,14 +916,14 @@
   }
  ],
  "nec_220_87": {
-  "calculated_load_a": 93.5417,
+  "calculated_load_a": 92.1875,
   "condition_1_days_required": 365,
   "conditions": {
    "condition_1": {
-    "days_available": 395,
+    "days_available": 394,
     "days_required": 365,
     "margin_x": 1.08,
-    "reading": "395 days of continuous 15-minute revenue-meter data covers the 1-year period condition (1) requires, with 1.08x the required span.",
+    "reading": "394 days of continuous 15-minute revenue-meter data covers the 1-year period condition (1) requires, with 1.08x the required span.",
     "rule": "NEC 220.87(1) -- The maximum demand data is available for a 1-year period",
     "verdict": "pass"
    },
@@ -947,77 +947,77 @@
    "rule": "NEC 220.87 -- Determining existing loads. The calculated load for an existing service or feeder is permitted to be taken from measured maximum demand where conditions (1), (2) and (3) are all met"
   },
   "headroom_a": {
-   "binding": 76.4583,
+   "binding": 77.8125,
    "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-   "vs_meter_socket": 76.4583,
-   "vs_service_rating": 81.4583
+   "vs_meter_socket": 77.8125,
+   "vs_service_rating": 82.8125
   },
-  "measurement_days": 395,
+  "measurement_days": 394,
   "rule": "NEC 220.87 -- Determining existing loads. The calculated load for an existing service or feeder is permitted to be taken from measured maximum demand where conditions (1), (2) and (3) are all met",
   "sensitivity_on_the_upper_bound": {
-   "binding": 37.0313,
+   "binding": 44.1146,
    "binding_interval": {
-    "hour_has_a_production_measurement": false,
-    "pv_ceiling_basis": "nameplate",
-    "reading": "The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight.",
-    "timestamp_local": "2026-07-25 01:15",
-    "upper_bound_kw": 25.53,
-    "why_the_hour_is_uncovered": "after_the_last_hour_the_enphase_files_measured"
+    "hour_has_a_production_measurement": true,
+    "pv_ceiling_basis": "measured_hour",
+    "reading": "The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement.",
+    "timestamp_local": "2026-04-05 16:45",
+    "upper_bound_kw": 24.17,
+    "why_the_hour_is_uncovered": null
    },
    "binding_is": "the tightest of the ampacity constraints that apply -- the service rating and the meter socket's continuous rating, both evaluated",
-   "calculated_load_a": 132.9687,
-   "headroom_vs_meter_socket_a": 37.0313,
-   "headroom_vs_service_a": 42.0313,
-   "max_upper_bound_is_set_by_an_hour_with_no_production_measurement": true,
-   "max_upper_bound_kw": 25.53,
-   "what_would_settle_it": "An SAM hourly load export pulled through the end of the meter window. The interval that sets the conservative basis (2026-07-25 01:15) sits in an hour the current export does not cover -- it stops at 2026-07-24 07:00, 64.75 h short of the meter's last interval -- so there is no production measurement of that hour AT ANY RESOLUTION, and 15-minute production data would not settle this case: the hour itself is missing. Covering the tail would put an hourly reading behind that interval and narrow the bound to it. Beyond that, the quarter-hours inside producing hours stay bounds until 15-minute production is metered, which it never was here.",
-   "why": "If the true 15-minute maximum sat at the top of the gross-load envelope rather than at the exact peak, the answer would move by this much. It is a bound, not an estimate: every interval's PV credit is capped at the inverters' AC nameplate, so no quarter-hour is credited with more production than the array can physically deliver. The headline maximum stays the measured one, but no case verdict is asserted from it alone -- this is the conservative basis every verdict is also computed on. The conservative basis is set by the interval at 2026-07-25 01:15, and its containing hour has NO production measurement behind it: it falls after the last hour the SAM hourly load export measured: the meter window runs on past the end of the production record. The Enphase export stops at 2026-07-24 07:00 while the meter window runs to 2026-07-26 23:45, 64.75 h later. An uncovered hour is bounded by the inverters' AC nameplate alone, so this quarter-hour is credited with 2.3625 kWh of production -- a full quarter-hour at 9.45 kW, at 01:15. Nothing measured that hour, so nothing narrows the cap. What makes the bound loose here is a COVERAGE GAP, not daylight."
+   "calculated_load_a": 125.8854,
+   "headroom_vs_meter_socket_a": 44.1146,
+   "headroom_vs_service_a": 49.1146,
+   "max_upper_bound_is_set_by_an_hour_with_no_production_measurement": false,
+   "max_upper_bound_kw": 24.17,
+   "what_would_settle_it": "15-minute PV production, which was never metered here. The SAM export supplies hourly values, so each quarter-hour inside a producing hour is reported as a bound whose upper end credits a whole hour's production to one interval. A 15-minute production series would collapse the bound to a point and decide this case either way. The interval that sets the conservative basis (2026-04-05 16:45) is one of those.",
+   "why": "If the true 15-minute maximum sat at the top of the gross-load envelope rather than at the exact peak, the answer would move by this much. It is a bound, not an estimate: every interval's PV credit is capped at the inverters' AC nameplate, so no quarter-hour is credited with more production than the array can physically deliver. The headline maximum stays the measured one, but no case verdict is asserted from it alone -- this is the conservative basis every verdict is also computed on. The conservative basis is set by the interval at 2026-04-05 16:45. Its containing hour HAS an Enphase reading, so the upper bound there credits that hour's whole measured production to this one quarter-hour, capped at 2.3625 kWh -- a quarter-hour at the 9.45 kW inverter AC nameplate. The looseness is the hourly resolution of the production measurement."
   },
   "steps": [
    {
     "formula": "A = kW * 1000 / V",
     "inputs": {
      "V": 240.0,
-     "kW": 17.96
+     "kW": 17.7
     },
     "label": "measured maximum demand converted to service amps",
-    "result_a": 74.8333,
+    "result_a": 73.75,
     "step": 1
    },
    {
     "formula": "A_calc = A_measured * 1.25",
     "inputs": {
-     "A_measured": 74.8333,
+     "A_measured": 73.75,
      "condition_1_days_required": 365,
      "factor": 1.25,
-     "measurement_days": 395
+     "measurement_days": 394
     },
     "label": "NEC 220.87(2) calculated load: maximum demand x 125%",
-    "result_a": 93.5417,
+    "result_a": 92.1875,
     "step": 2
    },
    {
     "formula": "headroom = service_rating - A_calc",
     "inputs": {
-     "A_calc": 93.5417,
+     "A_calc": 92.1875,
      "service_rating_a": 175.0
     },
     "label": "headroom against the main breaker rating",
-    "result_a": 81.4583,
+    "result_a": 82.8125,
     "step": 3
    },
    {
     "formula": "headroom = meter_socket_continuous - A_calc",
     "inputs": {
-     "A_calc": 93.5417,
+     "A_calc": 92.1875,
      "meter_socket_continuous_a": 170.0
     },
     "label": "headroom against the meter socket's continuous rating, the tighter of the two constraints",
-    "result_a": 76.4583,
+    "result_a": 77.8125,
     "step": 4
    }
   ],
-  "window_note": "395 days of continuous 15-minute data, 1.08x the 1-year period condition (1) requires. The 30-day recording route is the Exception to (1), not the condition, and it is closed to a service with a photovoltaic system -- so a year is the only span that qualifies this household, and it has one. See conditions."
+  "window_note": "394 days of continuous 15-minute data, 1.08x the 1-year period condition (1) requires. The 30-day recording route is the Exception to (1), not the condition, and it is closed to a service with a photovoltaic system -- so a year is the only span that qualifies this household, and it has one. See conditions."
  },
  "noncoincident_loads": {
   "credit_bounds_a": {
@@ -1026,14 +1026,14 @@
   },
   "credit_bounds_a_basis": "The LOOSEST bound available from the schedule alone: 125% of the branch OCPD's rating, not the equipment's own draw. NEC 440.22(A) permits an HVAC branch-circuit protective device to be sized up to 175-225% of the equipment's rated-load current, so a breaker routinely sits well above what the condenser it protects actually draws, and this bound is correspondingly looser than one built from the equipment's own nameplate. Where panel.existing_ac_nameplate_rla_a has been read, cases[].noncoincident_credit_bounds_a on heat_pump_replaces_ac publishes the tighter, nameplate-based bound that case actually scores against; this field is kept for a reader with only the breaker rating on hand and is never itself the basis for a scored verdict.",
   "evidence_on_where_the_credit_sits": {
-   "annual_peak_falls_in_the_cooling_hours": false,
-   "annual_peak_hour": 5,
-   "annual_peak_month": "2025-08",
+   "annual_peak_falls_in_the_cooling_hours": true,
+   "annual_peak_hour": 18,
+   "annual_peak_month": "2026-04",
    "cooling_hours": "11:00-20:59",
-   "max_summer_month_peak_kw": 17.96,
+   "max_summer_month_peak_kw": 17.48,
    "max_winter_month_peak_kw": 17.7,
-   "reading": "The annual maximum falls at 05:00 in 2025-08, outside the 11:00-20:59 hours a condenser works hardest, and the largest non-cooling-season month peaks 0.26 kW below the largest cooling-season month. Neither fact points at cooling setting the measured maximum, so the A/C credit at the peak reads as near the low end of the bounds above and the conservative figure is the one to use.",
-   "summer_minus_winter_peak_kw": 0.26
+   "reading": "The annual maximum falls at 18:00 in 2026-04, inside the 11:00-20:59 hours a condenser works hardest, and the largest non-cooling-season month peaks 0.22 kW above the largest cooling-season month. Cooling may therefore be part of the measured maximum, and where the credit sits inside the bounds above is not determined from whole-house data.",
+   "summer_minus_winter_peak_kw": -0.22
   },
   "existing_ac_ocpd_a": 40.0,
   "existing_ac_ocpd_basis": "read_off_the_schedule",
@@ -1088,7 +1088,8 @@
  "provenance": {
   "dst_days": [
    "2025-11-02",
-   "2026-03-08"
+   "2026-03-08",
+   "2026-11-01"
   ],
   "enphase_consumption_ct": [
    {
@@ -1101,29 +1102,29 @@
    },
    {
     "file": "enphase_sam8760_2026.csv",
-    "last_measured_hour": "2026-07-24 07:00:00",
+    "last_measured_hour": "2026-12-03 21:00:00",
     "rows": 8760,
-    "rows_used": 4904,
+    "rows_used": 8086,
     "year": 2026,
-    "zero_padded_rows": 3856
+    "zero_padded_rows": 674
    }
   ],
   "interval_minutes": 15,
-  "interval_rows": 37920,
+  "interval_rows": 37828,
   "intervals_per_day": {
-   "100": 1,
+   "100": 2,
    "92": 1,
-   "96": 393
+   "96": 391
   },
   "inverter_power_reference": "pvoutput_5min_sample.csv",
-  "meter_export": "Electric_15_Minute_6-27-2025_7-26-2026_20260727.csv",
+  "meter_export": "Electric_15_Minute_11-2-2025_12-1-2026_20261202.csv",
   "production_reference": "threeway_production_validation.csv",
   "service_voltage_v": 240.0,
   "timezone_handling": "local wall clock as exported; no timezone conversion applied",
   "voltage_basis": "120/240 V single-phase 3-wire residential service; service amps taken across the 240 V legs",
-  "window_days": 395,
-  "window_end": "2026-07-26",
-  "window_start": "2025-06-27"
+  "window_days": 394,
+  "window_end": "2026-11-30",
+  "window_start": "2025-11-02"
  },
  "scenarios_not_applicable": []
 }

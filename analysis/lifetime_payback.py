@@ -45,7 +45,7 @@ Method:
 If the raw inputs (usage.csv + samA.csv/samB.csv) are present in the working directory,
 BLENDED_OLD / BLENDED_NEW are DERIVED by derive_blended(); otherwise the last derived
 values are used as fallbacks (and labeled as such). Derived reference values:
-no-solar counterfactual $9,853/yr, blended new-TOU 0.3011, old-TOU 0.4224.
+no-solar counterfactual $9,405/yr, blended new-TOU 0.3006, old-TOU 0.4227.
 
 When the values are derived (not fallback), the results are also written atomically
 to data/lifetime_payback.json -- the committed artifact the report's lifetime-payback
@@ -82,9 +82,12 @@ ITC = 0.30   # federal residential ITC rate for 2019-vintage systems (public con
 # ---- REPLACE FOR YOUR HOUSE: per-year measured production, kWh -------------------
 # Provenance: this house's solar-monitoring yearly production records. ALWAYS used
 # (it is the value table the payback is computed over); the final partial year is
-# production to date. 2026 = Jan 1 - Jul 23.
+# production to date: 2026 = January 1 through the model window's last day
+# (model_window.END). The run checks that entry against the dated daily series
+# (year_days: the series must cover those days and sum to it within
+# DATED_TOLERANCE_KWH), so a moved window stops the run until it is restated.
 PROD = {2020: 17373, 2021: 17421, 2022: 17749, 2023: 15570, 2024: 16654,
-        2025: 16509, 2026: 9893}
+        2025: 16509, 2026: 15890}
 
 # ---- REPLACE FOR YOUR UTILITY: average residential rate index, cents/kWh ---------
 # Provenance: published SDG&E average residential rate history (approximate).
@@ -96,8 +99,8 @@ RATE_IDX = {2020: 32, 2021: 34, 2022: 37, 2023: 41, 2024: 44, 2025: 46, 2026: 48
 # Provenance: the last derive_blended() run on this house's raw data. Used ONLY
 # when usage.csv + samA.csv + samB.csv are absent; when they are present the
 # blended values are derived from them and these constants are ignored.
-FALLBACK_OLD = 0.4224   # TOU structure before TOU_CHANGE_DATE
-FALLBACK_NEW = 0.3011   # current TOU structure
+FALLBACK_OLD = 0.4227   # TOU structure before TOU_CHANGE_DATE
+FALLBACK_NEW = 0.3006   # current TOU structure
 
 # ---- analysis-window end (exclusive), YYYY-MM-DD ---------------------------------
 # Set in ONE place, analysis/model_window.py: the day after the model window's
@@ -739,7 +742,7 @@ if __name__ == "__main__":
               f"{summary['recovery_date_established']}")
         out = {
             "basis": ("blended $/kWh derived from usage.csv + samA/samB over the "
-                      f"rolling {WINDOW_DAYS} days ending {WINDOW_END}; historical years "
+                      f"rolling {WINDOW_DAYS} days ending {MW.END_ISO}; historical years "
                       "deflated by the published average-rate index; production "
                       "table from monitoring records; production before "
                       f"{TOU_CHANGE_DATE} valued at the old-structure blended $/kWh "

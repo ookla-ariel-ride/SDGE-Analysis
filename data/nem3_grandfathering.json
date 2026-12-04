@@ -1,7 +1,7 @@
 {
  "window": {
-  "start": "2025-07-24 00:00:00",
-  "end": "2026-07-23 23:45:00",
+  "start": "2025-11-26 00:00:00",
+  "end": "2026-11-25 23:45:00",
   "days": 365
  },
  "household": {
@@ -15,14 +15,14 @@
   "note": "--build-rates and the normal run are two separate invocations, so a rate-table refresh that regenerates the CSV but skips (or fails during) the normal run that follows would leave this JSON computed from a STALE table. This digest ties this JSON to the EXACT csv bytes it was computed from -- a mismatch against the committed CSV's current hash means this JSON is stale and must be regenerated; see case_stale_rate_table_is_detectable_via_digest_mismatch."
  },
  "actual_billed_anchor": {
-  "total_usd": 3282.22,
-  "window": "6/27/25 - 7/28/25 .. 5/29/26 - 6/26/26",
-  "n_bill_periods": 13,
+  "total_usd": 3964.13,
+  "window": "11/26/25 - 12/26/25 .. 10/28/26 - 11/25/26",
+  "n_bill_periods": 12,
   "source": "data/electric_bill_summary.csv"
  },
  "nem2": {
-  "annual_bill_usd_modeled": 4901.38,
-  "label": "modeled (rates.bill_nem, the canonical NEM 2.0 engine; see actual_billed_anchor for the separate 2025-06-27 through 2026-06-26 bill-audit window; this model uses 2025-07-24 through 2026-07-23. Use the modeled DELTA below, not an identity with that audit)"
+  "annual_bill_usd_modeled": 4431.21,
+  "label": "modeled (rates.bill_nem, the canonical NEM 2.0 engine; see actual_billed_anchor for the bill-audit window, 2025-11-26 through 2026-11-25; this model uses 2025-11-26 through 2026-11-25. Use the modeled DELTA below, not an identity with that audit)"
  },
  "quantity_label": "pre-settlement scenario value: the difference between two modeled annual totals that use different billing methods. The NBT total charges the year's gross imports at the all-in import rate, adds fixed charges and subtracts the year's export credits. The NEM 2.0 total nets imports against exports within each month and TOU period and prices each net quantity, a net import at the energy rate and a net export at the credit rate; it adds fixed charges and a non-bypassable charge on positive interval net imports. Annual settlement is not applied, so this is not a payable-bill difference.",
  "settlement_modeled": false,
@@ -35,38 +35,38 @@
  "settled_value": "not_determined",
  "nbt_counterfactual": {
   "NBT00": {
-   "annual_bill_usd": 7007.7,
-   "export_credit_total_usd": 470.75,
-   "export_credit_weighted_avg_usd_per_kwh": 0.04725,
-   "grandfathering_value_usd": 2106.33
+   "annual_bill_usd": 6523.9,
+   "export_credit_total_usd": 465.41,
+   "export_credit_weighted_avg_usd_per_kwh": 0.04666,
+   "grandfathering_value_usd": 2092.69
   },
   "NBT26": {
-   "annual_bill_usd": 7007.7,
-   "export_credit_total_usd": 470.75,
-   "export_credit_weighted_avg_usd_per_kwh": 0.04725,
-   "grandfathering_value_usd": 2106.33
+   "annual_bill_usd": 6523.9,
+   "export_credit_total_usd": 465.41,
+   "export_credit_weighted_avg_usd_per_kwh": 0.04666,
+   "grandfathering_value_usd": 2092.69
   }
  },
  "grandfathering_value_range_usd_per_yr": {
-  "low": 2106.33,
-  "high": 2458.39,
+  "low": 2092.69,
+  "high": 2439.65,
   "vintages_priced": [
    "NBT00",
    "NBT26"
   ],
   "band_has_zero_width": false,
-  "primary_point_estimate_usd_per_yr": 2106.33,
+  "primary_point_estimate_usd_per_yr": 2092.69,
   "quantity_label": "pre-settlement scenario value: the difference between two modeled annual totals that use different billing methods. The NBT total charges the year's gross imports at the all-in import rate, adds fixed charges and subtracts the year's export credits. The NEM 2.0 total nets imports against exports within each month and TOU period and prices each net quantity, a net import at the energy rate and a net export at the credit rate; it adds fixed charges and a non-bypassable charge on positive interval net imports. Annual settlement is not applied, so this is not a payable-bill difference.",
   "settlement_modeled": false,
   "range_source": "one assumption: whether the export credit includes SDG&E's bundled Generation component (low end: included; high end: excluded). The two rate vintages priced add no width in this tariff year, and no other input is varied.",
   "range_sources_count": 1,
-  "range_width_usd_per_yr": 352.06,
-  "generation_component_export_credit_usd_per_yr": 352.06,
+  "range_width_usd_per_yr": 346.96,
+  "generation_component_export_credit_usd_per_yr": 346.96,
   "note": "The band's width comes ENTIRELY from the generation-component assumption (see generation_component_sensitivity below), not from vintage: NBT26 and NBT00 price this household's measured export shape identically this tariff year (see vintage_band below). The primary point estimate above (using CEA's own direct statement) is this band's LOW end; the Delivery-only alternative is the HIGH end."
  },
  "vintage_band_usd_per_yr": {
-  "low": 2106.33,
-  "high": 2106.33,
+  "low": 2092.69,
+  "high": 2092.69,
   "band_has_zero_width": true,
   "why_zero_width": "SDG&E's NBT26 and NBT00 calendar-year-2026 (YEAR 1 ONLY) rate tables are byte-identical (max|NBT00-NBT26| = 0.0 across all 1,152 rate cells in data/nbt_export_rates_2026.csv) -- both vintages price this household's measured export shape at the same dollar figure in this one year. NBT26 actually locks a 9-year SCHEDULE OF ESCALATING RATES from PTO, not this same table repeated (e.g. this household's own 'Jan Weekend HS0' Generation rate reads 0.087115 $/kWh in 2026 but 0.090474 in 2027 in the raw archive); NBT00 guarantees only the current year and resets annually to a table not yet published. This script prices only year 1 of each, so this zero width is a year-1 coincidence, not a claim that the two vintages track identically over their full guarantee periods -- widening this into a real multi-year band is out of this phase's one-year snapshot scope."
  },
@@ -83,12 +83,12 @@
   "alternative_assumption": "delivery + CEA bonus only (no SDG&E Generation component)",
   "alternative_bills": {
    "NBT00": {
-    "annual_bill_usd": 7359.77,
-    "grandfathering_value_usd": 2458.39
+    "annual_bill_usd": 6870.86,
+    "grandfathering_value_usd": 2439.65
    },
    "NBT26": {
-    "annual_bill_usd": 7359.77,
-    "grandfathering_value_usd": 2458.39
+    "annual_bill_usd": 6870.86,
+    "grandfathering_value_usd": 2439.65
    }
   },
   "note": "SDG&E's own export-pricing methodology page states its Generation component is 'applicable only to bundled customers' -- this household is on CCA (Clean Energy Alliance) generation, not SDG&E bundled generation. Against that, CEA's own 'Solar Impact' program page states unhedged that its export credit equals SDG&E's own published pricing plus the $0.01/kWh bonus, with no component breakdown. No CEA document describing an NBT-specific generation-component rate, separate from SDG&E's, was found. This is a genuine, unresolved public-data ambiguity, not a computational error -- the PRIMARY figures above use CEA's direct statement; this section discloses what the Delivery-only alternative would be instead, so the reader can see the range rather than one figure presented as certain."
@@ -101,43 +101,43 @@
  "why_it_differs_from_archived_flat_credit_bracket": "The archived flat-credit bracket applies ONE flat export credit (3c/5c/8c, an assumed sensitivity range) to every export kWh all year. The real SDG&E-published hourly schedule varies far more (see export_credit_shape) and is lowest exactly when this household's solar produces (midday) and highest when it does not (evening peak) -- so pricing the REAL export shape against the REAL hourly schedule yields a single computed figure, traceable to a committed public rate table, rather than an assumed range.",
  "battery_marginal_reconciliation_vs_nbt_2039": {
   "method": "Same battery physical dispatch as nbt_2039 (bp.run_batt(d, imp0, gen0, 13.5, PUBLISHED_POLICY, charge_kw=bp.CHARGE_KW) -- 5 kW charge / 11.5 kW discharge, Tesla's own datasheet); both the no-battery and with-battery series billed through this script's own bill_nbt() (real hourly NBT export schedule, tariff year 2026 only -- a snapshot, not a projection to 2039 or any other future year) per vintage, marginal = no-battery bill - with-battery bill.",
-  "served_kwh_yr": 4709.9,
-  "throughput_kwh_yr": 4957.9,
+  "served_kwh_yr": 4629.5,
+  "throughput_kwh_yr": 4873.2,
   "battery_marginal_real_hourly_usd_yr": {
    "NBT00": {
-    "annual_bill_no_battery_usd": 7007.7,
-    "annual_bill_with_battery_usd": 4490.45,
-    "battery_marginal_usd_yr": 2517.25
+    "annual_bill_no_battery_usd": 6523.9,
+    "annual_bill_with_battery_usd": 4062.15,
+    "battery_marginal_usd_yr": 2461.75
    },
    "NBT26": {
-    "annual_bill_no_battery_usd": 7007.7,
-    "annual_bill_with_battery_usd": 4490.45,
-    "battery_marginal_usd_yr": 2517.25
+    "annual_bill_no_battery_usd": 6523.9,
+    "annual_bill_with_battery_usd": 4062.15,
+    "battery_marginal_usd_yr": 2461.75
    }
   },
   "reference_nbt_2039": {
-   "battery_marginal_under_nem2_usd_yr": 2464,
+   "battery_marginal_under_nem2_usd_yr": 2406,
    "battery_marginal_under_flat_nbt_usd_yr": {
-    "3c": 2534,
-    "5c": 2520,
-    "8c": 2500
+    "3c": 2477,
+    "5c": 2464,
+    "8c": 2445
    },
    "source": "data/extended_results.json -> nbt_2039 (extended_findings.py; read-only, not recomputed here)"
   },
   "disagreement_vs_reference": {
    "NBT00": {
-    "vs_nem2_usd": 53.25,
-    "vs_flat_3c_usd": -16.75,
-    "vs_flat_5c_usd": -2.75,
-    "vs_flat_8c_usd": 17.25,
+    "vs_nem2_usd": 55.75,
+    "vs_flat_3c_usd": -15.25,
+    "vs_flat_5c_usd": -2.25,
+    "vs_flat_8c_usd": 16.75,
     "real_within_flat_3c_8c_bracket": true,
     "gap_from_flat_bracket_usd": 0.0
    },
    "NBT26": {
-    "vs_nem2_usd": 53.25,
-    "vs_flat_3c_usd": -16.75,
-    "vs_flat_5c_usd": -2.75,
-    "vs_flat_8c_usd": 17.25,
+    "vs_nem2_usd": 55.75,
+    "vs_flat_3c_usd": -15.25,
+    "vs_flat_5c_usd": -2.25,
+    "vs_flat_8c_usd": 16.75,
     "real_within_flat_3c_8c_bracket": true,
     "gap_from_flat_bracket_usd": 0.0
    }

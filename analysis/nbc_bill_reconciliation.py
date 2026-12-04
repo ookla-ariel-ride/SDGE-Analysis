@@ -60,6 +60,22 @@ def parse_export(raw):
     return result
 
 
+def drop_trailing_placeholder(export):
+    """(export without a placeholder final day, days dropped: 0 or 1).
+
+    A Green Button export's final day can be a placeholder: a full set of
+    intervals, every one zero in all three channels, for a day the utility had
+    not posted when the file was pulled. It measures nothing, and a later
+    export holds that day's real readings, so it is dropped before the exports
+    are compared, by the same rule tou_audit.py applies to its coverage. Only
+    the FINAL day, and only when every interval is zero: every other interval
+    still has to agree exactly across exports."""
+    last = max(key[0] for key in export)
+    if all(not any(values) for key, values in export.items() if key[0] == last):
+        return {key: v for key, v in export.items() if key[0] != last}, 1
+    return export, 0
+
+
 def merge_exports(exports):
     series, overlaps = {}, []
     for current in exports:
@@ -204,10 +220,12 @@ def main(root=None):
     if len(canonical) != 1 or len(october) != 1:
         raise ValueError('need preserved canonical and October interval exports, exactly one each')
     exports = canonical + october
-    sources, checks, channels = [], [], []
+    sources, checks, channels, placeholders = [], [], [], []
     for path in exports:
         raw, metadata = read_source(path, 'interval_export')
-        sources.append(metadata); checks.append((path, metadata['sha256'])); channels.append(parse_export(raw))
+        kept, dropped = drop_trailing_placeholder(parse_export(raw))
+        sources.append(metadata); checks.append((path, metadata['sha256'])); channels.append(kept)
+        placeholders.append(dropped)
     series, overlap = merge_exports(channels)
     bills = sorted((raw_dir/'electric-bills').glob('*.pdf'))
     if not bills:
@@ -224,6 +242,7 @@ def main(root=None):
     check_bill_table(periods, table_raw)
     result = reconcile(series, periods)
     result.update(sources=sources, overlap_rows_by_export=overlap,
+                  placeholder_final_days_dropped_by_export=placeholders,
                   method={'nbc_model_basis': 'Sum max(Consumption - Generation, 0) within each exported fifteen-minute interval.',
                           'bill_quantity': 'Printed Non Bypassable Charges Usage, checked against summed Wildfire Fund Charge kWh. The legacy bill table gross_kwh field denotes this printed quantity, not raw Consumption.',
                           'coverage': 'Inclusive printed service dates; exact local-time multiplicities and repeated DST occurrences retained; exact overlap agreement required.',
