@@ -12709,9 +12709,12 @@ def _claim_class_failures_323(texts):
     for m in re.finditer(r"counts (?:each )?distinct (?:rate )?changes?\b", flat(index), re.I):
         failures.append(f"spread levels: the page says the fit {m.group(0)!r}; the "
                         "artifact counts distinct spread levels")
-    if "counts each distinct spread level once" not in flat(index):
-        failures.append("spread levels: the methodology no longer names the fit's unit "
-                        "as the distinct spread level")
+    # The unit statement must stand in the sentence that describes the fit, not
+    # anywhere on the page: the same sentence names the logarithm of the spread.
+    unit = "The fit counts consecutive prints at the same spread level once and uses the logarithm"
+    if unit not in flat(index):
+        failures.append("spread levels: the methodology sentence about the fit no longer "
+                        f"reads {unit!r}")
     pill = f"estimated · {spread['winter']['n_independent']} distinct winter spread levels"
     if pill not in spread_text:
         failures.append(f"spread levels: §13's pill is not {pill!r}")
@@ -12782,6 +12785,9 @@ def case_review_323_claim_classes_follow_their_artifacts():
         ("index.html", "Its escalation range is an assumption, as each row of the table is;",
          "At the cited recent 8 to 10% escalation trajectory, every tested variant has "
          "positive NPV;", "escalation presented as recent or historical"),
+        ("index.html", "The fit counts consecutive prints at the same spread level once and",
+         "The fit counts each level once per billing statement and",
+         "spread levels: the methodology sentence"),
         ("GLOSSARY.md", "Each escalation rate that a payback scenario in this report applies is assumed;",
          "SDG&E's recent escalation has run in the high single digits per year;",
          "escalation presented as recent or historical"),
