@@ -931,6 +931,157 @@ def case_payback_tokens_state_an_unreached_gross_cost_with_its_shortfall():
             "never a season, and a malformed state is refused")
 
 
+# An unreached gross cost whose shortfall is under fifty cents, as the generator
+# stores it: reached false, shortfall_usd 0, margin_usd 0, and a whole-dollar
+# cumulative value equal to the $30,000 cost.
+_LIFETIME_ZERO_SHORT = {"reached": False, "target_usd": 30000, "cumulative_usd": 30000,
+                        "shortfall_usd": 0, "margin_usd": 0, "data_through": "2026-07-23"}
+
+
+@case
+def case_payback_tokens_state_an_unreached_cost_whose_shortfall_rounds_to_zero():
+    """The generator decides `reached` on unrounded amounts (issue #324). A
+    $29,999.70 cumulative value against the $30,000 cost is not reached, and the
+    artifact stores cumulative_usd 30000, shortfall_usd 0 and margin_usd 0. The
+    page may not print "reaches $30,000 of the $30,000 gross cost" or "$0 short":
+    each reads as a reached target. It says that the cost is not reached and that
+    the shortfall rounds to $0."""
+    zero = _lifetime_fixture(
+        main=[_lifetime_gross(-610), copy.deepcopy(_LIFETIME_ZERO_SHORT), _lifetime_gross(-200)],
+        alt=[_lifetime_gross(m) for m in (-90, -80, -70)],
+        established=False, thin=True)
+    assert zero["gross_recovery"]["margin_usd_max"] == 0, zero["gross_recovery"]
+    got, paid = _payback_tokens_with(zero)
+    assert paid is False, "an unreached cost target was reported as paid off"
+    assert got == {
+        "PAYBACK_STATUS_SHORT": "Recovery not reached",
+        "PAYBACK_CARD_LABEL": ("Cumulative value is below the $30,000 gross cost on "
+                               "Jul 23, 2026 by an amount that rounds to $0"),
+        "S11_VERDICT_SHORT": ("the model does not reach recovery of the gross solar "
+                              "installation cost by Jul 23, 2026"),
+        "PAYBACK_HEADLINE": ("The model does not reach recovery of the $30,000 gross cost in "
+                             "the data. On Jul 23, 2026, modeled value is below that cost by "
+                             "an amount that rounds to $0."),
+    }, got
+    cases = _payback_case_tokens_with(zero)
+    assert cases["PAYBACK_CONFIGURED_CASE"] == (
+        "The configured case, a Mar 1, 2026 change with that window, is below the cost on "
+        "Jul 23, 2026 by an amount that rounds to $0."), cases
+    assert "0 of its 3 stored cases reach the cost" in cases["PAYBACK_UNSETTLED_INPUTS"], cases
+    for text in list(got.values()) + list(cases.values()):
+        assert "$0 short" not in text and "reaches $30,000" not in text, text
+        assert not re.search(r"\b(spring|summer|fall|winter) \d{4}", text), text
+    # Other stored cases reach the cost: the zero-shortfall case is still named
+    # as one case, with the count of the cases that reach it.
+    some = _lifetime_fixture(
+        main=[_lifetime_gross(-610), copy.deepcopy(_LIFETIME_ZERO_SHORT),
+              _lifetime_gross(200, "2026-07-01")],
+        alt=[_lifetime_gross(m, "2026-03-01") for m in (2390, 2400, 2410)],
+        established=False, thin=True)
+    part, _ = _payback_tokens_with(some)
+    assert part["PAYBACK_STATUS_SHORT"] == "Gross cost not settled", part
+    assert part["PAYBACK_CARD_LABEL"] == (
+        "Cumulative value is below the $30,000 gross cost on Jul 23, 2026 by an amount that "
+        "rounds to $0 in the configured case; 4 of 6 stored cases reach it"), part
+    assert part["PAYBACK_HEADLINE"].endswith(
+        "by an amount that rounds to $0. That is the configured case; 4 of 6 stored cases "
+        "reach the cost."), part
+    # A stored 0 goes with either state. A margin or shortfall on the wrong side
+    # of zero, or one that does not add up, is still refused.
+    refused = 0
+    for label, edit in (
+            ("an unreached case with a positive margin",
+             lambda g: g.update(margin_usd=1, shortfall_usd=-1, cumulative_usd=30001)),
+            ("a zero shortfall beside a negative margin",
+             lambda g: g.update(margin_usd=-1, cumulative_usd=29999)),
+            ("a zero margin beside a one-dollar shortfall",
+             lambda g: g.update(shortfall_usd=1)),
+            ("a zero shortfall that does not add up",
+             lambda g: g.update(cumulative_usd=29990)),
+            ("no shortfall at all", lambda g: g.pop("shortfall_usd"))):
+        broken = copy.deepcopy(zero)
+        edit(broken["crossover"]["gross"])
+        edit(broken["change_date_cases"]["main"][1]["gross"])
+        try:
+            _payback_tokens_with(broken)
+            _payback_case_tokens_with(broken)
+        except SystemExit:
+            refused += 1
+            continue
+        raise AssertionError(f"a gross target with {label} rendered")
+    # The same rule on a stored case that is not the configured one: a $610
+    # shortfall written as 611 beside its margin of -610.
+    other = copy.deepcopy(zero)
+    other["change_date_cases"]["main"][0]["gross"].update(shortfall_usd=611)
+    try:
+        _payback_tokens_with(other)
+    except SystemExit as e:
+        assert "shortfall is not its margin below zero" in str(e), e
+        refused += 1
+    else:
+        raise AssertionError("a stored case with a shortfall of 611 beside a margin of -610 "
+                             "rendered")
+    return ("an unreached gross cost with a stored shortfall of 0 renders as not reached, "
+            f"with a shortfall that rounds to $0 and no '$0 short'; {refused} contradictory "
+            "states are refused")
+
+
+@case
+def case_payback_headline_states_a_thin_margin_at_equal_whole_dollars():
+    """The generator decides thinness on unrounded amounts (issue #324): a $104.60
+    margin against a $105.40 threshold is thin, and both store as 105. The flag is
+    the artifact's, so the tokens read it. The headline says that the margin is
+    below the threshold and that the two round to the same whole dollar.
+    Hand cases against the $105 threshold:
+    margin 105, thin true   -> rendered, with the equal-dollar clause;
+    margin 105, thin false  -> rendered, with no thin sentence ($105.40 against $104.60);
+    margin 12,  thin true   -> the committed wording, no equal-dollar clause;
+    margin 106, thin true   -> refused: 106 rounds from at least 105.5, and 105
+                               rounds from at most 105.5, so the margin is not below;
+    margin 104, thin false  -> refused, by the mirror of that arithmetic."""
+    def open_with(smallest, thin):
+        return _lifetime_fixture(
+            main=[_lifetime_gross(smallest, "2026-07-23"), _lifetime_gross(120, "2026-07-21"),
+                  _lifetime_gross(400, "2026-06-30")],
+            alt=[_lifetime_gross(m, "2026-03-01") for m in (2390, 2400, 2410)],
+            established=False, thin=thin, thin_usd=105)
+
+    lead = ("The model reaches the $30,000 gross cost during 2026 in all six stored cases. "
+            "On Jul 23, 2026, the margin above that cost ranges from $105 to $2,410, and the "
+            "crossing date ranges from Mar 1, 2026 to Jul 23, 2026. No recovery date is "
+            "established.")
+    equal, _ = _payback_tokens_with(open_with(105, True))
+    assert equal["PAYBACK_HEADLINE"] == (
+        lead + " The smallest margin is below the value of the last seven days of "
+        "production; the two round to the same whole dollar."), equal
+    assert equal["PAYBACK_STATUS_SHORT"] == "Gross cost reached in 2026", equal
+    above, _ = _payback_tokens_with(open_with(105, False))
+    assert above["PAYBACK_HEADLINE"] == lead, above
+    below, _ = _payback_tokens_with(open_with(12, True))
+    assert below["PAYBACK_HEADLINE"].endswith(
+        "No recovery date is established. The smallest margin is below the value of the "
+        "last seven days of production."), below
+    assert "same whole dollar" not in below["PAYBACK_HEADLINE"]
+    for smallest, thin in ((106, True), (104, False)):
+        try:
+            _payback_tokens_with(open_with(smallest, thin))
+        except SystemExit as e:
+            assert "smallest_margin_is_thin" in str(e), e
+            continue
+        raise AssertionError(f"margin ${smallest} with thin={thin} against $105 rendered")
+    # An established date beside a thin margin is refused at equal dollars too.
+    settled = open_with(105, True)
+    settled["gross_recovery"].update(recovery_date_established=True)
+    try:
+        _payback_tokens_with(settled)
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("an established date beside a thin equal-dollar margin rendered")
+    return ("a thin margin at equal whole dollars renders with the equal-dollar clause; a "
+            "flag the whole dollars contradict is refused on both sides")
+
+
 @case
 def case_phantom_method_discrepancy_reconciles_the_two_live_pricings():
     """Issue #140. This token used to set section 9's figure against section
@@ -12339,6 +12490,13 @@ def case_the_second_sweep_of_legitimate_generator_emissions():
             "cooling fit and an above-nameplate peak are all answers, not aborts")
 
 
+# A legitimate render with a dollar figure, a date and a percent in one clause,
+# in the wording data/tou_spread.json publishes for the summer delivery spread.
+_TOU_SPREAD_STEP_SAMPLE_324 = (
+    "carried by a single step of $0.04844/kWh (21.4% of the prior level), dated 2025-06-14, "
+    "the midpoint of the first bill segment at the new level")
+
+
 @case
 def case_the_malformed_render_patterns_flag_exactly_the_shapes_they_name():
     """ISSUE #132. The sweep's whole contract is _MALFORMED_RENDER, and nothing
@@ -12395,8 +12553,14 @@ def case_the_malformed_render_patterns_flag_exactly_the_shapes_they_name():
         "97% of the inverter AC ceiling",
         "~8.4¢",
         "the information in the infrastructure is fine",
-        "carried by a single step of $0.04844/kWh on 2025-06-14 (21.4% of the prior level)",
+        _TOU_SPREAD_STEP_SAMPLE_324,
     )
+    # The sample above is the artifact's own wording: it is found in a reason that
+    # data/tou_spread.json publishes, so a reworded reason leaves no stale sample.
+    reasons = rt._json("tou_spread.json")["delivery_spread"]["summer"]["not_determined_because"]
+    assert any(_TOU_SPREAD_STEP_SAMPLE_324 in reason for reason in reasons), (
+        f"the sample {_TOU_SPREAD_STEP_SAMPLE_324!r} is no longer in "
+        f"data/tou_spread.json's summer reasons: {reasons}")
     for text in must_not_flag:
         assert not flagged(text), f"{text!r} is a legitimate render but was flagged: " \
                                   f"{flagged(text)}"
@@ -20419,7 +20583,10 @@ def _schedule_doc_321():
     """heat_pump_conversion.json's schedule-case blocks, typed from the table
     above. The summary names the shortest cases by hand: over an AC
     replacement COP 3.5 super-off-peak (12.0) and uniform COP 4.2 (20.0);
-    alone, COP 3.5 super-off-peak (48.0) and uniform COP 4.2 (80.0)."""
+    alone, COP 3.5 super-off-peak (48.0) and uniform COP 4.2 (80.0). Each
+    shortest_uniform_schedule record carries the keys the artifact writes:
+    the case's net saving ($150.00, the table's COP 4.2 uniform row) and its
+    status beside the payback."""
     def node(years, within, npv):
         out = {"payback_years": years, "status": "payback" if years is not None else "no_payback",
                "within_useful_life": within}
@@ -20442,14 +20609,16 @@ def _schedule_doc_321():
                                          {"cop": "high_4.2", "schedule": "off_peak"}],
             "status": "payback", "cop": "central_3.5", "schedule": "off_peak",
             "payback_years": 12.0, "within_useful_life": True,
-            "shortest_uniform_schedule": {"cop": "high_4.2", "payback_years": 20.0,
+            "shortest_uniform_schedule": {"annual_net_savings_usd": 150.0, "cop": "high_4.2",
+                                          "payback_years": 20.0, "status": "payback",
                                           "within_useful_life": False}},
         "standalone": {
             "install_cost_usd": 12000, "useful_life_years": 15, "cases_published": 9,
             "cases_with_no_payback": list(none), "cases_within_useful_life": [],
             "status": "payback", "cop": "central_3.5", "schedule": "off_peak",
             "payback_years": 48.0, "within_useful_life": False,
-            "shortest_uniform_schedule": {"cop": "high_4.2", "payback_years": 80.0,
+            "shortest_uniform_schedule": {"annual_net_savings_usd": 150.0, "cop": "high_4.2",
+                                          "payback_years": 80.0, "status": "payback",
                                           "within_useful_life": False}}}
     return {"applicable": True, "npv_horizon_years": 15, "discount_rates": [0.04, 0.05],
             "payback_by_schedule_case": cases,

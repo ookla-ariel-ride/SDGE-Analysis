@@ -226,7 +226,7 @@ def case_reconciliation_does_not_overclaim_full_vintage_attribution():
         "not proven to be fully attributable" in text.lower()
     # Still says plainly what IS known -- this is a hedge, not a retraction.
     assert "REAL" in text
-    if pv["provider_effect_usd"] > 0:
+    if pv["identity_check"]["shared_subset_provider_usd"] > 0:
         assert "LARGE" in text and "LIKELY MAJOR" in text
         assert "most plausible dominant driver" in text
         how = "names it as verified and likely dominant"
@@ -1189,9 +1189,21 @@ def _dir(per_year, days, n_periods):
     return {"delta_usd_per_year": per_year, "days": days, "n_periods": n_periods}
 
 
-def _recon(ann_a, ann_b, vintage, provider):
+def _recon(ann_a, ann_b, vintage, provider, all_cells=None):
+    """`provider` is the provider effect over the cells that have a vintage baseline --
+    the figure the comparison wording reads. `all_cells` is the provider effect over
+    every priced cell; it defaults to `provider` MINUS $7.00, a different amount, so no
+    case passes by reading one field where the text needs the other."""
+    if all_cells is None:
+        all_cells = round(provider - 7.0, 2)
     return CX.reconciliation(_dir(ann_a, 700, 24), _dir(ann_b, 200, 7),
-                             {"vintage_effect_usd": vintage, "provider_effect_usd": provider})
+                             {"vintage_effect_usd": vintage, "provider_effect_usd": all_cells,
+                              "identity_check": {"shared_subset_provider_usd": provider}})
+
+
+_SHARED = "effect at {} over the Direction-A priced cells that have a vintage baseline -- "
+_ALL = ". Over all Direction-A priced cells, including those with no vintage baseline, " \
+    "the provider effect is {}. Direction A nets"
 
 
 def _refuses(fn, *needles):
@@ -1207,14 +1219,16 @@ def _refuses(fn, *needles):
 @case
 def case_positive_provider_effect_under_half_the_vintage_effect():
     """(a) A = +$10/yr, B = +$25/yr: (25 - 10) / 10 = +150.0%, outside 20%.
-    Vintage $300 against provider $20: 300 > 2 x 20 = 40, so 'more than double'."""
+    Vintage $300 against provider $20 on the cells with a vintage baseline:
+    300 > 2 x 20 = 40, so 'more than double'. All priced cells: 20 - 7 = $13."""
     r = _recon(10.0, 25.0, 300.0, 20.0)
     text = r["explanation_if_disagreeing"]
     assert r["pct_difference_b_vs_a"] == 150.0, r
     assert r["pct_difference_not_stated_reason"] is None and r["agree_within_20pct"] is False
     assert "finds $10.00/yr" in text and "finds $25.00/yr, +150.0% different." in text
-    assert "effect at $300.00 over the Direction-A sample -- more than double the $20.00 " \
-        "provider effect over the same sample." in text, text
+    assert _SHARED.format("$300.00") + "more than double the $20.00 provider effect over " \
+        "the same cells" + _ALL.format("$13.00") in text, text
+    assert "same sample" not in text
     assert "LIKELY MAJOR" in text and "most plausible dominant driver" in text
     assert "NOT PROVEN to be fully attributable" in text
     assert "+150.0% gap" in text
@@ -1234,7 +1248,9 @@ def case_positive_provider_effect_between_half_and_all_of_the_vintage_effect():
     r = _recon(10.0, 13.0, 300.0, 200.0)
     text = r["explanation_if_disagreeing"]
     assert r["pct_difference_b_vs_a"] == 30.0 and r["agree_within_20pct"] is False, r
-    assert "-- larger than the $200.00 provider effect over the same sample." in text, text
+    # All priced cells: 200 - 7 = $193.
+    assert "-- larger than the $200.00 provider effect over the same cells" \
+        + _ALL.format("$193.00") in text, text
     assert "more than double" not in text
     assert "NOT PROVEN to be fully attributable" in text
     return "+30.0%, 'larger than the $200.00 provider effect', no 'double'"
@@ -1251,13 +1267,14 @@ def case_zero_provider_effect_states_no_ratio_and_no_percent():
     assert "$1.00/yr floor" in r["pct_difference_not_stated_reason"], r
     assert "finds $0.00/yr" in text and "finds $40.00/yr, and Direction A's figure is too " \
         "close to zero to be the base of a percent difference, so none is stated." in text
-    assert "effect at $300.00 over the Direction-A sample -- against a provider effect of " \
-        "$0.00 over the same sample; the provider effect is zero, so no ratio between the " \
-        "two is stated." in text, text
+    # All priced cells: 0 - 7 = -$7, a NEGATIVE figure beside the zero the wording reads.
+    assert _SHARED.format("$300.00") + "against a provider effect of $0.00 over the same " \
+        "cells; the provider effect is zero, so no ratio between the two is stated" \
+        + _ALL.format("-$7.00") in text, text
     for banned in ("more than double", "larger than the", "% different", "% gap",
                    "LIKELY MAJOR", "most plausible dominant driver", "opposite signs"):
         assert banned not in text, banned
-    assert "the provider effect over the same sample is zero" in text
+    assert "the provider effect over the same cells is zero" in text
     assert "NOT PROVEN to be fully attributable" in text
     return "zero provider effect: both amounts stated, no ratio, no percent"
 
@@ -1273,14 +1290,15 @@ def case_negative_provider_effect_states_both_signed_amounts_and_no_ratio():
     text = r["explanation_if_disagreeing"]
     assert r["pct_difference_b_vs_a"] == 60.0 and r["agree_within_20pct"] is False, r
     assert "finds -$10.00/yr" in text and "finds -$4.00/yr, +60.0% different." in text
-    assert "effect at $300.00 over the Direction-A sample -- against a provider effect of " \
-        "-$20.00 over the same sample; the two have opposite signs, so no ratio between " \
-        "them is stated, and in absolute size the vintage effect is the larger of the two." \
-        in text, text
+    # All priced cells: -20 - 7 = -$27.
+    assert _SHARED.format("$300.00") + "against a provider effect of -$20.00 over the same " \
+        "cells; the two have opposite signs, so no ratio between them is stated, and in " \
+        "absolute size the vintage effect is the larger of the two" \
+        + _ALL.format("-$27.00") in text, text
     for banned in ("more than double", "larger than the", "LIKELY MAJOR",
                    "most plausible dominant driver", "disagree in sign"):
         assert banned not in text, banned
-    assert "the provider effect over the same sample is negative" in text
+    assert "the provider effect over the same cells is negative" in text
     assert "the share of the gap it accounts for is not established" in text
     # B = -$4.00 is above A = -$10.00 as a signed amount, and |-4| < |-10|: the
     # higher figure is the SMALLER one, so the text may not call it the larger figure.
@@ -1302,7 +1320,7 @@ def case_opposite_direction_signs_publish_no_percent_difference():
     """(e) A = -$10.85/yr, B = +$135.70/yr: the product is negative, so the two
     disagree in sign. A percent of a negative base toward a positive figure
     measures nothing, so the field is null with a reason and the flag is false."""
-    r = _recon(-10.85, 135.7, 377.6, -20.77)
+    r = _recon(-10.85, 135.7, 377.6, -18.16, -20.77)
     text = r["explanation_if_disagreeing"]
     assert r["pct_difference_b_vs_a"] is None, r
     assert r["agree_within_20pct"] is False
@@ -1313,8 +1331,51 @@ def case_opposite_direction_signs_publish_no_percent_difference():
         "disagree in sign, so no percent difference is stated." in text, text
     assert "a contributor to the gap between the two directions." in text
     assert "% different" not in text and "% gap" not in text and "None" not in text
-    assert "a provider effect of -$20.77" in text and "effect at $377.60" in text
+    assert _SHARED.format("$377.60") + "against a provider effect of -$18.16 over the " \
+        "same cells;" in text, text
+    assert _ALL.format("-$20.77") in text and "a provider effect of -$20.77" not in text
     return "opposite signs: percent null with its reason, flag false, text says so"
+
+
+@case
+def case_vintage_is_compared_with_the_provider_effect_on_its_own_cells():
+    """The vintage effect exists only for the priced cells that have a vintage
+    baseline, so the comparison reads the provider effect over those cells and states
+    the all-cells figure apart from it. Two inputs where the two provider figures have
+    DIFFERENT signs show which one words the text:
+    shared +$20, all cells -$5, vintage $300: 300 > 2 x 20, so 'more than double'
+    the $20.00, and no 'opposite signs';
+    shared -$20, all cells +$50, vintage $300: opposite signs, |300| > |-20|, so the
+    larger of the two, no ratio, and no 'LIKELY MAJOR'.
+    A third input the all-cells figure would pass and the shared figure refuses:
+    shared +$400 against vintage $300 (not larger), all cells +$20.
+    The committed artifact: the text carries the two figures of its own split, one in
+    each role, and the count of cells that lack a baseline is below the priced count."""
+    pos = _recon(10.0, 25.0, 300.0, 20.0, -5.0)["explanation_if_disagreeing"]
+    assert "-- more than double the $20.00 provider effect over the same cells" \
+        + _ALL.format("-$5.00") in pos, pos
+    assert "opposite signs" not in pos and "LIKELY MAJOR" in pos
+    neg = _recon(10.0, 25.0, 300.0, -20.0, 50.0)["explanation_if_disagreeing"]
+    assert "against a provider effect of -$20.00 over the same cells; the two have " \
+        "opposite signs" in neg and _ALL.format("$50.00") in neg, neg
+    assert "the provider effect over the same cells is negative" in neg
+    assert "LIKELY MAJOR" not in neg and "more than double" not in neg
+    _refuses(lambda: _recon(10.0, 25.0, 300.0, 400.0, 20.0),
+             "vintage effect 300.0 is not larger than provider effect 400.0")
+    art = json.loads((ROOT / "data" / "cca_bundled_counterfactual.json").read_text())
+    pv = art["provider_vs_vintage_split"]
+    shared = pv["identity_check"]["shared_subset_provider_usd"]
+    text = art["reconciliation"]["explanation_if_disagreeing"]
+    assert pv["identity_check"]["shared_subset_vintage_usd"] == pv["vintage_effect_usd"]
+    assert 0 < len(pv["cells_with_no_vintage_baseline"]) \
+        < art["direction_a_cca_repriced_at_bundled"]["priced_cells"], pv
+    assert shared != pv["provider_effect_usd"], "the two samples must differ to be told apart"
+    assert _SHARED.format(CX._money(pv["vintage_effect_usd"])) in text, text
+    assert f"provider effect of {CX._money(shared)} over the same cells" in text, text
+    assert _ALL.format(CX._money(pv["provider_effect_usd"])) in text, text
+    assert "same sample" not in text
+    return ("comparison reads the shared-subset provider effect; the all-cells figure is "
+            "stated apart from it")
 
 
 @case

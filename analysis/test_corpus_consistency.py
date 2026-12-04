@@ -655,7 +655,7 @@ SITES = (
      r" (?P<g2>\d+) days from May",
      {"g1": "bundled_periods", "g2": "bundled_days"}),
     ("index.html:cca_statements:stayed-flat-across", _I, "corpus",
-     r"is stated\. CEA's charged rate stayed flat across (?P<g1>\d+) "
+     r"difference is −\$20\.77\. CEA's charged rate stayed flat across (?P<g1>\d+) "
      r"statements\. Period",
      {"g1": "cca_statements"}),
     ("index.html:cca_periods:statement-one-its", _I, "corpus",

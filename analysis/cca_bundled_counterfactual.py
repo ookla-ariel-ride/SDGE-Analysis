@@ -200,6 +200,12 @@ the signs it computed, and refuses the cases it has no sentences for:
     zero), and it does not call vintage the most plausible dominant driver: it says the
     vintage effect is positive and acts in the gap's direction, and that its share of the
     gap is not established;
+  * the vintage effect exists only for the priced cells that have a vintage baseline, so
+    the text compares it with the provider effect over those same cells
+    (identity_check.shared_subset_provider_usd), and every sign, ratio and size word reads
+    that figure. The provider effect over all Direction-A priced cells
+    (provider_effect_usd, Direction A's headline delta) is a different sample and is stated
+    in its own sentence;
   * it fails closed when the vintage effect is not positive, when Direction B is not above
     Direction A, or when a positive provider effect is not smaller than the vintage effect.
 The committed artifact carries the current figures for both directions.
@@ -640,35 +646,45 @@ def _pct_difference(ann_a, ann_b):
     return _r(100.0 * (ann_b - ann_a) / abs(ann_a), 1), None
 
 
-def _vintage_vs_provider(vintage, provider):
+def _vintage_vs_provider(vintage, provider, provider_all_cells):
     """The three clauses of the reconciliation text that compare the vintage effect with
     the provider effect, worded from their signs. The caller has already refused a
     non-positive vintage effect. A ratio ('more than double', 'larger than') is stated
     only when both are positive; _times_phrase refuses a positive provider effect the
-    vintage effect does not exceed."""
+    vintage effect does not exceed.
+
+    `provider` is the provider effect over the priced cells that HAVE a vintage baseline
+    (identity_check.shared_subset_provider_usd) -- the cells the vintage effect itself
+    covers, so the two amounts are compared like with like and every sign, ratio and size
+    word below reads that figure. `provider_all_cells` is the provider effect over every
+    Direction-A priced cell (Direction A's own headline delta); it is stated once, as a
+    separate sentence, and words nothing."""
+    all_cells = (f". Over all Direction-A priced cells, including those with no vintage "
+                 f"baseline, the provider effect is {_money(provider_all_cells)}")
     if provider > 0:
         times = _times_phrase(vintage, provider)
         return {
             "headline": ("Rate vintage is a REAL, LARGE, and LIKELY MAJOR contributor to "
                          "this gap"),
             "comparison": (f"{times} the {_money(provider)} provider effect over the same "
-                           "sample"),
+                           f"cells{all_cells}"),
             "conclusion": (
                 "the vintage effect is verified, real, and large enough relative to the "
                 "provider effect to be the most plausible dominant driver of the gap -- "
                 "but the gap is NOT PROVEN to be fully attributable to rate vintage alone"),
         }
     if provider == 0:
-        comparison = ("against a provider effect of $0.00 over the same sample; the "
-                      "provider effect is zero, so no ratio between the two is stated")
-        other = "the provider effect over the same sample is zero"
+        comparison = ("against a provider effect of $0.00 over the same cells; the "
+                      "provider effect is zero, so no ratio between the two is stated"
+                      f"{all_cells}")
+        other = "the provider effect over the same cells is zero"
     else:
         size = {"larger": "the larger of the two", "smaller": "the smaller of the two",
                 "equally large": "equal to it"}[_abs_size(vintage, provider)]
         comparison = (f"against a provider effect of {_money(provider)} over the same "
-                      "sample; the two have opposite signs, so no ratio between them is "
-                      f"stated, and in absolute size the vintage effect is {size}")
-        other = "the provider effect over the same sample is negative"
+                      "cells; the two have opposite signs, so no ratio between them is "
+                      f"stated, and in absolute size the vintage effect is {size}{all_cells}")
+        other = "the provider effect over the same cells is negative"
     return {
         "headline": ("Rate vintage is a REAL contributor to this gap, and it acts in the "
                      "gap's direction"),
@@ -1291,7 +1307,12 @@ def reconciliation(a, b, pv):
     agree = pct_diff is not None and abs(pct_diff) <= 20.0
     explanation = None
     if not agree:
-        vintage, provider = pv["vintage_effect_usd"], pv["provider_effect_usd"]
+        # The vintage effect covers only the priced cells that have a vintage baseline,
+        # so it is compared with the provider effect over those same cells. The provider
+        # effect over all priced cells is a different sample and is stated separately.
+        vintage = pv["vintage_effect_usd"]
+        provider = pv["identity_check"]["shared_subset_provider_usd"]
+        provider_all_cells = pv["provider_effect_usd"]
         # Every sentence below names rate vintage as a contributor to a gap in which
         # Direction B sits ABOVE Direction A, through a bundled rate that ROSE while
         # CEA's stayed flat. Each of those three premises is checked before the text is
@@ -1312,7 +1333,7 @@ def reconciliation(a, b, pv):
         seasons_a = _seasons_phrase(cal_a, " and ")
         missing_b = _month_runs(cal_b["missing_months"])
         rate_path = _rate_path_phrase(summer_on_peak_rate_path())
-        vp = _vintage_vs_provider(vintage, provider)
+        vp = _vintage_vs_provider(vintage, provider, provider_all_cells)
         if pct_diff is not None:
             gap_stated = f"{pct_diff:+.1f}% different"
             gap_name = f"{pct_diff:+.1f}% gap"
@@ -1340,7 +1361,8 @@ def reconciliation(a, b, pv):
             "statements (the flat rate in "
             "data/cca_generation_rates.csv), and this script's own provider_vs_vintage "
             "split measures that vintage "
-            f"effect at {_money(vintage)} over the Direction-A sample -- "
+            f"effect at {_money(vintage)} over the Direction-A priced cells that have a "
+            "vintage baseline -- "
             f"{vp['comparison']}. "
             "Direction A nets this vintage drift out by construction, because it always "
             "compares CEA against the bundled rate ON THE SAME DATE; Direction B cannot, "

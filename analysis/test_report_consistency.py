@@ -2427,9 +2427,13 @@ def _lifetime_gross_checks(lp, audit):
     through = long_date(r["data_through"])
     n = r["cases_compared"]
     if not gross["reached"]:
+        # A shortfall under fifty cents is stored as 0 beside reached false. The
+        # box then states no "$0 short" and no cumulative value equal to the cost.
         out = [f"does not reach recovery of the ${gross['target_usd']:,} gross cost",
-               f"reaches ${gross['cumulative_usd']:,} by {through}, "
-               f"${gross['shortfall_usd']:,} short"]
+               (f"reaches ${gross['cumulative_usd']:,} by {through}, "
+                f"${gross['shortfall_usd']:,} short" if gross["shortfall_usd"] else
+                f"On {through}, modeled value is below that cost by an amount that "
+                "rounds to $0")]
         if stored["reaching"]:
             out.append(f"{stored['reaching']} of {n} stored cases reach the cost")
         return out
@@ -2461,9 +2465,16 @@ def _lifetime_gross_checks(lp, audit):
                    f"{long_date(stored['dates'][-1])}")
     if r["smallest_margin_is_thin"]:
         days = r["thin_margin_days"]
-        out.append(f"The smallest margin is below ${r['thin_margin_usd']:,}, the value of "
-                   f"the last {_COUNT_WORDS_LP.get(days, days)} day{'' if days == 1 else 's'} "
-                   "of production.")
+        last_days = (f"the last {_COUNT_WORDS_LP.get(days, days)} "
+                     f"day{'' if days == 1 else 's'} of production")
+        if low == r["thin_margin_usd"]:
+            # The unrounded margin is below the unrounded threshold and both store
+            # as one whole dollar: "below $N" beside a margin of $N would not read.
+            out.append(f"The smallest margin is below the value of {last_days}; both round "
+                       f"to ${low:,}.")
+        else:
+            out.append(f"The smallest margin is below ${r['thin_margin_usd']:,}, the value "
+                       f"of {last_days}.")
     # Each scenario's own range of change dates. The bill audit's tie is the
     # range only for the scenario whose earlier windows differ from the current
     # ones on the next day: the one without the March/April window.
@@ -2732,6 +2743,31 @@ def case_lifetime_payback_recovered_figures_match_the_artifact():
     box = _lifetime_payback_box(HTML)
     for value in _lifetime_payback_box_checks(lp, audit):
         assert value in box, f"§11 lifetime-payback box: {value!r} not found in it"
+    # Two states the generator can write and this artifact is not in (issue #324),
+    # built by hand. A $37,844.70 value against the $37,845 invoice: not reached,
+    # stored as cumulative 37845, shortfall 0, margin 0. A smallest margin and a
+    # threshold that store as the same whole dollar while the margin is thin.
+    inv, thru = lp["invoice_usd"], _lifetime_long_date(lp["data_through"])
+    zero = _lifetime_gross_checks(_lifetime_with_configured(
+        lp, reached=False, target_usd=inv, cumulative_usd=inv, shortfall_usd=0, margin_usd=0,
+        data_through=lp["data_through"]), audit)
+    assert (f"On {thru}, modeled value is below that cost by an amount that rounds to $0"
+            in zero), zero
+    assert not any("$0 short" in v or f"reaches ${inv:,} by" in v for v in zero), zero
+    assert any("short" in v for v in _lifetime_gross_checks(_lifetime_with_configured(
+        lp, reached=False, target_usd=inv, cumulative_usd=inv - 1, shortfall_usd=1,
+        margin_usd=-1, data_through=lp["data_through"]), audit))
+    if lp["gross_recovery"]["every_case_reaches_gross_cost"] and not lp[
+            "gross_recovery"]["recovery_date_established"]:
+        equal = json.loads(json.dumps(lp))
+        smallest = equal["gross_recovery"]["margin_usd_min"]
+        equal["gross_recovery"].update(thin_margin_usd=smallest, smallest_margin_is_thin=True)
+        got = _lifetime_gross_checks(equal, audit)
+        assert ("The smallest margin is below the value of the last seven days of production; "
+                f"both round to ${smallest:,}.") in got, got
+        assert not any(f"is below ${smallest:,}," in v for v in got), got
+        equal["gross_recovery"].update(smallest_margin_is_thin=False)
+        assert not any("smallest margin" in v for v in _lifetime_gross_checks(equal, audit))
     page_failures = _lifetime_page_failures(HTML, lp)
     assert not page_failures, "\n  " + "\n  ".join(page_failures)
 
@@ -12404,7 +12440,7 @@ s10	The same 2026 statement prints both providers' r	$170.59 $180.46 $9.87 5.5%
 s10	The saved GR-Residential gas statements show var	$2.25 $2.81 $0
 s10	The schedule ranges are +$296.33/yr to −$154.61/	$296.33 $154.61 $314.78 $61.01 $268.64 $295.03
 s10	The separate flat-price midday-timer calculation	$205 $136.35 100% $68.65 $136.35 $288.00
-s10	The two directions disagree in sign: Direction A	$10.85 $135.70 $377.60 $20.77
+s10	The two directions disagree in sign: Direction A	$10.85 $135.70 $377.60 $18.16 $20.77
 s10	The unanswered household.appliance_fuels field l	38therms 108therms 27.7% 78.8% 40therms 60therms 29.2% 43.8%
 s10	The water heater can avoid at most $360.38/yr of	$360.38 137therms
 s10	This statement belongs to the 699-day comparison	699days $10.85
@@ -15214,6 +15250,97 @@ def case_review_323_claim_classes_follow_their_artifacts():
 
 
 CASES.append(case_review_323_claim_classes_follow_their_artifacts)
+
+
+# THE VINTAGE EFFECT IS COMPARED ON ITS OWN CELLS (issue #324). The provider/vintage
+# split exists only for the priced cells that have a vintage baseline, so a sentence
+# that sets the vintage effect against a provider effect "on the same" cells or sample
+# must print the provider effect of those cells
+# (identity_check.shared_subset_provider_usd) and name them. The provider effect over
+# all priced cells (provider_effect_usd) is a different sample: it follows in its own
+# sentence, named as all cells.
+_SAME_CELLS_324 = re.compile(
+    r"(?P<mid>[^$]{0,200}?)(?P<provider>[−-]?\$[\d,]+\.\d\d)(?P<tail>[^$]{0,40}?)\bsame\s+"
+    r"(?P<noun>\w+)", re.S)
+_ALL_CELLS_324 = re.compile(
+    r"\b[Aa]ll\s+(?:priced\s+)?Direction[- ]A\s+(?:priced\s+)?cells\b[^$]{0,90}?"
+    r"(?P<provider>[−-]?\$[\d,]+\.\d\d)", re.S)
+
+
+def _signed_money_324(value):
+    return f"{'−' if value < 0 else ''}${abs(value):,.2f}"
+
+
+def _vintage_comparison_failures_324(texts):
+    """(failures, sites) for every place a document sets the vintage effect against
+    a provider effect on "the same" sample."""
+    pv = json.loads((ROOT / "data" / "cca_bundled_counterfactual.json").read_text())[
+        "provider_vs_vintage_split"]
+    vintage = _signed_money_324(pv["vintage_effect_usd"])
+    shared = _signed_money_324(pv["identity_check"]["shared_subset_provider_usd"])
+    every = _signed_money_324(pv["provider_effect_usd"])
+    assert shared != every, "the two provider figures are equal; this check cannot tell them apart"
+    failures, sites = [], 0
+    for name, text in texts.items():
+        for hit in re.finditer(re.escape(vintage), text):
+            m = _SAME_CELLS_324.match(text, hit.end())
+            if not m:
+                continue
+            sites += 1
+            where = f"{name}: {' '.join(text[hit.start():m.end()].split())!r}"
+            if m["provider"] != shared:
+                failures.append(f"prints {m['provider']} as the provider effect on the cells "
+                                f"the vintage effect covers; the artifact gives {shared}: {where}")
+            if m["noun"] != "cells" or "vintage baseline" not in m["mid"]:
+                failures.append("does not name the cells that have a vintage baseline as "
+                                f"the sample both figures cover: {where}")
+            after = _ALL_CELLS_324.search(text, m.end(), m.end() + 500)
+            if not after or after["provider"] != every:
+                failures.append(f"is not followed by the provider effect over all priced "
+                                f"cells ({every}), named as all cells: {where}")
+    return failures, sites
+
+
+def case_vintage_effect_is_compared_with_the_provider_effect_on_its_own_cells():
+    names = ("index.html", "report-template.html", "TECHNICAL.md", "README.md", "GLOSSARY.md")
+    texts = {n: (ROOT / n).read_text() for n in names}
+    failures, sites = _vintage_comparison_failures_324(texts)
+    assert not failures, "\n  " + "\n  ".join(failures)
+    per_file = {n: _vintage_comparison_failures_324({n: texts[n]})[1] for n in names}
+    assert per_file["index.html"] == 1 and per_file["TECHNICAL.md"] == 1, per_file
+
+    # Hand figures from the artifact as committed: vintage $377.60 and provider
+    # -$18.16 on the cells with a vintage baseline; provider -$20.77 on all cells.
+    mutants = (
+        ("index.html", "provider difference of −$18.16 on the same cells",
+         "provider difference of −$20.77 on the same cells"),
+        ("index.html", "provider difference of −$18.16 on the same cells",
+         "provider difference of −$18.16 on the same sample"),
+        ("index.html", "across the Direction A cells that have a vintage baseline, against",
+         "across Direction A, against"),
+        ("index.html", "Across all priced Direction A cells, the provider difference is −$20.77.",
+         "Across all priced Direction A cells, the provider difference is −$18.16."),
+        ("index.html", " Across all priced Direction A cells, the provider difference is −$20.77.",
+         ""),
+        ("TECHNICAL.md", "a provider effect of −$18.16 over the same\ncells",
+         "a provider effect of −$20.77 over the same\ncells"),
+        ("TECHNICAL.md", "a provider effect of −$18.16 over the same\ncells",
+         "a provider effect of −$20.77 over the same sample (−$18.16 on the cells that\n"
+         "have a vintage baseline)"),
+        ("TECHNICAL.md", "vintage baseline, the provider effect is −$20.77.",
+         "vintage baseline, the provider effect is −$21.77."),
+    )
+    for name, old, new in mutants:
+        assert texts[name].count(old) == 1, f"mutation site is not unique in {name}: {old!r}"
+        got, _ = _vintage_comparison_failures_324({name: texts[name].replace(old, new)})
+        assert got, f"{name} passed with {old!r} changed to {new!r}"
+    return (f"{sites} sentences set the vintage effect against a provider effect on the same "
+            "cells; each prints the artifact's shared-subset figure, names the cells that "
+            "have a vintage baseline, and is followed by the all-cells figure; "
+            f"{len(mutants)} mutants fail")
+
+
+CASES.append(case_vintage_effect_is_compared_with_the_provider_effect_on_its_own_cells)
 
 
 def main():

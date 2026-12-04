@@ -584,6 +584,7 @@ SECTIONS = [S(_sid, f"### {_sid} ", []) for _sid in _NO_FIGURES] + [
     S("3.25", "### 3.25 ", ["uncertainty_results.json"]),
     S("3.26", "### 3.26 ", ["gross_import_decomposition.json"]),
     S("3.27", "### 3.27 ", ["reprice_by_vintage.json"]),
+    S("3.28", "### 3.28 ", ["quiet_night_floor.json"]),
     S("3.29", "### 3.29 ", ["all_electric_endgame.json", "heat_pump_conversion.json"]),
     S("3.31", "### 3.31 ", ["marginal_capacity_value.json"]),
     S("3.32", "### 3.32 ", ["portable_solar_storage.json"]),
@@ -1121,6 +1122,97 @@ for _fig, _rate in (("45 kWh", "cagr_pct_per_yr"), ("60 kWh", "ols_pct_per_yr"))
           expr=("product", J(GID, "degradation", _rate), K("0.02"), _PERIOD_PRODUCTION))
 
 
+# 3.28 quiet_night_floor. The section restates the sensitivity ladder and
+# derives a delivery correction from four per-rung fields. Each derived figure
+# is recomputed from those fields. Rung k is steps[k - 1]: steps[0] is the first
+# 100 W, steps[9] the tenth (1,000 W), steps[11] the twelfth (1,200 W).
+QNF = "data/quiet_night_floor.json"
+
+
+def _rung(index, field):
+    return J(QNF, "sensitivity_per_100w", "steps", index, field)
+
+
+def _per_delivered(index):
+    """A rung's marginal dollars over its marginal delivery ratio."""
+    return ("ratio", _rung(index, "marginal_usd_per_100w"),
+            _rung(index, "marginal_delivery_ratio"))
+
+
+_QNF_RANGE = (QNF, "sensitivity_per_100w", "marginal_range")
+_REACHABLE_SPREAD = ("diff", J(*_QNF_RANGE, "reachable", "max_usd"),
+                     J(*_QNF_RANGE, "reachable", "min_usd"))
+_TENTH_DELIVERED = ("diff", _rung(9, "delivered_kwh"), _rung(8, "delivered_kwh"))
+_TENTH_DROPPED = ("diff", _rung(9, "dropped_kwh"), _rung(8, "dropped_kwh"))
+_TENTH_CORRECTION = ("diff", _per_delivered(9), _rung(9, "marginal_usd_per_100w"))
+# The section values the tenth slice's dropped kWh at $0.4207/kWh, a figure the
+# sentence states and only the private interval series gives (its own entry
+# below). The three figures built on it are recomputed from that stated rate.
+_DROPPED_AT_TOU = ("product", _TENTH_DROPPED, K("0.4207"))
+
+allow("3.28", "$0.375", "derived", expr=CALL("hour_weighted_all_in_rate", *_RATE_FILES))
+allow("3.28", "76%", "derived",
+      expr=("pct", J(QNF, "pricing", "method_a_price_map", "avoided_import_usd"),
+            J(QNF, "pricing", "method_a_price_map", "total_usd")))
+allow("3.28", "2.18%", "derived",
+      expr=("pct", _rung(9, "dropped_kwh"), _rung(9, "requested_kwh")))
+allow("3.28", "7.41%", "derived",
+      expr=("product", ("diff", K("1"), _rung(9, "marginal_delivery_ratio")), K("100")))
+allow("3.28", "$23.13", "derived", expr=_TENTH_CORRECTION)
+allow("3.28", "$33.60", "derived", expr=_REACHABLE_SPREAD)
+allow("3.28", "811.10 kWh", "derived", expr=_TENTH_DELIVERED)
+allow("3.28", "$0.3564", "derived",
+      expr=("ratio", _rung(9, "marginal_usd_per_100w"), _TENTH_DELIVERED))
+allow("3.28", "64.90 kWh", "derived", expr=_TENTH_DROPPED)
+allow("3.28", "$27.30", "derived", expr=_DROPPED_AT_TOU)
+allow("3.28", "$316.36", "derived",
+      expr=("sum", _rung(9, "marginal_usd_per_100w"), _DROPPED_AT_TOU))
+allow("3.28", "81%", "derived", expr=("pct", _DROPPED_AT_TOU, _REACHABLE_SPREAD))
+allow("3.28", "$322.69", "derived", expr=_per_delivered(0))
+allow("3.28", "$309.55", "derived", expr=_per_delivered(11))
+allow("3.28", "$10.50", "derived", expr=("diff", _per_delivered(0), _per_delivered(9)))
+allow("3.28", "$13.14", "derived", expr=("diff", _per_delivered(0), _per_delivered(11)))
+allow("3.28", "$73.69", "derived",
+      expr=("diff", J(*_QNF_RANGE, "full_ladder", "max_usd"),
+            J(*_QNF_RANGE, "full_ladder", "min_usd")))
+# Figures that need the 15-minute meter series, which the artifact does not
+# publish per interval or per channel. Each is one named computation.
+for _fig, _what in (
+        ("43.1%", "share of the year's 15-minute intervals whose metered import is below "
+                  "the per-interval kWh that the 1,030 W floor asks to remove"),
+        ("52.7%", "share of the year's 15-minute intervals whose metered import is below "
+                  "the per-interval kWh that the 1,200 W rung asks to remove"),
+        ("$0.4207", "import price of the tenth slice's dropped kWh, weighted by the dropped "
+                    "kWh of each interval's own season and period"),
+        ("$0.3947", "first rung's marginal reduce_from_import dollars at the flat price map "
+                    "over its marginal reduce_from_import kWh"),
+        ("$0.3883", "tenth rung's marginal reduce_from_import dollars at the flat price map "
+                    "over its marginal reduce_from_import kWh"),
+        ("$0.2740", "first rung's marginal leftover dollars at the flat price map over its "
+                    "marginal leftover kWh"),
+        ("$0.2892", "tenth rung's marginal leftover dollars at the flat price map over its "
+                    "marginal leftover kWh"),
+        ("27.17%", "leftover share of the first rung's marginal delivered kWh"),
+        ("33.44%", "leftover share of the tenth rung's marginal delivered kWh"),
+        ("38.73%", "leftover share of the twelfth rung's marginal delivered kWh"),
+        ("$317.00", "first rung's marginal dollars at the flat price map per 876 delivered kWh"),
+        ("$311.12", "tenth rung's marginal dollars at the flat price map per 876 delivered kWh"),
+        ("$5.88", "the first rung's flat-map rate per delivered 100 W less the tenth rung's"),
+        ("$316.56", "tenth rung's flat-map channel rates at the first rung's leftover share, "
+                    "per 876 delivered kWh"),
+        ("$0.45", "the first rung's flat-map rate per delivered 100 W less the tenth rung's "
+                  "rate at the first rung's leftover share")):
+    allow("3.28", _fig, "private_only",
+          reason=f"{_what}; _split_floor's per-interval channels over the private "
+                 "15-minute meter series, which data/quiet_night_floor.json does not carry")
+# Four more figures of that kind match a number of the artifact by coincidence
+# and so pass the scan with no entry: "28.0%" (the interval share under the
+# first rung), "69%" and "74%" (the export channel's rate over the import
+# channel's, at the first and tenth rung) and "92%" (the composition share of
+# the flat-map residual). An entry for a figure the pool matches is refused as
+# stale. The delivery "69%" and the cost-share "74%" are pinned below.
+
+
 # ----------------------------------------------------------------------------
 # Pins. Each binds the figure captured by one sentence fragment to one artifact
 # key (or to an expression over keys). Spaces in a fragment match any run of
@@ -1233,6 +1325,34 @@ pin("added-kw-bill-delta", "3.31",
 pin("added-kw-nbc", "3.31", r"buckets to surplus, and (\$[\d,.]+) is NBC",
     expr=J(MCV, "per_added_kw", "settlement_decomposition",
            "nbc_saved_on_offset_imports_usd"))
+
+
+# 3.28: figures that the scan also matches by coincidence (a night count of 69
+# or 74, the sixth rung's $312.19 marginal), bound to what the sentence states.
+_QNF_B = (QNF, "pricing", "method_b_rebill")
+_QNF_A = (QNF, "pricing", "method_a_price_map")
+pin("floor-avoided-import-share", "3.28", r"method \(b\) puts ~(\d+%) of the floor's cost",
+    expr=("pct", J(*_QNF_B, "avoided_import_usd"), J(*_QNF_B, "total_usd")))
+pin("floor-displaced-export-share", "3.28", r"and ~(\d+%) in displaced solar export credit",
+    expr=("pct", J(*_QNF_B, "displaced_export_usd"), J(*_QNF_B, "total_usd")))
+pin("floor-displaced-export-share-method-a", "3.28", r"\(method \(a\): ~\d+% and ~(\d+%)\)",
+    expr=("pct", J(*_QNF_A, "displaced_export_usd"), J(*_QNF_A, "total_usd")))
+_DELIVERY_SHARE = ("pct", _TENTH_CORRECTION, _REACHABLE_SPREAD)
+for _pid, _fragment_324 in (
+        ("first", r"`reachable` spread, (\d+%) of it,"),
+        ("bound", r"That (\d+%) is a lower bound on the delivery correction"),
+        ("errs", r"The (\d+%) figure errs downward"),
+        ("keep", r"conservative figure can keep (\d+%),")):
+    pin(f"floor-delivery-share-{_pid}", "3.28", _fragment_324, expr=_DELIVERY_SHARE)
+for _pid, _fragment_324 in (
+        ("published", r"prices at (\$[\d.]+) per delivered 100 W instead of the published"),
+        ("tou", r"per delivered 100 W instead of (\$[\d.]+), making"),
+        ("range", r"down to (\$[\d.]+) across the reachable range"),
+        ("bound", r"down to (\$[\d.]+) reachable, \$[\d.]+ at 1,200 W\)")):
+    pin(f"floor-tenth-rung-per-delivered-{_pid}", "3.28", _fragment_324,
+        expr=_per_delivered(9))
+pin("floor-battery-marginal-cut", "3.28", r"marginal saving by roughly (\d+%):",
+    expr=("product", J(QNF, "battery_interaction", "delta_pct"), K("-1")))
 
 
 def _fragment(pattern):

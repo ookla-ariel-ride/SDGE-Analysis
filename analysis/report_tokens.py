@@ -4622,8 +4622,21 @@ def _crossover_season_year(which):
     return _season_for_month(date.month), year, date.month
 
 
+# What a sentence says of an unreached target whose whole-dollar shortfall is 0.
+# The generator decides `reached` on the unrounded amounts, so a shortfall under
+# fifty cents is stored as shortfall_usd 0 beside reached false. The whole-dollar
+# cumulative value can then equal the cost, so "reaches $X of the $X cost" and
+# "$0 short" would each read as a reached target. These sentences print neither.
+_SHORTFALL_ROUNDS_TO_ZERO = "by an amount that rounds to $0"
+
+
 def _crossover_shortfall(which):
-    """(cumulative_usd, shortfall_usd, long date) for an UNREACHED target."""
+    """(cumulative_usd, shortfall_usd, long date) for an UNREACHED target.
+
+    shortfall_usd is 0 where the unrounded shortfall is under fifty cents; every
+    caller that prints the shortfall words that state with
+    _SHORTFALL_ROUNDS_TO_ZERO. _gross_recovery checks each stored case's
+    shortfall against its margin."""
     c = _crossover_state(which)
     token = f"crossover.{which}"
     if c["reached"]:
@@ -4633,7 +4646,7 @@ def _crossover_shortfall(which):
         **{f"crossover_{which}_cumulative_usd": c["cumulative_usd"],
            f"crossover_{which}_shortfall_usd": c["shortfall_usd"],
            f"crossover_{which}_target_usd": c["target_usd"]})
-    if shortfall <= 0 or abs(target - cumulative - shortfall) > 1:
+    if abs(target - cumulative - shortfall) > 1:
         raise SystemExit(f"report_tokens: {token} states a shortfall of {shortfall} "
                          f"with {cumulative} against {target}")
     return cumulative, shortfall, _long_date(_as_date(c["data_through"]))
@@ -4751,12 +4764,22 @@ def _gross_recovery():
             or (earliest, latest) != ((dates[0], dates[-1]) if dates else (None, None))
             or off_target):
         refuse("does not match the stored cases in change_date_cases")
-    if any((g["reached"] and g["margin_usd"] < 0) or (not g["reached"] and g["margin_usd"] >= 0)
+    # The generator decides `reached` on the unrounded margin and stores the margin
+    # in whole dollars, so a stored margin of 0 goes with either state: a shortfall
+    # under fifty cents is an unreached case with margin_usd 0. Only a margin on the
+    # wrong side of zero contradicts its state.
+    if any((g["reached"] and g["margin_usd"] < 0) or (not g["reached"] and g["margin_usd"] > 0)
            for g in flat):
         refuse("has a stored case whose margin contradicts its reached state")
+    if any(not g["reached"] and g.get("shortfall_usd") != -g["margin_usd"] for g in flat):
+        refuse("has an unreached stored case whose shortfall is not its margin below zero")
     if off_sum:
         refuse("has a stored case whose margin is not its cumulative value less the target")
-    if r["smallest_margin_is_thin"] != (min(margins) < stated[3]):
+    # The generator decides thinness on the unrounded amounts as well. Where the
+    # two whole-dollar figures differ, they fix the decision and the stored flag
+    # must agree. Where they are equal, the unrounded amounts decide and the whole
+    # dollars cannot: the stored flag is the only record, and both values are read.
+    if min(margins) != stated[3] and r["smallest_margin_is_thin"] != (min(margins) < stated[3]):
         refuse("states smallest_margin_is_thin against its own margins and thin_margin_usd")
     if not isinstance(thin_days, int) or isinstance(thin_days, bool) or thin_days < 1:
         refuse(f"states thin_margin_days {thin_days!r}")
@@ -4778,6 +4801,8 @@ def _gross_recovery():
         refuse("ends on a different day from the production table")
     return dict(r, cases=cases, configured=configured, reaching=reaching,
                 years=years, spread_days=spread,
+                thin_at_equal_dollars=bool(r["smallest_margin_is_thin"]
+                                           and min(margins) == stated[3]),
                 earliest=earliest, latest=latest, through=through,
                 margin_min=stated[0], margin_max=stated[1], thin_usd=stated[3])
 
@@ -4883,9 +4908,13 @@ def _payback_card_label(ctx):
     cost = _gross_cost("PAYBACK_CARD_LABEL")
     state, r = _gross_state(), _gross_recovery()
     if state == "not_reached":
-        cumulative, _, through = _crossover_shortfall("gross")
-        text = (f"Cumulative value reaches ${cumulative:,.0f} of the ${cost:,.0f} gross "
-                f"cost by {through}")
+        cumulative, shortfall, through = _crossover_shortfall("gross")
+        if shortfall:
+            text = (f"Cumulative value reaches ${cumulative:,.0f} of the ${cost:,.0f} gross "
+                    f"cost by {through}")
+        else:
+            text = (f"Cumulative value is below the ${cost:,.0f} gross cost on {through} "
+                    f"{_SHORTFALL_ROUNDS_TO_ZERO}")
         if r["reaching"]:
             text += (f" in the configured case; {r['reaching']} of {r['cases_compared']} "
                      "stored cases reach it")
@@ -4930,9 +4959,13 @@ def _payback_headline(ctx):
     state, r = _gross_state(), _gross_recovery()
     if state == "not_reached":
         cumulative, shortfall, through = _crossover_shortfall("gross")
-        text = (f"The model does not reach recovery of the ${cost:,.0f} gross cost in "
-                f"the data. Modeled value reaches ${cumulative:,.0f} by {through}, "
-                f"${shortfall:,.0f} short.")
+        text = f"The model does not reach recovery of the ${cost:,.0f} gross cost in the data."
+        if shortfall:
+            text += (f" Modeled value reaches ${cumulative:,.0f} by {through}, "
+                     f"${shortfall:,.0f} short.")
+        else:
+            text += (f" On {through}, modeled value is below that cost "
+                     f"{_SHORTFALL_ROUNDS_TO_ZERO}.")
         if r["reaching"]:
             text += (f" That is the configured case; {r['reaching']} of "
                      f"{r['cases_compared']} stored cases reach the cost.")
@@ -4963,7 +4996,11 @@ def _payback_headline(ctx):
             # No dollar figure here: the threshold is the artifact's
             # thin_margin_usd, which the page states beside this sentence.
             text += (" The smallest margin is below the value of the last "
-                     f"{_days_words(r['thin_margin_days'])} of production.")
+                     f"{_days_words(r['thin_margin_days'])} of production")
+            # Equal whole-dollar figures: the page prints one number for both, so
+            # the sentence says that the comparison is of the unrounded amounts.
+            text += ("; the two round to the same whole dollar." if r["thin_at_equal_dollars"]
+                     else ".")
         return text
     season, year = _established_season("PAYBACK_HEADLINE")
     verb = "estimates" if _paid_off(ctx) else "projects"
@@ -5052,6 +5089,8 @@ def _payback_configured_case(ctx):
     through = _long_date(r["through"])
     if not g["reached"]:
         cumulative, shortfall, _through = _crossover_shortfall("gross")
+        if not shortfall:
+            return f"{lead} is below the cost on {through} {_SHORTFALL_ROUNDS_TO_ZERO}."
         return f"{lead} reaches ${cumulative:,.0f} by {through}, ${shortfall:,.0f} short."
     cumulative, margin, _through = _crossover_margin("gross")
     date = _crossover_date("gross")

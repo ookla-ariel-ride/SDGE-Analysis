@@ -2660,9 +2660,10 @@ compares the bundled rate charged in those periods
 against CEA's rate as charged later, the "one rate vintage per projection"
 trap CLAUDE.md §9 names elsewhere in this repo. **What is known**: the
 provider/vintage split above measures the vintage effect at $377.60 over the Direction-A
-sample, against a provider effect of −$20.77 over the same sample (−$18.16 on the cells that
-have a vintage baseline). The two have opposite signs, so no ratio between them is stated;
-in absolute size the vintage effect is the larger. CEA's
+priced cells that have a vintage baseline, against a provider effect of −$18.16 over the same
+cells. The two have opposite signs, so no ratio between them is stated; in absolute size the
+vintage effect is the larger. Over all Direction-A priced cells, including those with no
+vintage baseline, the provider effect is −$20.77. CEA's
 own charged rate never moved once across the whole corpus while SDG&E's bundled comparison
 rate rose substantially; these are bill-printed facts, and they act in the direction of the
 gap between the two directions. **What is not known**: the $377.60 figure is computed entirely
@@ -4186,11 +4187,12 @@ artifact, both of which produce dramatic, attention-grabbing "divergences" in pl
 this quieter, correct agreement, would be caught and not mistaken for a more interesting
 finding.
 
-This does not contradict the multi-year degradation trend above: both scenarios' production
-terms sit comfortably inside the ~45-60 kWh expected from the naive 1.3-1.8%/yr
-degradation rate applied to this window, so a small, real per-year decline remains
-entirely consistent with what this short, two-years-apart, no-2024-daily-data comparison
-can resolve.
+This neither confirms nor contradicts the multi-year degradation trend above. Both
+scenarios' production terms (+5.0 kWh and +26.3 kWh) have the sign that a decline in output
+gives, and both sit below the ~45-60 kWh expected from the naive 1.3-1.8%/yr
+degradation rate applied to this window. This short, two-years-apart, no-2024-daily-data
+comparison does not reproduce a decline of the naive size and does not rule one out: the
+size of any real per-year decline is not determined here.
 
 **EV attribution (AC5): real detection, bounded.** `ev_block()` runs
 `analysis/behavior_rebuild.py`'s `detect_sessions()` (imported read-only, never modified)
@@ -4535,14 +4537,15 @@ The split is therefore not an unconditional identity; the clamp is the reason.
 **Two pricing methods, reconciled (issue AC2/AC3).** Both price the identical
 `_split_floor` allocation: (a) `price_method_a` multiplies each interval's
 `reduce_from_import`/`leftover` by `rates.allin()`/`rates.credit()` for that interval's
-own season/period, with no monthly aggregation; (b) `price_method_b` re-bills the
+own season/period, with no monthly aggregation, and prices NBC from the physical
+before-and-after interval channels in place of the price map's unconditional NBC adder; (b) `price_method_b` re-bills the
 counterfactual year with `rates.bill_nem` (the canonical monthly-netting engine) and
 differences three billed series (baseline, import reduced only, import reduced and export
 increased) to isolate the avoided-import and displaced-export channels exactly as the
 engine would price them. Both report `avoided_import_usd` and `displaced_export_usd`
-separately, never pre-summed (CLAUDE.md §1b); on the real measured year, ~73% of the
-floor's cost is avoided grid import and ~27% is displaced solar export credit, priced at
-very different marginal rates.
+separately, never pre-summed (CLAUDE.md §1b); on the real measured year, method (b) puts
+~74% of the floor's cost in avoided grid import and ~26% in displaced solar export credit
+(method (a): ~76% and ~24%), priced at very different marginal rates.
 
 **Reconciliation (`gap_decomposition`).** The two methods disagree by a small, fully
 explained amount (-1.23% on the real measured year). The primary mechanism is PCIA
@@ -4595,8 +4598,8 @@ year and the meter supplies 8,569.38 of it, dropping 190.62 kWh, or 2.18% of the
 The dilution is concentrated in the rung's own marginal slice (the tenth 100 W), whose
 `marginal_delivery_ratio` is 0.9259: it delivers about 811 of the 876 kWh it asks for, so
 7.41% of the slice is discarded before any rate is applied. Divide the slice's saving by
-that ratio and it prices at $312.27 per delivered 100 W instead of the published $289.13.
-That single correction accounts for $23.14 of the $34.03 `reachable` spread, 68% of it,
+that ratio and it prices at $312.19 per delivered 100 W instead of the published $289.06.
+That single correction accounts for $23.13 of the $33.60 `reachable` spread, 69% of it,
 and the first rung is essentially undiluted at 0.9999, so the top of the range needs no
 such correction.
 
@@ -4615,32 +4618,34 @@ the ladder. It is present at every rung, including the one whose delivery ratio 
 What changes along the ladder is where the clamped remainder goes, which the next
 paragraphs take up.
 
-That 68% is a lower bound on the delivery correction, not an upper one, because dividing
+That 69% is a lower bound on the delivery correction, not an upper one, because dividing
 by `marginal_delivery_ratio` prices the dropped kWh at the slice's own blended delivered
-rate ($289.06 / 811.11 kWh = $0.3565/kWh), and the dropped energy is not cheap energy. The
-slice drops 64.90 kWh (876.0 requested less 811.11 delivered), and summed by hour of day
+rate ($289.06 / 811.10 kWh = $0.3564/kWh), and the dropped energy is not cheap energy. The
+slice drops 64.90 kWh (876.0 requested less 811.10 delivered), and summed by hour of day
 that energy peaks at 07:00-09:00 and 16:00-19:00, not overnight: the clamp bites wherever
 metered import is already below the request, which on this house is the shoulder hours.
 Value it instead at the import price of the period each dropped kWh actually falls in (a
 TOU-weighted $0.4207/kWh, the dropped-kWh-weighted mean of `price_map_from_rates()`'s
 import cell for each interval's own season and period) and the rung prices at $289.06 +
-64.90 x $0.4207 = $316.43 per delivered 100 W instead of $312.27, making the delivery
-correction worth $27.30 of the $34.03 spread, about 80% of it. That alternative valuation
+64.90 x $0.4207 = $316.36 per delivered 100 W instead of $312.19, making the delivery
+correction worth $27.30 of the $33.60 spread, about 81% of it. That alternative valuation
 is a decomposition of the measured slice at published rates, not a re-billed
 counterfactual: no unclamped year is constructed and no unmetered kWh is credited. The
-published 68% errs downward; a reader who prefers the conservative figure can keep 68%,
+69% figure errs downward; a reader who prefers the conservative figure can keep 69%,
 knowing that the correction for where the dropped energy sits is larger.
 
-Apply the same division to every rung and the per-delivered-100W rate runs $323.19 down to
-$312.27 across the reachable range and $309.62 at 1,200 W: a spread of $10.92 reachable
-and $13.57 full-ladder, against $34.03 and $74.13 as published. Most of the published fall
+Apply the same division to every rung and the per-delivered-100W rate runs $322.69 down to
+$312.19 across the reachable range and $309.55 at 1,200 W: a spread of $10.50 reachable
+and $13.14 full-ladder, against $33.60 and $73.69 as published. Most of the published fall
 is therefore incomplete delivery: each successive slice removes a smaller share of what it
 requests. What survives the division is still not tariff curvature, and the division does
 not isolate it, because a third mechanism sits between the two. `_split_floor` returns the
 delivered energy in two channels worth very different money: `reduce_from_import`, energy
 that comes off metered import, and `leftover`, the clamped remainder credited as extra
-export where generation is nonzero. Divide each marginal slice's method (a) channel
-dollars by that channel's own marginal kWh and the two rates are directly measurable: on
+export where generation is nonzero. Price each marginal slice's two channels at the flat
+price map (`pricing.price_map`'s import and export cells, without method (a)'s interval NBC
+adjustment), divide each channel's dollars by that channel's own marginal kWh, and the two
+rates are directly measurable: on
 the measured year the marginal import channel is worth $0.3947/kWh at the first rung and
 $0.3883/kWh at the 1,000 W rung, while the marginal export channel is worth $0.2740/kWh
 and $0.2892/kWh at the same two rungs, 69% and 74% of the import channel's own rate at the
@@ -4650,20 +4655,21 @@ the first rung's delivered energy, 33.44% at the 1,000 W rung and 38.73% at 1,20
 cheaper channel, and it falls partly because the blend shifts toward the cheaper one, not
 because either channel's price moved.
 
-Size the two with a shift-share on the flat method (a) price map, which, unlike method
+Size the two with a shift-share on that flat price map, which, unlike method
 (b)'s monthly netting, factors exactly into per-channel rates times per-channel
-quantities. Priced that way, the per-delivered-100 W rate falls from $317.01 at the first
-rung to $311.12 at 1,000 W, a residual of $5.89 after the delivery division. Hold the
+quantities. Priced that way, the per-delivered-100 W rate falls from $317.00 at the first
+rung to $311.12 at 1,000 W, a residual of $5.88 after the delivery division. Hold the
 channel mix at the first rung's 27.17% leftover and let only the TOU rates drift, and the
-same rate falls from $317.01 to $316.55, a residual of $0.46. So about 92% of what
-survives the delivery division is delivered-channel composition, and tariff curvature
-itself is worth roughly $0.5 per 100 W across the reachable ladder. Both figures are a
+same rate falls from $317.00 to $316.56, a residual of $0.45 before rounding. So about 92%
+of what survives the delivery division is delivered-channel composition, and tariff curvature
+itself is worth roughly $0.45 per 100 W across the reachable ladder. Both figures are a
 decomposition of the measured slices at published rates, not a re-billed counterfactual.
 They also do not carry over unchanged to the published method (b) numbers, whose residual
-is larger ($10.92 against method (a)'s $5.89) and which differ from method (a) by the
-monthly netting the reconciliation above quantifies. So the safe reading of the published
-figures is the bounding one: the per-delivered-100 W figures ($323.19 down to $312.27
-reachable, $309.62 at 1,200 W) are an upper bound on curvature, not a measurement of it.
+is larger ($10.50 against the flat map's $5.88) and which differ from the flat map by
+method (a)'s interval NBC adjustment and by the monthly netting the reconciliation above
+quantifies. So the safe reading of the published
+figures is the bounding one: the per-delivered-100 W figures ($322.69 down to $312.19
+reachable, $309.55 at 1,200 W) are an upper bound on curvature, not a measurement of it.
 Three mechanisms move the published marginal, in descending order of size (incomplete
 delivery, the drifting import/export channel mix inside the delivered energy, and tariff
 curvature), and dividing by `marginal_delivery_ratio` removes the first of the three and
@@ -4679,9 +4685,9 @@ note: `usd_per_100w_general_average.value_usd` ($310.72) fits the 100-1,000 W re
 rungs alone and is still pulled down by their own clamping, while
 `usd_per_100w_full_ladder_average.value_usd` ($303.64) fits the whole 100-1,200 W ladder
 and is pulled down hardest by the 1,100 W and 1,200 W rungs that exceed the measured
-floor. `linearity_note` carries the reachable-only max deviation ($25.85, 0.83% of savings
+floor. `linearity_note` carries the reachable-only max deviation ($25.71, 0.83% of savings
 at 1,000 W); `linearity_note_full_ladder` carries the same figure across the full ladder
-($73.89, 2.03% of savings at 1,200 W). Both pairs bound curvature in the same sense as
+($73.74, 2.03% of savings at 1,200 W). Both pairs bound curvature in the same sense as
 above: a bucket sign flip inside the tested range
 would show up as nonlinearity here, but so does dropped energy, and so does the drifting
 import/export channel mix. Dividing each rung's saving by its `marginal_delivery_ratio`
@@ -4693,12 +4699,12 @@ and carries most of what is left, per the shift-share above.
 same steady-state SOC convergence §3.24 established) on the baseline and floor-removed
 series, isolating the floor's own effect (no EV-shift behavior model stacked on top). On
 the real measured year, removing the ~1 kW floor cuts the battery's own marginal saving by
-roughly 45%: the floor persists into the 4-9pm on-peak window the battery discharges into,
+roughly 44%: the floor persists into the 4-9pm on-peak window the battery discharges into,
 so a smaller floor leaves less expensive import for the battery to displace. Reported with
 a noted, uncorrected confound: `run_batt`'s high-power gate is evaluated on each
 series' own import values, so a small amount of energy becomes servable only in the
 counterfactual purely because the floor's removal pushed it under the gate threshold, not
-because of any real behavioral change (~$29/yr in the conservative direction on the real
+because of any real behavioral change (~$26/yr in the conservative direction on the real
 year).
 
 **Confidence labels (issue AC6).** `confidence_labels()` keeps the measured load (two
