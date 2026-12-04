@@ -1675,6 +1675,41 @@ to temp files and `os.replace`d together; a failed run changes nothing on disk. 
 resolve against the repo root (found by walking up from the CWD, then from the script), so
 the `private/verify` sandbox pattern needs no path edits.
 
+**Filling the day-cache (`analysis/fetch_caiso_days.py`).** The raw cache is private
+scratch rebuilt from a public source: it holds nothing about the household, and the
+committed `data/caiso_hourly_intensity.csv` is the published form of it. The fetcher
+downloads one pair of files per calendar day from CAISO's "Today's Outlook" history,
+`https://www.caiso.com/outlook/history/YYYYMMDD/co2.csv` and `.../demand.csv`, and stores
+each response body byte for byte as `caiso_co2_YYYYMMDD.csv` and
+`caiso_demand_YYYYMMDD.csv`. From the repository root:
+
+```bash
+./.venv/bin/python analysis/fetch_caiso_days.py START END              # YYYY-MM-DD, both inclusive
+./.venv/bin/python analysis/fetch_caiso_days.py START --through-window
+./.venv/bin/python analysis/test_fetch_caiso_days.py                    # its guard suite, no network
+```
+
+`--through-window` takes the end date from `analysis/model_window.py`. The request carries
+the calendar date and a generic client name, with no credential, cookie or household value.
+*File format.* Both files are CRLF text on a flat grid of 288 five-minute rows, 00:00 to
+23:55 Pacific prevailing time. `co2.csv` has the columns `Time`, `Biogas CO2`,
+`Biomass CO2`, `Natural Gas CO2`, `Coal CO2`, `Imports CO2`, `Geothermal CO2` (mT CO₂ per
+hour). `demand.csv` has `Time`, `Day ahead forecast`, `Hour ahead forecast`,
+`Current demand`, `Demand response` (MW) and one closing 00:00 row for the following
+midnight. Neither file states its own date; the date is in the URL and the cache file name.
+Daylight-saving days keep the 288-row grid: the spring-forward day carries a blank 02:00
+hour in both files and is stored as published, and the fall-back day has a single 01:00
+hour. *Guarantees.* A day that already has both files is skipped and never overwritten;
+files are created by a no-clobber link from a temporary file, and both bodies are checked
+in memory before either is written. A day is not stored when a response is missing (HTTP
+404), empty, truncated, off the 288-row grid, non-numeric, redirected to another day,
+last modified no later than its own date, or identical to a neighbouring cached day, or
+when it has a blank interval outside the spring-forward 02:00 hour. Nothing is filled or
+estimated, and the run exits 1 if any requested day is absent from the cache at the end.
+*Politeness rule.* Requests are sequential, with a pause of at least one second before
+each one (`--pause` raises it and cannot lower it), and a failed request is retried at
+most twice with a longer pause.
+
 **One coverage number.** `COVERAGE_MIN = 350` (of 365) is the single constant
 that both gates the run (fewer than 350 covered days is a hard abort, even on a first-ever
 run with no prior artifact to regress against; the missing dates are named individually)

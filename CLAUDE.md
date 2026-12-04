@@ -120,6 +120,13 @@ cd ../..                                            # return to the repository r
 # committed data/caiso_hourly_intensity.csv; it fails closed if coverage would shrink
 # and writes both artifacts atomically (TECHNICAL.md §3.15):
 (cd private/verify && ../../.venv/bin/python ../../analysis/carbon_fullyear.py) && git diff --exit-code data/carbon_fullyear_results.json data/caiso_hourly_intensity.csv
+# Fill the raw day-cache from CAISO's public per-day history (grid-wide data; the request
+# carries only the date). From the repo root; START and END are YYYY-MM-DD, both inclusive,
+# and --through-window in place of END ends on analysis/model_window.py's last day. It never overwrites a cached day, stores
+# nothing for a missing, malformed or incomplete day, and makes one request at a time with
+# a pause of at least one second. Exit 1 means a requested day is absent from the cache:
+./.venv/bin/python analysis/fetch_caiso_days.py START END
+./.venv/bin/python analysis/test_fetch_caiso_days.py     # its guard suite, no network
 
 # Coverage gate (local, needs the private archive like the §9 gate): every test
 # suite plus every generator on the real inputs must keep the analysis package

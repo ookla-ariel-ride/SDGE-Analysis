@@ -85,6 +85,8 @@ jobs:
         run: python analysis/test_window_consistency.py
       - name: model-window module (the one place the window is set)
         run: python analysis/test_model_window.py
+      - name: CAISO day-cache fetcher guard tests (no network calls)
+        run: python analysis/test_fetch_caiso_days.py
       - name: plan-ranking script guard tests
         run: python analysis/test_analyze_plans.py
       # Both suites run their synthetic cases here; the cases that need the

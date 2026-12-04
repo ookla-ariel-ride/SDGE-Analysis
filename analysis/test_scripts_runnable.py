@@ -152,6 +152,11 @@ MANIFEST = {
     # what it WOULD write. Owns no artifact, so "library" -- and it must import
     # with no side effects, which is exactly what this role asserts.
     "dry_run.py": "library",
+    # tooling, not analysis: downloads the public CAISO per-day files into the
+    # gitignored private/1-raw-data/caiso_raw/ cache that carbon_fullyear.py
+    # reads. Owns no committed artifact, so "library" -- and importing it must
+    # read no file and open no socket, which is what this role asserts.
+    "fetch_caiso_days.py": "library",
     "coverage_runner.py": "library",
     "behavior_rebuild.py": "generator",
     "battery_dispatch_policies.py": "generator",
