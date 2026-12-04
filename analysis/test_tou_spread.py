@@ -8,6 +8,7 @@ three of them are mistakes that were actually made while writing it.
 Run from the repo root:  ./.venv/bin/python analysis/test_tou_spread.py
 """
 import contextlib
+import csv
 import datetime as dt
 import hashlib
 import io
@@ -247,10 +248,11 @@ def case_inference_counts_rate_changes_not_reprints():
     # and the published winter figure is built on levels, not prints
     result = json.loads((ROOT / "data" / "tou_spread.json").read_text())
     post = result["delivery_spread"]["winter"]["post_break"]
-    assert post["n"] == 15 and post["n_independent"] == 4, post
-    assert post["fit_df"] == 2, post
+    assert 2 < post["n_independent"] < post["n"], post
+    assert post["fit_df"] == post["n_independent"] - 2, post
     return ("reprints do not narrow the interval; winter's published CI is "
-            "built on 4 rate changes, not 15 statement prints")
+            f"built on {post['n_independent']} rate changes, not {post['n']} "
+            "statement prints")
 
 
 @case
@@ -278,8 +280,14 @@ def case_corpus_coverage_is_derived_not_hardcoded():
     assert f"of {days} corpus days" in reason, (
         f"published coverage does not match the parsed corpus ({days} d): {reason}")
     assert first.isoformat() in reason and last.isoformat() in reason, reason
-    # inclusive counting, the convention the rest of the repo uses
-    assert days == 854, f"corpus span changed: {first}..{last} = {days} d"
+    # inclusive counting, the convention the rest of the repo uses; the span is
+    # recomputed here from the bill rows, apart from the generator's own helper
+    with open(ROOT / "data" / "bill_periods_electric.csv", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    day = lambda text: dt.datetime.strptime(text.strip(), "%m/%d/%y").date()
+    spans = [tuple(day(part) for part in r["period"].split(" - ")) for r in rows]
+    want = (max(e for _, e in spans) - min(b for b, _ in spans)).days + 1
+    assert days == want, f"corpus span {first}..{last} = {days} d, bill rows give {want} d"
     return f"coverage derived from the parsed corpus: {first}..{last}, {days} d"
 
 

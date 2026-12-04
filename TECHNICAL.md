@@ -3835,9 +3835,9 @@ Per-TOU-cell absolute-level trends (on-peak delivery rates: summer +6.27%/yr wit
 that excludes zero, winter +6.79%/yr with a 95% CI of [-0.02, 14.07] that includes zero) do
 not prove the 0% floor correct:
 that conflates "the price level in each period has risen" with "the arbitrage margin has
-risen", two different quantities. Winter on-peak and winter off-peak, for example, moved
-on nearly identical trajectories over the same window (same rate_first $0.26687 and
-rate_last $0.2971 for both; 6.79%/yr vs 7.45%/yr), exactly the case where both periods
+risen", two different quantities. Winter on-peak and winter off-peak, for example, carry
+the same first and last delivery rate (rate_first $0.26687 and rate_last $0.2971 for
+both; 6.79%/yr vs 7.45%/yr, on windows that start on different dates), exactly the case where both periods
 rising together leaves the spread roughly flat and is not evidence that it widened. What is true: no cell or
 spread-level figure in this repo, at any rigor, shows a statistically significant negative
 trend for this household's own tariff (super-off-peak's negative point estimate, ~-21%/yr

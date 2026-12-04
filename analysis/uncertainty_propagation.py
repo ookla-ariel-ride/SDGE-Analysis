@@ -206,22 +206,24 @@ a positive OR a zero-floored distribution.
   zero) as evidence that keeping the 0% floor was itself evidence-backed.
   That conflates "the price level households pay in each period has risen"
   with "the arbitrage margin a battery captures has risen" — two different
-  quantities. Winter on-peak and winter off-peak, for example, moved on
-  nearly identical trajectories over the same window (rate_first $0.26687,
-  rate_last $0.31174 for BOTH; escalation_pct_yr 11.3%/yr vs 12.06%/yr,
-  nearly the same rate), which is exactly a case where both periods rising
-  together leaves the SPREAD between them roughly flat rather than
-  widening — the per-cell reasoning, applied uniformly, does not actually
-  establish the spread rose. That claim is RETRACTED here.
+  quantities. Winter on-peak and winter off-peak, for example, carry the
+  same rate_first and the same rate_last in data/tou_spread.json's
+  delivery_cell_escalation (read the two cells there; _winter_level_example()
+  quotes them into the artifact only while they match), which is exactly a
+  case where both periods rising together leaves the SPREAD between them
+  flat rather than widening — the per-cell reasoning, applied uniformly,
+  does not actually establish the spread rose. That claim is RETRACTED here.
   What the per-cell data DOES still show, honestly stated: this repo has
   no measured evidence, at ANY level of rigor, of a genuinely NEGATIVE
   spread/margin trend for this household's own tariff. The composite
   spread-level finding is "not determined" (unknown direction, not a
-  negative estimate); the individual TOU cells with CIs excluding zero all
-  point to rising absolute levels, which is at least consistent with a
-  non-shrinking (if not provably widening) spread, and none shows a
-  significant absolute decline except super-off-peak, whose own CI crosses
-  zero and which is a charging-cost (not arbitrage-margin) period besides.
+  negative estimate); no delivery cell and no spread-level fit in
+  data/tou_spread.json has a 95% interval wholly below zero
+  (_require_no_significant_negative_trend() aborts the run if one appears),
+  which is at least consistent with a non-shrinking (if not provably
+  widening) spread. Super-off-peak's point estimate is negative, but its
+  own CI crosses zero, and it is a charging-cost (not arbitrage-margin)
+  period besides.
   External precedent (WebSearch, 2026-08, not previously in this repo):
   California IOU electric rates HAVE fallen in a real, documented, multi-
   year episode — PG&E's residential rates dropped in several separate
@@ -262,15 +264,18 @@ a positive OR a zero-floored distribution.
   model is a design change to how `esc` works, not a distribution-tuning
   fix); filed as a follow-up (issue #87) rather than attempted here.
   ISSUE #87 RESOLUTION: investigated implementing the per-TOU-period model.
-  data/tou_spread.json's own delivery_cell_escalation resolves ON-PEAK to a
-  tight, zero-excluding, POSITIVE trend in both seasons (winter 11.37%/yr,
-  CI [7.75, 15.11], r-squared 0.973; summer 6.27%/yr, CI [1.77, 10.97]).
-  SUPER-OFF-PEAK -- the charging leg, and the other side of the arbitrage
-  spread a battery captures -- has a large NEGATIVE point estimate in both
-  seasons (~-21%/yr) but a CI so wide it crosses zero by a wide margin
-  ([-61.89, 62.02] summer, [-49.24, 20.68] winter): not a resolved trend,
-  just a noisy one. (summer_off_peak is separately unresolved: 1 vintage.)
-  Combining a confidently-known on-peak trend with an unresolved
+  data/tou_spread.json's own delivery_cell_escalation gives each ON-PEAK
+  cell a fitted trend and a 95% interval (summer_on_peak, winter_on_peak:
+  escalation_pct_yr, escalation_ci95_pct_yr). Whether that interval
+  excludes zero is read per season at run time, by
+  _on_peak_trend_sentence(), and is not restated here: it is not the
+  deciding fact. SUPER-OFF-PEAK -- the charging leg, and the other side of
+  the arbitrage spread a battery captures -- has a point estimate whose 95%
+  interval includes zero in both seasons (summer_super_off_peak,
+  winter_super_off_peak; _super_off_peak_figures() aborts the run if
+  either interval stops including zero): not a resolved trend. (The
+  summer_off_peak cell has no defined fit; see its own verdict key.)
+  Combining an on-peak cell trend with an unresolved
   super-off-peak point estimate to build a per-period spread trend would
   manufacture a specific-looking widening number that is really just
   whichever central estimate the noisy leg happened to land on -- exactly
@@ -280,8 +285,9 @@ a positive OR a zero-floored distribution.
   common-mode shocks cancel and the wide super-off-peak uncertainty carries
   straight through rather than getting hidden inside a confident-looking
   on-peak number -- is the honest version of this same question, and it
-  already can't resolve a trend from the same underlying data (only 4
-  independent post-break price levels in summer, 4 in winter; too few to
+  already can't resolve a trend from the same underlying data (each
+  season's delivery_spread.<season>.post_break.distinct_levels counts the
+  independent post-break price levels; too few to
   both locate a breakpoint and estimate a slope). A per-period model built
   from these per-cell trends would not be mathematically equivalent to
   `esc`'s existing blended scalar -- the two legs' point estimates plainly
@@ -1835,6 +1841,256 @@ def reconcile_tornado(new_tornado, old_tornado_battery):
     }
 
 
+# ---------------------------------------------------------------------------
+# Escalation evidence text, derived from data/tou_spread.json at run time.
+# Every sentence below that restates a tou_spread.json figure or verdict is
+# built from the artifact's own values, and a state the wording cannot
+# describe aborts the run instead of publishing a sentence the numbers do not
+# support.
+# ---------------------------------------------------------------------------
+_SEASONS = ("summer", "winter")
+
+
+def _trend_state(fit, where):
+    """Classify one tou_spread.json fit by its 95% escalation interval:
+    "positive" (wholly above zero), "negative" (wholly below zero) or
+    "includes zero". Fails closed on a fit with no usable estimate or
+    interval -- there is no sentence for a cell that was never fitted."""
+    est = fit.get("escalation_pct_yr")
+    ci = fit.get("escalation_ci95_pct_yr")
+    usable = (
+        isinstance(est, (int, float)) and not isinstance(est, bool)
+        and isinstance(ci, (list, tuple)) and len(ci) == 2
+        and all(isinstance(b, (int, float)) and not isinstance(b, bool) for b in ci)
+        and all(np.isfinite(v) for v in (est, *ci))
+        and ci[0] <= est <= ci[1])
+    if not usable:
+        raise SystemExit(
+            f"uncertainty_propagation: tou_spread.json's {where} has no usable "
+            f"escalation estimate and 95% interval (escalation_pct_yr={est!r}, "
+            f"escalation_ci95_pct_yr={ci!r}) -- the escalation evidence text "
+            "cannot describe it. Re-check the escalation floor reasoning "
+            "against the regenerated artifact.")
+    if ci[0] > 0:
+        return "positive"
+    if ci[1] < 0:
+        return "negative"
+    return "includes zero"
+
+
+def _fit_text(fit):
+    lo, hi = fit["escalation_ci95_pct_yr"]
+    return f"{fit['escalation_pct_yr']:.2f}%/yr, [{lo:.2f}, {hi:.2f}]"
+
+
+def _require_spread_trend_not_determined(tou_spread):
+    """Both artifact strings below say the spread trend is 'not determined'
+    in both seasons. Abort unless tou_spread.json says exactly that, in both
+    places it publishes the verdict."""
+    for season in _SEASONS:
+        verdicts = {
+            f"battery.per_period.{season}.verdict":
+                tou_spread["battery"]["per_period"][season]["verdict"],
+            f"delivery_spread.{season}.verdict":
+                tou_spread["delivery_spread"][season]["verdict"],
+        }
+        for key, verdict in verdicts.items():
+            if verdict != "not determined":
+                raise SystemExit(
+                    f"uncertainty_propagation: tou_spread.json's {key} is "
+                    f"{verdict!r}, not 'not determined' -- the escalation "
+                    "input's evidence text and the blended-scalar decision "
+                    "it records both rest on an undetermined spread trend. "
+                    "Revisit the escalation model with this evidence.")
+
+
+def escalation_basis_text(tou_spread):
+    """inputs.escalation.evidential_basis: the ladder percentages come from
+    battery.uniform_ladder's own keys, and the 'not determined' sentence is
+    published only when both per_period verdicts say so."""
+    _require_spread_trend_not_determined(tou_spread)
+    ladder = sorted(float(k.rstrip("%")) for k in tou_spread["battery"]["uniform_ladder"])
+    ladder_text = "/".join(f"{v:g}" for v in ladder) + "%"
+    return (
+        "estimated -- data/tou_spread.json's "
+        f"battery.uniform_ladder bounding range ({ladder_text}); the "
+        "underlying escalation TREND is itself 'not determined' "
+        "per that artifact's per_period.summer/winter verdicts. "
+        "The 0% floor is CHECKED against a two-sided "
+        "alternative (see escalation_two_sided_"
+        "evidence_note below), and that check finds no "
+        "evidence PROVING the floor correct -- it is an "
+        "INHERITED, unproven modeling assumption from "
+        "deep_analyses.py's Monte Carlo design, not an "
+        "evidence-backed one; a real, stated limitation")
+
+
+def _on_peak_trend_sentence(cells):
+    """The on-peak delivery trend, stated per season from each cell's own
+    interval. A wholly negative on-peak interval has no wording here."""
+    states = {s: _trend_state(cells[f"{s}_on_peak"],
+                              f"delivery_cell_escalation.{s}_on_peak")
+              for s in _SEASONS}
+    negative = [s for s in _SEASONS if states[s] == "negative"]
+    if negative:
+        raise SystemExit(
+            "uncertainty_propagation: tou_spread.json's on-peak delivery "
+            f"trend is wholly below zero in {'/'.join(negative)} -- the "
+            "escalation note has no wording for a falling on-peak rate, and "
+            "the 0% floor needs re-checking against it.")
+    quoted = {s: f"{s} {_fit_text(cells[f'{s}_on_peak'])}" for s in _SEASONS}
+    positive = [s for s in _SEASONS if states[s] == "positive"]
+    if len(positive) == 2:
+        return ("the on-peak delivery trend is positive with a 95% interval "
+                f"that excludes zero in both seasons ({quoted['summer']}; "
+                f"{quoted['winter']})")
+    if not positive:
+        return ("the on-peak delivery trend's 95% interval includes zero in "
+                f"both seasons ({quoted['summer']}; {quoted['winter']})")
+    yes = positive[0]
+    no = next(s for s in _SEASONS if s != yes)
+    return ("the on-peak delivery trend is positive with a 95% interval "
+            f"that excludes zero in {yes} only ({quoted[yes]}); the {no} "
+            f"on-peak interval includes zero ({quoted[no]})")
+
+
+def _super_off_peak_figures(cells):
+    """Super-off-peak is the charging leg. The note calls its trend
+    unresolved, which holds only while each season's interval includes
+    zero; a resolved charging-leg trend is new evidence, not a wording
+    change."""
+    for s in _SEASONS:
+        state = _trend_state(cells[f"{s}_super_off_peak"],
+                             f"delivery_cell_escalation.{s}_super_off_peak")
+        if state != "includes zero":
+            raise SystemExit(
+                f"uncertainty_propagation: tou_spread.json's {s} "
+                f"super-off-peak delivery trend is resolved ({state}: "
+                f"{_fit_text(cells[f'{s}_super_off_peak'])}) -- the "
+                "escalation note states it as unresolved, and that is the "
+                "stated reason no per-TOU-period model is built. Revisit "
+                "that decision with this evidence.")
+    summer, winter = (cells[f"{s}_super_off_peak"] for s in _SEASONS)
+    return (
+        f"the super-off-peak point estimates are {summer['escalation_pct_yr']:.2f}"
+        f"%/yr in summer and {winter['escalation_pct_yr']:.2f}%/yr in winter, "
+        "and each 95% interval includes zero: "
+        "[{:.2f}, {:.2f}] and [{:.2f}, {:.2f}]".format(
+            *summer["escalation_ci95_pct_yr"], *winter["escalation_ci95_pct_yr"]))
+
+
+def _require_no_significant_negative_trend(tou_spread):
+    """The note says no delivery cell and no spread-level fit in
+    tou_spread.json has a 95% interval wholly below zero. Check every
+    interval the artifact publishes; a cell with no fit makes no claim."""
+    found = []
+    for name, cell in tou_spread["delivery_cell_escalation"].items():
+        if cell.get("escalation_ci95_pct_yr") is None:
+            continue
+        if _trend_state(cell, f"delivery_cell_escalation.{name}") == "negative":
+            found.append(f"delivery_cell_escalation.{name}")
+    for season in _SEASONS:
+        spread = tou_spread["delivery_spread"][season]
+        post_break = spread.get("post_break") or {}
+        intervals = {
+            f"delivery_spread.{season}": spread.get("escalation_ci95_pct_yr"),
+            f"delivery_spread.{season}.post_break":
+                post_break.get("escalation_ci95_pct_yr"),
+            f"delivery_spread.{season}.post_break (selection adjusted)":
+                post_break.get("escalation_ci95_pct_yr_selection_adjusted"),
+        }
+        for key, ci in intervals.items():
+            if ci is not None and ci[1] < 0:
+                found.append(key)
+    if found:
+        raise SystemExit(
+            "uncertainty_propagation: tou_spread.json now carries a 95% "
+            f"interval wholly below zero ({', '.join(found)}) -- the "
+            "escalation note states that none exists, and the 0% floor "
+            "rests on that. Revisit the floor with this evidence.")
+
+
+def _winter_level_example(cells):
+    """The illustration that a rising price level is not a widening spread:
+    winter on-peak and winter off-peak, when the artifact gives both the
+    same first and the same last rate and that rate rose. Any other state
+    gets the general statement with no example."""
+    on, off = cells["winter_on_peak"], cells["winter_off_peak"]
+    rates = [c.get(k) for c in (on, off) for k in ("rate_first", "rate_last")]
+    same_path = (
+        all(isinstance(r, (int, float)) and not isinstance(r, bool) for r in rates)
+        and abs(on["rate_first"] - off["rate_first"]) < 5e-6
+        and abs(on["rate_last"] - off["rate_last"]) < 5e-6
+        and on["rate_last"] > on["rate_first"])
+    if not same_path:
+        return ("a price level that rises in each period can leave the "
+                "spread between periods flat, so a rising cell is not "
+                "evidence that the spread widened.")
+    return (
+        "winter on-peak and winter off-peak delivery rates carry the same "
+        f"first (${on['rate_first']:.5f}/kWh) and last "
+        f"(${on['rate_last']:.5f}/kWh) rate in that artifact, which is "
+        "exactly a case where both periods rising together leaves the "
+        "spread between them flat, not evidence it widened.")
+
+
+def escalation_two_sided_evidence_note(tou_spread):
+    """The published reasoning for keeping the 0% escalation floor. The
+    external-precedent and decision sentences are fixed text; every sentence
+    that restates data/tou_spread.json is built from the artifact passed in,
+    and the helpers above abort on a state the wording cannot describe."""
+    _require_spread_trend_not_determined(tou_spread)
+    cells = tou_spread["delivery_cell_escalation"]
+    level_example = _winter_level_example(cells)
+    super_off_peak = _super_off_peak_figures(cells)
+    on_peak = _on_peak_trend_sentence(cells)
+    _require_no_significant_negative_trend(tou_spread)
+    return (
+        "The 0% floor on the escalation input above is "
+        "checked against a two-sided alternative, not assumed. `esc` "
+        "scales the battery's SAVING (proportional to the TOU SPREAD it "
+        "arbitrages) uniformly, so the decision-relevant question is the "
+        "SPREAD trend, not any one period's own absolute level -- and "
+        "data/tou_spread.json's dedicated, structural-break-tested "
+        "spread analysis reports that as 'not determined' in BOTH "
+        "seasons, genuinely unknown rather than evidence for a positive "
+        "or a zero-floored range. Per-TOU-cell absolute-level trends "
+        "are not evidence that the floor is correct: "
+        + level_example + " "
+        "What the evidence does show: no delivery cell and no "
+        "spread-level fit in data/tou_spread.json shows a statistically "
+        "significant NEGATIVE trend for this household's own tariff ("
+        + super_off_peak + "). Externally, a real CA "
+        "IOU electric-rate decline has happened (PG&E, 2024-2025, "
+        "driven by AB 1054 wildfire-capex cost roll-off, a real citable "
+        "magnitude) but that mechanism is not shown to apply to SDG&E "
+        "specifically -- SDG&E's own electric delivery rate rose over a "
+        "comparable window in the same research -- so PG&E's number "
+        "isn't validly transferable into an SDG&E-specific negative "
+        "bound without fabricating one. DECISION: the 0% floor is kept "
+        "and labeled as an INHERITED assumption from "
+        "deep_analyses.py's Monte Carlo design, not one this repo's "
+        "evidence proves correct -- a real, stated LIMITATION of this "
+        "model, not a resolved question. Replacing it with a different "
+        "unevidenced negative number (self-invented or borrowed from "
+        "PG&E) would trade one unproven assumption for another. See "
+        "this module's own docstring for the full check, and for why "
+        "a real per-TOU-period dispatch-rerun escalation model is not "
+        "built: " + on_peak + "; the "
+        "super-off-peak trend, the charging leg of the spread, is "
+        "unresolved in both seasons (each 95% interval includes zero), "
+        "so a per-period model would inherit at least as "
+        "much uncertainty as the direct spread test carries, "
+        "not less; guarded by "
+        "test_uncertainty_propagation.py's case_spread_trend_is_still_"
+        "not_determined_so_esc_stays_a_blended_scalar, which fails once "
+        "that changes. Documenting this limitation is "
+        "not the same as showing its consequence: see escalation_downside_"
+        "sensitivity below for what a range of negative escalation "
+        "rates would actually cost, as a labeled what-if, not a "
+        "probability-weighted claim.")
+
+
 def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
     calib = dispatch_calibration()
     pre, mid = calib["pre_nominal"], calib["mid_nominal"]
@@ -1933,17 +2189,7 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
         },
         "inputs": {
             "escalation": {"dist": "Uniform", "low": ESC_LO, "high": ESC_HI,
-                          "evidential_basis": "estimated -- data/tou_spread.json's "
-                          "battery.uniform_ladder bounding range (3/5/8/12%); the "
-                          "underlying escalation TREND is itself 'not determined' "
-                          "per that artifact's per_period.summer/winter verdicts. "
-                          "The 0% floor is CHECKED against a two-sided "
-                          "alternative (see escalation_two_sided_"
-                          "evidence_note below), and that check finds no "
-                          "evidence PROVING the floor correct -- it is an "
-                          "INHERITED, unproven modeling assumption from "
-                          "deep_analyses.py's Monte Carlo design, not an "
-                          "evidence-backed one; a real, stated limitation"},
+                          "evidential_basis": escalation_basis_text(tou_spread)},
             "degradation_fade": {"dist": "Uniform", "low": FADE_LO, "high": FADE_HI,
                                  "evidential_basis": "manufacturer (Powerwall 3) "
                                  "warranty degradation curve; the same range as "
@@ -2021,54 +2267,8 @@ def build(N_full=5000, seed_full=43, N_legacy=5000, seed_legacy=42):
             "evidence-only rule means this is left 'not determined' rather "
             "than modeled from an invented number -- see this module's own "
             "docstring for the full check."),
-        "escalation_two_sided_evidence_note": (
-            "The 0% floor on the escalation input above is "
-            "checked against a two-sided alternative, not assumed. `esc` "
-            "scales the battery's SAVING (proportional to the TOU SPREAD it "
-            "arbitrages) uniformly, so the decision-relevant question is the "
-            "SPREAD trend, not any one period's own absolute level -- and "
-            "data/tou_spread.json's dedicated, structural-break-tested "
-            "spread analysis reports that as 'not determined' in BOTH "
-            "seasons, genuinely unknown rather than evidence for a positive "
-            "or a zero-floored range. Per-TOU-cell absolute-level trends "
-            "(on-peak rates rising) are not evidence that the floor is "
-            "correct: winter "
-            "on-peak and winter off-peak moved on nearly identical "
-            "trajectories over the same window, which is exactly a case "
-            "where both periods rising together leaves the spread roughly "
-            "flat, not evidence it widened. What the evidence does show: "
-            "no cell or spread-level figure in this repo, at any "
-            "rigor, shows a statistically significant NEGATIVE trend for "
-            "this household's own tariff (super-off-peak's negative point "
-            "estimate has a 95% CI crossing zero). Externally, a real CA "
-            "IOU electric-rate decline has happened (PG&E, 2024-2025, "
-            "driven by AB 1054 wildfire-capex cost roll-off, a real citable "
-            "magnitude) but that mechanism is not shown to apply to SDG&E "
-            "specifically -- SDG&E's own electric delivery rate rose over a "
-            "comparable window in the same research -- so PG&E's number "
-            "isn't validly transferable into an SDG&E-specific negative "
-            "bound without fabricating one. DECISION: the 0% floor is kept "
-            "and labeled as an INHERITED assumption from "
-            "deep_analyses.py's Monte Carlo design, not one this repo's "
-            "evidence proves correct -- a real, stated LIMITATION of this "
-            "model, not a resolved question. Replacing it with a different "
-            "unevidenced negative number (self-invented or borrowed from "
-            "PG&E) would trade one unproven assumption for another. See "
-            "this module's own docstring for the full check, and for why "
-            "a real per-TOU-period dispatch-rerun escalation model is not "
-            "built: on-peak resolves to a "
-            "confident positive trend but super-off-peak's own trend is "
-            "unresolved (a large negative point estimate, wide-crossing-"
-            "zero CI), so a per-period model would inherit at least as "
-            "much uncertainty as the direct spread test carries, "
-            "not less; guarded by "
-            "test_uncertainty_propagation.py's case_spread_trend_is_still_"
-            "not_determined_so_esc_stays_a_blended_scalar, which fails once "
-            "that changes. Documenting this limitation is "
-            "not the same as showing its consequence: see escalation_downside_"
-            "sensitivity below for what a range of negative escalation "
-            "rates would actually cost, as a labeled what-if, not a "
-            "probability-weighted claim."),
+        "escalation_two_sided_evidence_note":
+            escalation_two_sided_evidence_note(tou_spread),
         "escalation_downside_sensitivity": esc_downside,
         "calibration": {
             "pre_nominal": round(pre, 2),
