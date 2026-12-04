@@ -376,7 +376,7 @@ def _independent_units(pairs):
     observation of the price. Fitting every print treats one rate change as
     several independent draws, which shrinks the standard error without adding
     any evidence, and the shrinkage is large here: winter's post-break window
-    prints several statement segments for each distinct spread (see
+    prints several statement segments for most distinct spreads (see
     delivery_spread.winter.post_break n and n_independent in the artifact).
 
     The adequacy gate already counts DISTINCT VINTAGES as the unit of evidence.

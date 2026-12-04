@@ -57,7 +57,7 @@ going in -- see case_cca_rate_is_flat_across_the_whole_corpus in
 test_cca_rate_extraction.py. It contrasts with data/rate_vintages.csv's
 generation_printed_comparison rows, which show SDG&E's PRINTED bundled-generation
 (EECC) comparison table changing repeatedly over the same corpus (e.g. summer
-on-peak comparison 0.38826 -> 0.40592 -> 0.47019): the bundled comparison table
+on-peak comparison 0.40592 -> 0.47019 -> 0.48396): the bundled comparison table
 moved with the tariff vintage while the CCA's own charged rate that this
 household actually paid did not move once. Later phases should not assume this
 flatness continues; it is reported here as what the statements on file show,

@@ -1185,7 +1185,7 @@ def direction_b(flat_rate):
         "actual_bundled_usd": actual_usd,
         "hypothetical_cca_usd": hyp_usd,
         "delta_usd": delta,
-        "delta_positive_means": "the CCA arrangement would have cost MORE than bundled did, same dates, same usage",
+        "delta_positive_means": "the CCA arrangement would have cost MORE than bundled did on the same usage; the two price sources are not of the same date",
         "delta_usd_per_year": _annualize(delta, days),
         "excluded_detail": excluded,
         "priced_detail": priced,
@@ -1567,15 +1567,14 @@ def recommendation(a, b, recon, pv, pcia_franchise):
             "the current CCA premium on the priced cells would "
             "likely shrink or reverse" if direction == "more" else
             "the current CCA discount on the priced cells would likely widen")
-    # One wording for every sign of the priced delta. The fee is a cost on the CCA side
-    # that the delta leaves out; with a CCA premium it adds to it, with a discount it
-    # works against it, and in neither case is its corpus-wide amount known, so the text
-    # states the anchor difference and nothing about how much it changes the result.
+    # One wording for every sign of the priced delta. The two anchor statements show a
+    # higher CCA-era fee; they do not establish the fee difference across the corpus, in
+    # size or in direction, so the text states the anchor difference and leaves the
+    # effect on the priced-cell result not determined.
     fee_effect = {
-        "more": "it adds to the priced-cell CCA premium by an amount that is not determined",
+        "more": "its effect on the priced-cell CCA premium is not determined either",
         "less": "whether it offsets the priced-cell CCA discount is not determined either",
-        "the same": "how far it moves the priced-cell tie toward a CCA premium is not "
-                    "determined either",
+        "the same": "its effect on the priced-cell tie is not determined either",
     }[direction]
     fee_fact = (
         f"and on the two anchor statements the CCA-era fee is {_money(fee_diff)} higher "

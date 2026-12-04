@@ -10600,6 +10600,8 @@ One Powerwall 3 then adds $2,378/yr, for about 6	The seven-input uncertainty mod
 Other off-peak hours: The detector finds 1,395.4	It combines morning and afternoon hours, so it does not establish how much charging ran past 6am.
 Other off-peak hours: The detector finds 1,395.4	The dollar share of this band is not determined.
 Package savings compare runs of analysis/behavio	SGIP is not assumed.
+Package savings compare runs of analysis/behavio	Simple paybacks exclude discounting and escalation, so an escalation assumption does not change them.
+Package savings compare runs of analysis/behavio	The escalation scenarios in §13 grow annual savings instead, and each rate there is assumed.
 Panels + portable battery; hypothetical credit	Panels + portable battery; hypothetical credit
 Panels + portable battery; hypothetical extra cr	Panels + portable battery; hypothetical extra credit
 Panels + portable battery; hypothetical extra cr	Panels + portable battery; hypothetical extra credit
@@ -12703,6 +12705,13 @@ def _claim_class_failures_323(texts):
     for m in _COUNTED_CHANGES_323.finditer(spread_text):
         failures.append(f"spread levels: §13 counts {m.group(0)!r}; the artifact counts "
                         "distinct levels")
+    # The methodology paragraph names the unit of the fit; it must be the level.
+    for m in re.finditer(r"counts (?:each )?distinct (?:rate )?changes?\b", flat(index), re.I):
+        failures.append(f"spread levels: the page says the fit {m.group(0)!r}; the "
+                        "artifact counts distinct spread levels")
+    if "counts each distinct spread level once" not in flat(index):
+        failures.append("spread levels: the methodology no longer names the fit's unit "
+                        "as the distinct spread level")
     pill = f"estimated · {spread['winter']['n_independent']} distinct winter spread levels"
     if pill not in spread_text:
         failures.append(f"spread levels: §13's pill is not {pill!r}")
@@ -12773,7 +12782,7 @@ def case_review_323_claim_classes_follow_their_artifacts():
         ("index.html", "Its escalation range is an assumption, as each row of the table is;",
          "At the cited recent 8 to 10% escalation trajectory, every tested variant has "
          "positive NPV;", "escalation presented as recent or historical"),
-        ("GLOSSARY.md", "Each escalation percentage in this report is an assumed scenario;",
+        ("GLOSSARY.md", "Each escalation rate that a payback scenario in this report applies is assumed;",
          "SDG&E's recent escalation has run in the high single digits per year;",
          "escalation presented as recent or historical"),
         ("README.md", "Two repricings that test whether switching to the CCA was a net win",

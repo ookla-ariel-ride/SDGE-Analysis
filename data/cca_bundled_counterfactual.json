@@ -1141,7 +1141,7 @@
   "actual_bundled_usd": 934.19,
   "hypothetical_cca_usd": 1014.44,
   "delta_usd": 80.25,
-  "delta_positive_means": "the CCA arrangement would have cost MORE than bundled did, same dates, same usage",
+  "delta_positive_means": "the CCA arrangement would have cost MORE than bundled did on the same usage; the two price sources are not of the same date",
   "delta_usd_per_year": 135.7,
   "excluded_detail": [
    {

@@ -1390,18 +1390,20 @@ def case_recommendation_words_the_priced_answer_from_its_sign():
     assert "($20.00/yr, CCA costs more)" in pos, pos
     assert "the current CCA premium on the priced cells would likely shrink" in pos
     assert "discount" not in pos
-    assert "its total across the corpus is not determined, so it adds to the priced-cell " \
-        "CCA premium by an amount that is not determined" in pos, pos
+    assert "its total across the corpus is not determined, so its effect on the " \
+        "priced-cell CCA premium is not determined either" in pos, pos
+    # Two anchor statements do not establish the fee's direction across the corpus.
+    assert "adds to" not in pos.split("(2) the franchise-fee")[1]
 
     zero = CX.recommendation(_rec_a(0.0, 0.0, -100.0, -10.0), {"days": 200}, {},
                              _PV_UP, _FEE)["text"]
     assert "would have cost this household the same as bundled SDG&E generation" in zero
     assert "($0.00/yr, CCA and bundled cost the same)" in zero, zero
     assert "/yr more than" not in zero and "/yr less than" not in zero
-    assert "so how far it moves the priced-cell tie toward a CCA premium is not " \
-        "determined either" in zero, zero
-    # A fee on the CCA side tips a $0.00 tie; there is no discount for it to offset.
-    assert "offsets" not in zero and "discount" not in zero.split("(2) the franchise-fee")[1]
+    assert "so its effect on the priced-cell tie is not determined either" in zero, zero
+    # There is no discount for the fee to offset at a tie, and no direction is established.
+    tail = zero.split("(2) the franchise-fee")[1]
+    assert "offsets" not in zero and "discount" not in tail and "toward" not in tail
 
     big = CX.recommendation(_rec_a(200.0, 400.0, -100.0, -10.0), {"days": 200}, {},
                             _PV_UP, _FEE)["text"]
